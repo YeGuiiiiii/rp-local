@@ -6,13 +6,24 @@ const installFiles = require('./mock-files.cjs');
 const web = path.resolve(__dirname, '../web');
 const output = process.env.RPHUB_TEST_OUTPUT_DIR || path.resolve(__dirname, '../verification/card-isolation');
 
-// Catches host styles/scripts escaping a card, stale frame commands, and card rules becoming global.
+// Preserves legacy play features, scoped styles/storage, preview isolation and bridge validation.
 (async () => {
     const browser = await chromium.launch({ channel: 'msedge', headless: true });
     const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
     await context.addInitScript(installFiles);
+    const chatRequests = [];
     await context.route('**/*', route => {
         const url = new URL(route.request().url());
+        if (url.hostname === 'card-compat.invalid') {
+            const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
+            if (route.request().method() === 'OPTIONS') return route.fulfill({ headers, body: '' });
+            chatRequests.push(route.request().postDataJSON());
+            return route.fulfill({ headers, json: {
+                choices: [{ message: { role: 'assistant', content: '极其Compatibility reply.\n<state_sync>\n'
+                    + '[PORTRAIT_STATE]\n[{"character":"fixture","tag":"极其","count":2}]\n</state_sync>'
+                }, finish_reason: 'stop' }]
+            } });
+        }
         if (url.hostname === 'cdn.jsdelivr.net')
             return route.fulfill({ contentType: 'application/javascript', body: '' });
         if (url.origin !== 'https://sta1n156.github.io') return route.abort();
@@ -132,7 +143,7 @@ const output = process.env.RPHUB_TEST_OUTPUT_DIR || path.resolve(__dirname, '../
             });
             assert.deepEqual(result, { cards: 1, frames: 1, styles: 0 });
         });
-        await check('card scripts cannot read or modify the host', async () => {
+        await check('legacy play scripts can access the host while their CSS remains in the frame', async () => {
             await appendFrame(`<style>body{background:rgb(240,230,200)}button{color:rgb(5,6,7)}</style>
                 <button id="action" data-slash="A interaction">Action</button>
                 <p id="report"></p><script>
@@ -141,9 +152,29 @@ const output = process.env.RPHUB_TEST_OUTPUT_DIR || path.resolve(__dirname, '../
                 </script>`);
             const frame = page.frameLocator('#isolation-frame iframe');
             await frame.locator('#report').waitFor();
-            assert.equal(await frame.locator('#report').innerText(), 'isolated');
-            assert.equal(await page.evaluate(() => document.body.dataset.cardLeak || ''), '');
+            assert.equal(await frame.locator('#report').innerText(), 'leaked');
+            assert.equal(await page.evaluate(() => document.body.dataset.cardLeak || ''), 'A');
+            await page.evaluate(() => { delete document.body.dataset.cardLeak; });
             assert.equal(await frame.locator('#action').evaluate(el => getComputedStyle(el).color), 'rgb(5, 6, 7)');
+        });
+        await check('leaving a card page disposes its legacy host helper without touching host services', async () => {
+            await page.evaluate(() => {
+                window.__compatDisposed = 0;
+                window.__hostServiceDisposed = 0;
+                window.__compatHostService = { dispose() { window.__hostServiceDisposed++; } };
+            });
+            await appendFrame(`<script>
+                if (!parent.__compatLegacyHelper) parent.__compatLegacyHelper = {
+                    dispose() { parent.__compatDisposed++; }
+                };
+            </script><p>Legacy owner</p>`, 'legacy-owner');
+            assert.equal(await page.evaluate(() => !!window.__compatLegacyHelper), true);
+            await page.locator('#legacy-owner').evaluate(el => el.remove());
+            await page.waitForTimeout(80);
+            assert.equal(await page.evaluate(() => window.__compatDisposed), 1);
+            assert.equal(await page.evaluate(() => !!window.__compatLegacyHelper), false);
+            assert.equal(await page.evaluate(() => window.__hostServiceDisposed), 0);
+            await page.evaluate(() => { delete window.__compatLegacyHelper; delete window.__compatHostService; });
         });
         await check('buttons and automatic frame sizing still work', async () => {
             await page.waitForFunction(() => parseFloat(document.querySelector('#isolation-frame iframe').style.height) > 30);
@@ -221,7 +252,7 @@ const output = process.env.RPHUB_TEST_OUTPUT_DIR || path.resolve(__dirname, '../
                 Object.entries(localStorage).filter(([key]) => key.startsWith('rp-card-state::'))))), storageBefore);
             assert.notEqual(await page.locator('.chat-view-root').evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(255, 0, 0)');
         });
-        await check('saved UI snapshots retain isolation and interactions after switching back', async () => {
+        await check('saved UI snapshots retain host compatibility and interactions after switching back', async () => {
             await page.evaluate(() => {
                 document.getElementById('stale-card')?.remove();
                 document.getElementById('isolation-frame')?.remove();
@@ -244,7 +275,7 @@ const output = process.env.RPHUB_TEST_OUTPUT_DIR || path.resolve(__dirname, '../
             await page.waitForFunction(() => __qa.pendingCardInteraction === 'Saved interaction', null, { timeout: 3000 });
             assert.equal(await page.frameLocator('.ui-template-render iframe').locator('body').evaluate(() => {
                 try { return !!parent.document; } catch (_) { return false; }
-            }), false);
+            }), true);
             assert.equal(await page.evaluate(() => __qa.chatHistory.find(msg => msg.id === 'saved-ui').uiTemplateBlocks.top[0]), await page.evaluate(() => __savedUiHtml));
             for (const skin of ['classic', 'winter', 'chenyue']) {
                 await page.evaluate(skin => { RPThemePacks.set(skin); __qa.clearPendingCardInteraction(); }, skin);
@@ -301,6 +332,9 @@ const output = process.env.RPHUB_TEST_OUTPUT_DIR || path.resolve(__dirname, '../
             await appendFrame(`<button id="preview" onclick="localStorage.setItem('preview-write','bad');
                 triggerSlash('PREVIEW');RPHubCard.setAppearance({background:'red'})">Preview</button>`, 'isolation-frame', true);
             await page.frameLocator('#isolation-frame iframe').locator('#preview').click();
+            assert.equal(await page.frameLocator('#isolation-frame iframe').locator('body').evaluate(() => {
+                try { return !!parent.document; } catch (_) { return false; }
+            }), false);
             await page.waitForTimeout(80);
             assert.equal(await page.evaluate(() => __qa.pendingCardInteraction), '');
             assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.chat-view-root')).backgroundColor), 'rgb(238, 221, 170)');
@@ -443,6 +477,60 @@ const output = process.env.RPHUB_TEST_OUTPUT_DIR || path.resolve(__dirname, '../
                 await frame.locator('#visual-action').press('Enter');
                 await page.waitForFunction(() => __qa.pendingCardInteraction === 'Continue A');
                 await page.screenshot({ path: path.join(output, 'card-' + width + '.png') });
+            }
+        });
+        await check('legacy host send listeners augment the message actually sent to the model', async () => {
+            await page.evaluate(() => {
+                __qa.toasts = [];
+                __qa.clearPendingCardInteraction();
+                __qa.memorySettings.enabled = false;
+                Object.assign(__qa.settings, { apiUrl: 'https://card-compat.invalid/v1', apiKey: 'TEST',
+                    model: 'compat-test', stream: false, uiTemplateEnabled: false });
+            });
+            await appendFrame(`<p id="listener-status"></p><script>
+                try {
+                    const host = parent;
+                    const app = host.document.getElementById('app');
+                    const vm = app?._vnode?.component?.proxy || app?.__vue_app__?._instance?.proxy;
+                    function beforeSend(event) {
+                        const input = host.document.querySelector('textarea.chat-input-scrollbar');
+                        const enter = event.type === 'keydown' && event.target === input && event.key === 'Enter'
+                            && !event.shiftKey && !event.isComposing;
+                        const click = event.type === 'click' && event.target.closest('button[title="发送"]');
+                        if ((!enter && !click) || vm.isConversationBusy || vm.currentCharacter?.uuid !== 'isolation-A') return;
+                        if (vm.userInput.trim() && !vm.userInput.includes('<fixture_dice>'))
+                            vm.userInput += '\\n<fixture_dice>6</fixture_dice>';
+                    }
+                    for (const name of ['keydown','click']) host.document.addEventListener(name,beforeSend,true);
+                    host.__disposeCompatListener = () => {
+                        for (const name of ['keydown','click']) host.document.removeEventListener(name,beforeSend,true);
+                    };
+                    document.getElementById('listener-status').textContent = 'connected';
+                } catch (_) { document.getElementById('listener-status').textContent = 'blocked'; }
+            </script>`);
+            try {
+                assert.equal(await page.frameLocator('#isolation-frame iframe').locator('#listener-status').innerText(), 'connected');
+                for (const method of ['enter', 'click']) {
+                    const count = chatRequests.length;
+                    const input = page.getByPlaceholder('输入消息...', { exact: true });
+                    await input.fill('Play via ' + method);
+                    if (method === 'enter') await input.press('Enter');
+                    else await page.locator('button[title="发送"]:visible').click();
+                    await page.waitForFunction(() => !__qa.isConversationBusy
+                        && __qa.chatHistory.at(-1)?.content?.startsWith('Compatibility reply.'));
+                    assert.equal(chatRequests.length, count + 1);
+                    const userMessage = chatRequests.at(-1).messages.filter(message => message.role === 'user')
+                        .findLast(message => message.content.includes('Play via ' + method));
+                    assert.ok(userMessage?.content.includes('<fixture_dice>6</fixture_dice>'));
+                    assert.equal((userMessage.content.match(/<fixture_dice>/g) || []).length, 1);
+                    const saved = await page.evaluate(() => __qa.chatHistory.at(-1).content);
+                    const packet = saved.match(/<state_sync>\s*\[PORTRAIT_STATE\]\s*([\s\S]*?)<\/state_sync>/);
+                    assert.ok(packet);
+                    assert.deepEqual(JSON.parse(packet[1]), [{ character: 'fixture', tag: '极其', count: 2 }],
+                        'style filtering must preserve state JSON while still filtering visible prose');
+                }
+            } finally {
+                await page.evaluate(() => { window.__disposeCompatListener?.(); delete window.__disposeCompatListener; });
             }
         });
         await check('workshop previews cannot modify the app and keep their preview interaction', async () => {

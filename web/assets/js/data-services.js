@@ -3191,7 +3191,8 @@
     };
     window.addEventListener('message', event => {
         const data = event.data;
-        if (event.origin !== 'null' || data?.type !== 'RPHUB_CARD' || data.runtime !== String(cardRuntime)) return;
+        if ((event.origin !== 'null' && event.origin !== window.location.origin)
+            || data?.type !== 'RPHUB_CARD' || data.runtime !== String(cardRuntime)) return;
         const frame = [...document.querySelectorAll('iframe.executable-html-frame')]
             .find(item => item.contentWindow === event.source && item.dataset.rpCardChannel === data.channel
                 && item.dataset.rpCardRuntime === data.runtime);
@@ -3255,6 +3256,20 @@
                     triggerSlash: window.triggerSlash,
                     setAppearance: value => send('appearance', value)
                 });
+                window.addEventListener('pagehide', event => {
+                    if (event.persisted) return;
+                    try {
+                        for (const key of Object.getOwnPropertyNames(parent)) {
+                            const value = Object.getOwnPropertyDescriptor(parent, key)?.value;
+                            // Only this frame's own runtime helpers may be disposed.
+                            if (!value || Object.getPrototypeOf(value) !== Object.prototype || typeof value.dispose !== 'function') continue;
+                            try {
+                                value.dispose();
+                                if (parent[key] === value) delete parent[key];
+                            } catch (error) { console.warn('卡片运行清理失败:', key, error.message); }
+                        }
+                    } catch (_) {}
+                });
                 const initialStorage = /*RPHUB_CARD_STORAGE*/{};
                 function scopedStorage(initial, persist) {
                     const entries = new Map(Object.entries(initial));
@@ -3274,6 +3289,10 @@
                         ownKeys: () => [...entries.keys()],
                         getOwnPropertyDescriptor: (target, key) => entries.has(key)
                             ? {value:entries.get(key),configurable:true,enumerable:true,writable:true} : undefined
+                    });
+                    // Native events describe host storage; card peers use scoped synthetic events.
+                    if (persist) window.addEventListener('storage', event => {
+                        if (event.isTrusted) event.stopImmediatePropagation();
                     });
                     if (persist) window.addEventListener('message', event => {
                         const data = event.data;
@@ -3437,7 +3456,8 @@ ${content}
         iframe.style.margin = '0';
         iframe.style.padding = '0';
         iframe.setAttribute('scrolling', 'no');
-        iframe.setAttribute('sandbox', htmlIframeSandbox);
+        // Play pages retain legacy host access; editing previews stay isolated.
+        iframe.setAttribute('sandbox', htmlIframeSandbox + (preview ? '' : ' allow-same-origin'));
         iframe.dataset.rpCardRuntime = String(cardRuntime);
         iframe.dataset.rpCardChannel = generateUUID();
         iframe.dataset.rpCardPreview = String(preview);
