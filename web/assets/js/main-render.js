@@ -2329,7 +2329,7 @@ return function render(_ctx, _cache) {
                                                     key: 'msg-ui-top-' + (msg.id || index) + '-' + tIndex,
                                                     class: "w-full ui-template-render",
                                                     onClick: handleUiTemplateClick,
-                                                    innerHTML: renderUiTemplateBlock(html, msg.uiTemplateBlocks.lazy, index, 'top')
+                                                    innerHTML: replaceUserNamePlaceholder(html)
                                                   }, null, 8 /* PROPS */, _hoisted_100))
                                                 }), 128 /* KEYED_FRAGMENT */))
                                               ]))
@@ -2381,7 +2381,7 @@ return function render(_ctx, _cache) {
                                                     key: 'msg-ui-bottom-' + (msg.id || index) + '-' + tIndex,
                                                     class: "w-full ui-template-render",
                                                     onClick: handleUiTemplateClick,
-                                                    innerHTML: renderUiTemplateBlock(html, msg.uiTemplateBlocks.lazy, index, 'bottom')
+                                                    innerHTML: replaceUserNamePlaceholder(html)
                                                   }, null, 8 /* PROPS */, _hoisted_106))
                                                 }), 128 /* KEYED_FRAGMENT */))
                                               ]))
@@ -3611,7 +3611,7 @@ return function render(_ctx, _cache) {
                   _createVNode(_component_return_chat)
                 ]),
                 _createElementVNode("div", _hoisted_224, [
-                  _cache[77] || (_cache[77] = _createStaticVNode("<div class=\"pointer-events-none absolute inset-0 flex items-center justify-center\"><span class=\"select-none whitespace-nowrap text-4xl font-black text-gray-900/10 md:text-6xl\" style=\"transform:rotate(-18deg);\">鸣谢红花铃🔔</span></div><div class=\"flex items-center justify-between gap-3 mb-4\"><h3 class=\"font-bold text-gray-800\">关于与鸣谢</h3><span class=\"text-[11px] font-bold text-primary-600 bg-primary-50 border border-primary-100 rounded-full px-2 py-1\">本地内置</span></div><p class=\"text-sm text-gray-600 mb-4\">红花铃🔔是本软件贡献最多的主要贡献者，承担了大部分开发与内容贡献。本地版维护者负责其中一部分修改与发布。原项目由 STA1N156 创作，保留启元等贡献者的鸣谢。</p>", 3)),
+                  _cache[77] || (_cache[77] = _createStaticVNode("<div class=\"pointer-events-none absolute inset-0 flex items-center justify-center\"><span class=\"select-none whitespace-nowrap text-4xl font-black text-gray-900/10 md:text-6xl\" style=\"transform:rotate(-18deg);\">鸣谢红花铃🔔</span></div><div class=\"flex items-center justify-between gap-3 mb-4\"><h3 class=\"font-bold text-gray-800\">关于与鸣谢</h3><span class=\"text-[11px] font-bold text-primary-600 bg-primary-50 border border-primary-100 rounded-full px-2 py-1\">本地内置</span></div><p class=\"text-sm text-gray-600 mb-4\">RP-Local 2.9.096 · 页面与功能随安装包更新。</p>", 3)),
                   _createElementVNode("button", {
                     type: "button",
                     class: "shell-button mb-4",
@@ -10825,7 +10825,7 @@ return function render(_ctx, _cache) {
                                                     key: 'msg-ui-top-' + (msg.id || index) + '-' + tIndex,
                                                     class: "w-full ui-template-render",
                                                     onClick: handleUiTemplateClick,
-                                                    innerHTML: renderUiTemplateBlock(html, msg.uiTemplateBlocks.lazy, index, 'top')
+                                                    innerHTML: replaceUserNamePlaceholder(html)
                                                   }, null, 8 /* PROPS */, _hoisted_99))
                                                 }), 128 /* KEYED_FRAGMENT */))
                                               ]))
@@ -10877,7 +10877,7 @@ return function render(_ctx, _cache) {
                                                     key: 'msg-ui-bottom-' + (msg.id || index) + '-' + tIndex,
                                                     class: "w-full ui-template-render",
                                                     onClick: handleUiTemplateClick,
-                                                    innerHTML: renderUiTemplateBlock(html, msg.uiTemplateBlocks.lazy, index, 'bottom')
+                                                    innerHTML: replaceUserNamePlaceholder(html)
                                                   }, null, 8 /* PROPS */, _hoisted_105))
                                                 }), 128 /* KEYED_FRAGMENT */))
                                               ]))
@@ -24440,8 +24440,7 @@ const _hoisted_14 = {
   class: "competition-section"
 }
 const _hoisted_15 = ["src", "alt"]
-const _hoisted_16 = { key: 3 }
-const _hoisted_17 = ["onClick"]
+const _hoisted_16 = ["onClick"]
 
 return function render(_ctx, _cache) {
   with (_ctx) {
@@ -24500,9 +24499,9 @@ return function render(_ctx, _cache) {
                 _cache[3] || (_cache[3] = _createTextVNode("作品提交格式", -1 /* CACHED */)),
                 _createVNode(_component_icon, { name: "ChevronDown" })
               ]),
-              _createElementVNode("p", null, "邮件标题：" + _toDisplayString(event.mailSubject), 1 /* TEXT */),
+              _cache[5] || (_cache[5] = _createElementVNode("p", null, "邮件标题：【科技杯】作品名 - 作者昵称", -1 /* CACHED */)),
               _createElementVNode("pre", _hoisted_11, _toDisplayString(event.submission), 1 /* TEXT */),
-              _cache[5] || (_cache[5] = _createElementVNode("p", null, "作品文件需另行添加到邮件附件，填写所选赛区与作品名称。", -1 /* CACHED */)),
+              _cache[6] || (_cache[6] = _createElementVNode("p", null, "阅读参赛须知后，在邮件中填写是否同意，并署名、填写日期。作品文件需另行添加到邮件附件。", -1 /* CACHED */)),
               _createElementVNode("a", {
                 class: "competition-mail",
                 href: event.mailto
@@ -24515,22 +24514,22 @@ return function render(_ctx, _cache) {
         (event.notice)
           ? (_openBlock(), _createElementBlock("details", _hoisted_13, [
               _createElementVNode("summary", null, [
-                _cache[6] || (_cache[6] = _createTextVNode("参赛须知", -1 /* CACHED */)),
+                _cache[7] || (_cache[7] = _createTextVNode("参赛须知", -1 /* CACHED */)),
                 _createVNode(_component_icon, { name: "ChevronDown" })
               ]),
-              _cache[7] || (_cache[7] = _createElementVNode("p", null, "本人已阅读以下条款并承诺遵守：", -1 /* CACHED */)),
+              _cache[8] || (_cache[8] = _createElementVNode("p", null, "本人已阅读以下条款并承诺遵守：", -1 /* CACHED */)),
               _createElementVNode("ol", null, [
                 (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(event.notice, (item) => {
                   return (_openBlock(), _createElementBlock("li", { key: item }, _toDisplayString(item), 1 /* TEXT */))
                 }), 128 /* KEYED_FRAGMENT */))
               ]),
-              _cache[8] || (_cache[8] = _createElementVNode("p", null, "参赛者昵称：＿＿＿＿＿　日期：＿＿＿＿＿", -1 /* CACHED */))
+              _cache[9] || (_cache[9] = _createElementVNode("p", null, "参赛者昵称：＿＿＿＿＿　日期：＿＿＿＿＿", -1 /* CACHED */))
             ]))
           : _createCommentVNode("v-if", true),
         (event.examples)
           ? (_openBlock(), _createElementBlock("details", _hoisted_14, [
               _createElementVNode("summary", null, [
-                _cache[9] || (_cache[9] = _createTextVNode("脑洞参考", -1 /* CACHED */)),
+                _cache[10] || (_cache[10] = _createTextVNode("脑洞参考", -1 /* CACHED */)),
                 _createVNode(_component_icon, { name: "ChevronDown" })
               ]),
               _createElementVNode("ul", null, [
@@ -24547,18 +24546,15 @@ return function render(_ctx, _cache) {
           loading: "lazy",
           "data-rphub-no-save": ""
         }, null, 8 /* PROPS */, _hoisted_15),
-        (event.sourceNotice)
-          ? (_openBlock(), _createElementBlock("p", _hoisted_16, _toDisplayString(event.sourceNotice), 1 /* TEXT */))
-          : _createCommentVNode("v-if", true),
         _createElementVNode("button", {
           type: "button",
           class: "competition-visit",
           onClick: $event => ($emit('visit',event.url))
         }, [
           _createVNode(_component_icon, { name: "Lighthouse" }),
-          _createElementVNode("span", null, _toDisplayString(event.visitLabel), 1 /* TEXT */),
+          _cache[11] || (_cache[11] = _createElementVNode("span", null, "前往灯塔查看赛事", -1 /* CACHED */)),
           _createVNode(_component_icon, { name: "ArrowUpRight" })
-        ], 8 /* PROPS */, _hoisted_17)
+        ], 8 /* PROPS */, _hoisted_16)
       ])
     ]))
   }
@@ -25690,10 +25686,7 @@ const _hoisted_20 = {
   class: "theme-pack-palette",
   "aria-hidden": "true"
 }
-const _hoisted_21 = {
-  key: 0,
-  class: "shell-form-row"
-}
+const _hoisted_21 = { class: "shell-form-row" }
 const _hoisted_22 = { class: "relative inline-flex items-center cursor-pointer" }
 const _hoisted_23 = ["checked", "onChange"]
 const _hoisted_24 = { class: "shell-form-row" }
@@ -25702,28 +25695,25 @@ const _hoisted_26 = ["checked", "onChange"]
 const _hoisted_27 = { class: "shell-form-row" }
 const _hoisted_28 = { class: "relative inline-flex items-center cursor-pointer" }
 const _hoisted_29 = ["checked", "onChange"]
-const _hoisted_30 = { class: "shell-form-row" }
-const _hoisted_31 = { class: "relative inline-flex items-center cursor-pointer" }
-const _hoisted_32 = ["checked", "onChange"]
-const _hoisted_33 = {
-  key: 1,
+const _hoisted_30 = {
+  key: 0,
   class: "shell-form-row shell-accent-row"
 }
-const _hoisted_34 = { class: "shell-accent-swatches" }
-const _hoisted_35 = ["title", "aria-label", "onClick"]
-const _hoisted_36 = {
+const _hoisted_31 = { class: "shell-accent-swatches" }
+const _hoisted_32 = ["title", "aria-label", "onClick"]
+const _hoisted_33 = {
   class: "shell-accent-custom",
   title: "自定义颜色"
 }
-const _hoisted_37 = ["value", "onInput"]
-const _hoisted_38 = ["onClick"]
-const _hoisted_39 = {
+const _hoisted_34 = ["value", "onInput"]
+const _hoisted_35 = ["onClick"]
+const _hoisted_36 = {
   key: 3,
   class: "shell-row-list"
 }
-const _hoisted_40 = ["onClick"]
-const _hoisted_41 = ["onClick"]
-const _hoisted_42 = ["onClick"]
+const _hoisted_37 = ["onClick"]
+const _hoisted_38 = ["onClick"]
+const _hoisted_39 = ["onClick"]
 
 return function render(_ctx, _cache) {
   with (_ctx) {
@@ -25868,25 +25858,9 @@ return function render(_ctx, _cache) {
                 }), 128 /* KEYED_FRAGMENT */))
               ])
             ]),
-            (selected!=='classic')
-              ? (_openBlock(), _createElementBlock("label", _hoisted_21, [
-                  _cache[15] || (_cache[15] = _createElementVNode("span", null, "人物装饰", -1 /* CACHED */)),
-                  _createElementVNode("span", _hoisted_22, [
-                    _createElementVNode("input", {
-                      type: "checkbox",
-                      role: "switch",
-                      "aria-label": "人物装饰",
-                      class: "settings-toggle-input sr-only",
-                      checked: mascotsEnabled,
-                      onChange: setMascots
-                    }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_23),
-                    _cache[14] || (_cache[14] = _createElementVNode("span", { class: "settings-toggle" }, null, -1 /* CACHED */))
-                  ])
-                ]))
-              : _createCommentVNode("v-if", true),
-            _createElementVNode("label", _hoisted_24, [
-              _cache[17] || (_cache[17] = _createElementVNode("span", null, "倾斜反光", -1 /* CACHED */)),
-              _createElementVNode("span", _hoisted_25, [
+            _createElementVNode("label", _hoisted_21, [
+              _cache[15] || (_cache[15] = _createElementVNode("span", null, "倾斜反光", -1 /* CACHED */)),
+              _createElementVNode("span", _hoisted_22, [
                 _createElementVNode("input", {
                   type: "checkbox",
                   role: "switch",
@@ -25894,13 +25868,13 @@ return function render(_ctx, _cache) {
                   class: "settings-toggle-input sr-only",
                   checked: tiltEnabled,
                   onChange: setTilt
-                }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_26),
-                _cache[16] || (_cache[16] = _createElementVNode("span", { class: "settings-toggle" }, null, -1 /* CACHED */))
+                }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_23),
+                _cache[14] || (_cache[14] = _createElementVNode("span", { class: "settings-toggle" }, null, -1 /* CACHED */))
               ])
             ]),
-            _createElementVNode("label", _hoisted_27, [
-              _cache[19] || (_cache[19] = _createElementVNode("span", null, "夜间模式", -1 /* CACHED */)),
-              _createElementVNode("span", _hoisted_28, [
+            _createElementVNode("label", _hoisted_24, [
+              _cache[17] || (_cache[17] = _createElementVNode("span", null, "夜间模式", -1 /* CACHED */)),
+              _createElementVNode("span", _hoisted_25, [
                 _createElementVNode("input", {
                   type: "checkbox",
                   role: "switch",
@@ -25908,13 +25882,13 @@ return function render(_ctx, _cache) {
                   class: "settings-toggle-input sr-only",
                   checked: night,
                   onChange: toggleDayNight
-                }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_29),
-                _cache[18] || (_cache[18] = _createElementVNode("span", { class: "settings-toggle" }, null, -1 /* CACHED */))
+                }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_26),
+                _cache[16] || (_cache[16] = _createElementVNode("span", { class: "settings-toggle" }, null, -1 /* CACHED */))
               ])
             ]),
-            _createElementVNode("label", _hoisted_30, [
-              _cache[21] || (_cache[21] = _createElementVNode("span", null, "卡片自动变暗", -1 /* CACHED */)),
-              _createElementVNode("span", _hoisted_31, [
+            _createElementVNode("label", _hoisted_27, [
+              _cache[19] || (_cache[19] = _createElementVNode("span", null, "卡片自动变暗", -1 /* CACHED */)),
+              _createElementVNode("span", _hoisted_28, [
                 _createElementVNode("input", {
                   type: "checkbox",
                   role: "switch",
@@ -25922,14 +25896,14 @@ return function render(_ctx, _cache) {
                   class: "settings-toggle-input sr-only",
                   checked: cardNightEnabled,
                   onChange: setCardNightEnabled
-                }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_32),
-                _cache[20] || (_cache[20] = _createElementVNode("span", { class: "settings-toggle" }, null, -1 /* CACHED */))
+                }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_29),
+                _cache[18] || (_cache[18] = _createElementVNode("span", { class: "settings-toggle" }, null, -1 /* CACHED */))
               ])
             ]),
             (selected==='classic')
-              ? (_openBlock(), _createElementBlock("div", _hoisted_33, [
-                  _cache[22] || (_cache[22] = _createElementVNode("span", null, "主题色", -1 /* CACHED */)),
-                  _createElementVNode("div", _hoisted_34, [
+              ? (_openBlock(), _createElementBlock("div", _hoisted_30, [
+                  _cache[20] || (_cache[20] = _createElementVNode("span", null, "主题色", -1 /* CACHED */)),
+                  _createElementVNode("div", _hoisted_31, [
                     (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(accentPresets, (preset) => {
                       return (_openBlock(), _createElementBlock("button", {
                         key: preset.color,
@@ -25939,21 +25913,21 @@ return function render(_ctx, _cache) {
                         title: preset.name,
                         "aria-label": preset.name,
                         onClick: $event => (setAccentColor(preset.color))
-                      }, null, 14 /* CLASS, STYLE, PROPS */, _hoisted_35))
+                      }, null, 14 /* CLASS, STYLE, PROPS */, _hoisted_32))
                     }), 128 /* KEYED_FRAGMENT */)),
-                    _createElementVNode("label", _hoisted_36, [
+                    _createElementVNode("label", _hoisted_33, [
                       _createElementVNode("input", {
                         type: "color",
                         value: accent||'#5a6ff0',
                         "aria-label": "自定义主题色",
                         onInput: $event => (setAccentColor($event.target.value))
-                      }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_37)
+                      }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_34)
                     ]),
                     _createElementVNode("button", {
                       type: "button",
                       class: "shell-accent-reset",
                       onClick: $event => (setAccentColor(''))
-                    }, "恢复默认", 8 /* PROPS */, _hoisted_38)
+                    }, "恢复默认", 8 /* PROPS */, _hoisted_35)
                   ])
                 ]))
               : _createCommentVNode("v-if", true),
@@ -25962,31 +25936,31 @@ return function render(_ctx, _cache) {
           ], 64 /* STABLE_FRAGMENT */))
         : _createCommentVNode("v-if", true),
       (section==='legacy')
-        ? (_openBlock(), _createElementBlock("div", _hoisted_39, [
+        ? (_openBlock(), _createElementBlock("div", _hoisted_36, [
             _createElementVNode("button", {
               type: "button",
               onClick: $event => ($emit('navigate',{view:'worldinfo',scope:'global'}))
             }, [
               _createVNode(_component_icon, { name: "BookOpen" }),
-              _cache[23] || (_cache[23] = _createElementVNode("span", null, "共享世界书", -1 /* CACHED */)),
+              _cache[21] || (_cache[21] = _createElementVNode("span", null, "共享世界书", -1 /* CACHED */)),
               _createVNode(_component_icon, { name: "ChevronRight" })
-            ], 8 /* PROPS */, _hoisted_40),
+            ], 8 /* PROPS */, _hoisted_37),
             _createElementVNode("button", {
               type: "button",
               onClick: $event => ($emit('navigate',{view:'regex',scope:'global'}))
             }, [
               _createVNode(_component_icon, { name: "Code2" }),
-              _cache[24] || (_cache[24] = _createElementVNode("span", null, "共享正则", -1 /* CACHED */)),
+              _cache[22] || (_cache[22] = _createElementVNode("span", null, "共享正则", -1 /* CACHED */)),
               _createVNode(_component_icon, { name: "ChevronRight" })
-            ], 8 /* PROPS */, _hoisted_41),
+            ], 8 /* PROPS */, _hoisted_38),
             _createElementVNode("button", {
               type: "button",
               onClick: $event => ($emit('navigate',{view:'uitemplates',scope:'global'}))
             }, [
               _createVNode(_component_icon, { name: "PanelsTopLeft" }),
-              _cache[25] || (_cache[25] = _createElementVNode("span", null, "共享 UI", -1 /* CACHED */)),
+              _cache[23] || (_cache[23] = _createElementVNode("span", null, "共享 UI", -1 /* CACHED */)),
               _createVNode(_component_icon, { name: "ChevronRight" })
-            ], 8 /* PROPS */, _hoisted_42)
+            ], 8 /* PROPS */, _hoisted_39)
           ]))
         : _createCommentVNode("v-if", true)
     ]))

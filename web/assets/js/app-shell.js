@@ -72,15 +72,11 @@
     const useThemePack = () => {
         const selected = ref(window.RPThemePacks.current);
         const night = ref(window.RPThemePacks.mode === 'night');
-        const mascots = ref(window.RPThemePacks.mascots);
-        const mascotsEnabled = ref(window.RPThemePacks.mascotsEnabled);
-        const sync = () => {
-            selected.value = window.RPThemePacks.current; night.value = window.RPThemePacks.mode === 'night';
-            mascots.value = window.RPThemePacks.mascots; mascotsEnabled.value = window.RPThemePacks.mascotsEnabled;
-        };
+        const sync = () => { selected.value = window.RPThemePacks.current; night.value = window.RPThemePacks.mode === 'night'; };
         window.addEventListener('rp-ui-theme-change', sync);
         onBeforeUnmount(() => window.removeEventListener('rp-ui-theme-change', sync));
-        return { selected, night, mascots, mascotsEnabled, packs: window.RPThemePacks.catalog,
+        return { selected, night, packs: window.RPThemePacks.catalog,
+            mascots: computed(() => { selected.value; return window.RPThemePacks.mascots; }),
             variant: computed(() => { selected.value; night.value; return window.RPThemePacks.variant(); }),
             announcementArt: computed(() => { selected.value; night.value;
                 return window.RPThemePacks.variant().announcement || window.RPThemePacks.asset('welcome'); }),
@@ -90,11 +86,11 @@
     const ThemeMascot = {
         props: { pose: { type: String, default: 'welcome' }, alt: { type: String, default: '陈玥' } },
         setup(props) {
-            const { selected, night, mascots } = useThemePack();
-            return { source: computed(() => {
-                selected.value; night.value;
-                return mascots.value ? window.RPThemePacks.asset(props.pose) : '';
-            }) };
+            const skin = ref(document.documentElement.dataset.uiPack + ':' + document.documentElement.dataset.uiSkin);
+            const sync = () => { skin.value = document.documentElement.dataset.uiPack + ':' + document.documentElement.dataset.uiSkin; };
+            window.addEventListener('rp-ui-theme-change', sync);
+            onBeforeUnmount(() => window.removeEventListener('rp-ui-theme-change', sync));
+            return { source: computed(() => { skin.value; return window.RPThemePacks.asset(props.pose); }) };
         },
         template: `<img v-if="source" :src="source" :alt="alt" data-rphub-no-save>`
     };
@@ -469,9 +465,9 @@
               <section class="competition-section"><h2>参赛规则</h2><ul><li v-for="rule in event.rules" :key="rule">{{rule}}</li></ul></section>
               <details v-if="event.submission" class="competition-section">
                 <summary>作品提交格式<icon name="ChevronDown"/></summary>
-                <p>邮件标题：{{event.mailSubject}}</p>
+                <p>邮件标题：【科技杯】作品名 - 作者昵称</p>
                 <pre class="competition-submission">{{event.submission}}</pre>
-                <p>作品文件需另行添加到邮件附件，填写所选赛区与作品名称。</p>
+                <p>阅读参赛须知后，在邮件中填写是否同意，并署名、填写日期。作品文件需另行添加到邮件附件。</p>
                 <a class="competition-mail" :href="event.mailto">打开投稿邮件草稿<icon name="ArrowUpRight"/></a>
               </details>
               <details v-if="event.notice" class="competition-section">
@@ -485,9 +481,8 @@
                 <ul><li v-for="example in event.examples" :key="example">{{example}}</li></ul>
               </details>
               <img :src="event.poster" :alt="event.name+'赛事海报'" class="competition-poster" loading="lazy" data-rphub-no-save>
-              <p v-if="event.sourceNotice">{{event.sourceNotice}}</p>
               <button type="button" class="competition-visit" @click="$emit('visit',event.url)">
-                <icon name="Lighthouse"/><span>{{event.visitLabel}}</span><icon name="ArrowUpRight"/>
+                <icon name="Lighthouse"/><span>前往灯塔查看赛事</span><icon name="ArrowUpRight"/>
               </button>
             </article>
           </main>`
@@ -866,7 +861,6 @@
                 accent, accentPresets, setAccentColor,
                 ...themePack, ...useCardNight(),
                 setTilt: event => window.RPGalleryMotion.set(event.target.checked),
-                setMascots: event => window.RPThemePacks.setMascots(event.target.checked),
                 selectPack: id => window.RPThemePacks.set(id),
                 version: window.RP_LOCAL_VERSION
             };
@@ -906,12 +900,6 @@
                   </label>
                 </div>
               </section>
-              <label v-if="selected!=='classic'" class="shell-form-row"><span>人物装饰</span>
-                <span class="relative inline-flex items-center cursor-pointer">
-                  <input type="checkbox" role="switch" aria-label="人物装饰" class="settings-toggle-input sr-only" :checked="mascotsEnabled" @change="setMascots">
-                  <span class="settings-toggle"></span>
-                </span>
-              </label>
               <label class="shell-form-row"><span>倾斜反光</span>
                 <span class="relative inline-flex items-center cursor-pointer">
                   <input type="checkbox" role="switch" aria-label="倾斜反光" class="settings-toggle-input sr-only" :checked="tiltEnabled" @change="setTilt">
