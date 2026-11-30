@@ -8559,6 +8559,10 @@ const app = createApp({
             }, 500);
         }, { deep: true });
 
+        // [2.9.166] 快照变量必须在 setup 作用域：2.9.164 把它写成 loadData 里的 const，
+        //   而消费它的恢复代码在 onMounted 里 ⇒ 每次启动到「载入角色记忆」都抛 ReferenceError，
+        //   loadData 已返回、__rpDataError 不会置位，欢迎页永远停在这一步。
+        let memoryBootSkipAtStart = 0;
         const loadData = async () => {
             // [rphub 2.8.101] 启动即采一条，并顺手让 getRestoreBudget() 跑一次 ——
             //   否则第一次体积分析的基线会被它自己赋值（差值恒 0），污染判据永远不生效。
@@ -8575,7 +8579,7 @@ const app = createApp({
             //   而记忆加载要到本函数末尾才判断 —— 原地再读一次就会读到自己刚写的那条，
             //   于是这一版启动一次记忆都不读、直接报「记忆读取超时已跳过」。
             //   崩溃过两次的设备（大角色卡库迁移时几乎必崩）每次启动都命中，看起来像永久坏掉。
-            const memoryBootSkipAtStart = readMemoryBootSkipCount();
+            memoryBootSkipAtStart = readMemoryBootSkipCount();
             try {
                 const attempts = Number(localStorage.getItem('rphub.bootAttempts') || 0) + 1;
                 localStorage.setItem('rphub.bootAttempts', String(attempts));
@@ -17696,6 +17700,8 @@ const app = createApp({
                     //   启动完成后在后台补读；补读成功会顺手清掉标记。
                     // [2.9.164] 用启动时快照判定，不要在这里原地再读标记（会读到本次刚写的）。
                     const restoreScopeId = getStoryBranchScopeId(char.uuid);
+                    // [2.9.166] 启动不能被记忆一个环节拖死。
+                    try {
                     if (memoryBootSkipAtStart > 0) {
                         window.__rpBootStage = '已按上次记录跳过记忆加载（后台补读中）';
                         window.__rpMemoryLoadSkipped = true;
@@ -17703,6 +17709,12 @@ const app = createApp({
                         scheduleMemoryBootRetry(restoreScopeId);
                     } else {
                         await loadCharacterMemories(restoreScopeId, ' on restore');
+                    }
+                    } catch (error) {
+                        console.error('[rphub] 启动载入角色记忆失败:', error);
+                        window.__rpMemoryLoadSkipped = true;
+                        window.__rpMemorySkipReason = 'error';
+                        window.__rpMemoryBootError = String(error && error.message || error);
                     }
                     window.__rpBootStage = '应用角色资源';
 
@@ -17733,9 +17745,14 @@ const app = createApp({
 
             if (window.__rpMemoryLoadSkipped) {
                 // [2.9.164] 两种跳过分开说：标记跳过根本没发读取，笼统说「超时」会把排查带偏。
+                if (window.__rpMemorySkipReason === 'error') {
+                    showToast('角色记忆载入失败：' + (window.__rpMemoryBootError || '未知错误')
+                        + '。聊天可正常使用，可进记忆页重试', 'error', 9000);
+                } else {
                 showToast(window.__rpMemorySkipReason === 'marker'
                     ? '上次记忆读取未完成，本次先跳过；正在后台补读，读到会自动补上'
                     : '记忆读取超过 20 秒，已先跳过；后台仍在读，读到会自动补上', 'warning', 7000);
+                }
             }
             window.__rpMemorySkipReason = '';
             if (window.__rpLocalRecoveryNotice) {
