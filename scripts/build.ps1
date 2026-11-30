@@ -1,4 +1,4 @@
-﻿param([string]$Version = '2.9.166')
+﻿param([string]$Version = '2.9.167')
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent $PSScriptRoot
 Set-Location -LiteralPath $projectRoot
@@ -10,7 +10,7 @@ $junction = Get-Item -LiteralPath $buildAlias
 if ([IO.Path]::GetFullPath($junction.Target) -ne [IO.Path]::GetFullPath($projectRoot)) {
     throw 'Build junction points to another project.'
 }
-$java = (Get-ChildItem "$buildAlias\.tools\java" -Directory | Select-Object -First 1).FullName
+$java = if ($env:RP_JAVA_HOME) { (Resolve-Path -LiteralPath $env:RP_JAVA_HOME).Path } else { (Get-ChildItem "$buildAlias\.tools\java" -Directory | Select-Object -First 1).FullName }
 $javaExe = Join-Path $java 'bin\java.exe'
 $keytool = Join-Path $java 'bin\keytool.exe'
 $signingDir = Join-Path $buildAlias '.signing'

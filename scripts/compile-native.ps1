@@ -1,6 +1,6 @@
 $ErrorActionPreference = 'Stop'
 $buildAlias = if ($env:RP_BUILD_ALIAS) { $env:RP_BUILD_ALIAS } else { Join-Path $env:USERPROFILE '.cache\rphub-local-build' }
-$java = (Get-ChildItem "$buildAlias\.tools\java" -Directory | Select-Object -First 1).FullName
+$java = if ($env:RP_JAVA_HOME) { (Resolve-Path -LiteralPath $env:RP_JAVA_HOME).Path } else { (Get-ChildItem "$buildAlias\.tools\java" -Directory | Select-Object -First 1).FullName }
 $javaExe = Join-Path $java 'bin\java.exe'
 $classes = "$buildAlias\.tools\native-classes"
 $dex = "$buildAlias\.tools\native-dex"

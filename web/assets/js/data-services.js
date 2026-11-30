@@ -9,6 +9,7 @@
     const DB_VERSION = 2;
     const LOCAL_MIRROR_KEY = '__rp_local_mirror_revision';
     const initialReads = new Map();
+    const pendingCardReads = new Map();
     let pendingMirrors = 0, mirrorFailed = false, latestMirrorRevision;
     let mainDb = null;
     let legacyDb = null;
@@ -772,6 +773,7 @@
             }
             const changed = key => {
                 initialReads.delete(key);
+                pendingCardReads.delete(key);
                 if (mirror && !mirrorRevision) {
                     mirrorRevision = crypto.randomUUID();
                     store.put(mirrorRevision, LOCAL_MIRROR_KEY);
@@ -836,13 +838,25 @@
             initialReads.delete(key);
             return value;
         }
-        try {
-            return await dbGetFrom(mainDb, key);
-        } catch (error) {
-            if (!isDatabaseClosingError(error)) throw error;
-            await reopenAfterStorageError(error);
-            return dbGetFrom(mainDb, key);
+        const read = async () => {
+            try { return await dbGetFrom(mainDb, key); }
+            catch (error) {
+                if (!isDatabaseClosingError(error)) throw error;
+                await reopenAfterStorageError(error);
+                return dbGetFrom(mainDb, key);
+            }
+        };
+        if (!isPrivateCardKey(key)) return read();
+        // Multiple embedded panels may request the full library together. Share only the
+        // pending disk read (including large cover strings), never their mutable card objects.
+        let pending = pendingCardReads.get(key);
+        if (!pending) {
+            pending = read().finally(() => {
+                if (pendingCardReads.get(key) === pending) pendingCardReads.delete(key);
+            });
+            pendingCardReads.set(key, pending);
         }
+        return cloneForStorage(await pending);
     };
 
     const dbGetWithLegacy = async (key, oldKey, options = {}) => {
