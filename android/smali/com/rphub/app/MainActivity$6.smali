@@ -1589,6 +1589,14 @@
     .annotation runtime Landroid/webkit/JavascriptInterface;
     .end annotation
 
+    if-eqz p2, :cond_rp_guard
+    iget-object v0, p0, Lcom/rphub/app/MainActivity$6;->this$0:Lcom/rphub/app/MainActivity;
+    invoke-static {v0, p1}, Lcom/rphub/app/BackupPaths;->isAllowed(Landroid/content/Context;Ljava/lang/String;)Z
+    move-result v0
+    if-eqz v0, :cond_rp_guard
+    const/4 v0, 0x0
+    return v0
+    :cond_rp_guard
     const/4 v0, 0x0
 
     if-eqz p2, :cond_0
@@ -2483,6 +2491,14 @@
     .annotation runtime Landroid/webkit/JavascriptInterface;
     .end annotation
 
+    if-eqz p2, :cond_rp_guard
+    iget-object v0, p0, Lcom/rphub/app/MainActivity$6;->this$0:Lcom/rphub/app/MainActivity;
+    invoke-static {v0, p1}, Lcom/rphub/app/BackupPaths;->isAllowed(Landroid/content/Context;Ljava/lang/String;)Z
+    move-result v0
+    if-eqz v0, :cond_rp_guard
+    const-string v0, "ERR:\u8def\u5f84\u8d8a\u754c\uff0c\u5df2\u62d2\u7edd"
+    return-object v0
+    :cond_rp_guard
     const/4 v0, 0x0
 
     if-eqz p2, :cond_0
@@ -2609,6 +2625,14 @@
     .annotation runtime Landroid/webkit/JavascriptInterface;
     .end annotation
 
+    if-eqz p2, :cond_rp_guard
+    iget-object v0, p0, Lcom/rphub/app/MainActivity$6;->this$0:Lcom/rphub/app/MainActivity;
+    invoke-static {v0, p1}, Lcom/rphub/app/BackupPaths;->isAllowed(Landroid/content/Context;Ljava/lang/String;)Z
+    move-result v0
+    if-eqz v0, :cond_rp_guard
+    const-string v0, "ERR:\u8def\u5f84\u8d8a\u754c\uff0c\u5df2\u62d2\u7edd"
+    return-object v0
+    :cond_rp_guard
     if-nez p3, :cond_0
 
     :try_start_0

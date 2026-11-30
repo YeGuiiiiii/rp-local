@@ -4956,13 +4956,14 @@ const app = createApp({
             summary: true,
             uiRuntime: true,
             tokenUsage: true,
-            localData: true
+            localData: true,
+            secrets: false
         });
         // 2.7.85：备份范围开关此前是纯 ref，不落盘 ⇒ 刷新/重启后回到全 true，
         // 用户「关掉省空间」等于没关，且无提示。改为独立键 backup_scope 持久化。
         const BACKUP_SCOPE_KEY = 'backup_scope';
         const BACKUP_SCOPE_DEFAULTS = {
-            chat: true, summary: true, uiRuntime: true, tokenUsage: true, localData: true
+            chat: true, summary: true, uiRuntime: true, tokenUsage: true, localData: true, secrets: false
         };
         // 只落合法布尔键：防止旧文件/手改文件里的多余键污染 backupScope.value。
         const normalizeBackupScope = (raw) => {
@@ -6181,7 +6182,8 @@ const app = createApp({
             { key: 'summary', label: '总结记忆' },
             { key: 'uiRuntime', label: 'UI变量' },
             { key: 'tokenUsage', label: '用量记录' },
-            { key: 'localData', label: '本地状态与偏好' }
+            { key: 'localData', label: '本地状态与偏好' },
+            { key: 'secrets', label: 'API 密钥（默认不导出）' }
         ];
         const resetBackupScope = () => {
             backupScope.value = { ...BACKUP_SCOPE_DEFAULTS };
@@ -6310,10 +6312,40 @@ const app = createApp({
             });
             if (!['committed', 'unchanged'].includes(saved.status))
                 throw saved.error || new Error('设置保存失败，请重试');
-            return { ...value, imageProviderBackup };
+            const merged = { ...value, imageProviderBackup };
+            // [2.9.165] 备份文件默认不带 API 密钥。备份经常被直接发出去排查问题，
+            // 明文 apiKey / imageGenKey 等于把账号一起发出去（2.9.164 实测一份备份含 6 个 sk- key）。
+            // 注意：上面 commitStoredValueBatch 落库的是完整 value，这里只处理导出副本。
+            if (backupScope.value.secrets) return merged;
+            const safe = { ...merged, apiKey: '', imageGenKey: '', uiTemplateApiKey: '' };
+            if (safe.apiProviderKeys && typeof safe.apiProviderKeys === 'object') {
+                safe.apiProviderKeys = Object.fromEntries(Object.keys(safe.apiProviderKeys).map(id => [id, '']));
+            }
+            delete safe.imageProviderBackup;
+            return safe;
         };
-        const withBackupSettings = (entry, value) => getStorageLogicalKey(entry.key) === 'settings'
-            ? { ...entry, value } : entry;
+        // active_tools 里还躺着 tavilyApiKey，和 settings 一起剥。
+        const stripBackupToolSecrets = (entry) => {
+            if (backupScope.value.secrets) return entry;
+            if (getStorageLogicalKey(entry.key) !== 'active_tools') return entry;
+            const scrub = tool => {
+                if (!tool || typeof tool !== 'object') return tool;
+                const next = { ...tool };
+                if (typeof next.tavilyApiKey === 'string' && next.tavilyApiKey) next.tavilyApiKey = '';
+                if (next.data && typeof next.data === 'object' && typeof next.data.tavilyApiKey === 'string' && next.data.tavilyApiKey) {
+                    next.data = { ...next.data, tavilyApiKey: '' };
+                }
+                return next;
+            };
+            const value = entry.value;
+            if (Array.isArray(value)) return { ...entry, value: value.map(scrub) };
+            if (value && typeof value === 'object' && Array.isArray(value.tools)) {
+                return { ...entry, value: { ...value, tools: value.tools.map(scrub) } };
+            }
+            return entry;
+        };
+        const withBackupSettings = (entry, value) => stripBackupToolSecrets(getStorageLogicalKey(entry.key) === 'settings'
+            ? { ...entry, value } : entry);
         const shouldIncludeBackupEntry = (entry) => {
             const logicalKey = getStorageLogicalKey(entry.key);
             // [rphub 2.9.034] 旧版自动备份快照（auto_backup_<日期>_<ts>）不再进新备份。
@@ -7523,6 +7555,42 @@ const app = createApp({
                             '校验发现：' + head + more + '。继续导入会缺少这部分数据。仍要继续吗？',
                             { confirmText: '仍然导入' });
                         if (!goOn) return;
+                    }
+
+                    // [2.9.165] 配置投毒拦截：备份的 settings 是整体覆盖，API 地址与密钥会一起被换掉。
+                    // 通用确认框只说「将覆盖对应数据」，用户无从察觉端点被改 ⇒ 把变化点单列出来再确认一次。
+                    const importedSettingsEntry = preflight.idbEntries.find(entry => getStorageLogicalKey(entry.key) === 'settings');
+                    let importedSettings = importedSettingsEntry ? importedSettingsEntry.value : null;
+                    if (typeof importedSettings === 'string') {
+                        try { importedSettings = JSON.parse(importedSettings); } catch (_) { importedSettings = null; }
+                    }
+                    if (importedSettings && typeof importedSettings === 'object') {
+                        const configNotices = [];
+                        [['apiUrl', '主 API 地址'], ['customApiUrl', '自定义 API 地址'], ['uiTemplateApiUrl', 'UI 模板 API 地址']]
+                            .forEach(pair => {
+                                const before = String(settings[pair[0]] || '').trim();
+                                const after = String(importedSettings[pair[0]] || '').trim();
+                                if (after && after !== before) configNotices.push(pair[1] + '：' + (before || '（空）') + ' → ' + after);
+                            });
+                        let secretCount = 0;
+                        ['apiKey', 'imageGenKey', 'uiTemplateApiKey'].forEach(field => {
+                            if (String(importedSettings[field] || '').trim()) secretCount += 1;
+                        });
+                        if (importedSettings.apiProviderKeys && typeof importedSettings.apiProviderKeys === 'object') {
+                            Object.values(importedSettings.apiProviderKeys).forEach(value => {
+                                if (String(value || '').trim()) secretCount += 1;
+                            });
+                        }
+                        const imageProfiles = importedSettings.imageProviderBackup && importedSettings.imageProviderBackup.profiles;
+                        if (Array.isArray(imageProfiles)) imageProfiles.forEach(profile => {
+                            if (String(profile && profile.key || '').trim()) secretCount += 1;
+                        });
+                        if (secretCount) configNotices.push('含 ' + secretCount + ' 个 API 密钥，导入后覆盖当前密钥');
+                        if (configNotices.length) {
+                            const acceptConfig = await confirmBackupTask('备份会改动 API 配置',
+                                configNotices.join('；') + '。如果这份备份来自别人，导入后你的对话可能发到对方服务器。确定继续吗？');
+                            if (!acceptConfig) { backupTask.message = '已取消，原数据未改动'; return; }
+                        }
                     }
 
                     // 配额预检：localStorage 写满时的表现是「前面几个键成功、后面静默失败」，
