@@ -8502,6 +8502,12 @@ const app = createApp({
             // [rphub 2.9.120] 启动尝试计数：走到「就绪」才清零。
             //   超时兜底依赖 setTimeout，而线程被占住时它不会准时跑（实测 25 秒都没触发），
             //   所以再加一条不依赖定时器的判据：连续第二次启动仍未就绪，就跳过记忆加载。
+            // [2.9.164] 跳过标记必须在写之前取快照。
+            //   下面那条「连续两次未就绪就写跳过标记」是在同一个启动里写的，
+            //   而记忆加载要到本函数末尾才判断 —— 原地再读一次就会读到自己刚写的那条，
+            //   于是这一版启动一次记忆都不读、直接报「记忆读取超时已跳过」。
+            //   崩溃过两次的设备（大角色卡库迁移时几乎必崩）每次启动都命中，看起来像永久坏掉。
+            const memoryBootSkipAtStart = readMemoryBootSkipCount();
             try {
                 const attempts = Number(localStorage.getItem('rphub.bootAttempts') || 0) + 1;
                 localStorage.setItem('rphub.bootAttempts', String(attempts));
@@ -16278,18 +16284,26 @@ const app = createApp({
 
         const readCharacterMemories = async (characterId, errorContext = '') => {
             // 启动、切卡和切分支共用同一超时；迟到的读取结果不能改动当前界面。
+            // [2.9.164] 超时不再丢弃这次读取：20 秒只是界面等待上限，请求照旧留在库里，
+            //   迟到返回时由 adoptLateMemories 补采用（见下）。实测这份备份记忆正文不到 1MB、
+            //   全是普通数组，正常读取是几十毫秒级 ⇒ 20 秒超时要么是主线程被别的渲染占住，
+            //   要么是读了很久才回来，两种都不该把结果扔掉再说一句「读不出来」。
+            const startedAt = Date.now();
+            const pendingRead = window.RPHubStorage.readMemoryState(characterId);
+            // 迟到分支自己带 then，这里先吃掉一个 rejection，避免未处理的 Promise 警告
+            pendingRead.catch(() => {});
             let timer = null;
             const timeout = new Promise((_, reject) => {
                 timer = setTimeout(() => reject(Object.assign(new Error('记忆读取超时'), { name: 'MemoryLoadTimeout' })), 20000);
             });
             try {
-                const memoryState = await Promise.race([window.RPHubStorage.readMemoryState(characterId), timeout]);
+                const memoryState = await Promise.race([pendingRead, timeout]);
                 const summaryMemories = numberClassicMemories(prepareClassicMemoriesForRuntime(memoryState.list));
-                return { summaryMemories, summaryLoaded: true, memoryState };
+                return { summaryMemories, summaryLoaded: true, memoryState, pendingRead: null, startedAt };
             } catch (error) {
                 if (error && error.name === 'MemoryLoadTimeout') {
-                    console.error('[rphub] 记忆读取 20 秒无响应，保留原记忆并继续' + errorContext);
-                    return { summaryMemories: [], summaryLoaded: false, memoryState: null };
+                    console.error('[rphub] 记忆读取 20 秒未返回，界面先继续，结果到达后补采用' + errorContext);
+                    return { summaryMemories: [], summaryLoaded: false, memoryState: null, pendingRead, startedAt };
                 }
                 throw error;
             } finally {
@@ -16309,11 +16323,34 @@ const app = createApp({
                 clearMemoryBootSkip();
             } else {
                 window.__rpMemoryLoadSkipped = true;
+                window.__rpMemorySkipReason = 'timeout';
                 // [2.9.163] 后台补读失败不再续记跳过标记：补读本身就是在纠这次降级，
                 //   再记一次等于把「下一次启动也跳过」续期，永远好不了。
                 if (!background) markMemoryBootSkip();
                 window.__rpBootStage = '载入角色记忆超时（已跳过）';
+                adoptLateMemories(characterId, loaded, loadEpoch);
             }
+        };
+        // [2.9.164] 迟到的记忆读取补采用：20 秒超时只是界面不等了，库里的读取还在跑。
+        //   这里挂住那一次读取，返回时若作用域没变、当前又仍未载入，就按正常路径采用，
+        //   顺便清掉跳过标记。宁可晚几秒把记忆补上，也不要整场会话空着。
+        const adoptLateMemories = (characterId, loaded, loadEpoch) => {
+            const pending = loaded && loaded.pendingRead;
+            if (!pending) return;
+            pending.then(memoryState => {
+                if (!memoryState) return;
+                if (loadEpoch !== _characterSwitchEpoch || getCurrentStoryBranchScopeId() !== characterId) return;
+                // 已经被其它路径（记忆页、后台补读）载入过，就不要用更旧的快照覆盖
+                if (_classicMemoriesLoaded && _b1MemoryState) return;
+                const summaryMemories = numberClassicMemories(prepareClassicMemoriesForRuntime(memoryState.list));
+                adoptMemoryState(memoryState, summaryMemories);
+                clearMemoryBootSkip();
+                const seconds = Math.max(1, Math.round((Date.now() - (loaded.startedAt || Date.now())) / 1000));
+                console.warn('[rphub] 记忆读取迟到 ' + seconds + ' 秒，已补采用');
+                showToast('记忆读取较慢（' + seconds + ' 秒），已补载入', 'info', 6000);
+            }, error => {
+                console.warn('[rphub] 迟到的记忆读取失败:', error);
+            });
         };
         // [2.9.163] 按上次记录跳过记忆加载的那一次启动，必须在后台补读。
         //   旧实现跳过即结束，本次会话记忆恒为空，且不会自己恢复。
@@ -17589,11 +17626,12 @@ const app = createApp({
                     window.__rpBootStage = '载入角色记忆';
                     // [2.9.163] 跳过只压过这一轮阻塞加载（上一次已证明读不出来，别把欢迎页再拖 20 秒），
                     //   启动完成后在后台补读；补读成功会顺手清掉标记。
-                    const memoryBootSkipTimes = readMemoryBootSkipCount();
+                    // [2.9.164] 用启动时快照判定，不要在这里原地再读标记（会读到本次刚写的）。
                     const restoreScopeId = getStoryBranchScopeId(char.uuid);
-                    if (memoryBootSkipTimes > 0) {
+                    if (memoryBootSkipAtStart > 0) {
                         window.__rpBootStage = '已按上次记录跳过记忆加载（后台补读中）';
                         window.__rpMemoryLoadSkipped = true;
+                        window.__rpMemorySkipReason = 'marker';
                         scheduleMemoryBootRetry(restoreScopeId);
                     } else {
                         await loadCharacterMemories(restoreScopeId, ' on restore');
@@ -17626,8 +17664,12 @@ const app = createApp({
             try { localStorage.setItem('rphub.bootAttempts', '0'); } catch (_) {}
 
             if (window.__rpMemoryLoadSkipped) {
-                showToast('记忆读取超时已跳过，聊天与角色卡正常可用；可到「记忆工具」重试', 'warning', 7000);
+                // [2.9.164] 两种跳过分开说：标记跳过根本没发读取，笼统说「超时」会把排查带偏。
+                showToast(window.__rpMemorySkipReason === 'marker'
+                    ? '上次记忆读取未完成，本次先跳过；正在后台补读，读到会自动补上'
+                    : '记忆读取超过 20 秒，已先跳过；后台仍在读，读到会自动补上', 'warning', 7000);
             }
+            window.__rpMemorySkipReason = '';
             if (window.__rpLocalRecoveryNotice) {
                 const notice = window.__rpLocalRecoveryNotice;
                 delete window.__rpLocalRecoveryNotice;
