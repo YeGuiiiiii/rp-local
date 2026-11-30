@@ -5754,6 +5754,30 @@ const app = createApp({
             window.RPHubStorage.setWritesPaused(false);
             window.RPLocalStore?.setWebWritesPaused(false);
         };
+        // [2.9.163] 导入 / 还原写完之后，当场把旧版「角色卡整包数组」拆成目录 + 逐卡记录。
+        //   数据：旧备份里 rp_hub_characters 是一个巨型数组（实测 173MB / 205MB 包），
+        //   只有启动路径上的 readCharacterDirectory() 会把它拆开 —— stageEntries + apply，
+        //   逐张卡生成封面预览并写逐卡记录，几十秒级。
+        //   而启动顺序是「角色卡目录 → 设置 → 聊天 → 记忆」，这段整理挡住了记忆加载，
+        //   记忆读取 20 秒超时就写永久跳过标记（见本版 A 的修复）。
+        //   在这里先拆完，下次启动读到的已经是目录，启动路径不再做迁移。
+        //   失败不算导入失败：库已经写成功，留给下次启动按旧路径迁移即可。
+        const normalizeImportedCharacterLibrary = async (setDetail) => {
+            const report = typeof setDetail === 'function' ? setDetail : () => {};
+            // 刻意不 resumeBackupWrites()：写入保持暂停，否则内存里那份「导入前的角色卡库」
+            // 会在整理这几分钟里被防抖保存写回去，正好盖掉刚导入的目录。
+            // readCharacterDirectory 内部自己会捕获并还原暂停状态，不受影响。
+            try {
+                const cards = await window.RPHubStorage.readCharacterDirectory();
+                const count = Array.isArray(cards) ? cards.length : 0;
+                report('角色卡目录已整理（' + count + ' 张）');
+                return count;
+            } catch (error) {
+                console.warn('[rphub] 导入后整理角色卡目录未完成，下次启动仍会迁移:', error);
+                report('角色卡目录将在下次启动时整理');
+                return -1;
+            }
+        };
         const readLocalBackupJson = async (bridge, record) => {
             const sizeBytes = Number(record?.sizeBytes || 0);
             const reader = typeof window.RPLocalFiles?.prepareBackupFileRead === 'function'
@@ -5886,6 +5910,8 @@ const app = createApp({
                 });
 
                 await restoreCompanionDatabases(pack.extraDatabases);
+                // [2.9.163] 目录整理必须留在这一次流程里，见 normalizeImportedCharacterLibrary。
+                await normalizeImportedCharacterLibrary(message => showToast(message, 'info'));
                 showToast('数据还原成功，正在刷新应用', 'success');
                 // 必须在 reload 之前落盘，否则这次读数就丢了
                 restorePeakDone(true);
@@ -7613,6 +7639,10 @@ const app = createApp({
                         databaseCommitted = true;
 
                         await restoreCompanionDatabases(pack.extraDatabases);
+                        // [2.9.163] 同上：导入完成、reload 之前把角色卡目录整理好。
+                        backupTask.message = '正在整理角色卡目录（大包需数分钟，请勿离开本页）';
+                        backupTask.detail = '把旧版整包数组拆成逐卡记录，只做一次';
+                        await normalizeImportedCharacterLibrary(detail => { backupTask.detail = detail; });
                     } catch (writeError) {
                         const rollbackFailed = storageTouched ? rollbackWebStorage(webStorageSnapshot) : [];
                         if (!databaseCommitted) resumeBackupWrites();
@@ -8089,6 +8119,42 @@ const app = createApp({
         const summarySourceKey = memory => memory && memory.id ? 'id:' + String(memory.id)
             : 't:' + Number(memory.turn || memory.turnEnd || 0) + '#' + String(memory.summary || '').slice(0, 64);
         const memoryOperationError = (name, message, details = {}) => Object.assign(new Error(message), { name, ...details });
+        // [2.9.163] 记忆加载超时只作临时降级，不再写永久跳过标记。
+        //   旧实现：readCharacterMemories 20 秒超时 → localStorage['rphub.memoryBootSkip']='1'，
+        //   之后每次启动都直接跳过记忆加载，而跳过分支本身不会再尝试读取；
+        //   于是「一次超时」变成「永远读不到记忆」，只能手动进记忆页触发一次成功读取才解除。
+        //   另外 2.9.120 那条「连续两次启动未就绪就跳过记忆」也是直接写裸 '1'，
+        //   开机慢一点（例如大角色卡库迁移）就会顺手把记忆永久关掉。
+        //   新实现：标记带写入时间与连续次数，10 分钟内才生效，最多压制 3 次启动；
+        //   被压制的那次启动仍会在后台补读两次，读成功后立即清除标记。
+        const MEMORY_BOOT_SKIP_KEY = 'rphub.memoryBootSkip';
+        const MEMORY_BOOT_SKIP_TTL = 10 * 60 * 1000;
+        const MEMORY_BOOT_SKIP_MAX = 3;
+        const readMemoryBootSkipCount = () => {
+            try {
+                const raw = localStorage.getItem(MEMORY_BOOT_SKIP_KEY);
+                if (!raw || raw === '0') return 0;
+                // 旧版本写入的裸 '1' 没有时间戳，无法判断多久以前，按「已过期」处理：
+                // 宁可多试一次阻塞加载，也不让记忆永久读不到。
+                if (raw === '1') { localStorage.removeItem(MEMORY_BOOT_SKIP_KEY); return 0; }
+                const parsed = JSON.parse(raw);
+                const at = Number(parsed && parsed.at) || 0;
+                if (!at || Date.now() - at > MEMORY_BOOT_SKIP_TTL) {
+                    localStorage.removeItem(MEMORY_BOOT_SKIP_KEY);
+                    return 0;
+                }
+                return Math.max(1, Math.min(MEMORY_BOOT_SKIP_MAX, Number(parsed.times) || 1));
+            } catch (_) { return 0; }
+        };
+        const markMemoryBootSkip = () => {
+            try {
+                const times = Math.min(MEMORY_BOOT_SKIP_MAX, readMemoryBootSkipCount() + 1);
+                localStorage.setItem(MEMORY_BOOT_SKIP_KEY, JSON.stringify({ at: Date.now(), times }));
+            } catch (_) {}
+        };
+        const clearMemoryBootSkip = () => {
+            try { localStorage.removeItem(MEMORY_BOOT_SKIP_KEY); } catch (_) {}
+        };
         const adoptMemoryState = (state, runtimeList = null) => {
             if (!state || state.scopeId !== getCurrentStoryBranchScopeId()) throw memoryOperationError('MemoryScopeError', '加载作用域已变化');
             const list = runtimeList || numberClassicMemories(prepareClassicMemoriesForRuntime(state.list));
@@ -8098,7 +8164,7 @@ const app = createApp({
             _classicMemoriesLoaded = true;
             Object.assign(classicMemoryLoad, { status: 'ready', error: '' });
             window.__rpMemoryLoadSkipped = false;
-            try { localStorage.removeItem('rphub.memoryBootSkip'); } catch (_) {}
+            clearMemoryBootSkip();
         };
         const adoptCharacterMemories = (loaded, notify = true) => {
             if (loaded.memoryState) {
@@ -8439,7 +8505,8 @@ const app = createApp({
             try {
                 const attempts = Number(localStorage.getItem('rphub.bootAttempts') || 0) + 1;
                 localStorage.setItem('rphub.bootAttempts', String(attempts));
-                if (attempts >= 2) localStorage.setItem('rphub.memoryBootSkip', '1');
+                // [2.9.163] 不再写裸 '1'（永久跳过），改为带时间戳、会过期的标记。
+                if (attempts >= 2) markMemoryBootSkip();
             } catch (_) {}
             window.__rpBootStage = '打开数据库';
             try {
@@ -16230,7 +16297,7 @@ const app = createApp({
             }
         };
 
-        const loadCharacterMemories = async (characterId, errorContext = '') => {
+        const loadCharacterMemories = async (characterId, errorContext = '', { background = false } = {}) => {
             const loadEpoch = _characterSwitchEpoch;
             _classicMemoriesLoaded = false;
             const loaded = await readCharacterMemories(characterId, errorContext);
@@ -16239,12 +16306,37 @@ const app = createApp({
             }
             adoptCharacterMemories(loaded, false);
             if (loaded.summaryLoaded) {
-                try { localStorage.removeItem('rphub.memoryBootSkip'); } catch (_) {}
+                clearMemoryBootSkip();
             } else {
                 window.__rpMemoryLoadSkipped = true;
-                try { localStorage.setItem('rphub.memoryBootSkip', '1'); } catch (_) {}
+                // [2.9.163] 后台补读失败不再续记跳过标记：补读本身就是在纠这次降级，
+                //   再记一次等于把「下一次启动也跳过」续期，永远好不了。
+                if (!background) markMemoryBootSkip();
                 window.__rpBootStage = '载入角色记忆超时（已跳过）';
             }
+        };
+        // [2.9.163] 按上次记录跳过记忆加载的那一次启动，必须在后台补读。
+        //   旧实现跳过即结束，本次会话记忆恒为空，且不会自己恢复。
+        let memoryBootRetryTimer = null;
+        const scheduleMemoryBootRetry = (scopeId) => {
+            if (!scopeId) return;
+            if (memoryBootRetryTimer) { clearTimeout(memoryBootRetryTimer); memoryBootRetryTimer = null; }
+            const delays = [8000, 20000];
+            const attempt = index => {
+                if (index >= delays.length) return;
+                memoryBootRetryTimer = setTimeout(async () => {
+                    memoryBootRetryTimer = null;
+                    // 已经切卡 / 切分支：交给正常加载路径，迟到的结果不许改动当前界面
+                    if (getCurrentStoryBranchScopeId() !== scopeId) return;
+                    try {
+                        await loadCharacterMemories(scopeId, ' on boot retry #' + (index + 1), { background: true });
+                    } catch (error) {
+                        console.warn('[rphub] 记忆后台补读失败:', error);
+                    }
+                    if (!_classicMemoriesLoaded && getCurrentStoryBranchScopeId() === scopeId) attempt(index + 1);
+                }, delays[index]);
+            };
+            attempt(0);
         };
 
         let memoryRecovery = null;
@@ -17495,13 +17587,16 @@ const app = createApp({
                     else recentGenerationTimes.value = [];
 
                     window.__rpBootStage = '载入角色记忆';
-                    let skipMemoryThisBoot = false;
-                    try { skipMemoryThisBoot = localStorage.getItem('rphub.memoryBootSkip') === '1'; } catch (_) {}
-                    if (skipMemoryThisBoot) {
-                        window.__rpBootStage = '已按上次记录跳过记忆加载';
+                    // [2.9.163] 跳过只压过这一轮阻塞加载（上一次已证明读不出来，别把欢迎页再拖 20 秒），
+                    //   启动完成后在后台补读；补读成功会顺手清掉标记。
+                    const memoryBootSkipTimes = readMemoryBootSkipCount();
+                    const restoreScopeId = getStoryBranchScopeId(char.uuid);
+                    if (memoryBootSkipTimes > 0) {
+                        window.__rpBootStage = '已按上次记录跳过记忆加载（后台补读中）';
                         window.__rpMemoryLoadSkipped = true;
+                        scheduleMemoryBootRetry(restoreScopeId);
                     } else {
-                        await loadCharacterMemories(getStoryBranchScopeId(char.uuid), ' on restore');
+                        await loadCharacterMemories(restoreScopeId, ' on restore');
                     }
                     window.__rpBootStage = '应用角色资源';
 
