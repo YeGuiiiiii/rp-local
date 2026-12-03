@@ -2997,6 +2997,25 @@
     return v0
 .end method
 
+.method public static intercept(Landroid/content/Context;Ljava/lang/String;)Landroid/webkit/WebResourceResponse;
+    .locals 1
+
+    invoke-static {p0, p1}, Lcom/rphub/app/LocalAssets;->intercept(Landroid/content/Context;Ljava/lang/String;)Landroid/webkit/WebResourceResponse;
+
+    move-result-object v0
+
+    if-eqz v0, :cond_0
+
+    return-object v0
+
+    :cond_0
+    invoke-static {p0, p1}, Lcom/rphub/app/PatchEngine;->interceptRemote(Landroid/content/Context;Ljava/lang/String;)Landroid/webkit/WebResourceResponse;
+
+    move-result-object v0
+
+    return-object v0
+.end method
+
 .method private static interceptRemote(Landroid/content/Context;Ljava/lang/String;)Landroid/webkit/WebResourceResponse;
     .locals 9
 
@@ -4904,6 +4923,7 @@
 
 .method public static declared-synchronized load(Landroid/content/Context;)V
     .locals 0
+
     return-void
 .end method
 
@@ -7264,6 +7284,7 @@
 
 .method private static scheduleRefresh(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;)V
     .locals 0
+
     return-void
 .end method
 
@@ -8428,16 +8449,4 @@
 
     :goto_2
     return-void
-.end method
-
-.method public static intercept(Landroid/content/Context;Ljava/lang/String;)Landroid/webkit/WebResourceResponse;
-    .locals 1
-    invoke-static {p0, p1}, Lcom/rphub/app/LocalAssets;->intercept(Landroid/content/Context;Ljava/lang/String;)Landroid/webkit/WebResourceResponse;
-    move-result-object v0
-    if-eqz v0, :remote
-    return-object v0
-    :remote
-    invoke-static {p0, p1}, Lcom/rphub/app/PatchEngine;->interceptRemote(Landroid/content/Context;Ljava/lang/String;)Landroid/webkit/WebResourceResponse;
-    move-result-object v0
-    return-object v0
 .end method

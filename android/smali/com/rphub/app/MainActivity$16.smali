@@ -46,3 +46,15 @@
 
     return-void
 .end method
+
+.method public onRenderProcessGone(Landroid/webkit/WebView;Landroid/webkit/RenderProcessGoneDetail;)Z
+    .locals 1
+
+    iget-object v0, p0, Lcom/rphub/app/MainActivity$16;->this$0:Lcom/rphub/app/MainActivity;
+
+    invoke-virtual {v0, p1}, Lcom/rphub/app/MainActivity;->detachLighthouseRenderer(Landroid/webkit/WebView;)V
+
+    const/4 v0, 0x1
+
+    return v0
+.end method

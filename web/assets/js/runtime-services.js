@@ -804,7 +804,8 @@
             '.sidebar-watermark-seq > span{display:inline-block;opacity:0;',
             'transform:translateY(3px);transition:opacity ' + FADE_MS + 'ms ease, transform ' + FADE_MS + 'ms ease;}',
             '.sidebar-watermark-seq > span.rphub-wm-on{opacity:1;transform:translateY(0);}',
-            '.sidebar-watermark-seq > span.rphub-wm-out{opacity:0;transform:translateY(-3px);}'
+            '.sidebar-watermark-seq > span.rphub-wm-out{opacity:0;transform:translateY(-3px);}',
+            '.sidebar-watermark-seq.rphub-wm-static > span{transition:none !important;}'
         ].join('');
         (document.head || document.documentElement).appendChild(style);
     };
@@ -864,12 +865,31 @@
         if (!container) return;
         injectStyle();
         buildSequence(container);
-        // 官网把侧栏从 .app-sidebar + .mobile-sidebar-open 改成了 Vue 组件
-        // <app-navigation> 的 #app-navigation-panel，打开时挂载、关闭时卸载。
-        // 因此「面板出现在 DOM 里」本身就是打开信号，直接播放逐字水印动画。
-        if (!sidebar.__rphubWmPlayed) {
-            sidebar.__rphubWmPlayed = true;
-            playSequence(container);
+        // 抽屉从 2.9.176 起常驻 DOM，打开只给外层加 .is-open。
+        // 不能再把“面板出现”当打开信号，否则水印会在隐藏状态播完一次。
+        const layer = sidebar.closest('.app-navigation-layer');
+        const open = layer ? layer.classList.contains('is-open') : true;
+        const deck = document.body.classList.contains('rphub-character-deck');
+        container.classList.toggle('rphub-wm-static', deck);
+        if (open && !sidebar.__rphubWmOpen) {
+            sidebar.__rphubWmOpen = true;
+            clearTimers(container);
+            if (deck) {
+                // 叠卡布局不做逐字 opacity/transform，避免打开抽屉时顶部文字区
+                // 连续重绘造成轻微闪动；完整水印直接显示。
+                (container.__rphubSpans || []).forEach(span => {
+                    span.classList.remove('rphub-wm-out');
+                    span.classList.add('rphub-wm-on');
+                });
+            } else {
+                playSequence(container);
+            }
+        } else if (!open && sidebar.__rphubWmOpen) {
+            sidebar.__rphubWmOpen = false;
+            clearTimers(container);
+            (container.__rphubSpans || []).forEach(span => {
+                span.classList.remove('rphub-wm-on', 'rphub-wm-out');
+            });
         }
     };
 
@@ -883,11 +903,13 @@
             let wmTimer = null;
             const observer = new MutationObserver(() => {
                 if (wmTimer) return;
-                wmTimer = setTimeout(() => { wmTimer = null; scan(); }, 150);
+                wmTimer = setTimeout(() => { wmTimer = null; scan(); }, 60);
             });
             observer.observe(document.body, {
                 childList: true,
-                subtree: true
+                subtree: true,
+                attributes: true,
+                attributeFilter: ['class']
             });
         } catch (error) {
         }

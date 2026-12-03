@@ -106,6 +106,52 @@
 @keyframes shell-dock-select { 45% { transform: translateY(-2px); } }
 .shell-online-mask, .shell-menu-mask { position: fixed; inset: 0; z-index: 80; background: #1c222b30; display: flex; align-items: center; justify-content: center; padding: 16px; }
 .shell-menu-mask { backdrop-filter: blur(5px); }
+/* 叠卡布局的 3D 变换与逐卡 filter 会让 Android WebView 在目录遮罩模糊时漏绘菜单；
+   这里只降遮罩为纯半透明底色，网格布局仍保留原模糊。 */
+body.rphub-character-deck .shell-menu-mask { -webkit-backdrop-filter: none; backdrop-filter: none; background: #1c222b66; }
+/* 经典布局的导航抽屉是实际闪烁点：面板和每个菜单项都有独立的 backdrop-filter。
+   叠卡背景合成成本高时，菜单项补齐动画结束会触发重合成，玻璃底与文字分层掉帧。
+   这里在叠卡模式下把抽屉改为不透明底色，并彻底移除两层模糊；网格布局不受影响。 */
+body.rphub-character-deck .app-navigation-panel {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  background: var(--c-surface, #fff) !important;
+  background-image: none !important;
+}
+body.rphub-character-deck .app-navigation-item {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+/* 2026-12-03 真机：面板改成启动时预挂载、打开只切 is-open 后，首帧不再现场新建，
+   闪帧消失。保留较轻的展开动画和菜单项级联，但不再使用 Vue 的 560ms 位移过渡，
+   避免图层在动画尾端集中销毁。 */
+@keyframes deck-nav-panel-in {
+  from { transform: translateY(-7px) scale(.985); }
+  to { transform: translateY(0) scale(1); }
+}
+@keyframes deck-nav-item-in {
+  from { opacity: .82; transform: translate3d(0, 6px, 0); }
+  to { opacity: 1; transform: none; }
+}
+body.rphub-character-deck .app-navigation-layer.is-open .app-navigation-panel {
+  animation: deck-nav-panel-in 180ms var(--ease-out) both;
+}
+body.rphub-character-deck .app-navigation-layer.is-open :is(.app-navigation-item, .app-navigation-section h3, .app-navigation-user) {
+  animation: deck-nav-item-in 180ms var(--ease-out) backwards;
+  animation-delay: calc(20ms + var(--i, 0) * 7ms);
+}
+@media (prefers-reduced-motion: reduce) {
+  body.rphub-character-deck .app-navigation-layer.is-open .app-navigation-panel,
+  body.rphub-character-deck .app-navigation-layer.is-open :is(.app-navigation-item, .app-navigation-section h3, .app-navigation-user) {
+    animation: none !important;
+  }
+}
+.backup-reminder-note { margin: 4px 0 18px !important; }
+.backup-browser { margin-top: 16px; padding-top: 8px; border-top: 1px solid var(--shell-line); }
+.backup-browser-tools { min-height: 52px; }
+.backup-browser .backup-button { margin: 8px 0 12px; }
+.backup-browser-rules { margin-top: 16px; }
 .shell-online-mask { padding: 0; background: #141116a8; touch-action: none; }
 .shell-online-wheel, .shell-online-dismiss { position: absolute; inset: 0; }
 .shell-online-choice {

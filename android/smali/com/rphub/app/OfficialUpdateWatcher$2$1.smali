@@ -49,6 +49,16 @@
 
     .line 284
     :try_start_0
+    iget-object p1, p0, Lcom/rphub/app/OfficialUpdateWatcher$2$1;->val$webView:Landroid/webkit/WebView;
+
+    if-eqz p1, :cond_0
+
+    invoke-virtual {p1}, Landroid/webkit/WebView;->getParent()Landroid/view/ViewParent;
+
+    move-result-object p1
+
+    if-eqz p1, :cond_0
+
     iget-object p1, p0, Lcom/rphub/app/OfficialUpdateWatcher$2$1;->val$app:Landroid/content/Context;
 
     invoke-static {p1}, Lcom/rphub/app/PatchEngine;->clearPatchCache(Landroid/content/Context;)V

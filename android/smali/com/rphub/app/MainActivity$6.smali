@@ -19,17 +19,6 @@
 
 
 # direct methods
-.method public copyText(Ljava/lang/String;)Z
-    .locals 1
-    .annotation runtime Landroid/webkit/JavascriptInterface;
-    .end annotation
-
-    iget-object v0, p0, Lcom/rphub/app/MainActivity$6;->this$0:Lcom/rphub/app/MainActivity;
-    invoke-static {v0, p1}, Lcom/rphub/app/WebViewSupport;->copyText(Landroid/content/Context;Ljava/lang/String;)Z
-    move-result v0
-    return v0
-.end method
-
 .method constructor <init>(Lcom/rphub/app/MainActivity;)V
     .locals 0
 
@@ -608,16 +597,27 @@
 
 .method private openDownloadsWriteTarget(Ljava/lang/String;Ljava/lang/String;)Lcom/rphub/app/MainActivity$BackupWriteSession;
     .locals 6
+
     iget-object v0, p0, Lcom/rphub/app/MainActivity$6;->this$0:Lcom/rphub/app/MainActivity;
+
     sget-object v1, Lcom/rphub/app/DownloadFiles;->BACKUPS:Ljava/lang/String;
+
     invoke-static {v0, p1, p2, v1}, Lcom/rphub/app/DownloadFiles;->open(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lcom/rphub/app/DownloadFiles$Target;
+
     move-result-object v5
+
     new-instance v0, Lcom/rphub/app/MainActivity$BackupWriteSession;
+
     iget-object v1, v5, Lcom/rphub/app/DownloadFiles$Target;->output:Ljava/io/OutputStream;
+
     iget-object v2, v5, Lcom/rphub/app/DownloadFiles$Target;->file:Ljava/io/File;
+
     iget-object v3, v5, Lcom/rphub/app/DownloadFiles$Target;->uri:Landroid/net/Uri;
+
     move-object v4, p2
+
     invoke-direct {v0, v1, v2, v3, v4}, Lcom/rphub/app/MainActivity$BackupWriteSession;-><init>(Ljava/io/OutputStream;Ljava/io/File;Landroid/net/Uri;Ljava/lang/String;)V
+
     return-object v0
 .end method
 
@@ -1268,6 +1268,20 @@
     return-void
 .end method
 
+.method public copyText(Ljava/lang/String;)Z
+    .locals 1
+    .annotation runtime Landroid/webkit/JavascriptInterface;
+    .end annotation
+
+    iget-object v0, p0, Lcom/rphub/app/MainActivity$6;->this$0:Lcom/rphub/app/MainActivity;
+
+    invoke-static {v0, p1}, Lcom/rphub/app/WebViewSupport;->copyText(Landroid/content/Context;Ljava/lang/String;)Z
+
+    move-result v0
+
+    return v0
+.end method
+
 .method public createBackupFile(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
     .locals 3
     .annotation runtime Landroid/webkit/JavascriptInterface;
@@ -1589,17 +1603,24 @@
     .annotation runtime Landroid/webkit/JavascriptInterface;
     .end annotation
 
-    if-eqz p2, :cond_rp_guard
+    if-eqz p2, :cond_0
+
     iget-object v0, p0, Lcom/rphub/app/MainActivity$6;->this$0:Lcom/rphub/app/MainActivity;
+
     invoke-static {v0, p1}, Lcom/rphub/app/BackupPaths;->isAllowed(Landroid/content/Context;Ljava/lang/String;)Z
+
     move-result v0
-    if-eqz v0, :cond_rp_guard
-    const/4 v0, 0x0
-    return v0
-    :cond_rp_guard
+
+    if-eqz v0, :cond_0
+
     const/4 v0, 0x0
 
-    if-eqz p2, :cond_0
+    return v0
+
+    :cond_0
+    const/4 v0, 0x0
+
+    if-eqz p2, :cond_1
 
     .line 1015
     :try_start_0
@@ -1607,7 +1628,7 @@
 
     move-result-object p2
 
-    if-eqz p2, :cond_1
+    if-eqz p2, :cond_2
 
     .line 1016
     invoke-virtual {p2}, Ljava/lang/String;->trim()Ljava/lang/String;
@@ -1618,7 +1639,7 @@
 
     move-result v1
 
-    if-nez v1, :cond_1
+    if-nez v1, :cond_2
 
     .line 1017
     invoke-virtual {p2}, Ljava/lang/String;->trim()Ljava/lang/String;
@@ -1648,7 +1669,7 @@
     return p1
 
     .line 1022
-    :cond_0
+    :cond_1
     new-instance p2, Ljava/io/File;
 
     invoke-direct {p2, p1}, Ljava/io/File;-><init>(Ljava/lang/String;)V
@@ -1658,7 +1679,7 @@
 
     move-result p1
 
-    if-eqz p1, :cond_1
+    if-eqz p1, :cond_2
 
     invoke-virtual {p2}, Ljava/io/File;->delete()Z
 
@@ -1668,7 +1689,7 @@
 
     return p1
 
-    :cond_1
+    :cond_2
     return v0
 
     :catchall_0
@@ -1702,55 +1723,95 @@
     .locals 5
     .annotation runtime Landroid/webkit/JavascriptInterface;
     .end annotation
+
     iget-object v0, p0, Lcom/rphub/app/MainActivity$6;->this$0:Lcom/rphub/app/MainActivity;
+
     invoke-static {v0}, Lcom/rphub/app/MainActivity;->access$21(Lcom/rphub/app/MainActivity;)Ljava/util/HashMap;
+
     move-result-object v0
+
     monitor-enter v0
-    :lock_start
+
+    :try_start_0
     invoke-virtual {v0, p1}, Ljava/util/HashMap;->remove(Ljava/lang/Object;)Ljava/lang/Object;
+
     move-result-object p1
+
     check-cast p1, Lcom/rphub/app/MainActivity$BackupWriteSession;
+
     monitor-exit v0
-    :lock_end
-    .catchall {:lock_start .. :lock_end} :lock_failed
-    if-nez p1, :finish
-    const-string v0, "ERR:备份写入会话不存在"
+    :try_end_0
+    .catchall {:try_start_0 .. :try_end_0} :catchall_0
+
+    if-nez p1, :cond_0
+
+    const-string v0, "ERR:\u5907\u4efd\u5199\u5165\u4f1a\u8bdd\u4e0d\u5b58\u5728"
+
     return-object v0
-    :finish
-    :try_start
+
+    :cond_0
+    :try_start_1
     iget-object v4, p1, Lcom/rphub/app/MainActivity$BackupWriteSession;->scanMime:Ljava/lang/String;
-    if-eqz v4, :other_folder
+
+    if-eqz v4, :cond_1
+
     iget-object v0, p0, Lcom/rphub/app/MainActivity$6;->this$0:Lcom/rphub/app/MainActivity;
+
     iget-object v1, p1, Lcom/rphub/app/MainActivity$BackupWriteSession;->output:Ljava/io/OutputStream;
+
     iget-object v2, p1, Lcom/rphub/app/MainActivity$BackupWriteSession;->targetFile:Ljava/io/File;
+
     iget-object v3, p1, Lcom/rphub/app/MainActivity$BackupWriteSession;->targetUri:Landroid/net/Uri;
+
     invoke-static {v0, v1, v2, v3, v4}, Lcom/rphub/app/DownloadFiles;->finish(Landroid/content/Context;Ljava/io/OutputStream;Ljava/io/File;Landroid/net/Uri;Ljava/lang/String;)Ljava/lang/String;
+
     move-result-object v0
+
     const-string v1, "OK:"
+
     invoke-virtual {v1, v0}, Ljava/lang/String;->concat(Ljava/lang/String;)Ljava/lang/String;
+
     move-result-object v0
+
     return-object v0
-    :other_folder
+
+    :cond_1
     iget-object v0, p1, Lcom/rphub/app/MainActivity$BackupWriteSession;->output:Ljava/io/OutputStream;
+
     invoke-virtual {v0}, Ljava/io/OutputStream;->flush()V
+
     invoke-virtual {v0}, Ljava/io/OutputStream;->close()V
+
     const-string v0, "OK"
-    :try_end
-    .catch Ljava/lang/Exception; {:try_start .. :try_end} :failed
+    :try_end_1
+    .catch Ljava/lang/Exception; {:try_start_1 .. :try_end_1} :catch_0
+
     return-object v0
-    :failed
+
+    :catch_0
     move-exception v0
+
     iget-object v1, p0, Lcom/rphub/app/MainActivity$6;->this$0:Lcom/rphub/app/MainActivity;
+
     invoke-static {v1, p1}, Lcom/rphub/app/MainActivity;->access$22(Lcom/rphub/app/MainActivity;Lcom/rphub/app/MainActivity$BackupWriteSession;)V
+
     invoke-virtual {v0}, Ljava/lang/Exception;->getMessage()Ljava/lang/String;
+
     move-result-object v0
+
     const-string v1, "ERR:"
+
     invoke-virtual {v1, v0}, Ljava/lang/String;->concat(Ljava/lang/String;)Ljava/lang/String;
+
     move-result-object v0
+
     return-object v0
-    :lock_failed
+
+    :catchall_0
     move-exception p1
+
     monitor-exit v0
+
     throw p1
 .end method
 
@@ -2491,17 +2552,24 @@
     .annotation runtime Landroid/webkit/JavascriptInterface;
     .end annotation
 
-    if-eqz p2, :cond_rp_guard
+    if-eqz p2, :cond_0
+
     iget-object v0, p0, Lcom/rphub/app/MainActivity$6;->this$0:Lcom/rphub/app/MainActivity;
+
     invoke-static {v0, p1}, Lcom/rphub/app/BackupPaths;->isAllowed(Landroid/content/Context;Ljava/lang/String;)Z
+
     move-result v0
-    if-eqz v0, :cond_rp_guard
+
+    if-eqz v0, :cond_0
+
     const-string v0, "ERR:\u8def\u5f84\u8d8a\u754c\uff0c\u5df2\u62d2\u7edd"
+
     return-object v0
-    :cond_rp_guard
+
+    :cond_0
     const/4 v0, 0x0
 
-    if-eqz p2, :cond_0
+    if-eqz p2, :cond_1
 
     .line 1076
     :try_start_0
@@ -2509,7 +2577,7 @@
 
     move-result-object p2
 
-    if-eqz p2, :cond_1
+    if-eqz p2, :cond_2
 
     .line 1077
     invoke-virtual {p2}, Ljava/lang/String;->trim()Ljava/lang/String;
@@ -2520,7 +2588,7 @@
 
     move-result v1
 
-    if-nez v1, :cond_1
+    if-nez v1, :cond_2
 
     .line 1078
     invoke-virtual {p2}, Ljava/lang/String;->trim()Ljava/lang/String;
@@ -2550,7 +2618,7 @@
     goto :goto_0
 
     .line 1083
-    :cond_0
+    :cond_1
     new-instance p2, Ljava/io/File;
 
     invoke-direct {p2, p1}, Ljava/io/File;-><init>(Ljava/lang/String;)V
@@ -2560,7 +2628,7 @@
 
     move-result p1
 
-    if-eqz p1, :cond_1
+    if-eqz p1, :cond_2
 
     new-instance v0, Ljava/io/FileInputStream;
 
@@ -2568,16 +2636,16 @@
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_0
 
-    :cond_1
+    :cond_2
     :goto_0
-    if-nez v0, :cond_2
+    if-nez v0, :cond_3
 
     const-string p1, "ERR:\u65e0\u6cd5\u6253\u5f00\u6587\u4ef6"
 
     return-object p1
 
     .line 1087
-    :cond_2
+    :cond_3
     :try_start_1
     invoke-direct {p0, v0}, Lcom/rphub/app/MainActivity$6;->readBytes(Ljava/io/InputStream;)[B
 
@@ -2625,15 +2693,22 @@
     .annotation runtime Landroid/webkit/JavascriptInterface;
     .end annotation
 
-    if-eqz p2, :cond_rp_guard
+    if-eqz p2, :cond_0
+
     iget-object v0, p0, Lcom/rphub/app/MainActivity$6;->this$0:Lcom/rphub/app/MainActivity;
+
     invoke-static {v0, p1}, Lcom/rphub/app/BackupPaths;->isAllowed(Landroid/content/Context;Ljava/lang/String;)Z
+
     move-result v0
-    if-eqz v0, :cond_rp_guard
+
+    if-eqz v0, :cond_0
+
     const-string v0, "ERR:\u8def\u5f84\u8d8a\u754c\uff0c\u5df2\u62d2\u7edd"
+
     return-object v0
-    :cond_rp_guard
-    if-nez p3, :cond_0
+
+    :cond_0
+    if-nez p3, :cond_1
 
     :try_start_0
     const-string p3, ""
@@ -2641,7 +2716,7 @@
     goto :goto_0
 
     .line 1041
-    :cond_0
+    :cond_1
     invoke-virtual {p3}, Ljava/lang/String;->trim()Ljava/lang/String;
 
     move-result-object p3
@@ -2654,13 +2729,13 @@
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_0
 
-    if-eqz v0, :cond_1
+    if-eqz v0, :cond_2
 
     const-string p1, "ERR:\u6587\u4ef6\u540d\u4e0d\u80fd\u4e3a\u7a7a"
 
     return-object p1
 
-    :cond_1
+    :cond_2
     const/16 v0, 0x2f
 
     .line 1043
@@ -2669,7 +2744,7 @@
 
     move-result v0
 
-    if-gez v0, :cond_e
+    if-gez v0, :cond_f
 
     const/16 v0, 0x5c
 
@@ -2677,12 +2752,12 @@
 
     move-result v0
 
-    if-ltz v0, :cond_2
+    if-ltz v0, :cond_3
 
     goto/16 :goto_4
 
     .line 1044
-    :cond_2
+    :cond_3
     invoke-virtual {p3}, Ljava/lang/String;->length()I
 
     move-result v0
@@ -2691,13 +2766,13 @@
 
     const/16 v1, 0x60
 
-    if-le v0, v1, :cond_3
+    if-le v0, v1, :cond_4
 
     const-string p1, "ERR:\u6587\u4ef6\u540d\u8fc7\u957f\uff08\u6700\u591a 96 \u5b57\u7b26\uff09"
 
     return-object p1
 
-    :cond_3
+    :cond_4
     :try_start_2
     const-string v0, "."
 
@@ -2708,14 +2783,14 @@
     :try_end_2
     .catchall {:try_start_2 .. :try_end_2} :catchall_0
 
-    if-eqz v0, :cond_4
+    if-eqz v0, :cond_5
 
     const-string p1, "ERR:\u6587\u4ef6\u540d\u4e0d\u80fd\u4ee5\u70b9\u5f00\u5934"
 
     return-object p1
 
     .line 1046
-    :cond_4
+    :cond_5
     :try_start_3
     sget-object v0, Ljava/util/Locale;->ROOT:Ljava/util/Locale;
 
@@ -2731,16 +2806,16 @@
     :try_end_3
     .catchall {:try_start_3 .. :try_end_3} :catchall_0
 
-    if-nez v0, :cond_5
+    if-nez v0, :cond_6
 
     const-string p1, "ERR:\u6587\u4ef6\u540d\u5fc5\u987b\u4ee5 .json \u7ed3\u5c3e"
 
     return-object p1
 
-    :cond_5
+    :cond_6
     const-string v0, "OK"
 
-    if-eqz p2, :cond_9
+    if-eqz p2, :cond_a
 
     .line 1049
     :try_start_4
@@ -2748,7 +2823,7 @@
 
     move-result-object p2
 
-    if-eqz p2, :cond_8
+    if-eqz p2, :cond_9
 
     .line 1050
     invoke-virtual {p2}, Ljava/lang/String;->trim()Ljava/lang/String;
@@ -2759,12 +2834,12 @@
 
     move-result v1
 
-    if-eqz v1, :cond_6
+    if-eqz v1, :cond_7
 
     goto :goto_2
 
     .line 1051
-    :cond_6
+    :cond_7
     invoke-virtual {p2}, Ljava/lang/String;->trim()Ljava/lang/String;
 
     move-result-object p2
@@ -2789,11 +2864,11 @@
 
     move-result-object p1
 
-    if-eqz p1, :cond_7
+    if-eqz p1, :cond_8
 
     goto :goto_1
 
-    :cond_7
+    :cond_8
     const-string v0, "ERR:\u91cd\u547d\u540d\u672a\u751f\u6548\uff08\u53ef\u80fd\u5df2\u5b58\u5728\u540c\u540d\u6587\u4ef6\uff09"
     :try_end_4
     .catchall {:try_start_4 .. :try_end_4} :catchall_0
@@ -2801,14 +2876,14 @@
     :goto_1
     return-object v0
 
-    :cond_8
+    :cond_9
     :goto_2
     const-string p1, "ERR:\u5c1a\u672a\u8bbe\u7f6e\u5907\u4efd\u6587\u4ef6\u5939"
 
     return-object p1
 
     .line 1056
-    :cond_9
+    :cond_a
     :try_start_5
     new-instance p2, Ljava/io/File;
 
@@ -2821,14 +2896,14 @@
     :try_end_5
     .catchall {:try_start_5 .. :try_end_5} :catchall_0
 
-    if-nez p1, :cond_a
+    if-nez p1, :cond_b
 
     const-string p1, "ERR:\u539f\u6587\u4ef6\u4e0d\u5b58\u5728"
 
     return-object p1
 
     .line 1058
-    :cond_a
+    :cond_b
     :try_start_6
     invoke-virtual {p2}, Ljava/io/File;->getParentFile()Ljava/io/File;
 
@@ -2836,14 +2911,14 @@
     :try_end_6
     .catchall {:try_start_6 .. :try_end_6} :catchall_0
 
-    if-nez p1, :cond_b
+    if-nez p1, :cond_c
 
     const-string p1, "ERR:\u65e0\u6cd5\u5b9a\u4f4d\u6240\u5728\u76ee\u5f55"
 
     return-object p1
 
     .line 1060
-    :cond_b
+    :cond_c
     :try_start_7
     new-instance v1, Ljava/io/File;
 
@@ -2854,7 +2929,7 @@
 
     move-result p1
 
-    if-eqz p1, :cond_c
+    if-eqz p1, :cond_d
 
     invoke-virtual {v1}, Ljava/io/File;->getAbsolutePath()Ljava/lang/String;
 
@@ -2870,24 +2945,24 @@
     :try_end_7
     .catchall {:try_start_7 .. :try_end_7} :catchall_0
 
-    if-nez p1, :cond_c
+    if-nez p1, :cond_d
 
     const-string p1, "ERR:\u8be5\u76ee\u5f55\u4e0b\u5df2\u5b58\u5728\u540c\u540d\u6587\u4ef6"
 
     return-object p1
 
     .line 1064
-    :cond_c
+    :cond_d
     :try_start_8
     invoke-virtual {p2, v1}, Ljava/io/File;->renameTo(Ljava/io/File;)Z
 
     move-result p1
 
-    if-eqz p1, :cond_d
+    if-eqz p1, :cond_e
 
     goto :goto_3
 
-    :cond_d
+    :cond_e
     const-string v0, "ERR:\u91cd\u547d\u540d\u5931\u8d25"
     :try_end_8
     .catchall {:try_start_8 .. :try_end_8} :catchall_0
@@ -2895,7 +2970,7 @@
     :goto_3
     return-object v0
 
-    :cond_e
+    :cond_f
     :goto_4
     const-string p1, "ERR:\u6587\u4ef6\u540d\u4e0d\u80fd\u5305\u542b\u8def\u5f84\u5206\u9694\u7b26"
 

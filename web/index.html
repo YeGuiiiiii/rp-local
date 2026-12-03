@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="rphub-update-api" content="https://rphub-presence.zeabur.app">
-    <script>window.RP_LOCAL_VERSION = '2.9.166'; window.RP_LOCAL_RELEASE = 433;</script>
+    <script>window.RP_LOCAL_VERSION = '2.9.176'; window.RP_LOCAL_RELEASE = 452;</script>
     <script src="assets/js/forum-heat.js"></script>
     <script src="assets/js/theme.js"></script>
     <script src="assets/js/card-night.js"></script>
@@ -882,7 +882,7 @@
                                                 <div v-for="(html, tIndex) in msg.uiTemplateBlocks.top"
                                                     :key="'msg-ui-top-' + (msg.id || index) + '-' + tIndex"
                                                     class="w-full ui-template-render" @click="handleUiTemplateClick"
-                                                    v-html="replaceUserNamePlaceholder(html)"></div>
+                                                    v-html="renderChatUiBlock(msg, html, 'top', tIndex)"></div>
                                             </div>
                                             <div v-if="msg.role === 'assistant' && uiTemplateUpdateStatus.state === 'running' && uiTemplateUpdateStatus.targetMessageId === msg.id && activeUiTemplates.some(t => t.placement === 'top')"
                                                 class="ui-template-message-block ui-template-message-block-top">
@@ -918,7 +918,7 @@
                                                 <div v-for="(html, tIndex) in msg.uiTemplateBlocks.bottom"
                                                     :key="'msg-ui-bottom-' + (msg.id || index) + '-' + tIndex"
                                                     class="w-full ui-template-render" @click="handleUiTemplateClick"
-                                                    v-html="replaceUserNamePlaceholder(html)"></div>
+                                                    v-html="renderChatUiBlock(msg, html, 'bottom', tIndex)"></div>
                                             </div>
                                             <div v-if="msg.role === 'assistant' && uiTemplateUpdateStatus.state === 'running' && uiTemplateUpdateStatus.targetMessageId === msg.id && activeUiTemplates.some(t => t.placement === 'bottom')"
                                                 class="ui-template-message-block ui-template-message-block-bottom">
@@ -1550,7 +1550,7 @@
                         <li>图片管理：导航抽屉「高级」分组「数据备份」之前，汇总聊天里的生图与上传图；只存本地 240px 缩略图，原图按需从远端读取；支持「全部 / 生图 / 上传」筛选、长按多选、存相册、复制生图配方、批量打包导出。</li>
                         <li>条目关键词搜索：世界书、预设管理和正则脚本页提供放大镜搜索，实时计数与高亮，可直接进入编辑。</li>
                         <li>全量数据分块备份：支持自定义文件名与保存目录，支持导入恢复与历史数据库遗留数据兼容。</li>
-                        <li>自动备份：可选「每天提醒我」（启动或回到前台时弹窗问一次，点确定才备份，取消则当天不再提醒）或「全自动」（启动后静默备份）；备份文件存本地，保留天数与历史保留份数均可选，也可随时手动立即备份或从历史记录恢复。</li>
+                        <li>每日备份：只保留「每日备份提醒」开关，启动或回到前台时弹窗问一次，点确定才备份，取消则当天不再提醒；打开「浏览备份文件」可直接看到每份备份的日期、大小，并恢复或删除。整理规则与占用收在该列表内。</li>
                         <li>备份管理：数据备份页一键管理备份文件夹内的全部备份文件，支持行内重命名、删除、另存与刷新列表。</li>
                         <li>柳贯一插件备份互通：支持导入柳贯一插件的 ZIP 单文件全站备份与流式 JSON 格式，双向解析还原。</li>
                         <li>导入前自动体检，全量备份自动无损瘦身。</li>
@@ -1559,7 +1559,8 @@
                         <li>长聊天渲染上限与 UI 模板滚动懒加载。</li>
                         <li>角色卡导入无损去重，自动清理完全重复的 UI 模板。</li>
                         <li>更新公告：使用本地版公告，每次安装更新后展示一次。设置 → 外观 → 皮肤可选择经典皮肤或玥玥经典皮肤，日夜可在倾斜反光下方或聊天菜单切换。</li>
-                        <li>聊天记录导出可选：导出时自行勾选是否附带 UI 变量记录与记忆系统（逐轮总结），聊天记录本体始终导出。</li>
+                        <li>聊天记录导出可选：导出时自行勾选是否附带 UI 变量记录与记忆系统（逐轮总结），聊天记录本体始终导出；文件名框默认填入角色名与日期时间（精确到毫秒），可直接点进框内修改，留空仍沿用该默认名称，并自动清理非法路径字符、补齐 .jsonl。</li>
+                        <li>叠卡目录稳定性：导航抽屉改为启动时预渲染，打开只切换显示；叠卡模式下使用不透明底、无模糊，水印直接完整显示，避免打开目录时面板掉层或轻微闪动。展开位移/缩放和菜单项起落保留。</li>
                         <li>导入还原记忆：导入带记忆的聊天文件时，按分支写回逐轮总结，导入完成后即时生效。</li>
                         <li>向量缓存：同一段文本 + 同一向量模型 + 同一接口地址的向量只向服务端请求一次，命中后直接复用本机结果，零请求、零计费；换 API 站、重试、切分支都不再重复扣费。设置页有独立卡片显示已缓存条数与本次命中率，可一键清空，数据只存本机。</li>
                         <li>深色适配：跟随系统深色模式压暗网页背景，同时保留你自己设定的深色正文容器与封面背景，不会把整页反相成负片。</li>
@@ -2537,7 +2538,15 @@
                                             :disabled="settings.uiFloorsLocked"
                                             :class="['compact-range w-full h-1.5 bg-primary-100 rounded-lg appearance-none accent-primary-500',
                                                 settings.uiFloorsLocked ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer']">
-                                        <p class="mt-2 text-[11px] leading-relaxed text-gray-400">按完整对话楼计算；更早 UI 模板滚到附近时再重建，降低长聊天内存占用。</p>
+                                        <p class="mt-2 text-[11px] leading-relaxed text-gray-400">只影响页面加载，不会减少存档中的旧快照。</p>
+                                    </div>
+                                    <div class="min-w-0 md:col-span-2">
+                                        <p class="settings-label">此卡 UI 快照保留量 · {{ currentCharacter?.name || '请先进入角色' }}</p>
+                                        <label class="text-xs" for="ui-snapshot-retention-count">保留最近几份（0 为全部）</label>
+                                        <input id="ui-snapshot-retention-count" v-model.number="uiSnapshotRetentionDraft" type="number" min="0" max="200" step="1" inputmode="numeric"
+                                            class="w-24 rounded border px-2 py-1" :disabled="!canChangeUiSnapshotMode || changingUiSnapshotMode">
+                                        <button type="button" :disabled="!canChangeUiSnapshotMode || changingUiSnapshotMode" class="settings-action" @click="applyUiSnapshotRetention">{{ changingUiSnapshotMode ? '处理中' : '保存此卡设置' }}</button>
+                                        <p class="mt-2 text-xs leading-relaxed text-gray-500">当前：{{ uiSnapshotRetention ? '最近 ' + uiSnapshotRetention + ' 份／每个分支' : '全部保留' }}。只限制此卡；其他卡不变。不会删除聊天、记忆或变量变化记录。</p>
                                     </div>
                                 </div>
                             </div>

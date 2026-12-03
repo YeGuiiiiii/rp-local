@@ -46,9 +46,12 @@
 
     move-result-object v0
 
+    if-eqz v0, :cond_0
+
     const-string v1, "https://sta1n156.github.io/RP-Hub/"
 
     invoke-virtual {v0, v1}, Landroid/webkit/WebView;->loadUrl(Ljava/lang/String;)V
 
+    :cond_0
     return-void
 .end method

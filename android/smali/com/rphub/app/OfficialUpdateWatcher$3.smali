@@ -81,6 +81,16 @@
 
     .line 387
     :cond_0
+    iget-object v0, p0, Lcom/rphub/app/OfficialUpdateWatcher$3;->val$webView:Landroid/webkit/WebView;
+
+    if-eqz v0, :cond_1
+
+    invoke-virtual {v0}, Landroid/webkit/WebView;->getParent()Landroid/view/ViewParent;
+
+    move-result-object v0
+
+    if-eqz v0, :cond_1
+
     new-instance v0, Landroid/app/AlertDialog$Builder;
 
     iget-object v1, p0, Lcom/rphub/app/OfficialUpdateWatcher$3;->val$activity:Landroid/app/Activity;
@@ -162,6 +172,7 @@
     .line 426
     invoke-static {v1, v2, v0}, Landroid/util/Log;->w(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)I
 
+    :cond_1
     :goto_0
     return-void
 .end method

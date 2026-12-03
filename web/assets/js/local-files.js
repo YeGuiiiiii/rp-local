@@ -453,6 +453,7 @@
         'rphub_heap_marks_v1',
         'rphub_restore_peak_v1',
         'rphub.bootAttempts',
+        'rphub.sessionBootPending',
         '__qa_native_files',
         '__qa_release_native'
     ]);

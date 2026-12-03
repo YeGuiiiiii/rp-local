@@ -1,5 +1,5 @@
 version: 3.0.3
-apkFileName: original.apk
+apkFileName: RP-local-2.9.176.apk
 usesFramework:
   ids:
   - 1
@@ -7,8 +7,8 @@ sdkInfo:
   minSdkVersion: 21
   targetSdkVersion: 33
 versionInfo:
-  versionCode: 433
-  versionName: '2.9.166'
+  versionCode: 452
+  versionName: '2.9.176'
 resourcesInfo:
   packageId: 127
   keepRawValues: true

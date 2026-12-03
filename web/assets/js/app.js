@@ -338,6 +338,21 @@ const app = createApp({
         };
 
         const currentView = ref('characters');
+        const SESSION_BOOT_KEY = 'rphub.sessionBootPending';
+        const SESSION_BOOT_TTL = 10 * 60 * 1000;
+        let safeSessionStartup = false;
+        let startupFinished = false;
+        let startupBackupTimer = null;
+        const wasSessionBootInterrupted = () => {
+            try {
+                const age = Date.now() - Number(localStorage.getItem(SESSION_BOOT_KEY));
+                return age >= 0 && age < SESSION_BOOT_TTL;
+            } catch (_) { return false; }
+        };
+        const wasNativeRendererRestarted = () => {
+            try { return window.RPHubRenderRecovery?.shouldStartSafely?.() === true; }
+            catch (_) { return false; }
+        };
         const uiPack = ref(window.RPThemePacks.current);
         const classicUi = computed(() => window.RPThemePacks.catalog.find(pack => pack.id === uiPack.value)?.layout === 'classic');
         const syncUiPack = () => { uiPack.value = window.RPThemePacks.current; };
@@ -522,12 +537,23 @@ const app = createApp({
         };
         const shellNotice = event => showToast(event.detail.message, event.detail.error ? 'error' : 'success', 5000);
         const finishStartup = async () => {
-            if (currentCharacter.value && chatHistory.value.length) {
-                currentView.value = 'chat';
-                if (!await readerSession.restore()) await scrollChatToBottom();
-            } else {
-                hasOpenedCharacterManager.value = true;
-                currentView.value = 'characters';
+            // Give the initial chat window (or recovery directory) a frame before expanding a saved reading position.
+            await yieldToUi();
+            try {
+                if (currentView.value === 'chat' && currentCharacter.value && chatHistory.value.length) {
+                    if (!await readerSession.restore()) await scrollChatToBottom();
+                }
+            } catch (error) {
+                console.warn('恢复阅读位置失败，保留当前聊天:', error);
+            }
+            await yieldToUi();
+            startupFinished = true;
+            try { localStorage.removeItem(SESSION_BOOT_KEY); } catch (_) {}
+            if (!safeSessionStartup && autoBackupConfig.value.enabled) {
+                startupBackupTimer = setTimeout(() => {
+                    startupBackupTimer = null;
+                    maybeRemindDailyBackup();
+                }, 6000);
             }
         };
         const isNavigationOpen = ref(false);
@@ -5142,7 +5168,7 @@ const app = createApp({
             const cfg = raw && typeof raw === 'object' ? raw : {};
             return {
                 enabled: cfg.enabled !== false,
-                triggerMode: cfg.triggerMode === 'auto' ? 'auto' : 'remind',
+                triggerMode: 'remind',
                 retentionDays: typeof cfg.retentionDays === 'number' ? cfg.retentionDays : 7,
                 maxCopies: typeof cfg.maxCopies === 'number' ? cfg.maxCopies : 2,
                 lastBackupDate: typeof cfg.lastBackupDate === 'string' ? cfg.lastBackupDate : '',
@@ -5238,16 +5264,23 @@ const app = createApp({
             return { removed, bytes };
         };
 
-        // Backup readers reconstruct full cards on demand and omit private storage records.
-        const readMainDbEntriesSlim = async (onEntry, shouldStop) => {
-            const targetDb = getMainDb();
-            if (!targetDb) return;
-            await window.RPHubStorage.eachStoredEntry(targetDb, entry => {
-                if (shouldIncludeBackupEntry(entry)) onEntry(slimBackupEntry(entry));
-            }, shouldStop);
-        };
+        // Keep the character directory in its compact form. The writer reads each full card only as it writes it.
+        async function* iterateBackupEntries(sources, local = backupScope.value.localData ? collectLocalStorageEntries() : []) {
+            const seen = new Set();
+            for (const db of sources) {
+                for await (const entry of window.RPHubStorage.iterateStoredEntries(db, false,
+                    key => !seen.has(getStorageLogicalKey(key)) && shouldIncludeBackupEntry({ key }))) {
+                    const logical = getStorageLogicalKey(entry.key);
+                    if (seen.has(logical)) continue;
+                    seen.add(logical);
+                    const item = { key: 'rp_hub_' + logical, value: entry.value };
+                    if (shouldIncludeBackupEntry(item)) yield item;
+                }
+            }
+            yield* local;
+        }
 
-        // 执行单次全量物理流式自动备份（2.8.14 重修，详见 readMainDbEntriesSlim 注释）
+        // 执行单次全量物理流式自动备份
         // [rphub 2.8.102] 每天提醒。
         //   触发点只有两个：loadData 里的 6 秒定时器、回到前台的 visibilitychange。
         //   两者都调这一个函数，条件全在里面判，谁先到谁生效，天然不会重复弹。
@@ -5269,6 +5302,7 @@ const app = createApp({
             return Math.max(0, Math.round((today - lastDay) / 86400000));
         });
         const maybeRemindDailyBackup = async () => {
+            if (!startupFinished || safeSessionStartup) return;
             if (backupTask.active || streamImportPanel.value?.isOpen || cloudBackup.busy) return;
             const cfg = autoBackupConfig.value;
             if (!cfg.enabled) return;
@@ -5327,6 +5361,7 @@ const app = createApp({
             return { ok: true, reason: '' };
         };
         const performDailyAutoBackup = async (isManualTrigger = false) => {
+            if (!isManualTrigger && (!startupFinished || safeSessionStartup)) return;
             if (backupTask.active || streamImportPanel.value?.isOpen || cloudBackup.busy) return;
             if (isAutoBackingUp.value) return;
             const now = new Date();
@@ -5379,9 +5414,9 @@ const app = createApp({
             }
 
             isAutoBackingUp.value = true;
-            // [rphub 2.8.101] 备份要逐条 stringify 整库，峰值就在这之间
             markHeap('backup-begin');
             let session = null;
+            const sizeLimitReached = new Error('超过自动备份体积上限');
             try {
                 if (isManualTrigger) showToast('正在执行全量自动备份...', 'info');
                 await flushPendingChatHistorySave();
@@ -5428,100 +5463,28 @@ const app = createApp({
                     return;
                 }
 
-                // ---- 原生流式路径：单遍「读一条 → 写一条 → 丢一条」 ----
-                // 2.8.19：旧实现先把全库瘦身结果攒进 entries[] 再整份写一遍，峰值堆 ≈1.4×数据、
-                // 序列化 2 遍（投影测量 + 写入）。这里把写入搬进游标回调：写完即丢，
-                // 峰值堆降到 O(1 条)；投影测量取消 —— 闸门直接用 writeBackupText 返回的真实字节数。
+                // 与「创建备份」共用逐卡序列化，避免遍历器先并发读回整库、再把它拼成一条巨型 JSON。
                 session = startChunkedBackup(fileName);
                 if (!session) throw new Error('无法创建备份文件会话');
                 const sizeLimit = isManualTrigger ? Infinity : getAutoBackupSizeLimit();
-                const writeStat = { bytes: 0, entries: 0 };
-                const mainLogicalKeys = new Set();
-                let gateTripped = false;
-                let firstEntry = true;
-                const bucketStat = new Map();
-                const addBackupBucket = (logicalKey, bytes) => {
-                    const name = backupBucketOf(logicalKey);
-                    const prev = bucketStat.get(name) || { bytes: 0, entries: 0 };
-                    prev.bytes += bytes;
-                    prev.entries += 1;
-                    bucketStat.set(name, prev);
-                };
-                const writePart = (text) => {
-                    // [rphub 2.8.94] 返回本次真实写入的 UTF-8 字节数，供按条归桶
-                    const written = writeBackupText(session, text);
-                    writeStat.bytes += written;
-                    if (writeStat.bytes > sizeLimit) gateTripped = true;
-                    return written;
-                };
-                const writeEntry = (entry) => {
-                    if (gateTripped) return;
-                    const written = writePart((firstEntry ? '' : ',') + jsonChunkStringifyEntry(entry));
-                    firstEntry = false;
-                    writeStat.entries++;
-                    // [rphub 2.8.94] 只累加账目，不改写入顺序与内容
-                    addBackupBucket(entry && entry.key !== undefined
-                        ? getStorageLogicalKey(String(entry.key)) : '', written);
-                };
-
-                writePart('{"type":"rp-hub-complete-backup","__rphub_backup__":1,"version":8,"exportedAt":"' + new Date().toISOString() + '","entries":[');
-                await readMainDbEntriesSlim((slim) => {
-                    // 只留逻辑键（O(键数)），供遗留库去重；不保留条目本体
-                    if (slim && slim.key !== undefined) mainLogicalKeys.add(getStorageLogicalKey(String(slim.key)));
-                    // slim.value 已由 slimBackupEntry 深克隆过，直接复用，不再重复 unwrapForStorage
-                    writeEntry(withBackupSettings(slim, backupSettings));
-                }, () => gateTripped);
-
-                const handleGateTripped = async () => {
-                    // 文件会话已开 ⇒ 必须删掉半成品（2.8.14 起 abortChunkedBackup 会删文件）
-                    abortChunkedBackup(session);
-                    session = null;
-                    autoBackupConfig.value.lastSkipAt = Date.now();
-                    await saveAutoBackupConfig();
-                    const bucketFull = rankBackupBuckets(bucketStat, 10)
-                        .map((item, i) => (i + 1) + '. ' + item.name + ' ' + fmtBackupMB(item.bytes)
-                            + '（' + item.entries + ' 条）')
-                        .join('\n');
-                    console.warn('[AutoBackup] 备份体积已超上限（已写 ' + fmtBackupMB(writeStat.bytes)
-                        + '，上限 ' + fmtBackupMB(sizeLimit) + '），本次中止。体积构成：\n' + bucketFull);
-                    showToast('备份已中止，点「体积分析」看明细', 'warning', 5000);
-                };
-
-                if (gateTripped) {
-                    await handleGateTripped();
-                    return;
-                }
-
-                if (backupScope.value.localData) {
-                    collectLocalStorageEntries().forEach(writeEntry);
-                }
-                // 旧版遗留库：主库已有同逻辑键的跳过（主库为准）⇒ 只需传主库键集合
-                const legacyEntries = await collectLegacyBackupEntries(mainLogicalKeys);
-                if (legacyEntries.length) legacyEntries.forEach(writeEntry);
-
-                if (gateTripped) {
-                    await handleGateTripped();
-                    return;
-                }
-
-                writePart('],"databases":{');
-                const companionDbs = await collectCompanionDatabasesDump();
-                const lsDump = collectLocalStorageDump();
-                let firstDb = true;
-                Object.keys(companionDbs).forEach(dbName => {
-                    if (gateTripped) return;
-                    writePart((firstDb ? '' : ',') + '"' + dbName + '":' + JSON.stringify(companionDbs[dbName]));
-                    firstDb = false;
+                let bytes = 0;
+                const { count } = await window.RPBackupTransfer.writeBackup({
+                    profile: 'light',
+                    entries: iterateBackupEntries([getMainDb(), getLegacyDb()].filter(Boolean)),
+                    readCharacter: window.RPHubStorage.readCharacter,
+                    transform: entry => withBackupSettings(slimBackupEntry(entry, true), backupSettings),
+                    companions: collectCompanionDatabasesDump,
+                    webStorage: collectLocalStorageDump,
+                    write: chunk => {
+                        bytes += writeBackupText(session, chunk);
+                        if (bytes > sizeLimit) throw sizeLimitReached;
+                    }
                 });
-                if (!gateTripped) writePart('},"webStorage":{"localStorage":' + JSON.stringify(lsDump) + '}}');
-                if (gateTripped) {
-                    await handleGateTripped();
-                    return;
-                }
                 const finished = String(bridge.finishBackupWrite(session.token) || '');
                 if (finished !== 'OK' && !finished.startsWith('OK:')) {
                     throw new Error(finished.startsWith('ERR:') ? finished.slice(4) : '完成备份写入失败');
                 }
+                session = null;
 
                 // 更新配置与最后备份日期（同时清零退避戳）
                 autoBackupConfig.value.lastBackupDate = todayStr;
@@ -5533,13 +5496,19 @@ const app = createApp({
                 await cleanupExpiredAutoBackups();
 
                 if (isManualTrigger) {
-                    showToast('已完成自动备份并保存至本地文件 (' + writeStat.entries + '项)', 'success', 3500);
+                    showToast('已完成自动备份并保存至本地文件 (' + count + '项)', 'success', 3500);
                 } else {
                     console.log('[AutoBackup] 每日后台物理自动备份完成:', fileName);
                 }
             } catch (err) {
-                console.error('[AutoBackup] 备份异常:', err);
                 if (session) abortChunkedBackup(session);
+                if (err === sizeLimitReached) {
+                    autoBackupConfig.value.lastSkipAt = Date.now();
+                    try { await saveAutoBackupConfig(); } catch (_) {}
+                    showToast('超过自动备份体积上限，本次已中止。可用「创建备份」手动保存。', 'warning', 5000);
+                    return;
+                }
+                console.error('[AutoBackup] 备份异常:', err);
                 // 2.8.14：失败记 lastFailAt，非手动触发 30 分钟内不重试（旧实现无退避，每次冷启动全量重跑）
                 try {
                     autoBackupConfig.value.lastFailAt = Date.now();
@@ -5555,8 +5524,7 @@ const app = createApp({
             }
         };
 
-        // [rphub 2.8.94] 只读体积分析：走与自动备份完全相同的「游标逐条读 → 瘦身 → 量体积」
-        //   路径（含 shouldIncludeBackupEntry 过滤），但一个字节都不落盘。
+        // [rphub 2.8.94] 只读体积分析：按备份的条目过滤口径读取和估算体积，但不写备份文件。
         //   纯 ASCII 条目（base64 头像）直接用 length，含中文才走 TextEncoder，避免无谓分配。
         //   目的是定位「哪一类数据撑爆了备份」，不追求精确到字节。
         // [rphub 2.8.99] 还原峰值采样。performance.memory 只有 Chromium 内核有，且被量化
@@ -5932,6 +5900,7 @@ const app = createApp({
         // 历史页展示全部 JSON；每日轮转仍只处理原来的自动备份文件。
         const backupManagerFiles = ref([]);
         const backupManagerLoading = ref(false);
+        const backupBrowserOpen = ref(false);
         const backupRenameId = ref('');
         const backupRenameDraft = ref('');
 
@@ -6202,6 +6171,7 @@ const app = createApp({
             'rphub_heap_marks_v1',
             'rphub_restore_peak_v1',
             'rphub.bootAttempts',
+            'rphub.sessionBootPending',
             '__qa_native_files',
             '__qa_release_native'
         ]);
@@ -7063,9 +7033,8 @@ const app = createApp({
 
         // [rphub 2.8.103] 不筛条目、逐条回调的流式读取。
         //   数据体检原本用 readMainDbEntries 把**全部条目一次性读进数组**，153 条里含 187MB 的
-        //   characters，数组一直活到 forEach 结束，等于把整库钉在堆上。体积分析早就用流式
-        //   （readMainDbEntriesSlim），但它会按 shouldIncludeBackupEntry 过滤，体检要全量，两者
-        //   条目集不同。这里补一个不筛的流式版本，让体检也能逐条算完就丢。
+        //   characters，数组一直活到 forEach 结束，等于把整库钉在堆上。体检需要扫描全部条目，
+        //   不能套用备份范围过滤；这里逐条回调，不把整个库攒成数组。
         const readMainDbEntriesStream = async (onEntry) => {
             const targetDb = getMainDb();
             if (!targetDb) return;
@@ -7177,25 +7146,12 @@ const app = createApp({
                 }
                 const sources = [getMainDb(), getLegacyDb()].filter(Boolean);
                 const keys = await Promise.all(sources.map(db => window.RPHubStorage.readStorageKeys(db)));
-                const seen = new Set(), local = backupScope.value.localData ? collectLocalStorageEntries() : [];
-                const entries = async function* () {
-                    for (const db of sources) {
-                        for await (const entry of window.RPHubStorage.iterateStoredEntries(db, false,
-                            key => !seen.has(getStorageLogicalKey(key)) && shouldIncludeBackupEntry({ key }))) {
-                            const logical = getStorageLogicalKey(entry.key);
-                            if (seen.has(logical)) continue;
-                            seen.add(logical);
-                            const item = { key: 'rp_hub_' + logical, value: entry.value };
-                            if (shouldIncludeBackupEntry(item)) yield item;
-                        }
-                    }
-                    yield* local;
-                };
+                const local = backupScope.value.localData ? collectLocalStorageEntries() : [];
                 const parts = [];
                 let fallbackBytes = 0;
                 const result = await window.RPBackupTransfer.writeBackup({
                     profile: backupProfile.value,
-                    entries: entries(), total: new Set(keys.flat().filter(key => !key.startsWith('__rp_')
+                    entries: iterateBackupEntries(sources, local), total: new Set(keys.flat().filter(key => !key.startsWith('__rp_')
                         && shouldIncludeBackupEntry({ key })).map(getStorageLogicalKey)).size + local.length,
                     readCharacter: window.RPHubStorage.readCharacter,
                     transform: entry => withBackupSettings(slimBackupEntry(entry, true), backupSettings),
@@ -7807,7 +7763,7 @@ const app = createApp({
                     // [RP-Hub 2.8.43] 先选导出内容再导出。index 必须在清空前取出，
                     // 否则回调触发时它已经是 null。
                     const rphubChatExportIndex = characterToExportIndex.value;
-                    openChatExportPanel(characters.value[rphubChatExportIndex], () => exportCharacterChat(rphubChatExportIndex));
+                    openChatExportPanel(characters.value[rphubChatExportIndex], fileName => exportCharacterChat(rphubChatExportIndex, fileName));
                 } else {
                     exportCharacterPng(characterToExportIndex.value);
                 }
@@ -8035,7 +7991,7 @@ const app = createApp({
             if (previous === 'chat') {
                 readerSession.capture(true);
             }
-            if (view === 'chat') nextTick(() => readerSession.restore());
+            if (view === 'chat' && startupFinished) nextTick(() => readerSession.restore());
         }, { flush: 'pre' });
 
         let chatHistorySaveTimer = null;
@@ -8076,7 +8032,7 @@ const app = createApp({
         //   初始的空数组，写进库就是「用空覆盖 N 条」。2.8.109 只挡住了 startupConfigOnly 那一支，
         //   挡不住启动窗口里的全量 saveData（debouncedSave / 各处显式调用）。
         let _chatHydrated = false;
-        const saveChatHistoryNow = (storyScopeId = getCurrentStoryBranchScopeId(), history = chatHistory.value) => {
+        const saveChatHistoryNow = (storyScopeId = getCurrentStoryBranchScopeId(), history = chatHistory.value, extraGuard = () => true) => {
             if (chatHistorySaveTimer) {
                 clearTimeout(chatHistorySaveTimer);
                 chatHistorySaveTimer = null;
@@ -8110,7 +8066,7 @@ const app = createApp({
                     && storage.getStorageWriteState().epoch === writeState.epoch
                     && _b1ScopeEpoch === scopeEpoch
                     && getCurrentStoryBranchScopeId() === storyScopeId
-                    && chatWriteIntents.get(storyScopeId) === intentId;
+                    && chatWriteIntents.get(storyScopeId) === intentId && extraGuard();
                 const saveTask = async () => {
                     try {
                         if (!guard()) throw Object.assign(new Error('聊天写入意图已过期'), { name: 'StorageConflictError' });
@@ -8154,6 +8110,85 @@ const app = createApp({
                 notifyChatSaveFailure(error);
                 return Promise.resolve(false);
             }
+        };
+
+        // A card preference is shared by its branches; each branch keeps its own snapshots.
+        // The old per-branch latest-only setting isn't promoted to a whole-card restriction.
+        const uiSnapshotPreferenceKey = cardId => 'rp-ui-snapshot-limit::' + cardId;
+        const uiSnapshotRetention = ref(0);
+        const uiSnapshotRetentionDraft = ref(0);
+        const MAX_UI_SNAPSHOT_RETENTION = 200;
+        const hasUiSnapshot = blocks => !!(blocks?.top?.length || blocks?.bottom?.length);
+        const changingUiSnapshotMode = ref(false);
+        const canChangeUiSnapshotMode = computed(() => !!currentCharacter.value && _chatHydrated
+            && !isConversationBusy.value && !isClassicBatchExtracting.value && !storyBranchSwitching.value
+            && switchingCharacterIndex.value < 0 && uiTemplateUpdateStatus.state !== 'running' && !isAnyMessageEditing.value);
+        const olderUiSnapshots = (history, keep) => {
+            const older = [];
+            let usable = 0;
+            for (let index = history.length - 1; index >= 0; index--) {
+                const message = history[index];
+                const blocks = message?.uiTemplateBlocks;
+                if (message?.role !== 'assistant' || !hasUiSnapshot(blocks)) continue;
+                if (++usable > keep) older.push({ index, message, blocks });
+            }
+            return older;
+        };
+        const applyUiSnapshotRetention = async () => {
+            const scope = getCurrentStoryBranchScopeId();
+            const cardId = currentCharacter.value?.uuid;
+            const keep = uiSnapshotRetentionDraft.value;
+            if (!scope || !cardId || !canChangeUiSnapshotMode.value || changingUiSnapshotMode.value) return;
+            if (!Number.isSafeInteger(keep) || keep < 0 || keep > MAX_UI_SNAPSHOT_RETENTION) {
+                showToast('请输入 0 到 200 的整数；0 表示全部保留', 'warning');
+                return;
+            }
+            const key = uiSnapshotPreferenceKey(cardId);
+            const previousKeep = uiSnapshotRetention.value;
+            if (!keep) {
+                try { localStorage.removeItem(key); uiSnapshotRetention.value = 0; }
+                catch (_) { showToast('未能保存面板设置', 'error'); }
+                return;
+            }
+            changingUiSnapshotMode.value = true;
+            let preferenceWritten = false;
+            let committed = false;
+            try {
+                const count = olderUiSnapshots(chatHistory.value, keep).length;
+                const confirmed = await showVueConfirmModal('设置此卡的 UI 快照保留量',
+                    `此卡各分支分别保留最近 ${keep} 份。现在只整理当前分支，移除较旧的 ${count} 份；其他分支在以后成功生成新面板时才执行新上限。其他卡、聊天、记忆和数值记录不变。删除的旧面板只能从以前的备份找回。`,
+                    { confirmText: '保存并整理' });
+                if (!confirmed || scope !== getCurrentStoryBranchScopeId() || !canChangeUiSnapshotMode.value) return;
+                await flushPendingChatHistorySave();
+                if (scope !== getCurrentStoryBranchScopeId() || !canChangeUiSnapshotMode.value) return;
+                const history = chatHistory.value;
+                const older = olderUiSnapshots(history, keep);
+                const patch = new Set(older.map(item => item.index));
+                const trimmed = !patch.size ? history : history.map((message, index) => {
+                    if (!patch.has(index)) return message;
+                    const { uiTemplateBlocks, ...retained } = Vue.toRaw(message);
+                    return retained;
+                });
+                localStorage.setItem(key, String(keep));
+                preferenceWritten = true;
+                if (patch.size && !await saveChatHistoryNow(scope, trimmed,
+                    () => chatHistory.value === history && canChangeUiSnapshotMode.value
+                        && older.every(({ index, message, blocks }) => history[index] === message && message.uiTemplateBlocks === blocks))) {
+                    throw new Error('旧面板未完成整理');
+                }
+                committed = true;
+                if (cardId === currentCharacter.value?.uuid) uiSnapshotRetention.value = keep;
+                if (scope !== getCurrentStoryBranchScopeId()) return;
+                for (const { index, message, blocks } of older) {
+                    if (history[index] === message && message.uiTemplateBlocks === blocks) delete message.uiTemplateBlocks;
+                }
+                showToast(`已保存：此卡每个分支保留最近 ${keep} 份面板`, 'success');
+            } catch (error) {
+                if (preferenceWritten && !committed) {
+                    try { if (previousKeep) localStorage.setItem(key, String(previousKeep)); else localStorage.removeItem(key); } catch (_) {}
+                }
+                showToast('未能完成面板整理：' + (error?.message || error), 'error', 5000);
+            } finally { changingUiSnapshotMode.value = false; }
         };
 
         const scheduleChatHistorySave = () => {
@@ -8571,21 +8606,10 @@ const app = createApp({
             // [rphub 2.9.118] 启动阶段标记：卡住时欢迎页会显示停在哪一步。
             //   上一版只能看出「数据加载未完成」，等于把范围从整个 App 缩到 loadData，
             //   但 loadData 里还有数据库、角色卡目录、设置、记忆四段等待。
-            // [rphub 2.9.120] 启动尝试计数：走到「就绪」才清零。
-            //   超时兜底依赖 setTimeout，而线程被占住时它不会准时跑（实测 25 秒都没触发），
-            //   所以再加一条不依赖定时器的判据：连续第二次启动仍未就绪，就跳过记忆加载。
-            // [2.9.164] 跳过标记必须在写之前取快照。
-            //   下面那条「连续两次未就绪就写跳过标记」是在同一个启动里写的，
-            //   而记忆加载要到本函数末尾才判断 —— 原地再读一次就会读到自己刚写的那条，
-            //   于是这一版启动一次记忆都不读、直接报「记忆读取超时已跳过」。
-            //   崩溃过两次的设备（大角色卡库迁移时几乎必崩）每次启动都命中，看起来像永久坏掉。
+            // 记忆超时标记只由实际记忆读取超时写入。系统重建或自动恢复中断时，
+            // 跳过整段会话装载，而不是假定一定卡在记忆上。
             memoryBootSkipAtStart = readMemoryBootSkipCount();
-            try {
-                const attempts = Number(localStorage.getItem('rphub.bootAttempts') || 0) + 1;
-                localStorage.setItem('rphub.bootAttempts', String(attempts));
-                // [2.9.163] 不再写裸 '1'（永久跳过），改为带时间戳、会过期的标记。
-                if (attempts >= 2) markMemoryBootSkip();
-            } catch (_) {}
+            safeSessionStartup = wasNativeRendererRestarted() || wasSessionBootInterrupted();
             window.__rpBootStage = '打开数据库';
             try {
                 await initDB();
@@ -8596,24 +8620,10 @@ const app = createApp({
                 } catch (error) {
                     console.warn('读取备份范围开关失败，使用默认全开:', error);
                 }
-                // 2.8.4：读回自动备份配置并启动每日避峰检测
-                // [rphub 2.8.102] 定时器必须**先挂**，历史列表后加载。
-                //   2.8.101 实测：设置页显示「已启用」、上次备份仍是 2 号手动点的、
-                //   堆采样里没有 backup-begin ⇒ 说明 loadAutoBackupHistory() 抛异常把
-                //   setTimeout 一起带走了（它内部只给 JSON.parse 包了 try，
-                //   getBackupFolder / getDefaultBackupFolderPath 两个桥调用在 try 之外），
-                //   而外层 catch 只留一条 console.warn，用户端零可见。
-                //   一个「只用于显示历史列表」的加载，不该有权限阻止备份启动。
+                // 这里只读取备份设置；首屏完成后才挂定时器，不与恢复会话争抢内存。
                 try {
                     autoBackupConfig.value = normalizeAutoBackupConfig(await getStoredValue(AUTO_BACKUP_CONFIG_KEY));
-                    if (autoBackupConfig.value.enabled) {
-                        setTimeout(() => {
-                            if (autoBackupConfig.value.triggerMode === 'remind') maybeRemindDailyBackup();
-                            else performDailyAutoBackup(false);
-                        }, 6000);
-                    } else {
-                        markHeap('backup-no-timer:disabled');
-                    }
+                    if (!autoBackupConfig.value.enabled) markHeap('backup-no-timer:disabled');
                 } catch (autoBackupErr) {
                     markHeap('backup-no-timer:config-error');
                     console.warn('加载自动备份状态失败:', autoBackupErr);
@@ -8959,7 +8969,18 @@ const app = createApp({
         };
 
         const generatedImageTasks = new Map();
+        // Keep only the original text reference for saved messages with image markers. Split protected
+        // blocks and count tokens on first display, not for every off-screen message during startup.
         const historicalImageCounts = new WeakMap();
+        const countHistoricalImageTokens = message => {
+            if (!message) return 0;
+            const raw = Vue.toRaw(message);
+            const saved = historicalImageCounts.get(raw);
+            if (typeof saved !== 'string') return saved || 0;
+            const count = cardUtils.findUnprotectedMatches(saved, getImageTagRegex()).length;
+            historicalImageCounts.set(raw, count);
+            return count;
+        };
         let generatedImageObserver = null;
 
         // [rphub 2.7.70 / 2.7.72] 生图固定（设置页可开关）。
@@ -9647,7 +9668,7 @@ const app = createApp({
             const message = messageEl && chatHistory.value[Number(messageEl.dataset.chatIndex)];
             const position = messageEl ? [...messageEl.querySelectorAll('.generated-image-card')].indexOf(card) : -1;
             if (options.fresh !== true && position >= 0
-                && position < (historicalImageCounts.get(Vue.toRaw(message)) || 0)) {
+                && position < countHistoricalImageTokens(message)) {
                 card.dataset.imageJobState = 'history';
                 card.classList.remove('is-generating', 'is-waiting');
                 card.classList.add('is-generation-error');
@@ -9952,6 +9973,12 @@ const app = createApp({
         const currentCharacter = computed(() => {
             return currentCharacterIndex.value >= 0 ? characters.value[currentCharacterIndex.value] : null;
         });
+        watch(() => currentCharacter.value?.uuid, cardId => {
+            let stored = 0;
+            try { if (cardId) stored = Number(localStorage.getItem(uiSnapshotPreferenceKey(cardId))); } catch (_) {}
+            uiSnapshotRetention.value = Number.isSafeInteger(stored) && stored > 0 && stored <= MAX_UI_SNAPSHOT_RETENTION ? stored : 0;
+            uiSnapshotRetentionDraft.value = uiSnapshotRetention.value;
+        }, { flush: 'sync' });
         const canReturnChat = computed(() => !!currentCharacter.value && !!chatReturnScope.value
             && chatReturnScope.value === getCurrentStoryBranchScopeId()
             && chatSettingsViews.includes(currentView.value));
@@ -10074,6 +10101,7 @@ const app = createApp({
             && activeUiTemplates.value.length > 0;
 
         const handleUiTemplateClick = (event) => {
+            if (handleLargeChatUiClick(event)) return;
             const trigger = event.target?.closest?.('[data-slash]');
             if (!trigger) return;
             const command = trigger.getAttribute('data-slash');
@@ -10245,6 +10273,17 @@ const app = createApp({
                 ? chatHistory.value.find(msg => msg && msg.role === 'assistant' && msg.id === targetMessageId)
                 : getLastAssistantMessage();
             if (!targetMessage) return false;
+            const keep = uiSnapshotRetention.value;
+            if (keep) {
+                // Don't discard snapshots on incomplete analysis or render a replay outside the retention window.
+                if (excludeTemplateIds.size) return false;
+                let newer = 0;
+                for (let i = chatHistory.value.length - 1; i >= 0; i--) {
+                    const message = chatHistory.value[i];
+                    if (message === targetMessage) break;
+                    if (message?.role === 'assistant' && hasUiSnapshot(message.uiTemplateBlocks) && ++newer >= keep) return false;
+                }
+            }
             const top = activeUiTemplates.value
                 .filter(template => template.placement === 'top' && !excludeTemplateIds.has(template.id))
                 .map(renderUiTemplateHtml)
@@ -10253,12 +10292,11 @@ const app = createApp({
                 .filter(template => template.placement === 'bottom' && !excludeTemplateIds.has(template.id))
                 .map(renderUiTemplateHtml)
                 .filter(Boolean);
-            targetMessage.uiTemplateBlocks = {
-                top,
-                bottom,
-                updatedAt: Date.now()
-            };
-            return top.length > 0 || bottom.length > 0;
+            const hasPanel = top.length > 0 || bottom.length > 0;
+            if (keep && !hasPanel) return false;
+            targetMessage.uiTemplateBlocks = { top, bottom, updatedAt: Date.now() };
+            if (keep) for (const { message } of olderUiSnapshots(chatHistory.value, keep)) delete message.uiTemplateBlocks;
+            return hasPanel;
         };
 
         const getAssistantTurnAtIndex = (index) => {
@@ -10670,9 +10708,71 @@ const app = createApp({
                 || (Array.isArray(message.uiTemplateBlocks.bottom) && message.uiTemplateBlocks.bottom.length))
         );
 
+        // Use a cheap code-unit check, not HTML parsing, to decide whether a saved block may mount.
+        // A single saved panel can contain megabytes of executable srcdoc; the floor count alone is not a budget.
+        const LARGE_CHAT_UI_THRESHOLD = 512 * 1024;
+        const isLargeChatUi = html => typeof html === 'string' && html.length >= LARGE_CHAT_UI_THRESHOLD;
+        const chatUiPlacements = ['top', 'bottom'];
+        const hasLargeChatUi = message => hasMobileUiTemplateBlocks(message)
+            && chatUiPlacements.some(placement => message.uiTemplateBlocks[placement]?.some?.(isLargeChatUi));
+        const openLargeChatUi = Vue.shallowRef(null);
+        let largeChatUiRequest = 0;
+        const closeLargeChatUi = () => { largeChatUiRequest++; openLargeChatUi.value = null; };
+        watch([currentView, getCurrentStoryBranchScopeId, uiPack], closeLargeChatUi, { flush: 'sync' });
+        watch(() => {
+            const open = openLargeChatUi.value;
+            if (!open) return false;
+            const history = chatHistory.value;
+            const start = Math.max(0, history.length - chatRenderLimit.value);
+            for (let index = start; index < history.length; index++) {
+                const message = history[index];
+                if (Vue.toRaw(message) === open.message && message.uiTemplateBlocks?.[open.placement]?.[open.block] === open.html) return false;
+            }
+            return true;
+        }, detached => { if (detached) closeLargeChatUi(); }, { flush: 'pre' });
+        const buildLargeChatUiButton = (placement, block, opened) => (
+            '<button type="button" class="block mx-auto my-2 px-3 py-2 border border-gray-300 rounded-lg text-sm text-primary-700 bg-white"' +
+            ' data-rphub-large-chat-ui="' + placement + ':' + block + '" aria-expanded="' + opened + '">' +
+            (opened ? '关闭此楼大型面板' : '加载此楼大型面板') + '</button>'
+        );
+        const handleLargeChatUiClick = event => {
+            const button = event.target?.closest?.('button[data-rphub-large-chat-ui]');
+            if (!button || button.parentElement !== event.currentTarget || currentView.value !== 'chat') return false;
+            const [placement, blockText] = button.dataset.rphubLargeChatUi.split(':');
+            const block = Number(blockText);
+            const index = Number(button.closest('[data-chat-index]')?.dataset.chatIndex);
+            const source = chatHistory.value[index];
+            if (!chatUiPlacements.includes(placement) || !Number.isSafeInteger(block) || block < 0 || !source) return false;
+            const html = source.uiTemplateBlocks?.[placement]?.[block];
+            if (!isLargeChatUi(html)) return false;
+            event.preventDefault();
+            event.stopPropagation();
+            const message = Vue.toRaw(source);
+            const open = openLargeChatUi.value;
+            closeLargeChatUi();
+            if (open?.message === message && open.placement === placement && open.block === block) return true;
+            const request = largeChatUiRequest;
+            const scope = getCurrentStoryBranchScopeId();
+            // Detach the previous document before connecting another; otherwise Vue's patch order can mount both.
+            nextTick(() => {
+                if (request !== largeChatUiRequest || currentView.value !== 'chat' || scope !== getCurrentStoryBranchScopeId()) return;
+                const current = chatHistory.value[index];
+                if (Vue.toRaw(current) !== message || current.uiTemplateBlocks?.[placement]?.[block] !== html) return;
+                openLargeChatUi.value = { message, placement, block, html };
+            });
+            return true;
+        };
+
+        const renderChatUiBlock = (message, html, placement, block) => {
+            if (!isLargeChatUi(html)) return replaceUserNamePlaceholder(html);
+            const open = openLargeChatUi.value;
+            const opened = open?.message === Vue.toRaw(message) && open.placement === placement && open.block === block && open.html === html;
+            const button = buildLargeChatUiButton(placement, block, opened);
+            return opened ? button + replaceUserNamePlaceholder(html) : button;
+        };
         const lazyDisplayMessageCache = new WeakMap();
         const buildMobileUiTemplateDisplayMessage = (message, index, retention) => {
-            if (retention?.keptIndexes?.has(index)) return message;
+            if (hasLargeChatUi(message) || retention?.keptIndexes?.has(index)) return message;
             if (!hasMobileUiTemplateBlocks(message) || activeUiTemplates.value.length === 0) return message;
             const raw = Vue.toRaw(message);
             const cached = lazyDisplayMessageCache.get(raw);
@@ -10728,7 +10828,7 @@ const app = createApp({
                 }
                 const messageNode = item.node.closest('[data-chat-index]');
                 const index = Number(messageNode?.dataset.chatIndex);
-                if (!Number.isFinite(index) || retention.keptIndexes.has(index)) continue;
+                if (!Number.isFinite(index) || retention.keptIndexes.has(index) || hasLargeChatUi(chatHistory.value[index])) continue;
                 // 迟滞：跑出两屏以上才回收，进出视口附近不再反复拆建。
                 if (item.bottom > -keepMargin && item.top < viewportHeight + keepMargin) continue;
                 demoteQueue.push({ ...item, index });
@@ -10763,6 +10863,7 @@ const app = createApp({
                 const placement = entry.placement === 'bottom' ? 'bottom' : 'top';
                 if (!Number.isFinite(index)) return;
                 const source = chatHistory.value[index];
+                if (hasLargeChatUi(source)) return; // The explicit-load projection owns this floor.
                 if (!source || source.role !== 'assistant') {
                     node.innerHTML = '<div class="text-[11px] text-gray-400 bg-gray-50 border border-gray-100 rounded-xl px-3 py-2 text-center">此楼没有 UI 状态</div>';
                     node.removeAttribute('data-rphub-ui-lazy');
@@ -15862,8 +15963,8 @@ const app = createApp({
         const prepareLoadedChatHistoryForDisplay = (messages = []) => messages
             .filter(msg => msg !== null && msg !== undefined)
             .map(msg => {
-                historicalImageCounts.set(Vue.toRaw(msg),
-                    cardUtils.findUnprotectedMatches(String(msg.content || ''), getImageTagRegex()).length);
+                const savedText = String(msg.content || '');
+                if (/image###/i.test(savedText)) historicalImageCounts.set(Vue.toRaw(msg), savedText);
                 // [rphub 2.8.16] 编辑态是瞬态 UI 状态，不该跨会话存活。
                 // 官网 saveChatHistoryNow 用 cloneForStorage(history) 全量落库、不剥离 isEditing_Message，
                 // 本函数加载时也不清理 ⇒ 一旦落库，isAnyMessageEditing 恒为 true，
@@ -17102,6 +17203,36 @@ const app = createApp({
             return hasAny ? snapshot : null;
         };
 
+        // 2.9.174：默认名称直接填入可编辑输入框，精确到毫秒；自定义名称只作为单个文件名。
+        const buildChatExportFileName = (char, requestedName = '', date = new Date()) => {
+            const pad = (value, width = 2) => String(value).padStart(width, '0');
+            const stamp = String(date.getFullYear())
+                + pad(date.getMonth() + 1) + pad(date.getDate())
+                + '_' + pad(date.getHours()) + pad(date.getMinutes()) + pad(date.getSeconds())
+                + '_' + pad(date.getMilliseconds(), 3);
+            const fallback = String((char && char.name) || 'character') + '_聊天记录_' + stamp;
+            const requested = String(requestedName ?? '').trim();
+            let name = (requested || fallback)
+                .replace(/[<>:"\/\\|?*\u0000-\u001f\u007f]/g, '_')
+                .trim()
+                .replace(/[. ]+$/g, '');
+            // 无论是否输入扩展名，最终都只保留一个末尾 .jsonl。
+            name = name.replace(/\.jsonl$/i, '').replace(/[. ]+$/g, '');
+            if (/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(name)) name = '_' + name;
+            // Android 常见文件系统单个路径分量上限为 255 字节；给扩展名和系统前缀留余量。
+            const encoder = new TextEncoder();
+            let truncated = '';
+            let bytes = 0;
+            for (const character of name) {
+                const size = encoder.encode(character).length;
+                if (bytes + size > 180) break;
+                truncated += character;
+                bytes += size;
+            }
+            name = truncated.replace(/[. ]+$/g, '');
+            return (name || ('聊天记录_' + stamp)) + '.jsonl';
+        };
+
         const openChatExportPanel = (char, onConfirm) => {
             const previous = document.getElementById('rphub-chat-export-panel');
             previous?.dispatchEvent(new Event('rp:close'));
@@ -17121,6 +17252,7 @@ const app = createApp({
                 '><span><strong>', title, locked ? '（必选）' : '',
                 '</strong><small>', desc, '</small></span></label>'
             ].join('');
+            const defaultFileName = buildChatExportFileName(char);
             const box = document.createElement('div');
             box.className = 'transfer-dialog';
             box.tabIndex = -1;
@@ -17129,6 +17261,10 @@ const app = createApp({
                 '<h3>导出聊天记录</h3><p class="transfer-filename">',
                 String((char && char.name) || '当前角色').replace(/[<>&]/g, ''),
                 '</p>',
+                '<label class="backup-field" style="margin:0 0 16px"><span>文件名</span>',
+                '<input type="text" data-export-name maxlength="512" aria-label="聊天记录文件名" autocomplete="off" autocapitalize="off" autocorrect="off" enterkeyhint="done" spellcheck="false" ',
+                'style="box-sizing:border-box;width:100%;min-height:48px;padding:10px 12px;border:1px solid var(--shell-line);border-radius:6px;background:var(--shell-bg);color:var(--shell-text);font-size:16px;-webkit-user-select:text;user-select:text;touch-action:manipulation">',
+                '<small style="display:block;margin-top:6px">默认已填入日期时间名称，可直接点进框内修改；清空后仍使用该默认名称，并自动补齐 .jsonl</small></label>',
                 row('chat', '聊天记录', '消息本体与全部分支', true),
                 row('uiVariables', 'UI 变量记录', '模板初始值、当前值与变更日志', false),
                 row('memory', '记忆系统', '逐轮总结', false),
@@ -17137,6 +17273,11 @@ const app = createApp({
                 '<button type="button" data-act="ok" class="shell-button transfer-primary">开始导出</button>',
                 '</div>'
             ].join('');
+            const nameInput = box.querySelector('input[data-export-name]');
+            nameInput.value = defaultFileName;
+            // Android WebView 里遮罩层不能截走输入框的触摸与文本选择事件。
+            nameInput.addEventListener('pointerdown', event => event.stopPropagation());
+            nameInput.addEventListener('click', event => event.stopPropagation());
             mask.appendChild(box);
             document.body.appendChild(mask);
             app.inert = true;
@@ -17168,8 +17309,12 @@ const app = createApp({
                     if (input.disabled) return;
                     chatExportOptions[input.dataset.key] = input.checked === true;
                 });
+                const requestedName = String(nameInput.value || '').trim();
+                const exportFileName = requestedName
+                    ? buildChatExportFileName(char, requestedName)
+                    : defaultFileName;
                 close();
-                onConfirm();
+                onConfirm(exportFileName);
             });
         };
 
@@ -17283,7 +17428,7 @@ const app = createApp({
             }
         };
 
-        const exportCharacterChat = async (index) => {
+        const exportCharacterChat = async (index, exportFileName = '') => {
             let char = characters.value[index];
             if (!char) return;
 
@@ -17365,8 +17510,8 @@ const app = createApp({
                     } : {}),
                     ...(rphubMemorySnapshot ? { memory: rphubMemorySnapshot } : {})
                 };
-                const verdict = await exportChatLinesStreaming(
-                    (char.name || 'character') + '_全部分支_chat.jsonl', manifest, branchChats);
+                const fileName = buildChatExportFileName(char, exportFileName);
+                const verdict = await exportChatLinesStreaming(fileName, manifest, branchChats);
                 exportFeedback(verdict, '聊天记录', `已导出 ${branches.length} 个分支，共 ${totalMessages} 条聊天记录`);
             } catch (chatExpError) {
                 console.error('Chat export error:', chatExpError);
@@ -17476,8 +17621,7 @@ const app = createApp({
             }
             if (document.visibilityState !== 'visible') return;
             setTimeout(() => {
-                if (autoBackupConfig.value.triggerMode === 'remind') maybeRemindDailyBackup();
-                else performDailyAutoBackup(false);
+                maybeRemindDailyBackup();
             }, 1500);
         };
         const handleDocumentClickOutside = (e) => {
@@ -17510,8 +17654,14 @@ const app = createApp({
             if (!appEl) return;
             appEl.classList.toggle('app-native-fullscreen', !!isChatFullscreen.value);
             appEl.classList.toggle('mobile-keyboard-active', !!isMobileKeyboardOpen.value);
+            // 叠卡用 3D transform 与逐卡 filter；经典布局的导航抽屉本体和菜单项
+            // 又各有一层 backdrop-filter。Android WebView 在菜单项补齐动画结束时会
+            // 丢掉玻璃底一两帧，表现为面板与压暗层瞬间消失。叠卡模式下持续打标，
+            // 让抽屉改用不透明底色，不随页面切换在关闭途中重新开启模糊。
+            document.body.classList.toggle('rphub-character-deck', useCharacterDeck.value);
         };
-        watch([isChatFullscreen, isMobileKeyboardOpen], syncAppHostClasses, { immediate: true });
+        watch([isChatFullscreen, isMobileKeyboardOpen, currentView, useCharacterDeck],
+            syncAppHostClasses, { immediate: true });
         window.__rpConfirmAction = (message, title = '确认操作') => showVueConfirmModal(title, message);
 
         onMounted(async () => {
@@ -17651,19 +17801,21 @@ const app = createApp({
             removeLegacyUserRegex();
 
             // Save enforced defaults immediately (2.8.84: 只提交 settings / active_tools，大件世界书留给后续全量保存)
-            saveData({ saveMemories: false, saveCharacters: false, startupConfigOnly: true });
+            if (!safeSessionStartup) saveData({ saveMemories: false, saveCharacters: false, startupConfigOnly: true });
 
-            // Restore Last Active Session
-            if (lastActiveCharacterId.value !== null && characters.value[lastActiveCharacterId.value]) {
-                // Restore character selection without clearing chat history (we load it from DB)
+            // Safe startup leaves the saved selection untouched and does not read its body.
+            const lastCard = lastActiveCharacterId.value !== null && characters.value[lastActiveCharacterId.value];
+            if (!safeSessionStartup && lastCard) {
+                // Set before the first heavy read. Clear only after the first screen and read-position restore.
+                try { localStorage.setItem(SESSION_BOOT_KEY, String(Date.now())); } catch (_) {}
                 _isApplyingCharacterScopedData = true;
                 currentCharacterIndex.value = lastActiveCharacterId.value;
                 resetChatRenderWindow();
-                let char = characters.value[currentCharacterIndex.value];
+                let char = lastCard;
                 let chatRestored = false;
 
-                // Load Chat History for this character
                 try {
+                    window.__rpBootStage = '载入上次角色卡';
                     char = await window.RPHubStorage.readCharacter(char);
                     characters.value[currentCharacterIndex.value] = char;
                     if (!char.uuid) {
@@ -17671,6 +17823,7 @@ const app = createApp({
                         await saveCharactersNow();
                     }
                     await loadStoryBranchesForCharacter(char);
+                    window.__rpBootStage = '载入上次聊天记录';
                     chatHistory.value = await loadStoredChatHistory(
                         char,
                         currentCharacterIndex.value,
@@ -17741,7 +17894,9 @@ const app = createApp({
             window.addEventListener('rp:startup-finished', finishStartup, { once: true });
             window.__rpHasSavedChat = !!(currentCharacter.value && chatHistory.value.length);
             window.__rpDataReady = true;
-            try { localStorage.setItem('rphub.bootAttempts', '0'); } catch (_) {}
+            if (safeSessionStartup && lastCard) {
+                showToast('上次加载中断，本次先打开角色列表。聊天和记忆仍在，可手动选择角色进入。', 'warning', 8000);
+            }
 
             if (window.__rpMemoryLoadSkipped) {
                 // [2.9.164] 两种跳过分开说：标记跳过根本没发读取，笼统说「超时」会把排查带偏。
@@ -17786,6 +17941,7 @@ const app = createApp({
         });
 
         onBeforeUnmount(() => {
+            clearTimeout(startupBackupTimer);
             window.removeEventListener('rp:startup-finished', finishStartup);
             window.removeEventListener('rp:notice', shellNotice);
             window.removeEventListener('pagehide', flushPendingSavesOnHide);
@@ -18063,6 +18219,7 @@ const app = createApp({
             resetScope: resetBackupScope, config: autoBackupConfig, overdue: backupOverdueDays,
             daily: performDailyAutoBackup, working: isAutoBackingUp, checking: isCheckingDataHealth,
             usage: backupFolderUsage, clean: cleanupBackupFolder, cleaning: backupCleanupRunning,
+            browser: backupBrowserOpen,
             importCapText: backupImportCapText, refreshPage: refreshBackupPageData
         });
         return {
@@ -18162,7 +18319,8 @@ const app = createApp({
             copyMessage, playMessageActionFeedback, canDeleteMessage, deleteMessage, regenerateMessage,
             editMessage, saveEditMessage, cancelEditMessage,
             createNewCharacter, editCharacter, saveCharacter, deleteCharacter, selectCharacter, toggleCharacterFavorite, isCharacterFavorite,
-            currentUiTemplates, managedUiTemplates, activeUiTemplates, uiTemplateUpdateStatus, createUiTemplate, editUiTemplate, saveUiTemplate, deleteUiTemplate, importUiTemplates, updateUiTemplatesFromChat, renderEditingUiTemplatePreview, handleUiTemplateClick,
+            currentUiTemplates, managedUiTemplates, activeUiTemplates, uiTemplateUpdateStatus, createUiTemplate, editUiTemplate, saveUiTemplate, deleteUiTemplate, importUiTemplates, updateUiTemplatesFromChat, renderEditingUiTemplatePreview, handleUiTemplateClick, renderChatUiBlock,
+            uiSnapshotRetention, uiSnapshotRetentionDraft, changingUiSnapshotMode, canChangeUiSnapshotMode, applyUiSnapshotRetention,
             isBatchDeleteMode, isNavigationOpen, selectedCharacterIndices, toggleBatchDeleteMode, toggleCharacterSelection, batchDeleteCharacters,
             handleAvatarUpload, characterAvatarLoading, importCharacter,
             showMemTools, openMemTools, closeMemTools, memToolsScopeId, memToolsAudit, memToolsDiag, runMemToolsDiag, memToolsConfig, runMemToolsAudit, saveMemToolsConfig,

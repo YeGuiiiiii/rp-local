@@ -128,6 +128,8 @@
 
 .field private pendingCreateDocumentStream:Z
 
+.field private rendererWatchdogDialog:Landroid/app/AlertDialog;
+
 .field private rootLayout:Landroid/widget/FrameLayout;
 
 .field private uploadMessage:Landroid/webkit/ValueCallback;
@@ -1296,6 +1298,48 @@
     return-void
 .end method
 
+.method private dismissRendererExitDialog()V
+    .locals 2
+
+    iget-object v0, p0, Lcom/rphub/app/MainActivity;->lighthouseExitDialog:Landroid/app/AlertDialog;
+
+    if-eqz v0, :cond_0
+
+    const/4 v1, 0x0
+
+    iput-object v1, p0, Lcom/rphub/app/MainActivity;->lighthouseExitDialog:Landroid/app/AlertDialog;
+
+    :try_start_0
+    invoke-virtual {v0}, Landroid/app/AlertDialog;->dismiss()V
+    :try_end_0
+    .catch Ljava/lang/RuntimeException; {:try_start_0 .. :try_end_0} :catch_0
+
+    :catch_0
+    :cond_0
+    return-void
+.end method
+
+.method private dismissRendererWatchdogDialog()V
+    .locals 2
+
+    iget-object v0, p0, Lcom/rphub/app/MainActivity;->rendererWatchdogDialog:Landroid/app/AlertDialog;
+
+    if-eqz v0, :cond_0
+
+    const/4 v1, 0x0
+
+    iput-object v1, p0, Lcom/rphub/app/MainActivity;->rendererWatchdogDialog:Landroid/app/AlertDialog;
+
+    :try_start_0
+    invoke-virtual {v0}, Landroid/app/AlertDialog;->dismiss()V
+    :try_end_0
+    .catch Ljava/lang/RuntimeException; {:try_start_0 .. :try_end_0} :catch_0
+
+    :catch_0
+    :cond_0
+    return-void
+.end method
+
 .method private enableImmersiveFullscreen()V
     .locals 4
 
@@ -1904,16 +1948,25 @@
 .method private handleBackPressed()V
     .locals 6
 
+    iget-object v0, p0, Lcom/rphub/app/MainActivity;->webView:Landroid/webkit/WebView;
+
+    if-nez v0, :cond_0
+
+    invoke-static {p0}, Lcom/rphub/app/RenderRecovery;->close(Landroid/app/Activity;)V
+
+    return-void
+
     .line 2594
+    :cond_0
     iget-object v0, p0, Lcom/rphub/app/MainActivity;->lighthouseLayer:Landroid/widget/FrameLayout;
 
-    if-eqz v0, :cond_0
+    if-eqz v0, :cond_1
 
     invoke-virtual {v0}, Landroid/widget/FrameLayout;->getVisibility()I
 
     move-result v0
 
-    if-nez v0, :cond_0
+    if-nez v0, :cond_1
 
     .line 2595
     invoke-direct {p0}, Lcom/rphub/app/MainActivity;->confirmCloseLighthouseLayer()V
@@ -1921,14 +1974,14 @@
     return-void
 
     .line 2598
-    :cond_0
+    :cond_1
     iget-boolean v0, p0, Lcom/rphub/app/MainActivity;->backHandling:Z
 
-    if-eqz v0, :cond_1
+    if-eqz v0, :cond_2
 
     return-void
 
-    :cond_1
+    :cond_2
     const/4 v0, 0x1
 
     .line 2599
@@ -1936,26 +1989,14 @@
 
     const/4 v0, 0x0
 
-    .line 2601
-    :try_start_0
-    iget-object v1, p0, Lcom/rphub/app/MainActivity;->webView:Landroid/webkit/WebView;
-
-    if-nez v1, :cond_2
-
-    .line 2602
-    iput-boolean v0, p0, Lcom/rphub/app/MainActivity;->backHandling:Z
-
-    .line 2603
-    return-void
-
     .line 2606
-    :cond_2
+    :try_start_0
     iget-wide v1, p0, Lcom/rphub/app/MainActivity;->lastBackPressedAt:J
 
     .line 2612
     iget-object v3, p0, Lcom/rphub/app/MainActivity;->webView:Landroid/webkit/WebView;
 
-    const-string v4, "(function(){ try { return typeof window.rphubHandleBack !== 'function' || window.rphubHandleBack() === true; } catch(e) { return true; } })();"
+    const-string v4, "(function(){ try { return typeof window.rphubHandleBack !== \'function\' || window.rphubHandleBack() === true; } catch(e) { return true; } })();"
 
     .line 2614
     new-instance v5, Lcom/rphub/app/MainActivity$25;
@@ -1980,6 +2021,10 @@
 
 .method private handleWhiteScreenFailure(Ljava/lang/String;)V
     .locals 8
+
+    iget-object v0, p0, Lcom/rphub/app/MainActivity;->webView:Landroid/webkit/WebView;
+
+    if-eqz v0, :cond_2
 
     .line 2368
     invoke-static {}, Ljava/lang/System;->currentTimeMillis()J
@@ -2007,6 +2052,8 @@
     if-gez v7, :cond_1
 
     .line 2372
+    invoke-direct {p0}, Lcom/rphub/app/MainActivity;->dismissRendererWatchdogDialog()V
+
     new-instance v0, Landroid/app/AlertDialog$Builder;
 
     invoke-direct {v0, p0}, Landroid/app/AlertDialog$Builder;-><init>(Landroid/content/Context;)V
@@ -2078,6 +2125,10 @@
 
     .line 2398
     invoke-virtual {p1}, Landroid/app/AlertDialog$Builder;->show()Landroid/app/AlertDialog;
+
+    move-result-object p1
+
+    iput-object p1, p0, Lcom/rphub/app/MainActivity;->rendererWatchdogDialog:Landroid/app/AlertDialog;
 
     goto :goto_0
 
@@ -4248,7 +4299,9 @@
     invoke-virtual {v0, v2, v4}, Landroid/widget/FrameLayout;->addView(Landroid/view/View;Landroid/view/ViewGroup$LayoutParams;)V
 
     new-instance v4, Lcom/rphub/app/MainActivity$OnlineReturn;
+
     invoke-direct {v4, p0}, Lcom/rphub/app/MainActivity$OnlineReturn;-><init>(Lcom/rphub/app/MainActivity;)V
+
     invoke-static {p0, v0, v4}, Lcom/rphub/app/OnlineReturn;->attach(Landroid/content/Context;Landroid/widget/FrameLayout;Landroid/view/View$OnClickListener;)V
 
     .line 2247
@@ -4383,44 +4436,77 @@
 
 .method private writeBase64ToDownloads(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
     .locals 3
-    :try_start
+
+    :try_start_0
     const/4 v0, 0x0
+
     invoke-static {p1, v0}, Landroid/util/Base64;->decode(Ljava/lang/String;I)[B
+
     move-result-object p1
+
     invoke-direct {p0, p2}, Lcom/rphub/app/MainActivity;->sanitizeSaveFileName(Ljava/lang/String;)Ljava/lang/String;
+
     move-result-object p2
-    if-eqz p3, :default_mime
+
+    if-eqz p3, :cond_0
+
     invoke-virtual {p3}, Ljava/lang/String;->isEmpty()Z
+
     move-result v1
-    if-eqz v1, :save
-    :default_mime
+
+    if-eqz v1, :cond_1
+
+    :cond_0
     const-string p3, "application/octet-stream"
-    :save
+
+    :cond_1
     invoke-static {p0, p1, p2, p3}, Lcom/rphub/app/DownloadFiles;->save(Landroid/content/Context;[BLjava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+
     move-result-object p1
+
     new-instance p2, Ljava/lang/StringBuilder;
-    const-string p3, "已保存到 "
+
+    const-string p3, "\u5df2\u4fdd\u5b58\u5230 "
+
     invoke-direct {p2, p3}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
+
     invoke-virtual {p2, p1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
     invoke-virtual {p2}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
     move-result-object p1
+
     const/4 v1, 0x1
+
     invoke-direct {p0, p1, v1}, Lcom/rphub/app/MainActivity;->showSaveToast(Ljava/lang/String;Z)V
-    :try_end
-    .catch Ljava/lang/Exception; {:try_start .. :try_end} :failed
+    :try_end_0
+    .catch Ljava/lang/Exception; {:try_start_0 .. :try_end_0} :catch_0
+
     return-void
-    :failed
+
+    :catch_0
     move-exception p1
+
     new-instance p2, Ljava/lang/StringBuilder;
-    const-string p3, "保存失败："
+
+    const-string p3, "\u4fdd\u5b58\u5931\u8d25\uff1a"
+
     invoke-direct {p2, p3}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
+
     invoke-virtual {p1}, Ljava/lang/Exception;->getMessage()Ljava/lang/String;
+
     move-result-object p1
+
     invoke-virtual {p2, p1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
     invoke-virtual {p2}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
     move-result-object p1
+
     const/4 v0, 0x0
+
     invoke-direct {p0, p1, v0}, Lcom/rphub/app/MainActivity;->showSaveToast(Ljava/lang/String;Z)V
+
     return-void
 .end method
 
@@ -4472,6 +4558,64 @@
 
 
 # virtual methods
+.method detachLighthouseRenderer(Landroid/webkit/WebView;)V
+    .locals 2
+
+    iget-object v0, p0, Lcom/rphub/app/MainActivity;->lighthouseWebView:Landroid/webkit/WebView;
+
+    if-ne p1, v0, :cond_0
+
+    const/4 v0, 0x0
+
+    iput-object v0, p0, Lcom/rphub/app/MainActivity;->lighthouseWebView:Landroid/webkit/WebView;
+
+    iput-object v0, p0, Lcom/rphub/app/MainActivity;->lighthouseUploadMessage:Landroid/webkit/ValueCallback;
+
+    iget-object v1, p0, Lcom/rphub/app/MainActivity;->lighthouseLayer:Landroid/widget/FrameLayout;
+
+    iput-object v0, p0, Lcom/rphub/app/MainActivity;->lighthouseLayer:Landroid/widget/FrameLayout;
+
+    invoke-static {p1}, Lcom/rphub/app/RenderRecovery;->discardWebView(Landroid/webkit/WebView;)V
+
+    invoke-static {v1}, Lcom/rphub/app/RenderRecovery;->removeView(Landroid/view/View;)V
+
+    invoke-direct {p0}, Lcom/rphub/app/MainActivity;->dismissRendererExitDialog()V
+
+    :cond_0
+    return-void
+.end method
+
+.method detachPrimaryRenderer(Landroid/webkit/WebView;)Z
+    .locals 1
+
+    iget-object v0, p0, Lcom/rphub/app/MainActivity;->webView:Landroid/webkit/WebView;
+
+    if-ne p1, v0, :cond_0
+
+    const/4 v0, 0x0
+
+    iput-object v0, p0, Lcom/rphub/app/MainActivity;->webView:Landroid/webkit/WebView;
+
+    iput-object v0, p0, Lcom/rphub/app/MainActivity;->uploadMessage:Landroid/webkit/ValueCallback;
+
+    iput-object v0, p0, Lcom/rphub/app/MainActivity;->rootLayout:Landroid/widget/FrameLayout;
+
+    invoke-static {p1}, Lcom/rphub/app/RenderRecovery;->discardWebView(Landroid/webkit/WebView;)V
+
+    invoke-direct {p0}, Lcom/rphub/app/MainActivity;->dismissRendererExitDialog()V
+
+    invoke-direct {p0}, Lcom/rphub/app/MainActivity;->dismissRendererWatchdogDialog()V
+
+    const/4 v0, 0x1
+
+    return v0
+
+    :cond_0
+    const/4 v0, 0x0
+
+    return v0
+.end method
+
 .method protected onActivityResult(IILandroid/content/Intent;)V
     .locals 6
 
@@ -4634,6 +4778,10 @@
 
     :cond_3
     if-eqz p1, :cond_6
+
+    iget-object p1, p0, Lcom/rphub/app/MainActivity;->webView:Landroid/webkit/WebView;
+
+    if-eqz p1, :cond_d
 
     .line 2527
     :try_start_1
@@ -5065,11 +5213,20 @@
     .line 243
     invoke-direct {p0}, Lcom/rphub/app/MainActivity;->installCrashLogger()V
 
-    .line 244
-    invoke-static {p0}, Lcom/rphub/app/PatchEngine;->load(Landroid/content/Context;)V
-
     .line 245
     invoke-virtual {p0, v1}, Lcom/rphub/app/MainActivity;->requestWindowFeature(I)Z
+
+    invoke-static {p0}, Lcom/rphub/app/RenderRecovery;->showFallbackOnStart(Landroid/app/Activity;)Z
+
+    move-result v0
+
+    if-eqz v0, :cond_1
+
+    return-void
+
+    .line 244
+    :cond_1
+    invoke-static {p0}, Lcom/rphub/app/PatchEngine;->load(Landroid/content/Context;)V
 
     .line 246
     invoke-virtual {p0}, Lcom/rphub/app/MainActivity;->getWindow()Landroid/view/Window;
@@ -5094,7 +5251,7 @@
 
     const/16 v2, 0x1c
 
-    if-lt v0, v2, :cond_1
+    if-lt v0, v2, :cond_2
 
     .line 251
     invoke-virtual {p0}, Lcom/rphub/app/MainActivity;->getWindow()Landroid/view/Window;
@@ -5116,14 +5273,14 @@
     invoke-virtual {v2, v0}, Landroid/view/Window;->setAttributes(Landroid/view/WindowManager$LayoutParams;)V
 
     .line 258
-    :cond_1
+    :cond_2
     sget v0, Landroid/os/Build$VERSION;->SDK_INT:I
 
     const/16 v2, 0x1e
 
     const/4 v3, 0x0
 
-    if-lt v0, v2, :cond_2
+    if-lt v0, v2, :cond_3
 
     .line 259
     invoke-virtual {p0}, Lcom/rphub/app/MainActivity;->getWindow()Landroid/view/Window;
@@ -5133,7 +5290,7 @@
     invoke-virtual {v0, v3}, Landroid/view/Window;->setDecorFitsSystemWindows(Z)V
 
     .line 262
-    :cond_2
+    :cond_3
     new-instance v0, Landroid/webkit/WebView;
 
     invoke-direct {v0, p0}, Landroid/webkit/WebView;-><init>(Landroid/content/Context;)V
@@ -5170,7 +5327,7 @@
 
     const/16 v2, 0x15
 
-    if-lt v0, v2, :cond_3
+    if-lt v0, v2, :cond_4
 
     .line 275
     iget-object v0, p0, Lcom/rphub/app/MainActivity;->webView:Landroid/webkit/WebView;
@@ -5187,7 +5344,7 @@
     invoke-virtual {v0}, Landroid/webkit/WebView;->requestApplyInsets()V
 
     .line 300
-    :cond_3
+    :cond_4
     invoke-direct {p0}, Lcom/rphub/app/MainActivity;->enableImmersiveFullscreen()V
 
     .line 302
@@ -5250,7 +5407,7 @@
     .line 331
     sget v5, Landroid/os/Build$VERSION;->SDK_INT:I
 
-    if-lt v5, v2, :cond_4
+    if-lt v5, v2, :cond_5
 
     .line 332
     iget-object v2, p0, Lcom/rphub/app/MainActivity;->webView:Landroid/webkit/WebView;
@@ -5258,12 +5415,12 @@
     invoke-virtual {v4, v2, v1}, Landroid/webkit/CookieManager;->setAcceptThirdPartyCookies(Landroid/webkit/WebView;Z)V
 
     .line 343
-    :cond_4
-
     .line 344
+    :cond_5
     iget-object v0, p0, Lcom/rphub/app/MainActivity;->webView:Landroid/webkit/WebView;
 
     invoke-static {p0, v0}, Lcom/rphub/app/CardNight;->install(Landroid/app/Activity;Landroid/webkit/WebView;)V
+
     invoke-static {p0, v0}, Lcom/rphub/app/AppUpdates;->install(Landroid/app/Activity;Landroid/webkit/WebView;)V
 
     .line 345
@@ -5298,8 +5455,11 @@
     invoke-virtual {v0, v1, v2}, Landroid/webkit/WebView;->addJavascriptInterface(Ljava/lang/Object;Ljava/lang/String;)V
 
     new-instance v1, Lcom/rphub/app/LocalFiles;
+
     invoke-direct {v1, p0}, Lcom/rphub/app/LocalFiles;-><init>(Landroid/content/Context;)V
+
     const-string v2, "RPLocalFiles"
+
     invoke-virtual {v0, v1, v2}, Landroid/webkit/WebView;->addJavascriptInterface(Ljava/lang/Object;Ljava/lang/String;)V
 
     .line 1137
@@ -5334,7 +5494,7 @@
 
     const/16 v1, 0x21
 
-    if-lt v0, v1, :cond_5
+    if-lt v0, v1, :cond_6
 
     .line 1344
     :try_start_0
@@ -5357,9 +5517,17 @@
     :catchall_0
     nop
 
-    :cond_5
+    :cond_6
     :goto_0
-    if-eqz p1, :cond_6
+    iget-object v0, p0, Lcom/rphub/app/MainActivity;->webView:Landroid/webkit/WebView;
+
+    invoke-static {v0}, Lcom/rphub/app/RenderRecovery;->prepareWebView(Landroid/webkit/WebView;)Z
+
+    move-result v0
+
+    if-nez v0, :cond_8
+
+    if-eqz p1, :cond_7
 
     .line 1359
     :try_start_1
@@ -5375,7 +5543,7 @@
     nop
 
     .line 1363
-    :cond_6
+    :cond_7
     :goto_1
     iget-object p1, p0, Lcom/rphub/app/MainActivity;->webView:Landroid/webkit/WebView;
 
@@ -5383,15 +5551,16 @@
 
     move-result-object p1
 
-    if-nez p1, :cond_7
+    if-nez p1, :cond_9
 
     .line 1364
+    :cond_8
     iget-object p1, p0, Lcom/rphub/app/MainActivity;->webView:Landroid/webkit/WebView;
 
     invoke-static {p0, p1}, Lcom/rphub/app/WebViewSupport;->loadEntry(Landroid/app/Activity;Landroid/webkit/WebView;)V
 
     .line 1366
-    :cond_7
+    :cond_9
     invoke-direct {p0}, Lcom/rphub/app/MainActivity;->startKeepAliveService()V
 
     .line 1374
@@ -5403,7 +5572,7 @@
 .end method
 
 .method protected onDestroy()V
-    .locals 3
+    .locals 2
 
     .line 1410
     invoke-super {p0}, Landroid/app/Activity;->onDestroy()V
@@ -5413,43 +5582,24 @@
 
     .line 1415
     :try_start_0
-    iget-object v0, p0, Lcom/rphub/app/MainActivity;->lighthouseExitDialog:Landroid/app/AlertDialog;
+    invoke-direct {p0}, Lcom/rphub/app/MainActivity;->dismissRendererExitDialog()V
+
+    invoke-direct {p0}, Lcom/rphub/app/MainActivity;->dismissRendererWatchdogDialog()V
 
     const/4 v1, 0x0
 
+    .line 1419
+    iget-object v0, p0, Lcom/rphub/app/MainActivity;->lighthouseWebView:Landroid/webkit/WebView;
+
     if-eqz v0, :cond_0
 
-    .line 1416
-    iget-object v0, p0, Lcom/rphub/app/MainActivity;->lighthouseExitDialog:Landroid/app/AlertDialog;
-
-    invoke-virtual {v0}, Landroid/app/AlertDialog;->dismiss()V
-
-    .line 1417
-    iput-object v1, p0, Lcom/rphub/app/MainActivity;->lighthouseExitDialog:Landroid/app/AlertDialog;
-
-    .line 1419
-    :cond_0
-    iget-object v0, p0, Lcom/rphub/app/MainActivity;->lighthouseWebView:Landroid/webkit/WebView;
-
-    if-eqz v0, :cond_1
-
-    .line 1420
-    iget-object v0, p0, Lcom/rphub/app/MainActivity;->lighthouseWebView:Landroid/webkit/WebView;
-
-    const-string v2, "about:blank"
-
-    invoke-virtual {v0, v2}, Landroid/webkit/WebView;->loadUrl(Ljava/lang/String;)V
-
     .line 1421
-    iget-object v0, p0, Lcom/rphub/app/MainActivity;->lighthouseWebView:Landroid/webkit/WebView;
-
-    invoke-virtual {v0}, Landroid/webkit/WebView;->destroy()V
-
-    .line 1422
     iput-object v1, p0, Lcom/rphub/app/MainActivity;->lighthouseWebView:Landroid/webkit/WebView;
 
+    invoke-static {v0}, Lcom/rphub/app/RenderRecovery;->discardWebView(Landroid/webkit/WebView;)V
+
     .line 1424
-    :cond_1
+    :cond_0
     iput-object v1, p0, Lcom/rphub/app/MainActivity;->lighthouseLayer:Landroid/widget/FrameLayout;
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_0
@@ -5463,21 +5613,20 @@
 
     const/4 v0, 0x4
 
-    if-ne p1, v0, :cond_0
+    if-ne p1, v0, :cond_1
 
     invoke-virtual {p2}, Landroid/view/KeyEvent;->getRepeatCount()I
 
     move-result v0
 
-    if-lez v0, :handle_back_key
+    if-lez v0, :cond_0
 
     const/4 p1, 0x1
 
     return p1
 
-    :handle_back_key
-
     .line 2579
+    :cond_0
     invoke-direct {p0}, Lcom/rphub/app/MainActivity;->handleBackPressed()V
 
     const/4 p1, 0x1
@@ -5485,7 +5634,7 @@
     return p1
 
     .line 2582
-    :cond_0
+    :cond_1
     invoke-super {p0, p1, p2}, Landroid/app/Activity;->onKeyDown(ILandroid/view/KeyEvent;)Z
 
     move-result p1

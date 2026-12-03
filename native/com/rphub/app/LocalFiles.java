@@ -248,6 +248,26 @@ public final class LocalFiles {
         } catch (Exception error) { return response(null, error); }
     }
 
+    /** Review downloads are written by the host into 图片/审核; read them without relying on MimeTypeMap. */
+    @JavascriptInterface
+    public synchronized String readReviewImage(String relative) {
+        try {
+            if (relative == null || !relative.startsWith("图片/审核/") || relative.endsWith(".json"))
+                throw new IOException("Not a review image");
+            File target = file(relative);
+            if (!target.isFile() || target.length() > 32 * 1024 * 1024)
+                throw new IOException("Review image missing or too large");
+            try (InputStream input = new FileInputStream(target);
+                 ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+                byte[] buffer = new byte[16384];
+                int count;
+                while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
+                return response(new JSONObject().put("base64", Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP))
+                    .put("mime", "image/png"), null);
+            }
+        } catch (Exception error) { return response(null, error); }
+    }
+
     @JavascriptInterface
     public synchronized String exists(String relative) {
         try { return response(file(relative).isFile(), null); }

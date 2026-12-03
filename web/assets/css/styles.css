@@ -182,7 +182,8 @@ html:-webkit-full-screen #app .app-main {
 
 .app-nav-trigger--chat { color: #fff; }
 
-.app-navigation-layer { position: fixed; inset: 0; z-index: 50; }
+.app-navigation-layer { position: fixed; inset: 0; z-index: 50; opacity: .001; pointer-events: none; }
+.app-navigation-layer.is-open { opacity: 1; pointer-events: auto; }
 .app-navigation-layer--centered { display: flex; align-items: center; justify-content: center; }
 .app-navigation-layer--centered .app-navigation-panel { position: relative; top: auto; left: auto; transform-origin: center; }
 

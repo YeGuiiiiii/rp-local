@@ -677,6 +677,8 @@
     function mountNavItem() {
         if (!window.RPThemePacks || window.RPThemePacks.current !== 'classic') return;
         var existing = document.getElementById(NAV_ITEM_ID);
+        // 导航项现在由 Vue 渲染并带有同一 id；位置正确时不再克隆插入。
+        if (existing && existing.classList.contains('app-navigation-item')) return;
         var items = document.querySelectorAll('.app-navigation-grid .app-navigation-item');
         var target = null;
         var tail = null;

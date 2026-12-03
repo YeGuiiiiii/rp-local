@@ -280,6 +280,7 @@
         { view: 'worldinfo', label: '世界书', icon: 'M12 6.25v13m0-13C10.83 5.48 9.25 5 7.5 5S4.17 5.48 3 6.25v13C4.17 18.48 5.75 18 7.5 18s3.33.48 4.5 1.25m0-13C13.17 5.48 14.75 5 16.5 5S19.83 5.48 21 6.25v13C19.83 18.48 18.25 18 16.5 18s-3.33.48-4.5 1.25' },
         { view: 'regex', label: '正则', icon: 'M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4' },
         { view: 'tools', label: '工具', icon: 'M14.7 6.3a1 1 0 000 1.4l1.6 1.6a1 1 0 001.4 0l3.77-3.77a6 6 0 01-7.94 7.94l-6.91 6.91a2.12 2.12 0 01-3-3l6.91-6.91a6 6 0 017.94-7.94L14.7 6.3z' },
+        { view: 'native-gallery', id: 'rphub-gallery-nav', label: '图片管理', icon: 'M4 5a2 2 0 012-2h12a2 2 0 012 2v14a2 2 0 01-2 2H6a2 2 0 01-2-2V5zm3 3h4v4H7V8zm0 6h10m-10 3h7' },
         { view: 'patchlist', label: '补丁清单', icon: 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4' },
         { view: 'backup', label: '数据与备份', icon: 'M4 7c0-1.66 3.58-3 8-3s8 1.34 8 3-3.58 3-8 3-8-1.34-8-3zm0 0v10c0 1.66 3.58 3 8 3s8-1.34 8-3V7m-16 5c0 1.66 3.58 3 8 3s8-1.34 8-3' },
         { view: 'lighthouse', label: '灯塔', icon: 'M12 2v3M9 8h6l1.5 13h-9L9 8zM10 8V6.5a2 2 0 014 0V8' }
@@ -319,6 +320,14 @@
             sections.forEach(section => { section.offset = order; order += section.items.length + 1; });
             const footerOrder = order;
             const selectView = view => {
+                // 图片库入口改由 Vue 正常渲染，避免 MutationObserver 在抽屉打开后
+                // 克隆插入节点，导致 Android WebView 在约半秒后重排/重绘掉帧。
+                if (view === 'native-gallery' && window.RPHubImageGallery?.open) {
+                    emit('close');
+                    try { window.RPHubImageGallery.open(); }
+                    catch (error) { console.warn('打开图片库失败', error); }
+                    return;
+                }
                 // 2.8.49：灯塔改走原生独立窗口（顶层文档 = 第一方 cookie）。
                 // 内嵌 iframe 属第三方上下文，站点 cookie 是 SameSite=Strict，
                 // Chromium 在跨站 iframe 里把 site-for-cookies 置空 ⇒ Strict cookie
@@ -337,7 +346,7 @@
                 emit('close');
             };
             watch(() => props.open, async open => {
-                if (!open) return;
+                if (!open) { restoreFocus(); return; }
                 returnFocus = document.activeElement;
                 centered.value = onlineItems.some(item => item.view === props.currentView);
                 await nextTick();
@@ -372,78 +381,78 @@
             return { panel, position, centered, sections, footerOrder, selectView, restoreFocus, trapFocus, isDark, toggleTheme };
         },
         template: `
-            <transition name="app-navigation" :duration="{ enter: 560, leave: 250 }" @after-leave="restoreFocus">
-                <div v-if="open" class="app-navigation-layer" @click.self="$emit('close')"
-                    :class="{ 'app-navigation-layer--centered': centered }"
-                    @keydown.esc.stop.prevent="$emit('close')" @keydown="trapFocus">
-                    <section ref="panel" id="app-navigation-panel" class="app-navigation-panel"
-                        :style="position" role="dialog" aria-modal="true" aria-label="应用导航" tabindex="-1">
-                        <header class="app-navigation-header">
-                            <div class="app-logo app-navigation-brand">
-                                <span>RP <em>HUB</em></span>
-                                <span class="sidebar-watermark-seq pointer-events-none inline-flex items-baseline ml-2 font-bold tracking-[0.12em] whitespace-nowrap" style="font-size:11px;color:rgba(244,63,94,.75)" aria-hidden="true"></span>
+            <div class="app-navigation-layer" :class="{ 'is-open': open, 'app-navigation-layer--centered': centered }"
+                :aria-hidden="open ? null : 'true'"
+                @click.self="open && $emit('close')"
+                @keydown.esc.stop.prevent="open && $emit('close')" @keydown="open && trapFocus">
+                <section ref="panel" id="app-navigation-panel" class="app-navigation-panel"
+                    :style="position" role="dialog" aria-modal="true" aria-label="应用导航" tabindex="-1">
+                    <header class="app-navigation-header">
+                        <div class="app-logo app-navigation-brand">
+                            <span>RP <em>HUB</em></span>
+                            <span class="sidebar-watermark-seq pointer-events-none inline-flex items-baseline ml-2 font-bold tracking-[0.12em] whitespace-nowrap" style="font-size:11px;color:rgba(244,63,94,.75)" aria-hidden="true"></span>
+                        </div>
+                        <button type="button" class="app-navigation-close" @click="$emit('close')" aria-label="关闭导航">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                                <path d="m6 6 12 12M18 6 6 18" stroke-width="1.8" stroke-linecap="round"></path>
+                            </svg>
+                        </button>
+                    </header>
+                    <nav class="app-navigation-content custom-scrollbar" aria-label="页面">
+                        <section v-for="section in sections" :key="section.label" class="app-navigation-section">
+                            <div class="classic-nav-section-heading">
+                                <h3 :style="{ '--i': section.offset }">{{ section.label }}</h3>
+                                <button v-if="section.extra === 'patchlist'" type="button" class="classic-patch-button"
+                                    aria-label="补丁清单" title="补丁清单" @click.stop="selectView('patchlist')">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                                        <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M9 5a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2M9 5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2m-6 9 2 2 4-4" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path>
+                                    </svg>
+                                </button>
                             </div>
-                            <button type="button" class="app-navigation-close" @click="$emit('close')" aria-label="关闭导航">
-                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-                                    <path d="m6 6 12 12M18 6 6 18" stroke-width="1.8" stroke-linecap="round"></path>
-                                </svg>
-                            </button>
-                        </header>
-                        <nav class="app-navigation-content custom-scrollbar" aria-label="页面">
-                            <section v-for="section in sections" :key="section.label" class="app-navigation-section">
-                                <div class="classic-nav-section-heading">
-                                    <h3 :style="{ '--i': section.offset }">{{ section.label }}</h3>
-                                    <button v-if="section.extra === 'patchlist'" type="button" class="classic-patch-button"
-                                        aria-label="补丁清单" title="补丁清单" @click.stop="selectView('patchlist')">
+                            <div class="app-navigation-grid" :class="{ 'app-navigation-grid--online': section.label === '在线' }">
+                                <button v-for="(item, itemIndex) in section.items" :key="item.view" type="button"
+                                    :id="item.id || null"
+                                    class="app-navigation-item" :class="{ 'is-current': item.view === currentView }"
+                                    :style="{ '--i': section.offset + itemIndex + 1 }"
+                                    :aria-current="item.view === currentView ? 'page' : null"
+                                    :disabled="item.requiresCharacter && !characterName"
+                                    @click="selectView(item.view)">
+                                    <span class="app-navigation-icon">
                                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-                                            <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M9 5a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2M9 5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2m-6 9 2 2 4-4" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path>
+                                            <template v-if="item.square">
+                                                <rect x="3" y="3" width="7" height="7" rx="2" stroke-width="1.8"></rect>
+                                                <rect x="14" y="3" width="7" height="7" rx="2" stroke-width="1.8"></rect>
+                                                <rect x="3" y="14" width="7" height="7" rx="2" stroke-width="1.8"></rect>
+                                                <rect x="14" y="14" width="7" height="7" rx="2" stroke-width="1.8"></rect>
+                                            </template>
+                                            <path v-else-if="item.icon" :d="item.icon" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path>
+                                            <use v-else href="#icon-settings"></use>
                                         </svg>
-                                    </button>
-                                </div>
-                                <div class="app-navigation-grid" :class="{ 'app-navigation-grid--online': section.label === '在线' }">
-                                    <button v-for="(item, itemIndex) in section.items" :key="item.view" type="button"
-                                        class="app-navigation-item" :class="{ 'is-current': item.view === currentView }"
-                                        :style="{ '--i': section.offset + itemIndex + 1 }"
-                                        :aria-current="item.view === currentView ? 'page' : null"
-                                        :disabled="item.requiresCharacter && !characterName"
-                                        @click="selectView(item.view)">
-                                        <span class="app-navigation-icon">
-                                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-                                                <template v-if="item.square">
-                                                    <rect x="3" y="3" width="7" height="7" rx="2" stroke-width="1.8"></rect>
-                                                    <rect x="14" y="3" width="7" height="7" rx="2" stroke-width="1.8"></rect>
-                                                    <rect x="3" y="14" width="7" height="7" rx="2" stroke-width="1.8"></rect>
-                                                    <rect x="14" y="14" width="7" height="7" rx="2" stroke-width="1.8"></rect>
-                                                </template>
-                                                <path v-else-if="item.icon" :d="item.icon" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path>
-                                                <use v-else href="#icon-settings"></use>
-                                            </svg>
-                                        </span>
-                                        <span>{{ item.label }}</span>
-                                        <i v-if="(item.status === 'memory' && memoryProcessing) || (item.status === 'ui' && uiTemplateRunning)"
-                                            class="app-navigation-status" aria-label="处理中"></i>
-                                    </button>
-                                </div>
-                            </section>
-                        </nav>
-                        <footer class="app-navigation-user" :style="{ '--i': footerOrder }">
-                            <img v-if="user.avatar" :src="user.avatar" alt="">
-                            <span v-else class="app-navigation-avatar">{{ (user.name || 'U').charAt(0).toUpperCase() }}</span>
-                            <div><strong>{{ user.name }}</strong></div>
-                            <button type="button" class="appearance-switch" role="switch" :aria-checked="isDark"
-                                aria-label="夜间模式" :title="isDark ? '切换到日间模式' : '切换到夜间模式'" @click="toggleTheme">
-                                <svg v-if="!isDark" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-                                    <path d="M20.5 13.1A8.5 8.5 0 0110.9 3.5 8.5 8.5 0 1020.5 13.1Z" stroke-linecap="round" stroke-linejoin="round"></path>
-                                </svg>
-                                <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-                                    <circle cx="12" cy="12" r="3.5"></circle>
-                                    <path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" stroke-linecap="round"></path>
-                                </svg>
-                            </button>
-                        </footer>
-                    </section>
-                </div>
-            </transition>`
+                                    </span>
+                                    <span>{{ item.label }}</span>
+                                    <i v-if="(item.status === 'memory' && memoryProcessing) || (item.status === 'ui' && uiTemplateRunning)"
+                                        class="app-navigation-status" aria-label="处理中"></i>
+                                </button>
+                            </div>
+                        </section>
+                    </nav>
+                    <footer class="app-navigation-user" :style="{ '--i': footerOrder }">
+                        <img v-if="user.avatar" :src="user.avatar" alt="">
+                        <span v-else class="app-navigation-avatar">{{ (user.name || 'U').charAt(0).toUpperCase() }}</span>
+                        <div><strong>{{ user.name }}</strong></div>
+                        <button type="button" class="appearance-switch" role="switch" :aria-checked="isDark"
+                            aria-label="夜间模式" :title="isDark ? '切换到日间模式' : '切换到夜间模式'" @click="toggleTheme">
+                            <svg v-if="!isDark" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                                <path d="M20.5 13.1A8.5 8.5 0 0110.9 3.5 8.5 8.5 0 1020.5 13.1Z" stroke-linecap="round" stroke-linejoin="round"></path>
+                            </svg>
+                            <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                                <circle cx="12" cy="12" r="3.5"></circle>
+                                <path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" stroke-linecap="round"></path>
+                            </svg>
+                        </button>
+                    </footer>
+                </section>
+            </div>`
     };
 
     window.RPHubLayoutComponents = Object.freeze({ AppNavigation });

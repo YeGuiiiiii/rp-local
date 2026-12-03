@@ -2,7 +2,7 @@
 
 [下载安装包](https://github.com/YeGuiiiiii/rp-local/releases/latest) · [贡献与鸣谢](#贡献与鸣谢) · [源码来源与署名](#源码来源与署名) · [构建说明](BUILDING.md) · [协作说明](CONTRIBUTING.md)
 
-当前安装包为 **2.9.162 / 422（159功能回退版）**：[下载 APK](https://github.com/YeGuiiiiii/rp-local/releases/download/v2.9.162/RP-local-2.9.162.apk) · [SHA256 校验文件](https://github.com/YeGuiiiiii/rp-local/releases/download/v2.9.162/SHA256SUMS-2.9.162.txt)。160、161 已撤回，本包恢复159的功能代码，仅提高安装序号以便直接覆盖升级，**不要先卸载**。发布及软件内更新验收见 [维护清单](MAINTENANCE.md) 的 R16；历史发布与源码记录保留。
+当前安装包为 **2.9.176 / 452**：[下载 APK](https://github.com/YeGuiiiiii/rp-local/releases/download/v2.9.176/RP-local-2.9.176.apk) · [SHA256 校验文件](https://github.com/YeGuiiiiii/rp-local/releases/download/v2.9.176/SHA256SUMS-2.9.176.txt)。本版修复横向叠卡布局打开导航目录时的闪烁，保留展开动效和水印；同时包含每日备份提醒、浏览备份文件和可编辑聊天导出文件名。发布及软件内更新验收见 [维护清单](MAINTENANCE.md)；历史发布与源码记录保留。
 
 ## 贡献与鸣谢
 

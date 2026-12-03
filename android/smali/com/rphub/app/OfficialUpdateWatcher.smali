@@ -142,6 +142,7 @@
 
 .method public static checkOnColdStart(Landroid/app/Activity;Landroid/webkit/WebView;)V
     .locals 0
+
     return-void
 .end method
 

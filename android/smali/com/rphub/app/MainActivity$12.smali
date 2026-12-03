@@ -60,7 +60,7 @@
 
     move-result v1
 
-    if-eqz v1, :cond_1
+    if-eqz v1, :cond_2
 
     invoke-virtual {v0}, Landroid/net/Uri;->getHost()Ljava/lang/String;
 
@@ -72,7 +72,7 @@
 
     move-result v2
 
-    if-nez v2, :open_square
+    if-nez v2, :cond_0
 
     const-string v1, "rphforum.zeabur.app"
 
@@ -80,18 +80,17 @@
 
     move-result v2
 
-    if-eqz v2, :cond_1
-
-    :open_square
+    if-eqz v2, :cond_2
 
     .line 1852
+    :cond_0
     iget-object v0, p0, Lcom/rphub/app/MainActivity$12;->this$0:Lcom/rphub/app/MainActivity;
 
     invoke-static {v0}, Lcom/rphub/app/MainActivity;->access$2(Lcom/rphub/app/MainActivity;)Landroid/webkit/WebView;
 
     move-result-object v0
 
-    if-eqz v0, :cond_0
+    if-eqz v0, :cond_1
 
     .line 1853
     new-instance v0, Ljava/lang/StringBuilder;
@@ -129,11 +128,11 @@
 
     invoke-virtual {v1, v0, v2}, Landroid/webkit/WebView;->evaluateJavascript(Ljava/lang/String;Landroid/webkit/ValueCallback;)V
 
-    :cond_0
+    :cond_1
     return-void
 
     .line 1860
-    :cond_1
+    :cond_2
     :try_start_0
     iget-object v0, p0, Lcom/rphub/app/MainActivity$12;->this$0:Lcom/rphub/app/MainActivity;
 

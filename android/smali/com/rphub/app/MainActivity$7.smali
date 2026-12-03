@@ -145,6 +145,14 @@
 .method public onRenderProcessGone(Landroid/webkit/WebView;Landroid/webkit/RenderProcessGoneDetail;)Z
     .locals 3
 
+    iget-object v0, p0, Lcom/rphub/app/MainActivity$7;->this$0:Lcom/rphub/app/MainActivity;
+
+    invoke-virtual {v0, p1}, Lcom/rphub/app/MainActivity;->detachPrimaryRenderer(Landroid/webkit/WebView;)Z
+
+    move-result v0
+
+    if-eqz v0, :cond_1
+
     if-eqz p2, :cond_0
 
     .line 1216
@@ -163,7 +171,7 @@
 
     new-instance v1, Ljava/lang/StringBuilder;
 
-    const-string v2, "WebView \u6e32\u67d3\u8fdb\u7a0b\u5d29\u6e83\uff0c\u81ea\u52a8\u6062\u590d: "
+    const-string v2, "WebView renderer stopped: "
 
     invoke-direct {v1, v2}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
 
@@ -205,7 +213,7 @@
 
     move-result v1
 
-    if-nez v1, :cond_1
+    if-nez v1, :cond_2
 
     .line 1226
     iget-object v0, p0, Lcom/rphub/app/MainActivity$7;->this$0:Lcom/rphub/app/MainActivity;
@@ -222,24 +230,17 @@
     .catchall {:try_start_0 .. :try_end_0} :catchall_0
 
     .line 1229
-    new-instance p2, Lcom/rphub/app/MainActivity$7$1;
+    iget-object v0, p0, Lcom/rphub/app/MainActivity$7;->this$0:Lcom/rphub/app/MainActivity;
 
-    invoke-direct {p2, p0, p1}, Lcom/rphub/app/MainActivity$7$1;-><init>(Lcom/rphub/app/MainActivity$7;Landroid/webkit/WebView;)V
+    invoke-static {v0}, Lcom/rphub/app/RenderRecovery;->recreate(Landroid/app/Activity;)V
 
-    const-wide/16 v0, 0x258
-
-    new-instance p1, Landroid/os/Handler;
-    invoke-static {}, Landroid/os/Looper;->getMainLooper()Landroid/os/Looper;
-    move-result-object v2
-    invoke-direct {p1, v2}, Landroid/os/Handler;-><init>(Landroid/os/Looper;)V
-    invoke-virtual {p1, p2, v0, v1}, Landroid/os/Handler;->postDelayed(Ljava/lang/Runnable;J)Z
-
+    :cond_1
     const/4 p1, 0x1
 
     return p1
 
     .line 1223
-    :cond_1
+    :cond_2
     :try_start_1
     invoke-interface {v0}, Ljava/util/Iterator;->next()Ljava/lang/Object;
 

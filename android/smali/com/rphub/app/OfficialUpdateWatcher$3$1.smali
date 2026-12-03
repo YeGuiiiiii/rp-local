@@ -53,6 +53,16 @@
 
     .line 395
     :try_start_0
+    iget-object p1, p0, Lcom/rphub/app/OfficialUpdateWatcher$3$1;->val$webView:Landroid/webkit/WebView;
+
+    if-eqz p1, :cond_1
+
+    invoke-virtual {p1}, Landroid/webkit/WebView;->getParent()Landroid/view/ViewParent;
+
+    move-result-object p1
+
+    if-eqz p1, :cond_1
+
     iget-boolean p1, p0, Lcom/rphub/app/OfficialUpdateWatcher$3$1;->val$promoted:Z
 
     if-nez p1, :cond_0

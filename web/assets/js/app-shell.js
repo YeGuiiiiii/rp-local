@@ -586,20 +586,45 @@
                   </div>
                 </section>
                 <section class="backup-section">
-                <label class="backup-line backup-switch"><span><strong>每日 JSON 备份</strong><small>{{s.config.enabled?'已开启':'已关闭'}}</small></span><span class="relative inline-flex"><input class="settings-toggle-input sr-only" type="checkbox" role="switch" aria-label="每日 JSON 备份" v-model="s.config.enabled"><span class="settings-toggle"></span></span></label>
-                <template v-if="s.config.enabled">
-                  <label class="backup-field"><span>备份方式</span><select v-model="s.config.triggerMode"><option value="remind">每天提醒我</option><option value="auto">全自动</option></select></label>
-                  <div class="backup-settings-grid"><label class="backup-field"><span>保留天数</span><select v-model.number="s.config.retentionDays"><option :value="3">3 天</option><option :value="7">7 天</option><option :value="14">14 天</option><option :value="30">30 天</option><option :value="0">永久保留</option></select></label>
-                  <label class="backup-field"><span>最多保留</span><select v-model.number="s.config.maxCopies"><option :value="2">2 份</option><option :value="3">3 份</option><option :value="5">5 份</option><option :value="10">10 份</option><option :value="20">20 份</option><option :value="0">不限份数</option></select></label></div>
-                </template>
-                <p class="backup-muted backup-note">{{s.overdue<0?'尚未完成每日备份':s.overdue===0?'今天已完成每日备份':'已 '+s.overdue+' 天未完成每日备份'}} · 不含独立图片文件</p>
-                <button class="backup-button backup-primary" :disabled="s.working || s.checking" @click="s.daily(true)"><icon name="Save"/>{{s.working?'正在备份…':'立即备份'}}</button>
-                <template v-if="s.native">
-                  <div class="backup-line backup-location"><span class="backup-path">{{s.location || '完整档案自动保存目录未设置'}}</span><button class="shell-icon-button" aria-label="选择完整档案目录" title="选择完整档案目录" @click="s.archive('folder')"><icon name="FolderOpen"/></button></div>
-                </template>
-                <div v-if="s.usage.count" class="backup-line backup-usage">
-                  <span class="backup-muted">备份文件夹已占 <strong>{{s.usage.size}}</strong>：每日 {{s.usage.daily}} 份 · {{s.usage.dailySize}}<template v-if="s.usage.manual">，手动导出 {{s.usage.manual}} 份 · {{s.usage.manualSize}}</template></span>
-                  <button type="button" class="backup-button" :disabled="s.working || s.cleaning" @click="s.clean">{{s.cleaning ? '清理中…' : '清理旧备份'}}</button>
+                <label class="backup-line backup-switch"><span><strong>每日备份提醒</strong><small>{{s.config.enabled?'每天提醒一次，确认后才备份':'已关闭提醒'}}</small></span><span class="relative inline-flex"><input class="settings-toggle-input sr-only" type="checkbox" role="switch" aria-label="每日备份提醒" v-model="s.config.enabled"><span class="settings-toggle"></span></span></label>
+                <p v-if="s.config.enabled" class="backup-muted backup-note backup-reminder-note">{{s.overdue<0?'尚未完成每日备份':s.overdue===0?'今天已完成每日备份':'已 '+s.overdue+' 天未完成每日备份'}} · 不含独立图片文件</p>
+                <label class="backup-line backup-switch"><span><strong>浏览备份文件</strong><small>{{s.usage.count?'已有 '+s.usage.count+' 份，可查看日期并删除':'查看已有备份的日期和大小'}}</small></span><span class="relative inline-flex"><input class="settings-toggle-input sr-only" type="checkbox" role="switch" aria-label="浏览备份文件" v-model="s.browser" @change="s.browser && s.refresh()"><span class="settings-toggle"></span></span></label>
+                <div v-if="s.browser" class="backup-browser">
+                  <div class="backup-line backup-browser-tools">
+                    <label class="backup-filter"><span>来源</span><select v-model="s.source" aria-label="备份来源"><option value="all">全部</option><option value="manual">手动</option><option value="daily">每日</option></select></label>
+                    <button class="shell-icon-button" aria-label="刷新备份列表" title="刷新备份列表" :disabled="s.loading" @click="s.refresh"><icon name="RefreshCw"/></button>
+                  </div>
+                  <button v-if="s.native" type="button" class="backup-button" @click="s.archive('history')"><icon name="History"/>恢复文件夹档案</button>
+                  <p v-if="s.listError" class="shell-error" role="alert">{{s.listError}}</p>
+                  <p v-else-if="s.loading" class="backup-muted" role="status">正在读取备份目录…</p>
+                  <p v-else-if="!s.files.length" class="backup-empty">此目录暂无{{s.source==='daily'?'每日':s.source==='manual'?'手动':''}} JSON 备份。</p>
+                  <article v-for="record in s.files" :key="record.id" class="backup-file">
+                    <form v-if="s.renameId===record.id" class="backup-rename" @submit.prevent="s.commitRename(record)">
+                      <input v-model="s.renameDraft" aria-label="新文件名"><button type="submit" class="backup-button">确定</button><button type="button" class="backup-button" @click="s.cancelRename">取消</button>
+                    </form>
+                    <template v-else>
+                      <div class="backup-line"><div class="backup-file-info"><strong>{{record.fileName}}</strong><small>{{s.time(record.timestamp)}} · {{s.size(record.sizeBytes)}}</small></div>
+                        <button class="shell-icon-button" :aria-label="record.fileName+' 的操作'" title="备份操作" :aria-expanded="s.menu===record.id" @click="s.menu=s.menu===record.id?'':record.id"><icon name="Ellipsis"/></button></div>
+                      <div v-if="s.menu===record.id" class="backup-file-actions">
+                        <button class="backup-button" :disabled="s.restoring" @click="s.restore(record)"><icon name="RotateCcw"/>恢复</button>
+                        <button class="backup-button" @click="s.rename(record)"><icon name="Pencil"/>重命名</button>
+                        <button class="backup-button" @click="s.saveAs(record)"><icon name="Download"/>另存</button>
+                        <button class="backup-button backup-danger" @click="s.remove(record)"><icon name="Trash2"/>删除</button>
+                      </div>
+                    </template>
+                  </article>
+                  <details class="backup-details backup-browser-rules">
+                    <summary>整理规则与占用</summary>
+                    <div class="backup-settings-grid"><label class="backup-field"><span>保留天数</span><select v-model.number="s.config.retentionDays"><option :value="3">3 天</option><option :value="7">7 天</option><option :value="14">14 天</option><option :value="30">30 天</option><option :value="0">永久保留</option></select></label>
+                    <label class="backup-field"><span>最多保留</span><select v-model.number="s.config.maxCopies"><option :value="2">2 份</option><option :value="3">3 份</option><option :value="5">5 份</option><option :value="10">10 份</option><option :value="20">20 份</option><option :value="0">不限份数</option></select></label></div>
+                    <template v-if="s.native">
+                      <div class="backup-line backup-location"><span class="backup-path">{{s.location || '完整档案自动保存目录未设置'}}</span><button class="shell-icon-button" aria-label="选择完整档案目录" title="选择完整档案目录" @click="s.archive('folder')"><icon name="FolderOpen"/></button></div>
+                    </template>
+                    <div v-if="s.usage.count" class="backup-line backup-usage">
+                      <span class="backup-muted">备份文件夹已占 <strong>{{s.usage.size}}</strong>：每日 {{s.usage.daily}} 份 · {{s.usage.dailySize}}<template v-if="s.usage.manual">，手动导出 {{s.usage.manual}} 份 · {{s.usage.manualSize}}</template></span>
+                      <button type="button" class="backup-button" :disabled="s.working || s.cleaning" @click="s.clean">{{s.cleaning ? '清理中…' : '清理旧备份'}}</button>
+                    </div>
+                  </details>
                 </div>
                 </section>
                 <section class="backup-section">
@@ -607,30 +632,6 @@
                   <local-files-panel compact></local-files-panel>
                   <button v-if="s.tasks" type="button" class="backup-button" @click="s.tasks"><icon name="ListTodo"/>查看运行中的任务</button>
                 </section>
-                <details class="backup-details" @toggle="$event.target.open && s.refresh()">
-                    <summary>历史备份</summary>
-                    <button v-if="s.native" type="button" class="backup-button" @click="s.archive('history')"><icon name="History"/>恢复文件夹档案</button>
-                    <div class="backup-line"><label class="backup-filter"><span>来源</span><select v-model="s.source" aria-label="备份来源"><option value="all">全部</option><option value="manual">手动</option><option value="daily">每日</option></select></label>
-                      <button class="shell-icon-button" aria-label="刷新备份列表" title="刷新备份列表" :disabled="s.loading" @click="s.refresh"><icon name="RefreshCw"/></button></div>
-                    <p v-if="s.listError" class="shell-error" role="alert">{{s.listError}}</p>
-                    <p v-else-if="s.loading" class="backup-muted" role="status">正在读取备份目录…</p>
-                    <p v-else-if="!s.files.length" class="backup-empty">此目录暂无{{s.source==='daily'?'每日':s.source==='manual'?'手动':''}} JSON 备份。</p>
-                    <article v-for="record in s.files" :key="record.id" class="backup-file">
-                      <form v-if="s.renameId===record.id" class="backup-rename" @submit.prevent="s.commitRename(record)">
-                        <input v-model="s.renameDraft" aria-label="新文件名"><button type="submit" class="backup-button">确定</button><button type="button" class="backup-button" @click="s.cancelRename">取消</button>
-                      </form>
-                      <template v-else>
-                        <div class="backup-line"><div class="backup-file-info"><strong>{{record.fileName}}</strong><small>{{s.time(record.timestamp)}} · {{s.size(record.sizeBytes)}}</small></div>
-                          <button class="shell-icon-button" :aria-label="record.fileName+' 的操作'" title="备份操作" :aria-expanded="s.menu===record.id" @click="s.menu=s.menu===record.id?'':record.id"><icon name="Ellipsis"/></button></div>
-                        <div v-if="s.menu===record.id" class="backup-file-actions">
-                          <button class="backup-button" :disabled="s.restoring" @click="s.restore(record)"><icon name="RotateCcw"/>恢复</button>
-                          <button class="backup-button" @click="s.rename(record)"><icon name="Pencil"/>重命名</button>
-                          <button class="backup-button" @click="s.saveAs(record)"><icon name="Download"/>另存</button>
-                          <button class="backup-button backup-danger" @click="s.remove(record)"><icon name="Trash2"/>删除</button>
-                        </div>
-                      </template>
-                    </article>
-                </details>
                 <details class="backup-details"><summary>数据整理</summary><slot name="maintenance"></slot>
                 </details>
             </div>

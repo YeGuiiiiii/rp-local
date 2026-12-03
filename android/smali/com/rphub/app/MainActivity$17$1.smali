@@ -136,6 +136,18 @@
     return-void
 .end method
 
+.method public onRenderProcessGone(Landroid/webkit/WebView;Landroid/webkit/RenderProcessGoneDetail;)Z
+    .locals 1
+
+    const/4 v0, 0x1
+
+    iput-boolean v0, p0, Lcom/rphub/app/MainActivity$17$1;->handled:Z
+
+    invoke-static {p1}, Lcom/rphub/app/RenderRecovery;->discardWebView(Landroid/webkit/WebView;)V
+
+    return v0
+.end method
+
 .method public shouldOverrideUrlLoading(Landroid/webkit/WebView;Ljava/lang/String;)Z
     .locals 0
 
