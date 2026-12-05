@@ -129,13 +129,13 @@
 .yy-page-heading { flex: 1; min-width: 0; position: relative; z-index: 1; }
 .yy-page-heading > h1 {
     position: relative;
-    font-size: 24px; font-weight: 750; line-height: 1.45;
+    font-size: 1.5rem; font-weight: 750; line-height: 1.45;
     color: var(--shell-text); margin: 0 0 8px; letter-spacing: 0;
     display: flex; align-items: center; width: 216px; max-width: 100%; min-height: 78px;
     padding: 8px 12px 8px 60px;
     background: var(--yy-label) left center/216px auto no-repeat;
 }
-.yy-heading-count { display: inline-block; margin-left: 10px; color: var(--shell-muted); font-size: 12px; font-weight: 500; line-height: 1.7; vertical-align: middle; }
+.yy-heading-count { display: inline-block; margin-left: 10px; color: var(--shell-muted); font-size: 0.75rem; font-weight: 500; line-height: 1.7; vertical-align: middle; }
 .yy-page-mascot { width: 112px; height: 116px; flex: none; object-fit: contain; align-self: center; }
 .yy-directory-heading { position: relative; min-height: 58px; padding-left: 64px; }
 .yy-directory-mascot { position: absolute; width: 60px; height: 64px; left: -2px; bottom: 0; object-fit: contain; }
@@ -149,7 +149,7 @@
 .yy-mascot-speech {
     position: fixed; z-index: 84; box-sizing: border-box; margin: 0; padding: 10px 14px;
     border-radius: 8px; background: var(--yy-paper); color: var(--yy-ink);
-    box-shadow: 0 5px 20px #20112530; font-size: 14px; font-weight: 500; line-height: 1.65;
+    box-shadow: 0 5px 20px #20112530; font-size: 0.875rem; font-weight: 500; line-height: 1.65;
     overflow-wrap: anywhere; pointer-events: none; text-align: center; letter-spacing: 0;
 }
 .yy-speech-enter-active { transition: opacity 100ms ease-out; }
@@ -158,7 +158,7 @@
 @media (prefers-reduced-motion: reduce) {
     .yy-speech-enter-active, .yy-speech-leave-active { transition-duration: 80ms; }
 }
-.yy-directory-heading h2 { font-size: 22px !important; color: var(--yy-ink) !important; }
+.yy-directory-heading h2 { font-size: 1.375rem !important; color: var(--yy-ink) !important; }
 .chenyue-theme .shell-root .character-management-header { gap: 12px; }
 .chenyue-theme .shell-root .character-management-header input,
 .chenyue-theme .shell-search {
@@ -186,10 +186,10 @@
     border: 0; gap: 6px;
 }
 .yy-menu-header > div { flex: 1; min-width: 0; z-index: 1; padding: 0 0 5px; }
-.yy-menu-header small { display: block; font-size: 10px; color: var(--yy-rose); margin: 0 0 8px; }
+.yy-menu-header small { display: block; font-size: 0.625rem; color: var(--yy-rose); margin: 0 0 8px; }
 .yy-menu-header strong {
     display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
-    overflow: hidden; font-size: 17px !important; font-weight: 700;
+    overflow: hidden; font-size: 1.0625rem !important; font-weight: 700;
     line-height: 1.5; overflow-wrap: anywhere;
 }
 .yy-menu-header > .yy-poke-mascot { width: 118px; height: 102px; flex: none; margin-right: 2px; }
@@ -203,7 +203,7 @@
     padding: env(safe-area-inset-top) 16px 0 72px; display: flex; align-items: center;
     background: var(--shell-surface); color: var(--yy-ink); border-bottom: 1px solid var(--yy-line);
 }
-.yy-online-toolbar > strong { flex: 1; font-size: 14px; line-height: 1.5; }
+.yy-online-toolbar > strong { flex: 1; font-size: 0.875rem; line-height: 1.5; }
 .yy-online-return {
     position: absolute; top: calc(6px + env(safe-area-inset-top)); left: max(12px, env(safe-area-inset-left));
     z-index: 30; width: 48px; height: 48px; padding: 2px; border: 0;
@@ -215,17 +215,17 @@
 .chenyue-theme .shell-chat-menu > .yy-menu-return {
     width: 100%; display: flex; padding: 0 16px; gap: 10px; min-height: 52px;
     background: var(--shell-tint); border: 1px solid var(--yy-line); border-radius: 6px;
-    font-size: 13px; color: var(--yy-ink);
+    font-size: 0.8125rem; color: var(--yy-ink);
 }
 .yy-menu-return > span { flex: 1; text-align: left; }
 .yy-menu-return > .shell-icon { width: 17px; height: 17px; }
-.yy-menu-section { margin: 17px 3px 8px; font-size: 11px; color: var(--yy-muted); }
+.yy-menu-section { margin: 17px 3px 8px; font-size: 0.6875rem; color: var(--yy-muted); }
 .yy-menu-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
 .yy-menu-grid > button {
     display: flex; gap: 8px; align-items: center; justify-content: center;
     min-width: 0; min-height: 57px; padding: 8px 9px;
     background: var(--yy-paper); border: 1px solid var(--yy-line); border-radius: 6px; color: var(--yy-ink);
-    font-size: 13px; line-height: 1.5;
+    font-size: 0.8125rem; line-height: 1.5;
 }
 .yy-menu-grid .shell-icon { width: 19px; height: 19px; color: var(--yy-rose); }
 .yy-menu-grid button:disabled { opacity: .46; filter: grayscale(.8); }
@@ -233,10 +233,10 @@
 .yy-menu-bottom { display: flex; gap: 12px; margin: 15px 3px 0; padding-top: 12px; border-top: 1px dashed var(--yy-line); }
 .yy-menu-bottom > button {
     display: flex; flex: 1; align-items: center; justify-content: center; gap: 7px;
-    min-height: 44px; font-size: 12px; color: var(--yy-ink);
+    min-height: 44px; font-size: 0.75rem; color: var(--yy-ink);
 }
 .yy-menu-bottom .shell-icon { width: 18px; height: 18px; color: var(--yy-rose); }
-.yy-menu-signature { margin: 9px 0 0; font-size: 10px; text-align: center; color: var(--yy-muted); }
+.yy-menu-signature { margin: 9px 0 0; font-size: 0.625rem; text-align: center; color: var(--yy-muted); }
 .chenyue-theme .shell-dock {
     background: var(--yy-paper); border: 1px solid var(--yy-line); box-shadow: 0 8px 26px #34213d14;
 }
@@ -280,14 +280,14 @@
 .chenyue-theme .shell-album { gap: 6px; color: var(--shell-text); }
 .yy-empty-mascot { width: 160px; height: 142px; object-fit: contain; margin: 0 auto 18px; }
 .chenyue-theme .shell-empty { padding-top: 32px; }
-.chenyue-theme .shell-empty h2 { font-size: 16px; }
+.chenyue-theme .shell-empty h2 { font-size: 1rem; }
 .chenyue-theme .settings-page-header {
     background: transparent; border-bottom: 1px solid var(--yy-line);
     padding: 4px 0 16px; margin-bottom: 24px; flex-wrap: wrap;
 }
 .chenyue-theme .management-view { background: var(--shell-bg); color: var(--shell-text); animation: none; }
 .chenyue-theme .management-page-heading { min-width: 0; gap: 4px; }
-.chenyue-theme .management-page-heading h2 { color: var(--yy-ink); font-size: 20px; line-height: 1.5; white-space: normal; overflow-wrap: anywhere; letter-spacing: 0; }
+.chenyue-theme .management-page-heading h2 { color: var(--yy-ink); font-size: 1.25rem; line-height: 1.5; white-space: normal; overflow-wrap: anywhere; letter-spacing: 0; }
 .chenyue-theme .settings-page-header .management-page-heading h2 > svg { display: none; }
 .chenyue-theme .management-view .app-nav-trigger { width: 44px; height: 44px; flex: none; background: var(--shell-tint); color: var(--yy-rose); border-radius: 6px; }
 .chenyue-theme .shell-settings-detail { max-width: 1000px; background: var(--yy-paper); padding: 20px; }
@@ -296,22 +296,22 @@
 }
 .chenyue-theme .shell-settings-detail .settings-card__header { padding: 0 0 18px; border-bottom: 1px dashed var(--yy-line); gap: 16px; }
 .chenyue-theme .shell-settings-detail .settings-profile-toolbar { justify-content: flex-end; border-bottom: 0; padding-bottom: 0; }
-.chenyue-theme .shell-settings-detail .settings-card__title { font-size: 15px; color: var(--yy-ink); }
+.chenyue-theme .shell-settings-detail .settings-card__title { font-size: 0.9375rem; color: var(--yy-ink); }
 .chenyue-theme .app-main:not([data-view="chat"]) .settings-card__title > svg { width: 32px; height: 32px; border-radius: 6px; color: var(--yy-rose); background: var(--shell-tint); box-shadow: none; }
 .chenyue-theme .shell-settings-detail .settings-card__body { padding: 22px 0; }
 .chenyue-theme .shell-settings-detail .settings-profile-avatar { border-radius: 8px; width: 88px; height: 88px; }
 .chenyue-theme .app-main .settings-view .settings-control {
     border-color: var(--yy-line); background: var(--yy-field); color: var(--shell-text); border-radius: 6px;
 }
-.chenyue-theme .app-main:not([data-view="chat"]) .settings-label { font-size: 13px; color: var(--yy-ink); margin-bottom: 8px; }
+.chenyue-theme .app-main:not([data-view="chat"]) .settings-label { font-size: 0.8125rem; color: var(--yy-ink); margin-bottom: 8px; }
 .chenyue-theme .settings-view textarea.settings-control { min-height: 120px; line-height: 1.8; }
 .chenyue-theme .settings-control::placeholder { color: var(--shell-muted); opacity: 1; }
-.image-quota { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; color: var(--yy-rose); font-size: 13px; }
+.image-quota { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; color: var(--yy-rose); font-size: 0.8125rem; }
 .image-quota > button { flex: none; }
 .image-quota > button:disabled { opacity: .4; cursor: default; }
 .chenyue-theme .app-main:not([data-view="chat"]) .segmented-switch { background: var(--yy-field); border: 1px solid var(--yy-line); border-radius: 6px; }
 .chenyue-theme .app-main:not([data-view="chat"]) .segmented-switch__indicator { background: var(--shell-tint); box-shadow: none; border-radius: 3px; transition: transform 180ms cubic-bezier(.22,1,.36,1); }
-.chenyue-theme .app-main:not([data-view="chat"]) .segmented-switch__option { font-size: 13px; font-weight: 600; }
+.chenyue-theme .app-main:not([data-view="chat"]) .segmented-switch__option { font-size: 0.8125rem; font-weight: 600; }
 .chenyue-theme .app-main:not([data-view="chat"]) .segmented-switch__option.is-active { color: var(--yy-rose); }
 .chenyue-theme .app-main:not([data-view="chat"]) .settings-action { border-radius: 6px; box-shadow: none; min-height: 44px; }
 .chenyue-theme .app-main:not([data-view="chat"]) .settings-action--icon { min-width: 44px; }
@@ -355,7 +355,7 @@
 }
 @media (max-width: 400px) {
     .yy-page-header { gap: 4px; }
-    .yy-page-heading > h1 { font-size: 21px; background-size: 188px auto; width: 188px; padding-left: 54px; }
+    .yy-page-heading > h1 { font-size: 1.3125rem; background-size: 188px auto; width: 188px; padding-left: 54px; }
     .yy-page-mascot { width: 104px; }
     .chenyue-theme .shell-settings-detail { padding: 18px 16px; }
 }

@@ -662,6 +662,8 @@ const app = createApp({
         const toasts = ref([]);
         let toastIdSeed = 0;
         const chatContainer = ref(null);
+        // [rphub 2.9.178] 聊天页是否贴在最后一条；离底超过一屏的 1/4 才显示回到底部按钮。
+        const chatAtBottom = ref(true);
         const isChatFullscreen = ref(false);
         const isInputBarHidden = ref(false);
         const toggleInputBarVisibility = () => {
@@ -986,6 +988,8 @@ const app = createApp({
             uiTemplateInjectContext: false,
             uiTemplateMainModelAnalysis: true,
             fontSize: window.innerWidth > 768 ? 16 : 14,
+            fontFamily: 'system',
+            uiFontSize: 16,
             imageGenKey: '',
             imageStyle: 'vertical',
             customImageArtists: [{ name: '', artists: '', negative: '', selected: true }],
@@ -1034,6 +1038,41 @@ const app = createApp({
             const size = Number(value);
             return Number.isFinite(size) ? Math.max(12, Math.min(20, Math.round(size))) : 16;
         };
+
+        // [rphub 2.9.178] 全应用字体：只换字体族与基准字号，不动任何布局尺寸。
+        //   rem 化：所有 CSS 的 px 字号已按 16px 基准换算成 rem，因此默认 16px 时观感不变。
+        const FONT_FAMILY_OPTIONS = Object.freeze([
+            { value: 'system', label: '系统默认' },
+            { value: 'sans', label: '黑体' },
+            { value: 'serif', label: '宋体' },
+            { value: 'kai', label: '楷体' },
+            { value: 'mono', label: '等宽' }
+        ]);
+        const FONT_FAMILY_STACKS = Object.freeze({
+            system: 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "HarmonyOS Sans SC", "MiSans", "Microsoft YaHei", sans-serif',
+            sans: '"Noto Sans SC", "Source Han Sans SC", "HarmonyOS Sans SC", "MiSans", "PingFang SC", "Microsoft YaHei", sans-serif',
+            serif: '"Noto Serif CJK SC", "Source Han Serif SC", "Songti SC", STSong, Georgia, "Times New Roman", serif',
+            kai: '"Kaiti SC", KaiTi, STKaiti, "Noto Serif CJK SC", serif',
+            mono: 'ui-monospace, "Cascadia Code", "SF Mono", Menlo, Consolas, "Liberation Mono", monospace'
+        });
+        const normalizeFontFamily = (value) => {
+            const key = String(value || '');
+            return Object.prototype.hasOwnProperty.call(FONT_FAMILY_STACKS, key) ? key : 'system';
+        };
+        const normalizeUiFontSize = (value) => {
+            const size = Number(value);
+            return Number.isFinite(size) ? Math.max(14, Math.min(20, Math.round(size))) : 16;
+        };
+        const uiFontSizeOptions = Object.freeze([14, 15, 16, 17, 18, 19, 20].map(size => ({
+            value: size,
+            label: size === 16 ? '16px（默认）' : size + 'px'
+        })));
+        const uiFontFamilyCss = computed(() => FONT_FAMILY_STACKS[normalizeFontFamily(settings.fontFamily)]);
+        const fontFaceCss = computed(() => {
+            const size = normalizeUiFontSize(settings.uiFontSize);
+            const stack = uiFontFamilyCss.value;
+            return 'html{font-size:' + size + 'px}:root,#app{--font-sans:' + stack + ';--font-serif:' + stack + '}';
+        });
 
         const showApiProviderSelector = ref(false);
         const showCustomArtistEditor = ref(false);
@@ -8699,6 +8738,8 @@ const app = createApp({
                     normalizeApiProviderSettings();
                 }
                 settings.fontSize = normalizeFontSize(settings.fontSize);
+                settings.fontFamily = normalizeFontFamily(settings.fontFamily);
+                settings.uiFontSize = normalizeUiFontSize(settings.uiFontSize);
                 if (settings.reasoningEffort === 'xhigh') settings.reasoningEffort = 'max';
                 if (!imageModelOptions.some(option => option.value === settings.imageModel)) {
                     settings.imageModel = imageModelOptions[0].value;
@@ -11026,6 +11067,8 @@ const app = createApp({
             if (!container) {
                 return;
             }
+            const distance = container.scrollHeight - container.scrollTop - container.clientHeight;
+            chatAtBottom.value = distance < 200;
             readerSession.schedule();
             scheduleMobileLazyUiTemplates();
             if (hiddenChatMessageCount.value <= 0) return;
@@ -12059,6 +12102,23 @@ const app = createApp({
             const container = chatContainer.value;
             if (!container) return;
             container.scrollTop = chatHistory.value.length > 1 ? container.scrollHeight : 0;
+            chatAtBottom.value = true;
+        };
+
+        // [rphub 2.9.178] 手动回到底部：平滑滚动，不改隐藏楼层，也不动渲染窗口。
+        const jumpChatToBottom = async () => {
+            await nextTick();
+            const container = chatContainer.value;
+            if (!container) return;
+            chatAtBottom.value = true;
+            const target = chatHistory.value.length > 1 ? container.scrollHeight : 0;
+            if (typeof container.scrollTo === 'function') {
+                try {
+                    container.scrollTo({ top: target, behavior: 'smooth' });
+                    return;
+                } catch (_) { /* 老 WebView 不支持平滑参数，退回直接赋值 */ }
+            }
+            container.scrollTop = target;
         };
 
         const clearChat = () => {
@@ -16005,6 +16065,16 @@ const app = createApp({
             content: char.first_mes
         }] : [];
 
+        // [rphub 2.9.177] 2.9.171～2.9.176 的 local-site 包里这个方法只有调用、没有定义：
+        //   读一次失败就在这里抛 ReferenceError，直接冒到 selectCharacter 的 catch，
+        //   于是「3 次重试」一次都没跑过，任何瞬时错误都立刻变成「聊天记录读取失败」。
+        //   策略与 patch-seed/app.js 的同一实现保持一致；QuotaExceededError 不重试（重试也不会变好）。
+        const isRetryableChatStorageError = (error) => {
+            const name = String(error?.name || '');
+            return isDatabaseClosingError(error)
+                || ['AbortError', 'UnknownError', 'InvalidStateError', 'TransactionInactiveError'].includes(name);
+        };
+
         const getStoredChatHistoryWithRetry = async (id) => {
             for (let attempt = 1; attempt <= 3; attempt++) {
                 try {
@@ -18249,7 +18319,7 @@ const app = createApp({
             showCharacterExportModal, openCharacterExportModal, confirmCharacterExport, // Character Export Modal
             showConfirmModal, confirmMessage, modelMode, isGeminiModel, isTruncationEnabled, isPresetEnabled, chatModelSlots, selectChatModelSlot, slotTemperature, reasoningEffortSlider, reasoningEffortLabel, // Export for template
             isGenerating, isReceiving, isThinking, hasActiveToolInlineWork, isConversationBusy, activeToolContinuationMessageId, activeToolContinuationHasResponse, userInput, pendingCardInteraction, clearPendingCardInteraction, pendingChatImages, pendingChatImageReadCount, requestChatImageSelection, handleChatImageSelection, removePendingChatImage, modelSearchQuery, activeModelTag, modelTags, characterSearchQuery, filteredModels, filteredCharacters,
-            user, settings, apiProviderOptions, selectedApiProvider, isCustomApiProvider, customApiProviderOptions, showApiProviderSelector, selectApiProvider, createCustomApiProvider, onCustomApiEntryClick, requestRemoveCustomApiProvider, removeCustomApiProvider, updateCustomApiProvider, updateCustomApiKey, showCustomArtistEditor, showCustomApiSites, activeCustomArtist, selectCustomArtist, removeCustomArtist, toggleFreezeGeneratedImages, characters, currentCharacter, currentCharacterAvatar, currentCharacterIndex, switchingCharacterIndex, chatHistory, displayedChatMessages, runtimeEnv, refreshRuntimeEnv, copyRuntimeEnv, handleChatScroll, presets, presetRoleOptions, fontSizeOptions, availableImageStyleOptions, imageModelOptions, imageSizeOptions, imageGenCountOptions, imageGenParams, setImageGenParam, resetImageGenParams, imageGenSamplerOptions: IMAGE_GEN_SAMPLER_OPTIONS, imageGenNoiseOptions: IMAGE_GEN_NOISE_OPTIONS, scopeOptions, uiTemplatePlacementOptions, worldInfoPositionOptions, getPresetRoleLabel, getPresetRoleDisplayLabel, getPresetRoleBadgeClass, getSortableItemKey, regexScripts, worldInfo,
+            user, settings, apiProviderOptions, selectedApiProvider, isCustomApiProvider, customApiProviderOptions, showApiProviderSelector, selectApiProvider, createCustomApiProvider, onCustomApiEntryClick, requestRemoveCustomApiProvider, removeCustomApiProvider, updateCustomApiProvider, updateCustomApiKey, showCustomArtistEditor, showCustomApiSites, activeCustomArtist, selectCustomArtist, removeCustomArtist, toggleFreezeGeneratedImages, characters, currentCharacter, currentCharacterAvatar, currentCharacterIndex, switchingCharacterIndex, chatHistory, displayedChatMessages, runtimeEnv, refreshRuntimeEnv, copyRuntimeEnv, handleChatScroll, chatAtBottom, jumpChatToBottom, fontFamilyOptions: FONT_FAMILY_OPTIONS, uiFontSizeOptions, fontFaceCss, presets, presetRoleOptions, fontSizeOptions, availableImageStyleOptions, imageModelOptions, imageSizeOptions, imageGenCountOptions, imageGenParams, setImageGenParam, resetImageGenParams, imageGenSamplerOptions: IMAGE_GEN_SAMPLER_OPTIONS, imageGenNoiseOptions: IMAGE_GEN_NOISE_OPTIONS, scopeOptions, uiTemplatePlacementOptions, worldInfoPositionOptions, getPresetRoleLabel, getPresetRoleDisplayLabel, getPresetRoleBadgeClass, getSortableItemKey, regexScripts, worldInfo,
             activeTools, activeToolAggressivenessOptions: ACTIVE_TOOL_AGGRESSIVENESS_OPTIONS, editingActiveTool, normalizeActiveTools, isWebActiveTool, getActiveToolDisplayDescription, getActiveToolResultCountMin, getActiveToolResultCountMax,
             getToolCallModeText, hasThinkingOrTools, isMessageThinkingOrRunning, isThinkingSummaryOpen, toggleThinkingSummary, markThinkingSummaryDetailOpened, getTimelineSteps,
             isStyleFilterDetailsOpen, toggleStyleFilterDetails, getStyleFilterHitSegments,

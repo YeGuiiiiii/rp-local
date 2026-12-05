@@ -15,8 +15,8 @@
 .entry-transition-book path[fill] { fill: var(--shell-surface, #fff); }
 .entry-transition-book .entry-book-page { position: absolute; left: 50%; top: 0; width: 43.75%; height: 100%; overflow: visible; transform-origin: left center; animation: entry-page-turn 1.2s cubic-bezier(.45,0,.35,1) infinite; }
 .entry-transition-logo { display: inline-flex; align-items: baseline; gap: .55rem; line-height: 1; }
-.entry-logo-rp { font-size: 40px; font-weight: 600; letter-spacing: 0; }
-.entry-logo-hub { font-size: 28px; font-weight: 500; color: var(--shell-accent, #6366f1); letter-spacing: 0; }
+.entry-logo-rp { font-size: 2.5rem; font-weight: 600; letter-spacing: 0; }
+.entry-logo-hub { font-size: 1.75rem; font-weight: 500; color: var(--shell-accent, #6366f1); letter-spacing: 0; }
 @keyframes entry-page-turn { 0% { opacity: 0; transform: rotateY(0deg); } 12%,80% { opacity: 1; } 100% { opacity: 0; transform: rotateY(-180deg); } }
 @media (prefers-reduced-motion: reduce) { .entry-transition-book .entry-book-page { animation: none; } }
 .local-files-overlay, .local-files-preview {
@@ -28,15 +28,15 @@
     width: min(100%, 900px); overflow-y: auto; padding: 16px; border-radius: 8px;
 }
 .local-files-browser header { display: flex; align-items: center; justify-content: space-between; }
-.local-files-browser h2 { font-size: 18px; margin: 0 0 12px; }
-.local-files-browser header button, .local-files-preview > button { width: 44px; height: 44px; font-size: 28px; }
+.local-files-browser h2 { font-size: 1.125rem; margin: 0 0 12px; }
+.local-files-browser header button, .local-files-preview > button { width: 44px; height: 44px; font-size: 1.75rem; }
 .local-files-browser select { width: 100%; min-height: 44px; background: var(--c-field, #f6f6f8); border: 1px solid var(--c-border, #ddd); border-radius: 6px; }
 .local-files-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 12px; margin: 16px 0; }
 .local-files-grid button { position: relative; padding: 0; aspect-ratio: 3/4; overflow: hidden; border-radius: 6px; background: #ddd3; }
 .local-files-grid img { width: 100%; height: 100%; object-fit: contain; }
-.local-files-grid small { position: absolute; bottom: 0; right: 0; color: white; background: #0009; padding: 2px 5px; font-size: 11px; }
+.local-files-grid small { position: absolute; bottom: 0; right: 0; color: white; background: #0009; padding: 2px 5px; font-size: 0.6875rem; }
 .local-files-preview { z-index: 10020; background: #111f; align-items: center; }
 .local-files-preview > button { position: absolute; right: 12px; top: 12px; color: white; z-index: 1; }
 .local-files-preview > img { max-width: 100%; max-height: calc(100% - 72px); object-fit: contain; }
-.local-file-locations { font-size: 12px; margin-top: 16px; }
+.local-file-locations { font-size: 0.75rem; margin-top: 16px; }
 .local-file-locations code { overflow-wrap: anywhere; }

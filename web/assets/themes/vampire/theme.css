@@ -146,7 +146,7 @@
     pointer-events: none;
 }
 :root[data-ui-skin="vampire"] .input-island:focus-within { border-color: #e7acbb; }
-:root[data-ui-skin="vampire"] .input-island .island-input { color: #f2e9eb; background: transparent; font-size: 16px; }
+:root[data-ui-skin="vampire"] .input-island .island-input { color: #f2e9eb; background: transparent; font-size: 1rem; }
 :root[data-ui-skin="vampire"] .input-island .island-input::placeholder { color: #bda9b5; }
 :root[data-ui-skin="vampire"] .island-button { color: #e0c6d2; border-radius: 6px; }
 :root[data-ui-skin="vampire"] .island-button:hover:not(:disabled),

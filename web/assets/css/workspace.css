@@ -6,7 +6,7 @@
 }
 .workspace-floating svg { width: 22px; height: 22px; }
 .workspace-floating-tab {
-    position: fixed; z-index: 48; width: 18px; height: 48px; font-size: 23px;
+    position: fixed; z-index: 48; width: 18px; height: 48px; font-size: 1.4375rem;
     background: var(--c-surface); color: var(--c-text-2); border: 1px solid var(--c-border);
 }
 .workspace-floating-tab--left { left: 0; border-radius: 0 6px 6px 0; }

@@ -59,7 +59,7 @@
     border: 1px solid var(--yy-line); border-radius: 6px; color: var(--yy-ink);
     background-image: linear-gradient(180deg,var(--ui-recess),transparent 12px);
     box-shadow: inset 0 1px 2px var(--ui-recess),0 1px 0 var(--ui-polish-soft);
-    font-size: 16px;
+    font-size: 1rem;
 }
 :root .chenyue-theme .ui-select-trigger {
     min-height: 46px; border: 1px solid var(--yy-line); border-radius: 6px;
@@ -78,7 +78,7 @@
     background: linear-gradient(180deg,var(--ui-recess),transparent 16px),var(--yy-paper);
     box-shadow: inset 0 1px 3px var(--ui-recess),0 1px 0 var(--ui-polish-soft);
 }
-:root .chenyue-theme .shell-search input { font-size: 16px; }
+:root .chenyue-theme .shell-search input { font-size: 1rem; }
 :root .chenyue-theme .shell-search input::placeholder { color: var(--shell-muted); opacity: 1; }
 :root .chenyue-theme :is(.settings-control,.preset-group-form input):focus-visible {
     border-color: var(--yy-rose); outline: 2px solid var(--yy-rose); outline-offset: 2px;
@@ -104,7 +104,7 @@
     backdrop-filter: none; -webkit-backdrop-filter: none;
 }
 :root .chenyue-theme .input-island:focus-within { border-color: var(--yy-rose); box-shadow: inset 0 1px 0 var(--ui-polish),0 4px 14px -7px var(--ui-shadow); }
-:root .chenyue-theme .input-island .island-input { padding: 10px 10px 8px; color: var(--ui-composer-text); font-size: 16px; caret-color: var(--yy-rose); }
+:root .chenyue-theme .input-island .island-input { padding: 10px 10px 8px; color: var(--ui-composer-text); font-size: 1rem; caret-color: var(--yy-rose); }
 :root .chenyue-theme .input-island .island-input::placeholder { color: var(--ui-composer-muted); }
 :root .chenyue-theme .island-toolbar { border-top: 1px solid var(--yy-line); padding: 6px 2px 2px; margin-top: 3px; }
 :root .chenyue-theme .island-button { width: 36px; height: 36px; border-radius: 6px; color: var(--ui-composer-muted); }
@@ -146,14 +146,14 @@
     content: ""; position: absolute; width: 22px; height: 24px; top: 0; left: 4px;
     background: url("../themes/vampire/clasp.webp") center/contain no-repeat; pointer-events: none;
 }
-.theme-mode-badge { position: absolute; top: 10px; right: 10px; padding: 4px 8px; background: #14121699; color: #fff; border: 1px solid #ffffff30; border-radius: 4px; font-size: 11px; }
+.theme-mode-badge { position: absolute; top: 10px; right: 10px; padding: 4px 8px; background: #14121699; color: #fff; border: 1px solid #ffffff30; border-radius: 4px; font-size: 0.6875rem; }
 .theme-pack-palette { display: flex; gap: 6px; padding: 0 14px 14px; }
 .theme-pack-palette i { width: 16px; height: 6px; border-radius: 2px; border: 1px solid #8e7c8c55; background: #e8dce5; }
 :root .theme-pack { border-radius: 8px; background: var(--yy-paper); }
 :root .theme-pack.is-selected { border-color: var(--yy-rose); box-shadow: inset 0 0 0 1px var(--yy-rose); }
 :root .theme-pack-preview { height: 150px; }
-:root .theme-pack-name { font-size: 15px; }
-:root .theme-pack-subtitle { font-size: 12px; line-height: 1.7; min-height: 48px; }
+:root .theme-pack-name { font-size: 0.9375rem; }
+:root .theme-pack-subtitle { font-size: 0.75rem; line-height: 1.7; min-height: 48px; }
 @media (prefers-reduced-motion: reduce) {
     .image-glass::before { transform: none; transition: none; }
     :root .chenyue-theme :is(.shell-dock,.input-island) { transition: border-color 90ms ease; }
