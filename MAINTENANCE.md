@@ -503,3 +503,13 @@ U10 补充验收（2026-11-16，基线 `e832933`，修复 `074328a`）：
 - 发布：远端 main 提交 **`fddc39519ae746961f9cd267fb28334e71bf9b9d`**，树 **`63e75bfd0e93c0a242437b999ca81f8e10139d5d`**，与本地发布提交 `fe51832` 的树完全一致（原 Git 推送被代理打断，使用 GitHub Git Data API 按 Git blob 原文组装后更新 ref，效果等同 fast-forward）。标签与 Release **`v2.9.193`** 指向该提交，公开为非草稿、非预发布、最新正式版。
 - Release 附件回读：`RP-local-2.9.193.apk` **8,791,429 字节**，digest `sha256:c111202444813cc6771e083d655c4d02939a6a70778bee017ee63a216ac79d12`；`SHA256SUMS-2.9.193.txt` 一并上传。用 `gh release download` 重新下载后本地 SHA256 与 Release digest 一致。
 - 本轮不更新公网更新源；服务器仍为旧签名 2.9.178，待维护者提供 SSH 凭据后另行切换。未连接真机。
+
+## 2026-12-07 2.9.194 保留楼层默认与上限统一为 80
+
+- 需求口径：记忆设置「保留最近楼层」默认和最大可选值都改为官网的 **80**；区分默认值与上限，不能只改默认。
+- 实现：`SUMMARY_KEEP_FLOORS_DEFAULT` 与 `SUMMARY_KEEP_FLOORS_MAX` 均改为 80；记忆工具 `keepFloors` 默认同步 80。滑块范围 10～80，步长 2。
+- 一次性迁移：`rphub.memory.keep-floors-80-migrated` 只把旧默认 20 抬到 80；用户自定义 64 保留，迁移后手动设 20 保留；已有超过 80 的配置（如 300）在加载时由归一化压到 80。
+- 回归：新增 `scripts/test-memory-keep-floors-default.cjs`，新装 80、滑块最大 80、旧 20→80、64 保留、300→80、标记后 20 保留全部通过，`pageErrors=[]`。正常 492 与 S 493 的旧 WebView、公告、独立配图、导入生命周期通过；S 双通审卡与本子通过。
+- 正常包：**`2.9.194 / 492`**，8,791,429 字节，SHA256 **`23c48e49ecdc566b88b8edbf5d6a543041cc867a5f58cf9feb7e58f3124bd8f9`**。S 包：**`2.9.194-S / 493`**，9,143,841 字节，SHA256 **`963e3cf435c3bd863e2039c82bbf9386ee0779a8d314a23769c8886daf18a0b9`**。
+- 差异面：正常相对 193 只改 Manifest、`app.js`、`release-notes.js`、`index.html` 与签名；S 相对 193-S 同样只改这四个文件与签名，原生 dex 未变。
+- 本轮只同步正常 194 源码到 Git；未创建 GitHub Release，S 源码不提交，公网更新源未切换。未连接真机。

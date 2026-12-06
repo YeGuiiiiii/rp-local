@@ -2310,8 +2310,9 @@ const app = createApp({
         const MEMORY_MODE_CLASSIC = 'classic';
         const SUMMARY_KEEP_FLOORS_MIN = 10;
         // 50 楼约等于 25 轮，正好接上二次压缩的起点（25 轮以前）；再高会让被切开的合并总结与保留的原文重复。
-        const SUMMARY_KEEP_FLOORS_MAX = 300;
-        const SUMMARY_KEEP_FLOORS_DEFAULT = 20;
+        const SUMMARY_KEEP_FLOORS_MAX = 80;
+        const SUMMARY_KEEP_FLOORS_DEFAULT = 80;
+        const KEEP_FLOORS_80_MIGRATION_KEY = 'rphub.memory.keep-floors-80-migrated';
         const LIST_PAGE_SIZE = 10;
         const classicMemories = ref([]);
         const classicMemoryLoad = reactive({ status: 'idle', error: '' });
@@ -2327,7 +2328,7 @@ const app = createApp({
             memoryApiKey: '',
             // [rphub 2.9.180] 同上：选站点后地址与密钥都取该站，留空沿用 memoryApiUrl 行为。
             memoryApiProviderId: '',
-            // 2.7.82：防误触锁。滑块拖动极易误触（曾有用户反馈被拖到 300 楼），
+            // 2.7.82：防误触锁。滑块拖动极易误触（历史上滑块上限曾放到 300 楼），
             // 锁定后滑块 disabled，需显式点锁按钮才可再改。
             // 持久化：下方 watch(memorySettings, {deep:true}) 已自动落盘。
             keepFloorsLocked: false,
@@ -2350,7 +2351,7 @@ const app = createApp({
                 return raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
             } catch (e) { return {}; }
         };
-        const memToolsConfig = reactive({ minChars: 40, keepFloors: 20, ...readMemToolsConfig() });
+        const memToolsConfig = reactive({ minChars: 40, keepFloors: 80, ...readMemToolsConfig() });
         const saveMemToolsConfig = () => {
             try {
                 // 保留楼层填成和「记忆设置」一致 ⇒ 标记为跟随，下次打开自动同步；
@@ -2365,7 +2366,7 @@ const app = createApp({
             } catch (e) { /* 写不进去就算了，不影响审计 */ }
         };
         // 保留楼层的默认值应当等于「记忆设置」里真正生效的 summaryKeepFloors。
-        // 两处默认都是 20，所以失配平时看不出来；一旦用户改了记忆设置，
+        // 两处默认都是 80，所以失配平时看不出来；一旦用户改了记忆设置，
         // 巡检还按 20 算就会把故意留的楼报成「缺总结」，或反过来放过真断档。
         const memToolsKeepFloorsFollowing = () => readMemToolsConfig().keepFloorsFollow !== false;
         const syncMemToolsKeepFloors = () => {
@@ -8976,6 +8977,16 @@ const app = createApp({
                 // Load Memory Settings
                 const savedMemorySettings = await getStoredValue('memory_settings');
                 if (savedMemorySettings) Object.assign(memorySettings, savedMemorySettings);
+                // [2.9.194] 官网默认是 80；旧本地版把默认写成了 20。只迁移一次「恰好等于旧默认 20」的配置，
+                // 用户手动设过的其它值保持不动，避免每次启动把 20 又抬回 80。
+                try {
+                    if (!localStorage.getItem(KEEP_FLOORS_80_MIGRATION_KEY)) {
+                        if (Number(savedMemorySettings?.summaryKeepFloors) === 20) {
+                            memorySettings.summaryKeepFloors = SUMMARY_KEEP_FLOORS_DEFAULT;
+                        }
+                        localStorage.setItem(KEEP_FLOORS_80_MIGRATION_KEY, '1');
+                    }
+                } catch (_) {}
                 normalizeMemorySettings();
 
                 const savedTokenUsageHistory = await getStoredValue('token_usage_history');

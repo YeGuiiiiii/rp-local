@@ -1,0 +1,16 @@
+APK: RP-local-2.9.194.apk
+字节数: 8791429
+SHA256: 23c48e49ecdc566b88b8edbf5d6a543041cc867a5f58cf9feb7e58f3124bd8f9
+badging: package: name='com.rphub.local2' versionCode='492' versionName='2.9.194' compileSdkVersion='33' compileSdkVersionCodename='13'
+签名: v1/v2/v3=true；证书 SHA-256=5c60d5df0a803e825a7dab9477942c23415d7daea14854d94e4de8bc8c24b57b
+zipalign -c -p 4: 通过
+ZIP: 220 条目，CRC 全部通过，无重复条目
+网页: web = android/assets/local-site，198/198
+默认值: SUMMARY_KEEP_FLOORS_DEFAULT=80
+上限: SUMMARY_KEEP_FLOORS_MAX=80，滑块最大 80；存量 300 加载时归一化到 80
+迁移: rphub.memory.keep-floors-80-migrated，只把旧默认 20 抬到 80，自定义 64 保留，迁移后显式 20 保留
+公开线: 无 review.html / review/index.html；索引保留 setReviewCapture(false)
+功能回归: 新装 80、上限 80、旧 20 迁移、64 保留、300 压到 80、标记后 20 保留；旧 WebView 492；独立配图双布局与 1/2/4；公告；导入生命周期；更新同步 7/7
+差异面: 相对 193 仅 AndroidManifest、app.js、release-notes.js、index.html 与签名
+真机状态: 未连接真机；覆盖安装与记忆设置实际界面需设备端确认
+VERDICT: 正常 194 默认 80、上限 80、一次性迁移、公开线边界、包结构、签名与对齐全部通过
