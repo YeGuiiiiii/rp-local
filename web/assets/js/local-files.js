@@ -198,7 +198,7 @@
                 }
             }
             for (const entry of entries) {
-                await saveEntry(entry.key, Object.hasOwn(entry, 'value') ? entry.value : await readEntry(entry.key));
+                await saveEntry(entry.key, Object.prototype.hasOwnProperty.call(entry, 'value') ? entry.value : await readEntry(entry.key));
             }
             write('个人数据/文件索引.json', inventory);
             if (restored.length || restoredCount > 0) {
@@ -218,7 +218,7 @@
         }
         // The old database remains intact; copy it before enabling file writes.
         for (const entry of entries)
-            await saveEntry(entry.key, Object.hasOwn(entry, 'value') ? entry.value : await readEntry(entry.key));
+            await saveEntry(entry.key, Object.prototype.hasOwnProperty.call(entry, 'value') ? entry.value : await readEntry(entry.key));
         if (!entries.length) {
             const index = read('个人数据/角色卡索引.json') || [];
             const restored = restoreCardsFromIndex(index, false);

@@ -70,13 +70,7 @@
 
     invoke-static {v0, v1}, Lcom/rphub/app/MainActivity;->access$45(Lcom/rphub/app/MainActivity;Z)V
 
-    invoke-static {v0}, Lcom/rphub/app/MainActivity;->access$2(Lcom/rphub/app/MainActivity;)Landroid/webkit/WebView;
-
-    move-result-object v0
-
-    if-eqz v0, :cond_3
-
-    if-eqz p1, :cond_0
+    if-eqz p1, :handled
 
     .line 2618
     invoke-virtual {p1}, Ljava/lang/String;->trim()Ljava/lang/String;
@@ -91,7 +85,7 @@
 
     if-nez p1, :cond_1
 
-    :cond_0
+    :handled
     iget-object v0, p0, Lcom/rphub/app/MainActivity$25;->this$0:Lcom/rphub/app/MainActivity;
 
     const-wide/16 v2, 0x0
@@ -122,7 +116,7 @@
 
     invoke-virtual {p1}, Lcom/rphub/app/MainActivity;->finish()V
 
-    goto :goto_0
+    goto :goto_1
 
     .line 2624
     :cond_2
@@ -141,7 +135,6 @@
 
     invoke-virtual {p1}, Landroid/widget/Toast;->show()V
 
-    :cond_3
-    :goto_0
+    :goto_1
     return-void
 .end method

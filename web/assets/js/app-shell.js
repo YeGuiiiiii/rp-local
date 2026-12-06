@@ -791,7 +791,7 @@
             </section>
             <update-panel></update-panel>
             <details class="shell-compat"><summary>其他功能</summary><div class="shell-row-list">
-              <button type="button" @click="$emit('navigate','generator')"><icon name="Wand2"/><span>角色卡生成</span><icon name="ChevronRight"/></button>
+              <button type="button" @click="$emit('navigate','image-workbench')"><icon name="Image"/><span>生图台</span><icon name="ChevronRight"/></button>
               <button type="button" @click="$emit('navigate','novel')"><icon name="BookOpen"/><span>小说生成</span><icon name="ChevronRight"/></button>
               <button type="button" @click="$emit('section','legacy')"><icon name="FolderOpen"/><span>旧版共享配置</span><icon name="ChevronRight"/></button>
             </div></details>

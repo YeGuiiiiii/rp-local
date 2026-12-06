@@ -50,8 +50,6 @@
 
     move-result-object v0
 
-    if-eqz v0, :cond_0
-
     .line 2459
     new-instance v1, Ljava/lang/StringBuilder;
 
@@ -76,6 +74,5 @@
     .line 2458
     invoke-virtual {v0, v1, v2}, Landroid/webkit/WebView;->evaluateJavascript(Ljava/lang/String;Landroid/webkit/ValueCallback;)V
 
-    :cond_0
     return-void
 .end method

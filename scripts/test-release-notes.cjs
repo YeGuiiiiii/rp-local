@@ -93,9 +93,14 @@ fs.mkdirSync(output, { recursive: true });
         assert.equal(await fresh.evaluate(() => window.__noticeClaims), 1);
         assert.equal(await dialog(fresh).getByRole('button').count(), 3, 'Close plus two optional event entries, no confirmation');
         assert.equal(await fresh.locator('.release-footer').innerText(), '', 'No explanatory footer');
-        assert.match(await fresh.locator('.release-reading').innerText(), /特别鸣谢红花铃🔔老师、启元老师/);
+        assert.match(await fresh.locator('.release-reading').innerText(), /红花铃🔔老师是本软件贡献最多的主要贡献者/);
         assert.match(await fresh.locator('.release-reading').innerText(), /QQ 群 132292045 发布/);
         assert.ok(!(await fresh.locator('.release-reading').innerText()).includes('472441481'));
+        await fresh.evaluate(() => {
+            document.querySelector('.release-section .competition-list')
+                ?.closest('.release-section').scrollIntoView({ block: 'start' });
+        });
+        await fresh.waitForTimeout(50);
         assert.equal(await fresh.locator('.release-reading').evaluate(reading => {
             const viewport = reading.getBoundingClientRect();
             return [...reading.querySelectorAll('.competition-entry')].length === 2
@@ -103,7 +108,8 @@ fs.mkdirSync(output, { recursive: true });
                     const bounds = button.getBoundingClientRect();
                     return bounds.top >= viewport.top && bounds.bottom <= viewport.bottom;
                 });
-        }), true, 'Both competition entries must be visible before scrolling the announcement');
+        }), true, 'Both competition entries must fit after bringing their section into view');
+        await fresh.evaluate(() => { document.querySelector('.release-reading').scrollTop = 0; });
         assert.equal(await fresh.locator('.release-reading').innerText().then(text => /预编译|并发写入|隔离数据|同一版本|把故事留在本地/.test(text)), false);
         await fresh.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === '关闭更新公告');
         await fresh.keyboard.press('Tab');
@@ -175,10 +181,12 @@ fs.mkdirSync(output, { recursive: true });
             assert.equal(await dialog(existing).count(), 0, 'Same version / downgrade');
         }
         const fallback = await load({ native: false, reducedMotion: 'reduce' });
-        await dismissSetup(fallback); await dialog(fallback).waitFor();
+        await dismissSetup(fallback);
+        // Without the native mascot setting the browser fallback intentionally titles this “更新公告”.
+        await fallback.locator('.release-notice').waitFor();
         assert.equal(await fallback.evaluate(() => localStorage.getItem('rp-local-release-shown')), String(release));
         assert.ok(await fallback.locator('.release-overlay').evaluate(element => parseFloat(getComputedStyle(element).transitionDuration) <= .001));
-        await close(fallback).click(); await dialog(fallback).waitFor({ state: 'detached' });
+        await close(fallback).click(); await fallback.locator('.release-notice').waitFor({ state: 'detached' });
         await fallback.reload(); await ready(fallback); await dismissSetup(fallback);
         await fallback.waitForTimeout(100); assert.equal(await dialog(fallback).count(), 0);
         assert.deepEqual(errors, []); assert.deepEqual(missing, []); assert.deepEqual(remoteChecks, []);

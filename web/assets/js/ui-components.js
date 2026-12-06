@@ -271,8 +271,8 @@
         { view: 'usage', label: '用量统计', icon: 'M4 19V9m5 10V5m5 14v-7m5 7V3M3 21h18' }
     ]);
     const onlineItems = Object.freeze([
-        { view: 'generator', label: '角色卡生成', icon: 'M15 8a3 3 0 11-6 0 3 3 0 016 0zm-3 5c-4 0-7 2-7 5v1h8m5-6v6m-3-3h6' },
-        { view: 'novel', label: '小说生成', icon: 'M20 19V16H7C5.34315 16 4 17.3431 4 19M8.8 22H16.8C17.9201 22 18.4802 22 18.908 21.782C19.2843 21.5903 19.5903 21.2843 19.782 20.908C20 20.4802 20 19.9201 20 18.8V5.2C20 4.07989 20 3.51984 19.782 3.09202C19.5903 2.71569 19.2843 2.40973 18.908 2.21799C18.4802 2 17.9201 2 16.8 2H8.8C7.11984 2 6.27976 2 5.63803 2.32698C5.07354 2.6146 4.6146 3.07354 4.32698 3.63803C4 4.27976 4 5.11984 4 6.8V17.2C4 18.8802 4 19.7202 4.32698 20.362C4.6146 20.9265 5.07354 21.3854 5.63803 21.673C6.27976 22 7.11984 22 8.8 22Z' },
+        { view: 'image-workbench', label: '生图台', icon: 'M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z' },
+        { view: 'zilin', label: '紫临工坊', icon: 'M4 5a2 2 0 012-2h5v18H6a2 2 0 01-2-2V5zm10-2h5a2 2 0 012 2v5h-7V3zm0 18v-9h7v7a2 2 0 01-2 2h-5z' },
         { view: 'square', label: '万相广场', square: true }
     ]);
     const advancedItems = Object.freeze([
@@ -309,7 +309,7 @@
             let returnFocus = null;
             const sections = [
                 { label: '常用', items: [...primaryItems, { view: 'settings', label: '设置' }] },
-                { label: '在线', items: onlineItems },
+                { label: '在线', items: onlineItems, extra: 'novel' },
                 { label: '高级', items: [
                     ...advancedItems.filter(item => item.view !== 'patchlist'),
                     { view: 'appearance', label: '外观', icon: 'M12 3a9 9 0 1 0 0 18h1a2 2 0 0 0 1-4 2 2 0 0 1 1-4h2a4 4 0 0 0 4-4c0-4-4-6-9-6Z' }
@@ -402,10 +402,15 @@
                         <section v-for="section in sections" :key="section.label" class="app-navigation-section">
                             <div class="classic-nav-section-heading">
                                 <h3 :style="{ '--i': section.offset }">{{ section.label }}</h3>
-                                <button v-if="section.extra === 'patchlist'" type="button" class="classic-patch-button"
-                                    aria-label="补丁清单" title="补丁清单" @click.stop="selectView('patchlist')">
-                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                                <button v-if="section.extra" type="button" class="classic-patch-button"
+                                    :aria-label="section.extra === 'patchlist' ? '补丁清单' : '小说生成'"
+                                    :title="section.extra === 'patchlist' ? '补丁清单' : '小说生成'"
+                                    @click.stop="selectView(section.extra)">
+                                    <svg v-if="section.extra === 'patchlist'" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                                         <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M9 5a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2M9 5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2m-6 9 2 2 4-4" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path>
+                                    </svg>
+                                    <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                                        <path d="M20 19V16H7C5.34315 16 4 17.3431 4 19M8.8 22H16.8C17.9201 22 18.4802 22 18.908 21.782C19.2843 21.5903 19.5903 21.2843 19.782 20.908C20 20.4802 20 19.9201 20 18.8V5.2C20 4.07989 20 3.51984 19.782 3.09202C19.5903 2.71569 19.2843 2.40973 18.908 2.21799C18.4802 2 17.9201 2 16.8 2H8.8C7.11984 2 6.27976 2 5.63803 2.32698C5.07354 2.6146 4.6146 3.07354 4.32698 3.63803C4 4.27976 4 5.11984 4 6.8V17.2C4 18.8802 4 19.7202 4.32698 20.362C4.6146 20.9265 5.07354 21.3854 5.63803 21.673C6.27976 22 7.11984 22 8.8 22Z" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path>
                                     </svg>
                                 </button>
                             </div>
@@ -2231,7 +2236,9 @@
             updateStatus: { type: Object, required: true },
             helpTopic: String,
             analysisDepth: Number,
-            isFetchingUiTemplateModels: { type: Boolean, default: false }
+            isFetchingUiTemplateModels: { type: Boolean, default: false },
+            // [rphub 2.9.180] 由外层传进来的站点下拉选项（含「跟随主 API」）。
+            channelProviderOptions: { type: Array, default: () => [] }
         },
         emits: [
             'menu', 'export', 'import', 'create', 'update:show-settings', 'update:help-topic',
@@ -2357,29 +2364,35 @@
                                                 <label class="text-sm font-semibold text-gray-700">模板专用 API（可选）</label>
                                                 <settings-help topic="uiTemplateApi" :open-topic="helpTopic"
                                                     label="查看模板专用API说明" @toggle="$emit('update:help-topic', $event)">
-                                                    UI模板副模型分析默认跟随聊天 API 站。填了「模板专用 API 地址」后，副模型分析请求全部改走这个站，和聊天互不影响；留空则继续用聊天 API。Key 留空时用该站的 Key，若站点无需鉴权可留空。
+                                                    UI模板副模型分析默认跟随聊天 API 站。选一个已保存的站点后，副模型分析请求全部改走这个站，和聊天互不影响；密钥直接取该站点在「API 连接与服务」里保存的那一条。也可以展开手动填写地址。
                                                 </settings-help>
                                             </div>
                                             <span class="text-xs font-mono font-bold px-2.5 py-1 rounded-lg whitespace-nowrap"
-                                                :class="settings.uiTemplateApiUrl ? 'bg-teal-50 text-teal-700 border border-teal-200' : 'bg-gray-50 text-gray-500 border border-gray-200'">
-                                                {{ settings.uiTemplateApiUrl ? '模板专用站' : '跟随聊天 API' }}
+                                                :class="(settings.uiTemplateProviderId || settings.uiTemplateApiUrl) ? 'bg-teal-50 text-teal-700 border border-teal-200' : 'bg-gray-50 text-gray-500 border border-gray-200'">
+                                                {{ (settings.uiTemplateProviderId || settings.uiTemplateApiUrl) ? '模板专用站' : '跟随聊天 API' }}
                                             </span>
                                         </div>
+                                        <select v-model="settings.uiTemplateProviderId" aria-label="UI 模板副模型使用的 API 站点"
+                                            class="w-full h-10 bg-gray-50/60 border-2 border-gray-100 rounded-xl px-3 py-0 text-gray-800 font-medium focus:bg-white focus:border-teal-500 focus:ring-4 focus:ring-teal-100 focus:outline-none transition-all text-sm">
+                                            <option v-for="option in channelProviderOptions" :key="'ui-provider-' + option.value" :value="option.value">{{ option.label }}</option>
+                                        </select>
+                                        <template v-if="!settings.uiTemplateProviderId">
                                         <input v-model="settings.uiTemplateApiUrl" type="text"
                                             class="w-full h-10 bg-gray-50/60 border-2 border-gray-100 rounded-xl px-3 py-0 text-gray-800 font-medium focus:bg-white focus:border-teal-500 focus:ring-4 focus:ring-teal-100 focus:outline-none transition-all placeholder-gray-400 font-mono text-sm"
                                             placeholder="https://你的模板中转站/v1（留空=跟随聊天 API）">
                                         <input v-model="settings.uiTemplateApiKey" type="password"
                                             class="w-full h-10 bg-gray-50/60 border-2 border-gray-100 rounded-xl px-3 py-0 text-gray-800 font-medium focus:bg-white focus:border-teal-500 focus:ring-4 focus:ring-teal-100 focus:outline-none transition-all placeholder-gray-400 font-mono text-sm"
                                             placeholder="模板站 API Key（可留空）">
+                                        </template>
                                         <button type="button" @click="$emit('fetch-models')"
                                             :disabled="isFetchingUiTemplateModels"
                                             class="w-full h-10 inline-flex items-center justify-center gap-2 rounded-lg border border-teal-200 bg-white hover:bg-teal-50 text-gray-600 hover:text-teal-700 transition-all shadow-sm active:scale-95 whitespace-nowrap font-medium text-sm disabled:opacity-50 disabled:cursor-not-allowed"
                                             title="从模板专用 API 站拉取模型列表">
                                             <svg v-if="isFetchingUiTemplateModels" class="w-4 h-4 animate-spin" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v3m0 12v3M3 12h3m12 0h3M5.6 5.6l2.1 2.1m8.6 8.6l2.1 2.1M18.4 5.6l-2.1 2.1M7.8 16.2l-2.1 2.1"/></svg>
                                             <svg v-else class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
-                                            {{ isFetchingUiTemplateModels ? '获取中...' : (settings.uiTemplateApiUrl ? '获取模板站模型列表' : '获取聊天站模型列表') }}
+                                            {{ isFetchingUiTemplateModels ? '获取中...' : ((settings.uiTemplateProviderId || settings.uiTemplateApiUrl) ? '获取模板站模型列表' : '获取聊天站模型列表') }}
                                         </button>
-                                        <p class="text-[11px] text-gray-400 leading-relaxed px-0.5">把模板专用站的模型拉到「分析模型」选择器；未填模板专用 API 时则刷新聊天站的模型，聊天模型列表不受影响。</p>
+                                        <p class="text-[11px] text-gray-400 leading-relaxed px-0.5">把所选站点的模型拉到「分析模型」选择器；选「跟随主 API」或留空时刷新聊天站的模型，聊天模型列表不受影响。</p>
                                     </div>
                                     <div class="settings-field">
                                         <div class="flex justify-between items-center mb-2">

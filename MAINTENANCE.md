@@ -493,3 +493,11 @@ U10 补充验收（2026-11-16，基线 `e832933`，修复 `074328a`）：
   - 全量 `node scripts/test-suite.cjs`（临时目录与输出均指向 `D:\RP-Hub-tmp`）：首轮 **67/80**；识别并立即修复 3 处本次改动引入的回归（`stream-import-ui.js` 的 `resolveUrl` 入口判空、`cloud-backup.js` 恢复严格遵守用户档位上限、`web/index.html` 移除与 `#sakura-entry-search` 冲突的内联 `.worldinfo-search`），重跑 `test-cloud-long-chat.cjs`、`test-upstream-features.cjs`、`test-worldbook.cjs`、`test-classic-skin.cjs`、`test-audit-repairs.cjs` 均通过，**本机可执行桌面测试 71/71 全通过**。
   - 未通过的 9 项均属本机环境或外部私有夹具缺失，不计为通过也不遮掩：`test-ios-web.cjs`（未装 WebKit）、`test-ui-polish.cjs`（未装 FFmpeg）、`test-native-compat.cjs` / `test-native-recovery.cjs` / `test-update-policy.cjs`（缺 `.tools/java`）、`test-image-relays.cjs` 与 `test-stream-import.cjs:347`（U09 硬编码 `C:/Users/pzh/.../jszip`）、`test-stream-limits.cjs`（缺外部私有夹具 `../RP-流式导入实验/test-data/large-340mb.json`）、`test-original-backup.cjs`（缺外部私有目录 `reference/original-2.8.118`）。
 - 本轮全部测试均为桌面隔离浏览器 + 模拟桥/模拟接口结果；未在 Android 真机/模拟器或 iOS 真机运行验证，相关条目继续保留在待处理表中等待实机回测。
+
+## 2026-12-07 2.9.193 正式版源码同步与发布（R10）
+
+- 基线 `origin/main` **`2620d3e`（2.9.178）**，独立分支 `release/2.9.193`。正常 193 的 web 从 `RP-local-2.9.193.apk` 包内 `assets/local-site` 还原，原生与脚本补齐到 193；**没有带入 S 版审卡页、双通看卡台、审核本子、`clearNotes` 或下载捕获开启**。
+- 公开版边界：包内无 `review.html` / `review/index.html`；索引保留启动时 `setReviewCapture(false)`。178 已有的 `ReviewWindow` / `ReviewDownloads` 基础类和原生桥保留，仅不提供页面与入口。
+- 回归：`test-webview-compat`（193/486）、`test-independent-image-count`（经典/玥玥获取模型与 1/2/4 张）、`test-release-notes`、`test-transfer-lifecycle` 通过；发布预检 6/6、更新同步测试 7/7；`git diff --check` 通过。
+- 包：**`2.9.193 / 486`**，`com.rphub.local2`，**8,791,429 字节**，SHA256 **`c111202444813cc6771e083d655c4d02939a6a70778bee017ee63a216ac79d12`**。220 条目、198/198 网页一致、v1/v2/v3 签名、原证书与 ZIP 对齐通过。
+- 本轮不更新公网更新源；服务器仍为旧签名 2.9.178，待维护者提供 SSH 凭据后另行切换。未连接真机。

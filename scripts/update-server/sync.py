@@ -15,6 +15,8 @@ from urllib.error import HTTPError
 
 
 API = "https://api.github.com/repos/YeGuiiiiii/rp-local"
+SUPPORTED_PACKAGES = {"com.rphub.local", "com.rphub.local2"}
+LOCAL_PACKAGE = "com.rphub.local2"
 
 
 def fetch(url, binary=False):
@@ -64,9 +66,9 @@ def fetch(url, binary=False):
 def inspect_apk(path):
     text = subprocess.check_output(["aapt", "dump", "badging", str(path)], text=True)
     package = re.search(r"package: name='([^']+)' versionCode='(\d+)' versionName='([^']+)'", text)
-    if not package or package[1] != "com.rphub.local":
+    if not package or package[1] not in SUPPORTED_PACKAGES:
         raise ValueError("Release APK belongs to another application")
-    return int(package[2])
+    return int(package[2]), package[1]
 
 
 def publish(release, root, origin, download, inspect):
@@ -90,12 +92,13 @@ def publish(release, root, origin, download, inspect):
         try:
             temporary.write(content)
             temporary.flush()
-            code = inspect(stage)
+            inspected = inspect(stage)
+            code, package_name = inspected if isinstance(inspected, tuple) else (inspected, "com.rphub.local")
             previous = root / "latest.json"
             if previous.exists() and code < json.loads(previous.read_text())["versionCode"]:
                 raise ValueError("Refusing to roll back published updates")
             manifest = {
-                "schema": 1, "channel": "stable", "packageName": "com.rphub.local",
+                "schema": 1, "channel": "stable", "packageName": package_name,
                 "versionName": version, "versionCode": code, "size": len(content), "sha256": digest,
                 "url": origin.rstrip("/") + "/updates/stable/" + filename,
                 "notes": str(release.get("body") or "")[:12000],
@@ -115,17 +118,62 @@ def publish(release, root, origin, download, inspect):
     return manifest
 
 
+def publish_local(apk, checksum, root, origin, version, notes=""):
+    content = apk.read_bytes()
+    checksum_text = checksum.read_text(encoding="utf-8-sig")
+    filename = "RP-local-" + version + ".apk"
+    match = re.search(r"^([a-f0-9]{64})\s+\*?" + re.escape(filename) + r"\s*$", checksum_text, re.M)
+    if not match:
+        raise ValueError("Local checksum missing or names another APK")
+    digest = hashlib.sha256(content).hexdigest()
+    if digest != match[1]:
+        raise ValueError("Local checksum does not match APK")
+    release = {
+        "tag_name": "v" + version,
+        "draft": False,
+        "prerelease": False,
+        "body": notes,
+        "published_at": datetime.now(timezone.utc).isoformat(),
+        "assets": [
+            {"name": filename, "size": len(content), "digest": "sha256:" + digest},
+            {"name": "SHA256SUMS-" + version + ".txt"},
+        ],
+    }
+    downloads = {
+        filename: content,
+        "SHA256SUMS-" + version + ".txt": checksum_text.encode("utf-8"),
+    }
+    return publish(release, root, origin, lambda asset: downloads[asset["name"]], inspect_apk)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--root", type=Path, default=Path("/srv/rp-updates/updates/stable"))
     parser.add_argument("--origin", default="https://121.40.147.125")
+    parser.add_argument("--local-apk", type=Path)
+    parser.add_argument("--local-checksum", type=Path)
+    parser.add_argument("--version")
+    parser.add_argument("--notes", default="")
     args = parser.parse_args()
+    if args.local_apk or args.local_checksum:
+        if not args.local_apk or not args.local_checksum or not args.version:
+            parser.error("--local-apk, --local-checksum and --version must be used together")
+        result = publish_local(args.local_apk, args.local_checksum, args.root, args.origin,
+                               args.version, args.notes)
+        print(json.dumps({"version": result["versionName"], "versionCode": result["versionCode"],
+                          "packageName": result["packageName"], "sha256": result["sha256"]}), flush=True)
+        return
     print("Checking latest GitHub stable release", flush=True)
     release = fetch(API + "/releases/latest")
     current = args.root / "latest.json"
-    if current.exists() and json.loads(current.read_text())["versionName"] == release["tag_name"][1:]:
-        print("Release already mirrored: " + release["tag_name"], flush=True)
-        return
+    if current.exists():
+        current_manifest = json.loads(current.read_text())
+        if current_manifest.get("packageName") == LOCAL_PACKAGE:
+            print("Local-signed update channel is active; skipping GitHub mirror", flush=True)
+            return
+        if current_manifest["versionName"] == release["tag_name"][1:]:
+            print("Release already mirrored: " + release["tag_name"], flush=True)
+            return
     def download(asset):
         print("Downloading " + asset["name"], flush=True)
         return fetch(asset["url"], True)

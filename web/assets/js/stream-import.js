@@ -2330,6 +2330,8 @@
   var readSession = (db, id) => resultOf(db.transaction("restore_sessions").objectStore("restore_sessions").get(id));
   var commitKey = (id) => "__rp_restore_commit__:" + id;
   var webText = (value) => String(value ?? "");
+  var IMAGE_FREEZE_LS_PREFIX = "rphub-image-freeze::";
+  var isImageFreezeCacheKey = (key) => String(key || "").startsWith(IMAGE_FREEZE_LS_PREFIX);
   var cancelled = (signal) => {
     if (signal?.aborted) throw new DOMException("\u5BFC\u5165\u5DF2\u53D6\u6D88", "AbortError");
   };
@@ -2412,11 +2414,55 @@
       db.close();
     }
   }
+  function annotateApplyError(error, stage, layer, key = "") {
+    if (!error || typeof error !== "object") return error;
+    if (!error.importDiagnostics) {
+      error.importDiagnostics = {
+        stage,
+        layer,
+        key: String(key || ""),
+        rawName: String(error.name || "Error"),
+        rawMessage: String(error.message || error || "")
+      };
+    }
+    return error;
+  }
+  async function formatApplyError(error) {
+    const detail = error?.importDiagnostics;
+    if (!detail) return formatStorageError(error);
+    let estimate = "\u672A\u83B7\u53D6";
+    try {
+      const value = await navigator.storage?.estimate?.();
+      if (Number.isFinite(value?.quota) && value.quota > 0)
+        estimate = `\u5DF2\u7528 ${Number(value.usage) || 0} / \u914D\u989D ${value.quota} \u5B57\u8282`;
+    } catch (_) {
+    }
+    const rawName = String(detail.rawName || "Error");
+    const rawMessage = String(detail.rawMessage || "").slice(0, 300);
+    const isDisk = /disk full|ENOSPC/i.test(rawMessage);
+    const isQuota = rawName === "QuotaExceededError" || /quota/i.test(rawMessage);
+    let headline = "\u6B63\u5F0F\u6062\u590D\u6570\u636E\u5931\u8D25";
+    if (isDisk) headline = "\u7CFB\u7EDF\u62A5\u544A\u78C1\u76D8\u5199\u5165\u5931\u8D25";
+    else if (detail.layer === "localStorage") {
+      headline = isQuota ? "\u6D4F\u89C8\u5668\u504F\u597D\u5B58\u50A8\uFF08localStorage\uFF09\u914D\u989D\u4E0D\u8DB3\uFF1B\u8FD9\u4E0D\u662F\u8FD0\u884C\u5185\u5B58\u7ED3\u8BBA\uFF0C\u4E5F\u4E0D\u4EE3\u8868\u624B\u673A\u6574\u76D8\u5DF2\u6EE1" : "\u6D4F\u89C8\u5668\u504F\u597D\u5B58\u50A8\uFF08localStorage\uFF09\u5199\u5165\u5931\u8D25";
+    } else if (detail.stage === "indexeddb-commit") {
+      headline = isQuota ? "IndexedDB \u6B63\u5F0F\u6062\u590D\u4E8B\u52A1\u63D0\u4EA4\u5931\u8D25\uFF1A\u6D4F\u89C8\u5668\u62A5\u544A\u5B58\u50A8\u914D\u989D\u4E0D\u8DB3" : "IndexedDB \u6B63\u5F0F\u6062\u590D\u4E8B\u52A1\u63D0\u4EA4\u5931\u8D25";
+    } else if (detail.layer === "IndexedDB") {
+      headline = isQuota ? "IndexedDB \u6B63\u5F0F\u6570\u636E\u5199\u5165\u5931\u8D25\uFF1A\u6D4F\u89C8\u5668\u62A5\u544A\u5B58\u50A8\u914D\u989D\u4E0D\u8DB3" : "IndexedDB \u6B63\u5F0F\u6570\u636E\u5199\u5165\u5931\u8D25";
+    }
+    const recovery = error.recoveryRequired ? "\u539F\u6570\u636E\u6062\u590D\u672A\u5B8C\u6210\uFF0C\u8BF7\u91CD\u65B0\u6253\u5F00\u8F6F\u4EF6\u7EE7\u7EED\u6062\u590D" : "\u5931\u8D25\u53D1\u751F\u5728\u4E3B\u4E8B\u52A1\u63D0\u4EA4\u524D\uFF0C\u539F\u6570\u636E\u5DF2\u6062\u590D";
+    const original = rawName + (rawMessage && rawMessage !== rawName ? "\uFF1A" + rawMessage : "");
+    return `${headline}\u3002${recovery}\u3002\uFF08\u5B58\u50A8\u8BCA\u65AD\uFF1A\u9636\u6BB5=${detail.stage}\uFF1B\u5B58\u50A8\u5C42=${detail.layer}\uFF1Bkey=${detail.key || "\u672A\u8BB0\u5F55"}\uFF1B\u539F\u59CB\u5F02\u5E38=${original}\uFF1BWebView ${estimate}\uFF09`;
+  }
   function writeWeb(items) {
     for (const { key, value } of items) {
-      if (value === null) localStorage.removeItem(key);
-      else localStorage.setItem(key, value);
-      if (localStorage.getItem(key) !== value) throw new Error("\u504F\u597D\u8BBE\u7F6E\u5199\u5165\u5931\u8D25\uFF1A" + key);
+      try {
+        if (value === null) localStorage.removeItem(key);
+        else localStorage.setItem(key, value);
+        if (localStorage.getItem(key) !== value) throw new Error("\u504F\u597D\u8BBE\u7F6E\u5199\u5165\u5931\u8D25\uFF1A" + key);
+      } catch (error) {
+        throw annotateApplyError(error, "localStorage-write", "localStorage", key);
+      }
     }
   }
   async function discardPreparedCards(main, session) {
@@ -2502,14 +2548,24 @@
     if (hasStagingDb) await deleteStagingDatabase();
   }
   async function prepareExtras(db, session) {
-    const web = /* @__PURE__ */ new Map();
-    await each(db, "restore_web", rangeOf(session.id), (item) => web.set(item.key, webText(item.value)));
+    const web = /* @__PURE__ */ new Map(), skippedImageFreeze = /* @__PURE__ */ new Set();
+    const markImageFreeze = (key) => {
+      if (!isImageFreezeCacheKey(key)) return false;
+      web.set(key, null);
+      skippedImageFreeze.add(key);
+      return true;
+    };
+    await each(db, "restore_web", rangeOf(session.id), (item) => {
+      if (!markImageFreeze(item.key)) web.set(item.key, webText(item.value));
+    });
     for (const record of session.plan.filter((item) => item.key.startsWith("__ls__:"))) {
+      const key = record.key.slice(7);
+      if (markImageFreeze(key)) continue;
       const unit = await resultOf(db.transaction("restore_units").objectStore("restore_units").get([session.id, session.source, record.entry, 0]));
       if (record.array) throw new Error("\u504F\u597D\u8BBE\u7F6E\u683C\u5F0F\u9519\u8BEF\uFF1A" + record.key);
-      web.set(record.key.slice(7), webText(unit?.value));
+      web.set(key, webText(unit?.value));
     }
-    if ([...web].reduce((total, [key, value]) => total + (key.length + value.length) * 2, 0) > 16 * 1048576)
+    if ([...web].reduce((total, [key, value]) => total + (key.length + (value === null ? 0 : value.length)) * 2, 0) > 16 * 1048576)
       throw new Error("\u504F\u597D\u8BBE\u7F6E\u4F53\u79EF\u8D85\u8FC7 16 MB");
     let priority = Infinity, bytes = 0, moments;
     const maxMomentsBytes = Math.max(32 * 1048576, Number(session.unitBytes) || 0);
@@ -2524,14 +2580,18 @@
       bytes += item.bytes;
       if (bytes > maxMomentsBytes) return;
       const record = item.value;
-      const value = record && typeof record === "object" && Object.hasOwn(record, "v") ? record.v : record;
+      const value = record && typeof record === "object" && Object.prototype.hasOwnProperty.call(record, "v") ? record.v : record;
       if ((record?.k ?? record?.key) === "list" && Array.isArray(value)) {
         for (const moment of value) moments.push(moment);
       } else moments.push(value);
     });
     if (bytes > maxMomentsBytes)
       throw new Error("\u540D\u573A\u9762\u6570\u636E\u8D85\u8FC7 " + maxMomentsBytes / 1048576 + " MB\uFF0C\u8BF7\u5207\u6362\u8BFB\u53D6\u6863\u4F4D\u6216\u62C6\u5206\u5907\u4EFD");
-    return { web: [...web].map(([key, value]) => ({ key, value })), moments };
+    return {
+      web: [...web].map(([key, value]) => ({ key, value })),
+      moments,
+      imageFreezeSkipped: skippedImageFreeze.size
+    };
   }
   async function prepareCharacters(main, stage, session, restoreValue, signal, progress) {
     const record = session.plan.find((item) => item.key === "rp_hub_characters");
@@ -2575,12 +2635,19 @@
     const main = await window.RPHubStorage.initDB(), stage = await database();
     let retain = false;
     try {
-      await applySession(main, stage, id, { beforeApply, restoreValue, signal, progress });
+      return await applySession(main, stage, id, { beforeApply, restoreValue, signal, progress });
     } catch (error) {
       retain = !!error.recoveryRequired;
       if (error && error.name !== "AbortError") {
-        const friendly = formatStorageError(error);
-        if (friendly && friendly !== error.message) error.message = friendly;
+        const friendly = error.importDiagnostics ? await formatApplyError(error) : formatStorageError(error);
+        if (friendly && friendly !== error.message) {
+          const failure = new Error(friendly);
+          failure.name = error.name || "Error";
+          failure.cause = error;
+          failure.importDiagnostics = error.importDiagnostics;
+          failure.recoveryRequired = !!error.recoveryRequired;
+          throw failure;
+        }
       }
       throw error;
     } finally {
@@ -2647,7 +2714,7 @@
     try {
       const settingsRecord = records.find((item) => item.key === "rp_hub_settings");
       const settings = settingsRecord && await readRecordValue(settingsRecord);
-      const imageProviders = Object.hasOwn(settings ?? {}, "imageProviderBackup") ? window.RPImageProviders.validateConfig(settings.imageProviderBackup) : void 0;
+      const imageProviders = Object.prototype.hasOwnProperty.call(settings ?? {}, "imageProviderBackup") ? window.RPImageProviders.validateConfig(settings.imageProviderBackup) : void 0;
       if (settings && typeof settings === "object") {
         delete settings.imageProviderBackup;
         if (imageProviders) settings.imageGenKey = imageProviders.profiles.find((item) => item.id === "builtin").key;
@@ -2688,7 +2755,7 @@
         const tx = main.transaction("store", "readwrite", { durability: "strict" });
         const store = tx.objectStore("store");
         const marker = commitKey(id);
-        let failure, index = 0;
+        let failure, index = 0, commitPending = false, activeWriteKey = "";
         const fail = (error) => {
           failure ||= error;
           try {
@@ -2703,14 +2770,30 @@
           else resolve();
         };
         tx.oncomplete = () => settle();
-        tx.onabort = () => settle(failure || tx.error || new Error("\u5BFC\u5165\u4E8B\u52A1\u5931\u8D25"));
+        tx.onabort = () => {
+          const error = failure || tx.error || new Error("\u5BFC\u5165\u4E8B\u52A1\u5931\u8D25");
+          if (!failure && error.name !== "AbortError") {
+            annotateApplyError(
+              error,
+              commitPending ? "indexeddb-commit" : "indexeddb-write",
+              "IndexedDB",
+              commitPending ? marker : activeWriteKey
+            );
+          }
+          settle(error);
+        };
         store.fail = fail;
         signal?.addEventListener("abort", abort, { once: true });
         const next = () => {
           cancelled(signal);
           if (index === records.length) {
             writeWeb(extras.web);
-            store.put(true, marker);
+            try {
+              store.put(true, marker);
+            } catch (error2) {
+              throw annotateApplyError(error2, "indexeddb-commit-marker", "IndexedDB", marker);
+            }
+            commitPending = true;
             return;
           }
           const record = records[index];
@@ -2732,8 +2815,14 @@
                   return;
                 }
                 if (error) throw error;
-                for (const entry of window.RPHubStorage.prepareRestoredMemoryEntries([{ key: record.key, value }]))
-                  window.RPHubStorage.putStoredRecord(store, entry.value, entry.key);
+                for (const entry of window.RPHubStorage.prepareRestoredMemoryEntries([{ key: record.key, value }])) {
+                  activeWriteKey = entry.key;
+                  try {
+                    window.RPHubStorage.putStoredRecord(store, entry.value, entry.key);
+                  } catch (writeError) {
+                    throw annotateApplyError(writeError, "indexeddb-write", "IndexedDB", entry.key);
+                  }
+                }
                 index++;
                 progress?.(cardCount + index, totalWork);
                 next();
@@ -2766,6 +2855,7 @@
       await (window.RPHubStorage.syncLocalFiles?.() ?? null);
       await recoverSession(main, journal);
       progress?.(totalWork, totalWork);
+      return { imageFreezeSkipped: extras.imageFreezeSkipped };
     } catch (error) {
       if (committed) {
         recoveryRequired = true;
@@ -2780,6 +2870,7 @@
           recoveryRequired = true;
           const failure = new Error("\u6062\u590D\u539F\u6570\u636E\u672A\u5B8C\u6210\uFF0C\u8BF7\u91CD\u65B0\u6253\u5F00\u8F6F\u4EF6\u81EA\u52A8\u6062\u590D\uFF1A" + rollbackError.message);
           failure.recoveryRequired = true;
+          failure.importDiagnostics = rollbackError.importDiagnostics;
           throw failure;
         }
       }

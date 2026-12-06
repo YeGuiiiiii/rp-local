@@ -46,7 +46,7 @@
                     const response = await options.fetch(endpoint, { cache: 'no-store', signal: controller.signal });
                     if (!response.ok) throw new Error('更新服务暂时不可用，请稍后重试。');
                     const info = await response.json();
-                    if (info.schema !== 1 || info.channel !== 'stable' || info.packageName !== 'com.rphub.local'
+                    if (info.schema !== 1 || info.channel !== 'stable' || info.packageName !== 'com.rphub.local2'
                         || !Number.isSafeInteger(info.versionCode) || info.versionCode <= 0
                         || !/^\d+\.\d+(?:\.\d+)?$/.test(info.versionName)
                         || !Number.isSafeInteger(info.size) || info.size <= 0

@@ -114,8 +114,9 @@ class SyncTests(unittest.TestCase):
             root = Path(directory)
             downloads = {"apk": data, "checksum": (digest + "  RP-local-2.9.027.apk\n").encode()}
             manifest = sync.publish(release, root, "https://121.40.147.125",
-                                    lambda asset: downloads[asset["url"]], lambda _: 291)
+                                    lambda asset: downloads[asset["url"]], lambda _: (291, "com.rphub.local2"))
             self.assertEqual(manifest["versionCode"], 291)
+            self.assertEqual(manifest["packageName"], "com.rphub.local2")
             self.assertEqual((root / "RP-local-2.9.027.apk").read_bytes(), data)
             original = (root / "latest.json").read_bytes()
             def failed_download(asset):

@@ -66,7 +66,8 @@ fs.mkdirSync(output, { recursive: true });
             });
         }
         const imagePage = () => page.evaluate(() => __qa.openSettingsSection('image'));
-        const keyInput = () => page.locator('.shell-image-section .secret-input input');
+        const keyInput = () => page.locator('label.settings-label', { hasText: '自动生图密钥' })
+            .locator('..').locator('.secret-input input');
         await page.goto('https://sta1n156.github.io/RP-Hub/'); await ready(); await imagePage();
         assert.equal(await page.getByLabel('生图接口', { exact: true }).locator('option[value="__add_image_provider__"]').count(), 1,
             'Image settings must let the user add independent providers');

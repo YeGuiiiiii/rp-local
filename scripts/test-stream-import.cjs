@@ -23,6 +23,7 @@ const fixture = () => ({
     { key: 'rp_hub_story_branches_stream-new', value: { activeBranchId: 'main', branches: [{ id: 'main' }] } },
     { key: 'rp_hub_stream_binary', value: { image: { __rphub_bin__: 'AQID', __rphub_type__: 'Blob', __rphub_mime__: 'image/png' } } },
     { key: '__ls__:stream-pref', value: 'entry-wins' },
+    { key: '__ls__:rphub-image-freeze::stream-new', value: '{"m:stream-msg#0":{"tag":"entry","url":"https://example.invalid/entry.png"}}' },
     { key: 'rp_hub_stream_probe', value: 'first' },
     { key: 'rp_hub_stream_probe', value: 'last' },
     { key: 'rp_hub_preset_groups', value: ['STA1N官方分组', '流式恢复的空组'] },
@@ -30,11 +31,19 @@ const fixture = () => ({
   databases: {
     RPHubDB: { store: [{ k: 'rp_hub_stream_probe', v: 'duplicate-database-must-not-win' }] },
     sf_moments_db: { moments: [{ k: 'list', v: [{ content: '名场面正文' }] }] },
-  }, webStorage: { localStorage: { 'stream-pref': 'web-fallback', 'rphub-ui-pack': 'chenyue' } },
+  }, webStorage: { localStorage: {
+    'stream-pref': 'web-fallback',
+    'rphub-ui-pack': 'chenyue',
+    'rphub-image-freeze::stream-new': '{"m:stream-msg#0":{"tag":"web","url":"https://example.invalid/web.png"}}',
+    'rphub-image-freeze::stream-new__branch__alt': '{"m:branch-msg#0":{"tag":"branch","url":"https://example.invalid/branch.png"}}'
+  } },
 });
 (async () => {
   const browser = await chromium.launch({ channel: 'msedge', headless: true });
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await context.addInitScript(() => {
+    Object.defineProperty(Object, 'hasOwn', { value: undefined, configurable: true, writable: true });
+  });
   await context.addInitScript(installFileBridge);
   const page = await context.newPage();
   const errors = [];
@@ -82,16 +91,33 @@ const fixture = () => ({
     await page.waitForFunction(phase => __qa.streamImportPanel?.state.phase === phase, phase, { timeout: 60000 });
   }
   async function unchanged() {
-    const result = await page.evaluate(async () => ({
-      sentinel: await RPHubStorage.getStoredValue('stream_probe'),
-      cards: (await RPHubStorage.getStoredValue('characters')).map(card => card.uuid),
-      preference: localStorage.getItem('stream-pref'),
-      moments: await new Promise((resolve, reject) => {
-        const r = indexedDB.open('sf_moments_db', 1);
-        r.onsuccess = () => { const db = r.result; const tx = db.transaction('moments'); const q = tx.objectStore('moments').get('list'); q.onsuccess = () => { db.close(); resolve(q.result); }; q.onerror = () => reject(q.error); };
-      }),
-    }));
-    assert.deepEqual(result, { sentinel: 'old', cards: ['stream-old'], preference: 'old-pref', moments: [{ content: '原名场面' }] });
+    const result = await page.evaluate(async () => {
+      const inventory = RPLocalStore.read('个人数据/文件索引.json') || {};
+      return {
+        sentinel: await RPHubStorage.getStoredValue('stream_probe'),
+        cards: (await RPHubStorage.getStoredValue('characters')).map(card => card.uuid),
+        preference: localStorage.getItem('stream-pref'),
+        freeze: [
+          localStorage.getItem('rphub-image-freeze::stream-new'),
+          localStorage.getItem('rphub-image-freeze::stream-new__branch__alt'),
+          localStorage.getItem('rphub-image-freeze::unrelated-scope')
+        ],
+        freezeMirrors: [
+          !!inventory['__ls__:rphub-image-freeze::stream-new'],
+          !!inventory['__ls__:rphub-image-freeze::stream-new__branch__alt'],
+          !!inventory['__ls__:rphub-image-freeze::unrelated-scope']
+        ],
+        moments: await new Promise((resolve, reject) => {
+          const r = indexedDB.open('sf_moments_db', 1);
+          r.onsuccess = () => { const db = r.result; const tx = db.transaction('moments'); const q = tx.objectStore('moments').get('list'); q.onsuccess = () => { db.close(); resolve(q.result); }; q.onerror = () => reject(q.error); };
+        }),
+      };
+    });
+    assert.deepEqual(result, {
+      sentinel: 'old', cards: ['stream-old'], preference: 'old-pref',
+      freeze: ['old-main-freeze', 'old-branch-freeze', 'keep-unrelated-freeze'],
+      freezeMirrors: [true, true, true], moments: [{ content: '原名场面' }]
+    });
   }
   try {
     await page.goto('https://sta1n156.github.io/RP-Hub/');
@@ -100,6 +126,9 @@ const fixture = () => ({
       await RPHubStorage.setStoredValue('characters', [{ uuid: 'stream-old', name: '原角色' }]);
       await RPHubStorage.setStoredValue('stream_probe', 'old');
       localStorage.setItem('stream-pref', 'old-pref');
+      localStorage.setItem('rphub-image-freeze::stream-new', 'old-main-freeze');
+      localStorage.setItem('rphub-image-freeze::stream-new__branch__alt', 'old-branch-freeze');
+      localStorage.setItem('rphub-image-freeze::unrelated-scope', 'keep-unrelated-freeze');
       await RPLocalStore.flush();
       await new Promise((resolve, reject) => {
         const r = indexedDB.open('sf_moments_db', 1);
@@ -161,6 +190,12 @@ const fixture = () => ({
       __exportChunks.map(part => atob(part)).join(''), char => char.charCodeAt(0)))));
     assert.equal(fullExport.entries.find(entry => entry.key === 'rp_hub_characters').value[0].uuid, 'stream-old');
     assert.equal(fullExport.databases.RPHubDB, undefined);
+    assert.equal(fullExport.entries.some(entry => entry.key.startsWith('__ls__:rphub-image-freeze::')), false,
+      'The entries export channel must exclude disposable image-freeze mappings');
+    assert.equal(Object.keys(fullExport.webStorage.localStorage).some(key => key.startsWith('rphub-image-freeze::')), false,
+      'The webStorage export channel must exclude the same mappings');
+    assert.equal(fullExport.entries.find(entry => entry.key === '__ls__:stream-pref')?.value, 'old-pref');
+    assert.equal(fullExport.webStorage.localStorage['stream-pref'], 'old-pref');
     assert.equal(await page.getByLabel('备份进度', { exact: true }).getAttribute('value'), '100');
     await page.getByRole('button', { name: '关闭备份弹窗', exact: true }).click();
     assert.equal(await page.evaluate(() => document.getElementById('app').inert), false);
@@ -180,7 +215,7 @@ const fixture = () => ({
     assert.equal(await page.evaluate(() => document.getElementById('app').inert), true);
     await page.keyboard.press('Tab');
     assert.equal(await page.evaluate(() => !!document.activeElement.closest('.stream-import-dialog')), true, '焦点保持在弹窗内');
-    assert.deepEqual(await page.evaluate(() => JSON.parse(JSON.stringify(__qa.streamImportPanel.state.summary))), { records: 11, cards: 1, messages: 1, memories: 1 });
+    assert.deepEqual(await page.evaluate(() => JSON.parse(JSON.stringify(__qa.streamImportPanel.state.summary))), { records: 12, cards: 1, messages: 1, memories: 1 });
     await unchanged();
     await page.getByRole('button', { name: '取消', exact: true }).click();
     workerMode = 'native-url';
@@ -265,6 +300,15 @@ const fixture = () => ({
         } finally { Storage.prototype.setItem = original; }
       }, failure);
       assert.notEqual(message, 'unexpected success', failure);
+      if (failure === 'quota') {
+        assert.match(message, /localStorage.*配额不足/);
+        assert.match(message, /阶段=localStorage-write/);
+      }
+      if (failure === 'rollback') {
+        assert.match(message, /原数据恢复未完成/);
+        assert.match(message, /存储诊断：阶段=localStorage-write/);
+        assert.doesNotMatch(message, /原数据未改动/);
+      }
       await unchanged();
     }
     // Reopen after a simulated process death between companion writes and the main commit.
@@ -315,10 +359,34 @@ const fixture = () => ({
       }
     }
     // Exercise the real confirmation, commit, reload and native-file synchronization.
+    // Hold only the success reload callback so the ephemeral skip message can be asserted first.
+    await page.evaluate(() => {
+      const originalApply = RPStreamImport.apply;
+      RPStreamImport.apply = async (...args) => {
+        const result = await originalApply(...args);
+        window.__imageFreezeApplyResult = result;
+        return result;
+      };
+      const originalSetTimeout = window.setTimeout;
+      window.setTimeout = (callback, delay, ...args) => {
+        if (delay === 300 && String(callback).includes('clearPatchCacheBeforeReload')) {
+          window.__imageFreezeSuccessReload = callback;
+          return 0;
+        }
+        return originalSetTimeout(callback, delay, ...args);
+      };
+    });
     await page.getByRole('button', { name: '确认导入', exact: true }).click();
-    await page.waitForURL('**/RP-Hub/', { waitUntil: 'load' });
-    await page.waitForFunction(() => !window.__qa || __qa.streamImportPanel?.state.phase === 'success');
-    await page.waitForTimeout(1000);
+    await page.waitForFunction(() => __qa.streamImportPanel?.state.phase === 'success');
+    const success = await page.evaluate(() => ({
+      message: __qa.streamImportPanel.state.message,
+      result: window.__imageFreezeApplyResult
+    }));
+    assert.deepEqual(success.result, { imageFreezeSkipped: 2 });
+    assert.equal(success.message, '导入完成，已跳过 2 个生图固定缓存作用域，正在重新打开');
+    const appliedReload = page.waitForEvent('load');
+    await page.evaluate(() => window.__imageFreezeSuccessReload());
+    await appliedReload;
     await ready();
     const restored = await page.evaluate(async () => {
       const get = key => RPHubStorage.getStoredValue(key);
@@ -330,6 +398,19 @@ const fixture = () => ({
         deletedState: await RPHubStorage.readMemoryState('deleted'),
         probe: await get('stream_probe'), pref: localStorage.getItem('stream-pref'), skin: RPThemePacks.current,
         presetGroups: await get('preset_groups'),
+        freeze: [
+          localStorage.getItem('rphub-image-freeze::stream-new'),
+          localStorage.getItem('rphub-image-freeze::stream-new__branch__alt'),
+          localStorage.getItem('rphub-image-freeze::unrelated-scope')
+        ],
+        freezeMirrors: (() => {
+          const inventory = RPLocalStore.read('个人数据/文件索引.json') || {};
+          return [
+            !!inventory['__ls__:rphub-image-freeze::stream-new'],
+            !!inventory['__ls__:rphub-image-freeze::stream-new__branch__alt'],
+            !!inventory['__ls__:rphub-image-freeze::unrelated-scope']
+          ];
+        })(),
         binary: binary.image instanceof Blob ? Array.from(new Uint8Array(await binary.image.arrayBuffer())) : null,
         files: Object.values(__qaNativeFiles).filter(file => file.text?.includes('流式测试卡')).length,
       };
@@ -344,9 +425,43 @@ const fixture = () => ({
     assert.equal(restored.probe, 'last'); assert.equal(restored.pref, 'entry-wins');
     assert.equal(restored.skin, 'chenyue', 'Restored skin preference must apply after reload');
     assert.deepEqual(restored.presetGroups, ['STA1N官方分组', '流式恢复的空组']);
+    assert.deepEqual(restored.freeze, [null, null, 'keep-unrelated-freeze'],
+      'Only backup-mentioned image-freeze scopes may be cleared');
+    assert.deepEqual(restored.freezeMirrors, [false, false, true],
+      'Successful recovery must remove matching local-file mirrors without touching unrelated scopes');
     assert.deepEqual(restored.binary, [1, 2, 3]); assert.ok(restored.files > 0);
+
+    // Simulate process death after the main commit but before the post-commit mirror cleanup.
+    const recoveryKey = 'rphub-image-freeze::stream-new__branch__recovery';
+    await page.evaluate(async recoveryKey => {
+      const stage = await RPStreamImport.database();
+      try {
+        const tx = stage.transaction('restore_sessions', 'readwrite');
+        tx.objectStore('restore_sessions').put({
+          id: 'post-commit-freeze', state: 'applying',
+          web: [{ key: recoveryKey, value: null }],
+          oldWeb: [{ key: recoveryKey, value: 'old-before-import' }], hasMoments: false
+        });
+        await new Promise((resolve, reject) => { tx.oncomplete = resolve; tx.onabort = () => reject(tx.error); });
+      } finally { stage.close(); }
+      const main = await RPHubStorage.initDB();
+      const tx = main.transaction('store', 'readwrite');
+      tx.objectStore('store').put(true, '__rp_restore_commit__:post-commit-freeze');
+      await new Promise((resolve, reject) => { tx.oncomplete = resolve; tx.onabort = () => reject(tx.error); });
+      localStorage.setItem(recoveryKey, 'stale-after-commit');
+      await RPLocalStore.flush();
+    }, recoveryKey);
+    await page.reload(); await ready();
+    const postCommit = await page.evaluate(recoveryKey => ({
+      value: localStorage.getItem(recoveryKey),
+      mirrored: !!(RPLocalStore.read('个人数据/文件索引.json') || {})['__ls__:' + recoveryKey]
+    }), recoveryKey);
+    assert.deepEqual(postCommit, { value: null, mirrored: false },
+      'Committed recovery must finish both localStorage and local-file mirror deletion after restart');
+    const closeRecovery = page.getByRole('button', { name: '关闭导入弹窗', exact: true });
+    if (await closeRecovery.count() && await closeRecovery.isVisible()) await closeRecovery.click();
     await backup();
-    const JSZip = require('C:/Users/pzh/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/jszip');
+    const JSZip = require(path.join(web, 'assets/vendor/jszip.min.js'));
     const zip = new JSZip();
     zip.file('manifest.json', JSON.stringify({ databases: [{ name: 'RPHubDB', stores: [
       { store: 'store', records: 1, chunks: ['data/part.jsonl'] }
@@ -364,7 +479,9 @@ const fixture = () => ({
     assert.equal(await page.evaluate(() => RPHubStorage.getStoredValue('zip_probe')), 'ZIP恢复成功');
     assert.deepEqual(errors, []);
     fs.writeFileSync(path.join(output, 'report.json'), JSON.stringify({ navigation, cancelledAndFailedImportsPreservedData: true,
-      transactionRollback: ['decode', 'quota', 'cancel'], failedRollbackRetainsRecoveryJournal: true, interruptedImportRecovered: true, restored, errors }, null, 2));
+      transactionRollback: ['decode', 'quota', 'cancel'], failedRollbackRetainsRecoveryJournal: true, interruptedImportRecovered: true,
+      imageFreezeExportChannelsFiltered: true, imageFreezeRollbackVerified: true, imageFreezeSuccess: success,
+      imageFreezePostCommitRecovery: postCommit, restored, errors }, null, 2));
     console.log('Streaming import, rollback, recovery, navigation and responsive checks passed.');
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

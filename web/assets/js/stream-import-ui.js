@@ -96,7 +96,7 @@
     const translateImportError = message => {
         const raw = String(message || '').trim();
         if (!raw) return '导入未完成，原数据未改动';
-        if (/手机可用存储空间不足|已清理/.test(raw)) return raw;
+        if (/手机可用存储空间不足|已清理|存储诊断：/.test(raw)) return raw;
         if (/QuotaExceededError|quota|disk full|ENOSPC/i.test(raw)) {
             return '手机可用存储空间不足，无法写入导入暂存数据。请先清理手机空间（建议至少保留 2 GB 以上，或备份体积 3 倍以上的空间），彻底关闭并重开软件后再试；原数据未改动。';
         }
@@ -550,7 +550,7 @@
                 state.applied = 0; state.message = '正在恢复数据'; state.error = '';
                 controller = new AbortController();
                 try {
-                    await RPStreamImport.apply(id, {
+                    const applyResult = await RPStreamImport.apply(id, {
                         beforeApply: props.prepare, restoreValue: value => props.decode(value), signal: controller.signal,
                         progress: (done, total, message) => { state.applied = total ? Math.floor(done / total * 100) : 0; state.message = message || '正在恢复数据 ' + done + ' / ' + total; },
                     });
@@ -560,7 +560,10 @@
                     }
                     mark('applied', { msg: '导入完成' });
                     setPhase('success', 'applied');
-                    state.applied = 100; state.message = '导入完成，正在重新打开';
+                    state.applied = 100;
+                    state.message = applyResult?.imageFreezeSkipped
+                        ? '导入完成，已跳过 ' + applyResult.imageFreezeSkipped + ' 个生图固定缓存作用域，正在重新打开'
+                        : '导入完成，正在重新打开';
                     setTimeout(() => {
                         try { window.AndroidBridge?.clearPatchCacheBeforeReload?.(); } catch (_) {}
                         window.location.reload();

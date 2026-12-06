@@ -41,7 +41,12 @@ if ($code -ne 0) {
 
 $classFiles = @(Get-ChildItem $classes -Filter '*.class' -Recurse | ForEach-Object FullName)
 if ($classFiles.Count -eq 0) { throw 'Native Java compilation produced no classes.' }
-$dexArgs = @('-cp', "$buildAlias\.tools\r8.jar", 'com.android.tools.r8.D8', '--lib', "$buildAlias\.tools\android.jar",
+$d8Jar = "$buildAlias\.tools\r8.jar"
+if (-not (Test-Path -LiteralPath $d8Jar)) {
+    $d8Jar = "$buildAlias\.tools\build-tools-r34\android-14\lib\d8.jar"
+}
+if (-not (Test-Path -LiteralPath $d8Jar)) { throw 'D8 jar is missing.' }
+$dexArgs = @('-cp', $d8Jar, 'com.android.tools.r8.D8', '--lib', "$buildAlias\.tools\android.jar",
     '--min-api', '21', '--output', $dex) + $classFiles
 $code = Invoke-Java -Exe $javaExe -ArgList $dexArgs -LogPath "$buildAlias\.tools\d8.log"
 if ($code -ne 0) {

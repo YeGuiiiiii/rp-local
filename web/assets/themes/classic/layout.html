@@ -372,6 +372,16 @@
                                                 <use href="#icon-story-branch"></use>
                                             </svg>
                                         </button>
+                                        <button v-if="msg.role === 'assistant' && independentImageConfigured()"
+                                            @click="requestIndependentImage(index)"
+                                            :disabled="independentImageBusyIndex >= 0"
+                                            class="message-action-button"
+                                            title="用独立文字模型给这条回复配图" aria-label="独立模型配图">
+                                            <svg class="w-3.5 h-3.5 md:w-4 md:h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 3v4m2-2h-4"></path>
+                                        </svg>
+                                        </button>
                                         <button v-if="canDeleteMessage(index)" @click="deleteMessage(index)" class="message-action-button message-action-button--danger" title="删除">
                                             <svg class="w-3.5 h-3.5 md:w-4 md:h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16">
@@ -719,11 +729,11 @@
                         <button v-if="characterSearchQuery" @click="characterSearchQuery = ''" class="px-6 py-2.5 bg-gray-100 text-gray-700 rounded-xl font-bold hover:bg-gray-200 transition-colors">
                             清除检索
                         </button>
-                        <button @click="currentView = 'generator'" class="px-6 py-2.5 bg-primary-50 text-primary-600 rounded-xl font-bold hover:bg-primary-100 transition-colors flex items-center justify-center">
+                        <button @click="characters.length === 0 ? navigateWorkspace('zilin') : navigateWorkspace('image-workbench')" class="px-6 py-2.5 bg-primary-50 text-primary-600 rounded-xl font-bold hover:bg-primary-100 transition-colors flex items-center justify-center">
                             <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path>
                             </svg>
-                            前往角色卡工坊
+                            {{ characters.length === 0 ? '打开紫临工坊' : '打开生图台' }}
                         </button>
                     </div>
                 </div>
@@ -759,6 +769,17 @@
             <!-- Square View -->
             <div v-if="currentView === 'square'" class="h-full overflow-hidden flex flex-col bg-gray-50 relative">
                 <embedded-view-content hide-header title="万相广场" :src="squareUrl" :loading="isSquareLoading" loading-text="加载万相广场中..." @back="shellGoBack" @load="onSquareLoad">
+                </embedded-view-content>
+            </div>
+
+            <!-- Image Workbench View -->
+            <div v-if="currentView === 'image-workbench'" class="h-full overflow-hidden flex flex-col bg-gray-50 relative">
+                <div data-workbench-host class="h-full w-full overflow-hidden"></div>
+            </div>
+
+            <!-- Zilin Workshop View -->
+            <div v-if="currentView === 'zilin'" class="h-full overflow-hidden flex flex-col bg-gray-50 relative">
+                <embedded-view-content hide-header title="紫临工坊" :src="zilinUrl" :loading="isZilinLoading" loading-text="加载紫临工坊中..." @back="shellGoBack" @load="onZilinLoad">
                 </embedded-view-content>
             </div>
 
@@ -1576,6 +1597,83 @@
                                         </details>
 
                                     </div>
+
+                                    <!-- [rphub 2.9.179] 独立模型配图：文字模型中转只挑画面，出图仍走上面的生图接口 -->
+                                    <details class="mt-6 rounded-2xl border border-gray-200/80 bg-white/60 dark:bg-gray-800/60 overflow-hidden transition-all">
+                                        <summary class="flex cursor-pointer list-none items-center justify-between gap-3 px-3.5 py-3 hover:bg-gray-50/50 dark:hover:bg-gray-700/50 active:scale-[0.995] transition-all">
+                                            <div class="flex min-w-0 items-center gap-2.5">
+                                                <span class="inline-flex h-7 w-7 flex-none items-center justify-center rounded-xl bg-gradient-to-br from-sky-500 to-indigo-500 text-white shadow-sm">
+                                                    <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
+                                                    </svg>
+                                                </span>
+                                                <div class="min-w-0">
+                                                    <span class="block text-xs font-bold text-gray-700 dark:text-gray-200">独立模型配图</span>
+                                                    <span class="mt-0.5 block truncate text-[11px] text-gray-400">{{ settings.independentImage.enabled ? (settings.independentImage.model || '未填写模型') : '未启用' }}</span>
+                                                </div>
+                                            </div>
+                                            <svg class="h-4 w-4 shrink-0 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
+                                            </svg>
+                                        </summary>
+                                        <div class="border-t border-gray-100 dark:border-gray-700/60 p-3 space-y-3">
+                                            <label class="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-gray-200/80 bg-gray-50/60 dark:bg-gray-800/60 px-3 py-2.5">
+                                                <span class="min-w-0">
+                                                    <strong class="block text-xs font-bold text-gray-700 dark:text-gray-200">启用独立模型配图</strong>
+                                                    <small class="mt-1 block text-[11px] leading-relaxed text-gray-400">开启后每条 AI 回复会自动配图，不用再点按钮；与原版「自动生图」互斥：开这个会关掉原版，打开原版也会关掉这个，避免一条回复出两组图。文字模型只负责挑画面、写提示词，出图仍走上面的生图接口。</small>
+                                                </span>
+                                                <input type="checkbox" v-model="settings.independentImage.enabled" class="h-5 w-5 flex-none accent-primary-600">
+                                            </label>
+                                            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                                                <div class="min-w-0 md:col-span-2">
+                                                    <label class="settings-label">使用哪个 API 站点</label>
+                                                    <select v-model="settings.independentImage.providerId" class="settings-control" aria-label="独立配图使用的 API 站点">
+                                                        <option v-for="option in independentImageProviderOptions" :key="'independent-provider-' + option.value" :value="option.value">{{ option.label }}</option>
+                                                    </select>
+                                                </div>
+                                                <template v-if="!settings.independentImage.providerId">
+                                                <div class="min-w-0 md:col-span-2">
+                                                    <label class="settings-label">文字模型中转地址</label>
+                                                    <input type="url" v-model="settings.independentImage.url" class="settings-control font-mono"
+                                                        placeholder="https://api.deepseek.com/v1" autocomplete="off">
+                                                </div>
+                                                <div class="min-w-0">
+                                                    <label class="settings-label">API 密钥</label>
+                                                    <secret-input v-model="settings.independentImage.key" input-class="settings-control font-mono"
+                                                        placeholder="此中转的密钥"></secret-input>
+                                                </div>
+                                                </template>
+                                                <div class="min-w-0">
+                                                    <div class="mb-1 flex items-center justify-between gap-2">
+                                                        <label class="settings-label mb-0">模型 ID</label>
+                                                        <button type="button" @click="openIndependentImageModelSelector"
+                                                            :disabled="isFetchingIndependentImageModels"
+                                                            class="text-xs px-3 py-1.5 rounded-lg border border-gray-200 text-gray-600 bg-white disabled:opacity-50">
+                                                            {{ isFetchingIndependentImageModels ? '获取中...' : '获取模型' }}
+                                                        </button>
+                                                    </div>
+                                                    <input type="text" v-model="settings.independentImage.model" class="settings-control font-mono"
+                                                        placeholder="deepseek-chat" autocomplete="off">
+                                                </div>
+                                                <div class="min-w-0">
+                                                    <label class="settings-label">每次配图张数</label>
+                                                    <select v-model.number="settings.independentImage.count" class="settings-control">
+                                                        <option v-for="n in 8" :key="'independent-image-count-' + n" :value="n">{{ n }}</option>
+                                                    </select>
+                                                </div>
+                                                <div class="min-w-0 md:col-span-2">
+                                                    <label class="settings-label">生图指令（留空用默认）</label>
+                                                    <textarea v-model="settings.independentImage.instruction" rows="4"
+                                                        class="settings-control text-xs" :placeholder="independentImageDefaultInstruction"></textarea>
+                                                </div>
+                                            </div>
+                                            <p class="text-[11px] leading-relaxed text-gray-400">
+                                                点配图时会把该条回复的正文段落发给这里选中的站点，返回的英文提示词按
+                                                <code class="rounded bg-gray-100 px-1 dark:bg-gray-700">image###…###</code>
+                                                写进回复，再由生图正则出图；已有提示词的回复不会重复插入。
+                                            </p>
+                                        </div>
+                                    </details>
                                 </div>
 
                             </div>
@@ -1914,7 +2012,7 @@
             </div>
 
             <!-- UI Templates View -->
-            <ui-templates-view :show="currentView === 'uitemplates'" :templates="managedUiTemplates" :has-character="!!currentCharacter" :show-settings="showUiTemplateSettings" :settings="settings" :update-status="uiTemplateUpdateStatus" :help-topic="settingsHelpTopic" :analysis-depth="uiTemplateAnalysisDepthSlider" @menu="toggleNavigation" @export="openExportModal('uitemplates')" @import="importUiTemplates" @create="createUiTemplate" @update:show-settings="showUiTemplateSettings = $event" @update:help-topic="settingsHelpTopic = $event" @analyze="updateUiTemplatesFromChat()" @select-model="openModelSelector('uiTemplateModel')" @update:analysis-depth="uiTemplateAnalysisDepthSlider = $event" :is-fetching-ui-template-models="isFetchingUiTemplateModels" @fetch-models="fetchUiTemplateModels(true)" @edit="editUiTemplate(currentUiTemplates.indexOf(managedUiTemplates[$event]))" @delete="deleteUiTemplate(currentUiTemplates.indexOf(managedUiTemplates[$event]))">
+            <ui-templates-view :show="currentView === 'uitemplates'" :templates="managedUiTemplates" :channel-provider-options="channelProviderOptions" :has-character="!!currentCharacter" :show-settings="showUiTemplateSettings" :settings="settings" :update-status="uiTemplateUpdateStatus" :help-topic="settingsHelpTopic" :analysis-depth="uiTemplateAnalysisDepthSlider" @menu="toggleNavigation" @export="openExportModal('uitemplates')" @import="importUiTemplates" @create="createUiTemplate" @update:show-settings="showUiTemplateSettings = $event" @update:help-topic="settingsHelpTopic = $event" @analyze="updateUiTemplatesFromChat()" @select-model="openModelSelector('uiTemplateModel')" @update:analysis-depth="uiTemplateAnalysisDepthSlider = $event" :is-fetching-ui-template-models="isFetchingUiTemplateModels" @fetch-models="fetchUiTemplateModels(true)" @edit="editUiTemplate(currentUiTemplates.indexOf(managedUiTemplates[$event]))" @delete="deleteUiTemplate(currentUiTemplates.indexOf(managedUiTemplates[$event]))">
             </ui-templates-view>
             <!-- Regex View -->
             <div v-if="currentView === 'regex'" class="management-view resource-management">
@@ -2176,9 +2274,14 @@
                                         {{ isFetchingMemoryModels ? '获取中...' : '获取模型' }}
                                     </button>
                                 </div>
+                                <select v-model="memorySettings.memoryApiProviderId" aria-label="记忆使用的 API 站点" class="w-full mt-2 bg-gray-50/60 border border-gray-200 rounded-lg px-3 py-2 text-sm text-gray-700 focus:bg-white focus:border-primary-400 focus:outline-none">
+                                    <option v-for="option in channelProviderOptions" :key="'memory-provider-' + option.value" :value="option.value">{{ option.label }}</option>
+                                </select>
+                                <template v-if="!memorySettings.memoryApiProviderId">
                                 <input v-model="memorySettings.memoryApiUrl" type="url" placeholder="https://api.example.com/v1" class="w-full mt-2 bg-gray-50/60 border border-gray-200 rounded-lg px-3 py-2 text-sm text-gray-700 focus:bg-white focus:border-primary-400 focus:outline-none">
                                 <input v-model="memorySettings.memoryApiKey" type="password" placeholder="记忆站 API Key（可选）" class="w-full mt-2 bg-gray-50/60 border border-gray-200 rounded-lg px-3 py-2 text-sm text-gray-700 focus:bg-white focus:border-primary-400 focus:outline-none">
-                                <p class="mt-1.5 text-[11px] text-gray-400 leading-relaxed">填写后总结与向量请求使用记忆专用 API；留空则跟随聊天 API。</p>
+                                </template>
+                                <p class="mt-1.5 text-[11px] text-gray-400 leading-relaxed">选一个已保存的站点即可，地址与密钥直接取「API 连接与服务」里的那一条；选「跟随主 API」或留空则用聊天站。也可以展开手动填写。</p>
                             </div>
                             <div class="settings-field">
                                 <div class="relative mb-2 flex items-center">
@@ -2970,6 +3073,83 @@
                                         </details>
 
                                     </div>
+
+                                    <!-- [rphub 2.9.179] 独立模型配图：文字模型中转只挑画面，出图仍走上面的生图接口 -->
+                                    <details class="mt-6 rounded-2xl border border-gray-200/80 bg-white/60 dark:bg-gray-800/60 overflow-hidden transition-all">
+                                        <summary class="flex cursor-pointer list-none items-center justify-between gap-3 px-3.5 py-3 hover:bg-gray-50/50 dark:hover:bg-gray-700/50 active:scale-[0.995] transition-all">
+                                            <div class="flex min-w-0 items-center gap-2.5">
+                                                <span class="inline-flex h-7 w-7 flex-none items-center justify-center rounded-xl bg-gradient-to-br from-sky-500 to-indigo-500 text-white shadow-sm">
+                                                    <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
+                                                    </svg>
+                                                </span>
+                                                <div class="min-w-0">
+                                                    <span class="block text-xs font-bold text-gray-700 dark:text-gray-200">独立模型配图</span>
+                                                    <span class="mt-0.5 block truncate text-[11px] text-gray-400">{{ settings.independentImage.enabled ? (settings.independentImage.model || '未填写模型') : '未启用' }}</span>
+                                                </div>
+                                            </div>
+                                            <svg class="h-4 w-4 shrink-0 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
+                                            </svg>
+                                        </summary>
+                                        <div class="border-t border-gray-100 dark:border-gray-700/60 p-3 space-y-3">
+                                            <label class="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-gray-200/80 bg-gray-50/60 dark:bg-gray-800/60 px-3 py-2.5">
+                                                <span class="min-w-0">
+                                                    <strong class="block text-xs font-bold text-gray-700 dark:text-gray-200">启用独立模型配图</strong>
+                                                    <small class="mt-1 block text-[11px] leading-relaxed text-gray-400">开启后每条 AI 回复会自动配图，不用再点按钮；与原版「自动生图」互斥：开这个会关掉原版，打开原版也会关掉这个，避免一条回复出两组图。文字模型只负责挑画面、写提示词，出图仍走上面的生图接口。</small>
+                                                </span>
+                                                <input type="checkbox" v-model="settings.independentImage.enabled" class="h-5 w-5 flex-none accent-primary-600">
+                                            </label>
+                                            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                                                <div class="min-w-0 md:col-span-2">
+                                                    <label class="settings-label">使用哪个 API 站点</label>
+                                                    <select v-model="settings.independentImage.providerId" class="settings-control" aria-label="独立配图使用的 API 站点">
+                                                        <option v-for="option in independentImageProviderOptions" :key="'independent-provider-' + option.value" :value="option.value">{{ option.label }}</option>
+                                                    </select>
+                                                </div>
+                                                <template v-if="!settings.independentImage.providerId">
+                                                <div class="min-w-0 md:col-span-2">
+                                                    <label class="settings-label">文字模型中转地址</label>
+                                                    <input type="url" v-model="settings.independentImage.url" class="settings-control font-mono"
+                                                        placeholder="https://api.deepseek.com/v1" autocomplete="off">
+                                                </div>
+                                                <div class="min-w-0">
+                                                    <label class="settings-label">API 密钥</label>
+                                                    <secret-input v-model="settings.independentImage.key" input-class="settings-control font-mono"
+                                                        placeholder="此中转的密钥"></secret-input>
+                                                </div>
+                                                </template>
+                                                <div class="min-w-0">
+                                                    <div class="mb-1 flex items-center justify-between gap-2">
+                                                        <label class="settings-label mb-0">模型 ID</label>
+                                                        <button type="button" @click="openIndependentImageModelSelector"
+                                                            :disabled="isFetchingIndependentImageModels"
+                                                            class="text-xs px-3 py-1.5 rounded-lg border border-gray-200 text-gray-600 bg-white disabled:opacity-50">
+                                                            {{ isFetchingIndependentImageModels ? '获取中...' : '获取模型' }}
+                                                        </button>
+                                                    </div>
+                                                    <input type="text" v-model="settings.independentImage.model" class="settings-control font-mono"
+                                                        placeholder="deepseek-chat" autocomplete="off">
+                                                </div>
+                                                <div class="min-w-0">
+                                                    <label class="settings-label">每次配图张数</label>
+                                                    <select v-model.number="settings.independentImage.count" class="settings-control">
+                                                        <option v-for="n in 8" :key="'independent-image-count-' + n" :value="n">{{ n }}</option>
+                                                    </select>
+                                                </div>
+                                                <div class="min-w-0 md:col-span-2">
+                                                    <label class="settings-label">生图指令（留空用默认）</label>
+                                                    <textarea v-model="settings.independentImage.instruction" rows="4"
+                                                        class="settings-control text-xs" :placeholder="independentImageDefaultInstruction"></textarea>
+                                                </div>
+                                            </div>
+                                            <p class="text-[11px] leading-relaxed text-gray-400">
+                                                点配图时会把该条回复的正文段落发给这里选中的站点，返回的英文提示词按
+                                                <code class="rounded bg-gray-100 px-1 dark:bg-gray-700">image###…###</code>
+                                                写进回复，再由生图正则出图；已有提示词的回复不会重复插入。
+                                            </p>
+                                        </div>
+                                    </details>
                                 </div>
 
                             </div>
@@ -3147,7 +3327,7 @@
         <user-setup-modal :show="showUserSetupModal" :name="tempUserSetup.name" :description="tempUserSetup.description" :person="tempUserSetup.person" @update:name="tempUserSetup.name = $event" @update:description="tempUserSetup.description = $event" @update:person="tempUserSetup.person = $event" @save="saveUserSetup"></user-setup-modal>
         <action-confirm-modal :show="showConfirmModal" :message="confirmMessage" @confirm="handleConfirm" @cancel="handleCancel"></action-confirm-modal>
 
-        <model-selector-modal :show="showModelSelector" :target="modelSelectionTarget" :search-query="modelSearchQuery" :active-tag="activeModelTag" :tags="modelTags" :models="filteredModels" :slot-models="[settings.qualityModel, settings.balancedModel, settings.fastModel, settings.slot4Model, settings.slot5Model]" :current-model="modelSelectionTarget === 'memoryEmbeddingModel' ? memorySettings.embeddingModel : (modelSelectionTarget === 'memoryClassicModel' ? memorySettings.classicModel : settings[modelSelectionTarget])" @close="showModelSelector = false" @select="selectModel" @select-slots="selectQuickModels" @update:search-query="modelSearchQuery = $event" @update:active-tag="activeModelTag = $event"></model-selector-modal>
+        <model-selector-modal :show="showModelSelector" :target="modelSelectionTarget" :search-query="modelSearchQuery" :active-tag="activeModelTag" :tags="modelTags" :models="filteredModels" :slot-models="[settings.qualityModel, settings.balancedModel, settings.fastModel, settings.slot4Model, settings.slot5Model]" :current-model="modelSelectionTarget === 'memoryEmbeddingModel' ? memorySettings.embeddingModel : (modelSelectionTarget === 'memoryClassicModel' ? memorySettings.classicModel : (modelSelectionTarget === 'independentImageModel' ? settings.independentImage.model : settings[modelSelectionTarget]))" @close="showModelSelector = false" @select="selectModel" @select-slots="selectQuickModels" @update:search-query="modelSearchQuery = $event" @update:active-tag="activeModelTag = $event"></model-selector-modal>
 
         <add-character-modal :show="showAddCharacterMenu" @close="showAddCharacterMenu = false" @create="createNewCharacter(); showAddCharacterMenu = false" @generate="showAddCharacterMenu = false; navigateWorkspace('generator')" @import-character="importCharacter($event); showAddCharacterMenu = false"></add-character-modal>
 

@@ -5,6 +5,8 @@ import { verifyChunks, decodeChat } from './cloud.mjs';
 const readSession = (db, id) => resultOf(db.transaction('restore_sessions').objectStore('restore_sessions').get(id));
 const commitKey = id => '__rp_restore_commit__:' + id;
 const webText = value => String(value ?? '');
+const IMAGE_FREEZE_LS_PREFIX = 'rphub-image-freeze::';
+const isImageFreezeCacheKey = key => String(key || '').startsWith(IMAGE_FREEZE_LS_PREFIX);
 const cancelled = signal => {
     if (signal?.aborted) throw new DOMException('导入已取消', 'AbortError');
 };
@@ -68,11 +70,61 @@ async function writeMoments(value) {
         await completed(tx);
     } finally { db.close(); }
 }
+function annotateApplyError(error, stage, layer, key = '') {
+    if (!error || typeof error !== 'object') return error;
+    if (!error.importDiagnostics) {
+        error.importDiagnostics = {
+            stage, layer, key: String(key || ''),
+            rawName: String(error.name || 'Error'),
+            rawMessage: String(error.message || error || ''),
+        };
+    }
+    return error;
+}
+async function formatApplyError(error) {
+    const detail = error?.importDiagnostics;
+    if (!detail) return formatStorageError(error);
+    let estimate = '未获取';
+    try {
+        const value = await navigator.storage?.estimate?.();
+        if (Number.isFinite(value?.quota) && value.quota > 0)
+            estimate = `已用 ${Number(value.usage) || 0} / 配额 ${value.quota} 字节`;
+    } catch (_) {}
+    const rawName = String(detail.rawName || 'Error');
+    const rawMessage = String(detail.rawMessage || '').slice(0, 300);
+    const isDisk = /disk full|ENOSPC/i.test(rawMessage);
+    const isQuota = rawName === 'QuotaExceededError' || /quota/i.test(rawMessage);
+    let headline = '正式恢复数据失败';
+    if (isDisk) headline = '系统报告磁盘写入失败';
+    else if (detail.layer === 'localStorage') {
+        headline = isQuota
+            ? '浏览器偏好存储（localStorage）配额不足；这不是运行内存结论，也不代表手机整盘已满'
+            : '浏览器偏好存储（localStorage）写入失败';
+    } else if (detail.stage === 'indexeddb-commit') {
+        headline = isQuota
+            ? 'IndexedDB 正式恢复事务提交失败：浏览器报告存储配额不足'
+            : 'IndexedDB 正式恢复事务提交失败';
+    } else if (detail.layer === 'IndexedDB') {
+        headline = isQuota
+            ? 'IndexedDB 正式数据写入失败：浏览器报告存储配额不足'
+            : 'IndexedDB 正式数据写入失败';
+    }
+    const recovery = error.recoveryRequired
+        ? '原数据恢复未完成，请重新打开软件继续恢复'
+        : '失败发生在主事务提交前，原数据已恢复';
+    const original = rawName + (rawMessage && rawMessage !== rawName ? '：' + rawMessage : '');
+    return `${headline}。${recovery}。（存储诊断：阶段=${detail.stage}；存储层=${detail.layer}`
+        + `；key=${detail.key || '未记录'}；原始异常=${original}；WebView ${estimate}）`;
+}
 function writeWeb(items) {
     for (const { key, value } of items) {
-        if (value === null) localStorage.removeItem(key);
-        else localStorage.setItem(key, value);
-        if (localStorage.getItem(key) !== value) throw new Error('偏好设置写入失败：' + key);
+        try {
+            if (value === null) localStorage.removeItem(key);
+            else localStorage.setItem(key, value);
+            if (localStorage.getItem(key) !== value) throw new Error('偏好设置写入失败：' + key);
+        } catch (error) {
+            throw annotateApplyError(error, 'localStorage-write', 'localStorage', key);
+        }
     }
 }
 async function discardPreparedCards(main, session) {
@@ -161,15 +213,27 @@ export async function recover(main) {
     if (hasStagingDb) await deleteStagingDatabase();
 }
 async function prepareExtras(db, session) {
-    const web = new Map();
-    await each(db, 'restore_web', rangeOf(session.id), item => web.set(item.key, webText(item.value)));
+    const web = new Map(), skippedImageFreeze = new Set();
+    const markImageFreeze = key => {
+        if (!isImageFreezeCacheKey(key)) return false;
+        // null 复用现有恢复日志：提交后同时删除 localStorage 与本机镜像；提交前失败仍由 oldWeb 还原。
+        // 只处理备份实际涉及的作用域，分批导入不会清掉其它角色或分支的固定记录。
+        web.set(key, null);
+        skippedImageFreeze.add(key);
+        return true;
+    };
+    await each(db, 'restore_web', rangeOf(session.id), item => {
+        if (!markImageFreeze(item.key)) web.set(item.key, webText(item.value));
+    });
     for (const record of session.plan.filter(item => item.key.startsWith('__ls__:'))) {
+        const key = record.key.slice(7);
+        if (markImageFreeze(key)) continue;
         const unit = await resultOf(db.transaction('restore_units').objectStore('restore_units')
             .get([session.id, session.source, record.entry, 0]));
         if (record.array) throw new Error('偏好设置格式错误：' + record.key);
-        web.set(record.key.slice(7), webText(unit?.value));
+        web.set(key, webText(unit?.value));
     }
-    if ([...web].reduce((total, [key, value]) => total + (key.length + value.length) * 2, 0) > 16 * 1048576)
+    if ([...web].reduce((total, [key, value]) => total + (key.length + (value === null ? 0 : value.length)) * 2, 0) > 16 * 1048576)
         throw new Error('偏好设置体积超过 16 MB');
     let priority = Infinity, bytes = 0, moments;
     const maxMomentsBytes = Math.max(32 * 1048576, Number(session.unitBytes) || 0);
@@ -182,14 +246,18 @@ async function prepareExtras(db, session) {
         bytes += item.bytes;
         if (bytes > maxMomentsBytes) return;
         const record = item.value;
-        const value = record && typeof record === 'object' && Object.hasOwn(record, 'v') ? record.v : record;
+        const value = record && typeof record === 'object' && Object.prototype.hasOwnProperty.call(record, 'v') ? record.v : record;
         if ((record?.k ?? record?.key) === 'list' && Array.isArray(value)) {
             for (const moment of value) moments.push(moment);
         } else moments.push(value);
     });
     if (bytes > maxMomentsBytes)
         throw new Error('名场面数据超过 ' + maxMomentsBytes / 1048576 + ' MB，请切换读取档位或拆分备份');
-    return { web: [...web].map(([key, value]) => ({ key, value })), moments };
+    return {
+        web: [...web].map(([key, value]) => ({ key, value })),
+        moments,
+        imageFreezeSkipped: skippedImageFreeze.size,
+    };
 }
 async function prepareCharacters(main, stage, session, restoreValue, signal, progress) {
     const record = session.plan.find(item => item.key === 'rp_hub_characters');
@@ -232,12 +300,21 @@ export async function apply(id, { beforeApply, restoreValue, signal, progress })
     const main = await window.RPHubStorage.initDB(), stage = await database();
     let retain = false;
     try {
-        await applySession(main, stage, id, { beforeApply, restoreValue, signal, progress });
+        return await applySession(main, stage, id, { beforeApply, restoreValue, signal, progress });
     } catch (error) {
         retain = !!error.recoveryRequired;
         if (error && error.name !== 'AbortError') {
-            const friendly = formatStorageError(error);
-            if (friendly && friendly !== error.message) error.message = friendly;
+            const friendly = error.importDiagnostics ? await formatApplyError(error) : formatStorageError(error);
+            if (friendly && friendly !== error.message) {
+                // DOMException.message is read-only in WebView. Assigning the friendly
+                // text silently fails, so preserve the cause on a writable Error.
+                const failure = new Error(friendly);
+                failure.name = error.name || 'Error';
+                failure.cause = error;
+                failure.importDiagnostics = error.importDiagnostics;
+                failure.recoveryRequired = !!error.recoveryRequired;
+                throw failure;
+            }
         }
         throw error;
     } finally {
@@ -297,7 +374,7 @@ async function applySession(main, stage, id, { beforeApply, restoreValue, signal
     try {
         const settingsRecord = records.find(item => item.key === 'rp_hub_settings');
         const settings = settingsRecord && await readRecordValue(settingsRecord);
-        const imageProviders = Object.hasOwn(settings ?? {}, 'imageProviderBackup')
+        const imageProviders = Object.prototype.hasOwnProperty.call(settings ?? {}, 'imageProviderBackup')
             ? window.RPImageProviders.validateConfig(settings.imageProviderBackup) : undefined;
         if (settings && typeof settings === 'object') {
             delete settings.imageProviderBackup;
@@ -330,7 +407,7 @@ async function applySession(main, stage, id, { beforeApply, restoreValue, signal
             const tx = main.transaction('store', 'readwrite', { durability: 'strict' });
             const store = tx.objectStore('store');
             const marker = commitKey(id);
-            let failure, index = 0;
+            let failure, index = 0, commitPending = false, activeWriteKey = '';
             const fail = error => {
                 failure ||= error;
                 try { tx.abort(); } catch (_) {}
@@ -341,7 +418,15 @@ async function applySession(main, stage, id, { beforeApply, restoreValue, signal
                 if (error) reject(error); else resolve();
             };
             tx.oncomplete = () => settle();
-            tx.onabort = () => settle(failure || tx.error || new Error('导入事务失败'));
+            tx.onabort = () => {
+                const error = failure || tx.error || new Error('导入事务失败');
+                if (!failure && error.name !== 'AbortError') {
+                    annotateApplyError(error,
+                        commitPending ? 'indexeddb-commit' : 'indexeddb-write',
+                        'IndexedDB', commitPending ? marker : activeWriteKey);
+                }
+                settle(error);
+            };
             store.fail = fail;
             signal?.addEventListener('abort', abort, { once: true });
 
@@ -349,7 +434,11 @@ async function applySession(main, stage, id, { beforeApply, restoreValue, signal
                 cancelled(signal);
                 if (index === records.length) {
                     writeWeb(extras.web);
-                    store.put(true, marker);
+                    try { store.put(true, marker); }
+                    catch (error) {
+                        throw annotateApplyError(error, 'indexeddb-commit-marker', 'IndexedDB', marker);
+                    }
+                    commitPending = true;
                     return;
                 }
                 const record = records[index];
@@ -364,8 +453,13 @@ async function applySession(main, stage, id, { beforeApply, restoreValue, signal
                             cancelled(signal);
                             if (!ready) { pump(); return; }
                             if (error) throw error;
-                            for (const entry of window.RPHubStorage.prepareRestoredMemoryEntries([{ key: record.key, value }]))
-                                window.RPHubStorage.putStoredRecord(store, entry.value, entry.key);
+                            for (const entry of window.RPHubStorage.prepareRestoredMemoryEntries([{ key: record.key, value }])) {
+                                activeWriteKey = entry.key;
+                                try { window.RPHubStorage.putStoredRecord(store, entry.value, entry.key); }
+                                catch (writeError) {
+                                    throw annotateApplyError(writeError, 'indexeddb-write', 'IndexedDB', entry.key);
+                                }
+                            }
                             index++;
                             progress?.(cardCount + index, totalWork);
                             next();
@@ -393,6 +487,7 @@ async function applySession(main, stage, id, { beforeApply, restoreValue, signal
         await (window.RPHubStorage.syncLocalFiles?.() ?? null);
         await recoverSession(main, journal);
         progress?.(totalWork, totalWork);
+        return { imageFreezeSkipped: extras.imageFreezeSkipped };
     } catch (error) {
         if (committed) {
             recoveryRequired = true;
@@ -408,6 +503,7 @@ async function applySession(main, stage, id, { beforeApply, restoreValue, signal
                 recoveryRequired = true;
                 const failure = new Error('恢复原数据未完成，请重新打开软件自动恢复：' + rollbackError.message);
                 failure.recoveryRequired = true;
+                failure.importDiagnostics = rollbackError.importDiagnostics;
                 throw failure;
             }
         }

@@ -136,7 +136,7 @@ const origin = 'https://sta1n156.github.io';
       };
     });
   }
-  function verify(data) {
+  function verify(data, { expectFreeze = true } = {}) {
     assert.equal(data.characters[0].uuid,'backup-card-uuid');
     assert.equal(data.characters[0].worldInfo[0].content,'世界书正文');
     assert.equal(data.characters[0].regexScripts[0].name,'私有正则');
@@ -153,7 +153,8 @@ const origin = 'https://sta1n156.github.io';
     assert.equal(data.memory[0].summary,'分支总结');
     assert.equal(data.memory[0].embeddingQ,'AAAA');
     assert.equal(data.preference,'keep-this');
-    assert.ok(data.freeze.includes('main-message'));
+    if (expectFreeze) assert.ok(data.freeze.includes('main-message'));
+    else assert.equal(data.freeze,null,'Disposable image-freeze mappings must not be restored into localStorage');
     assert.equal(data.binaryBlob,true);
     assert.deepEqual(data.binaryBytes,[1,2,3]);
     assert.deepEqual(data.binaryBuffer,[4,5,6]);
@@ -168,7 +169,7 @@ const origin = 'https://sta1n156.github.io';
     assert.equal(originalBackup.version,8);
     if(originalVersion!=='2.8.80')assert.ok(originalBackup.entries.some(entry=>entry.key.startsWith('rp_hub_b1_memory_state_')));
     const current=await load();
-    verify(await importData(current,originalBackup));
+    verify(await importData(current,originalBackup),{expectFreeze:false});
     await current.waitForFunction(() => window.__rpDataReady);
     await current.evaluate(() => { window.__qa=document.getElementById('app').__vue_app__._container._vnode.component.setupState; });
     const currentBackup=await exportData(current);
@@ -177,10 +178,14 @@ const origin = 'https://sta1n156.github.io';
     const currentSettings=currentBackup.entries.find(entry=>entry.key==='rp_hub_settings').value;
     assert.equal(currentSettings.retainedCompatibilityField.keep,true);
     assert.ok(currentBackup.entries.some(entry=>entry.key.startsWith('rp_hub_b1_memory_state_')));
+    assert.ok(!currentBackup.entries.some(entry=>entry.key==='__ls__:rphub-image-freeze::backup-card-uuid'));
+    assert.equal(currentBackup.webStorage?.localStorage?.['rphub-image-freeze::backup-card-uuid'],undefined);
+    assert.equal(currentBackup.entries.find(entry=>entry.key==='__ls__:test-ui-preference')?.value,'keep-this');
+    assert.equal(currentBackup.webStorage?.localStorage?.['test-ui-preference'],'keep-this');
     assert.equal(currentBackup.type,'rp-hub-complete-backup');
     assert.equal(currentBackup.version,8);
     const originalRestore=await load(true);
-    verify(await importData(originalRestore,currentBackup));
+    verify(await importData(originalRestore,currentBackup),{expectFreeze:false});
     if(originalVersion!=='2.8.80'){
       const state=await originalRestore.evaluate(async()=>({
         live:await RPHubStorage.readMemoryState('backup-card-uuid__branch__branch-two'),
@@ -210,7 +215,7 @@ const origin = 'https://sta1n156.github.io';
     assert.throws(()=>normalize({type:'rp-hub-complete-backup',entries:[
       {key:'rp_hub_b1_memory_state_test',value:{schema:1,revision:'bad',deleted:false}}
     ]}));
-    const report={originalVersion,originalExportExecuted:true,originalToLocalImport:true,localToOriginalImport:true,exportType:currentBackup.type,exportVersion:currentBackup.version,characterAndWorldbookAndRegexAndUi:true,branchesAndChatAndMemory:true,personasAndFakeKeysAndPresets:true,unrecognizedSettingsPreservedInLocalExport:true,blobAndArrayBufferRoundTrip:true,localStorageAndImageFreezeRecords:true,memoryTombstoneDoesNotResurrect:true,validMemoryRevisionOnReturn:originalVersion!=='2.8.80',pluginAndLegacyLayouts:4,invalidEntriesRejected:true,realPersonalDataUsed:false};
+    const report={originalVersion,originalExportExecuted:true,originalToLocalImport:true,localToOriginalImport:true,exportType:currentBackup.type,exportVersion:currentBackup.version,characterAndWorldbookAndRegexAndUi:true,branchesAndChatAndMemory:true,personasAndFakeKeysAndPresets:true,unrecognizedSettingsPreservedInLocalExport:true,blobAndArrayBufferRoundTrip:true,localStoragePreferencesPreservedAndImageFreezeSkipped:true,memoryTombstoneDoesNotResurrect:true,validMemoryRevisionOnReturn:originalVersion!=='2.8.80',pluginAndLegacyLayouts:4,invalidEntriesRejected:true,realPersonalDataUsed:false};
     fs.writeFileSync(path.join(root,'verification/'+(originalVersion!=='2.8.80'?`original-${originalVersion.split('.').at(-1)}-backup.json`:'original-backup.json')),JSON.stringify(report,null,2));
     console.log(JSON.stringify(report,null,2));
   } finally { await browser.close(); }

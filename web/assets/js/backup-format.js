@@ -96,12 +96,12 @@
         } else if (data.__rphub_backup__ || Object.keys(extraDatabases).length) {
             isPluginFormat = true;
             const database = extraDatabases.RPHubDB || extraDatabases.main || extraDatabases.SillyTavernDB;
-            const store = plainObject(database) && Object.hasOwn(database, 'store') ? database.store : database;
+            const store = plainObject(database) && Object.prototype.hasOwnProperty.call(database, 'store') ? database.store : database;
             if (Array.isArray(store)) {
                 entries = store.map(record => {
                     const key = record?.k ?? record?.key;
                     return { key: key === undefined ? undefined : String(key),
-                        value: Object.hasOwn(record || {}, 'v') ? record.v : record?.value };
+                        value: Object.prototype.hasOwnProperty.call(record || {}, 'v') ? record.v : record?.value };
                 });
             } else if (plainObject(store)) {
                 entries = Object.entries(store).map(([key, value]) => ({ key, value }));
