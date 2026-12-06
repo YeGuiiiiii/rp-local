@@ -512,4 +512,4 @@ U10 补充验收（2026-11-16，基线 `e832933`，修复 `074328a`）：
 - 回归：新增 `scripts/test-memory-keep-floors-default.cjs`，新装 80、滑块最大 80、旧 20→80、64 保留、300→80、标记后 20 保留全部通过，`pageErrors=[]`。正常 492 与 S 493 的旧 WebView、公告、独立配图、导入生命周期通过；S 双通审卡与本子通过。
 - 正常包：**`2.9.194 / 492`**，8,791,429 字节，SHA256 **`23c48e49ecdc566b88b8edbf5d6a543041cc867a5f58cf9feb7e58f3124bd8f9`**。S 包：**`2.9.194-S / 493`**，9,143,841 字节，SHA256 **`963e3cf435c3bd863e2039c82bbf9386ee0779a8d314a23769c8886daf18a0b9`**。
 - 差异面：正常相对 193 只改 Manifest、`app.js`、`release-notes.js`、`index.html` 与签名；S 相对 193-S 同样只改这四个文件与签名，原生 dex 未变。
-- 本轮只同步正常 194 源码到 Git；未创建 GitHub Release，S 源码不提交，公网更新源未切换。未连接真机。
+- Git 与发布：正常 194 源码提交 `c5204179e56469747633f2b5cfe1767fc37541b6`，远端 main 与分支 `release/2.9.194` 同指向；标签 **`v2.9.194`** 指向该提交，GitHub Release 已发布为最新正式版。附件 `RP-local-2.9.194.apk` 8,791,429 字节，API digest `sha256:23c48e49ecdc566b88b8edbf5d6a543041cc867a5f58cf9feb7e58f3124bd8f9`，与本地一致。**S 源码与 S 包永不进入 Git/Release**，公网更新源未切换。未连接真机。
