@@ -500,4 +500,6 @@ U10 补充验收（2026-11-16，基线 `e832933`，修复 `074328a`）：
 - 公开版边界：包内无 `review.html` / `review/index.html`；索引保留启动时 `setReviewCapture(false)`。178 已有的 `ReviewWindow` / `ReviewDownloads` 基础类和原生桥保留，仅不提供页面与入口。
 - 回归：`test-webview-compat`（193/486）、`test-independent-image-count`（经典/玥玥获取模型与 1/2/4 张）、`test-release-notes`、`test-transfer-lifecycle` 通过；发布预检 6/6、更新同步测试 7/7；`git diff --check` 通过。
 - 包：**`2.9.193 / 486`**，`com.rphub.local2`，**8,791,429 字节**，SHA256 **`c111202444813cc6771e083d655c4d02939a6a70778bee017ee63a216ac79d12`**。220 条目、198/198 网页一致、v1/v2/v3 签名、原证书与 ZIP 对齐通过。
+- 发布：远端 main 提交 **`fddc39519ae746961f9cd267fb28334e71bf9b9d`**，树 **`63e75bfd0e93c0a242437b999ca81f8e10139d5d`**，与本地发布提交 `fe51832` 的树完全一致（原 Git 推送被代理打断，使用 GitHub Git Data API 按 Git blob 原文组装后更新 ref，效果等同 fast-forward）。标签与 Release **`v2.9.193`** 指向该提交，公开为非草稿、非预发布、最新正式版。
+- Release 附件回读：`RP-local-2.9.193.apk` **8,791,429 字节**，digest `sha256:c111202444813cc6771e083d655c4d02939a6a70778bee017ee63a216ac79d12`；`SHA256SUMS-2.9.193.txt` 一并上传。用 `gh release download` 重新下载后本地 SHA256 与 Release digest 一致。
 - 本轮不更新公网更新源；服务器仍为旧签名 2.9.178，待维护者提供 SSH 凭据后另行切换。未连接真机。
