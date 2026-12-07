@@ -192,7 +192,14 @@
             if (role !== 'assistant' || !/\[M\d/.test(html)) return html;
             const documentNode = new DOMParser().parseFromString(html, 'text/html');
             wrapLooseCitationText(documentNode);
-            return decorateMemoryCitations(documentNode) ? documentNode.body.innerHTML : html;
+            if (!decorateMemoryCitations(documentNode)) return html;
+            // [2.9.195] DOMParser 会把正文顶层的 <style> 移到 head；只取 body 会让
+            // 正则生成的 .hjz-page / .hjz-dialog 等样式整段消失。带记忆引用的消息
+            // 必然走这里，所以旧聊天一导入就变成无样式纯文本。把 head 的样式按原顺序
+            // 拼回 body 前，嵌套在正文里的 style 仍只保留一份。
+            const headStyles = [...documentNode.head.querySelectorAll('style')]
+                .map(node => node.outerHTML).join('');
+            return headStyles + documentNode.body.innerHTML;
         };
         // 美化正则可能会改写方括号（例如把 [状态] 变成标签），先把引用换成正则碰不到的占位符，替换完再还原。
         const protectCitations = text => text.replace(/\[M(\d{1,6})\]/g, '\uE000M$1\uE001');

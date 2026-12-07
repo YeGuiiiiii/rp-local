@@ -1,0 +1,28 @@
+APK: RP-local-2.9.195.apk
+字节数: 8791429
+SHA256: dc86e6473513159db23bdf3b3dd864e3ca1d221481854db60ac406bc7c26b25c
+badging: package: name='com.rphub.local2' versionCode='494' versionName='2.9.195' compileSdkVersion='33' compileSdkVersionCodename='13'
+签名: v1/v2/v3=true；证书 SHA-256=5c60d5df0a803e825a7dab9477942c23415d7daea14854d94e4de8bc8c24b57b
+zipalign -c -p 4: 通过
+ZIP: 220 条目，CRC 全部通过，无重复条目
+网页: web = android/assets/local-site，198/198
+
+修复:
+- runtime-services.js `decorateHtml()` 在 DOMParser 重建消息时，把 head 里的 `<style>` 按原顺序拼回 body.innerHTML 前。
+- 修复带 `[M...]` 记忆引用的旧聊天导入后，正则生成的 `.hjz-page` / `.hjz-dialog` / `.hjz-sys` 样式丢失。
+- 不改正则匹配、不改开关、不改存档、不迁移数据。
+
+验证:
+- 真实卡 + 原始 230 条聊天记录：210/229 消息 body 恢复 `<style>.hjz-page`；DOM `.hjz-page` 背景为 linear-gradient(...)，`.hjz-dialog` 颜色 rgb(18,58,94)。
+- 真实卡 + 兼容记录，在未修复的 194 上同样恢复样式，证明记录可作为旧版临时方案。
+- 旧 WebView 494、保留楼层默认/上限 80 与迁移回归通过。
+- 已知未修：`思考气泡·淡黄纸卷` 的 `$` 仍会按文本片段重复插入 3.4KB `<style>`，一条 20.9KB 消息约 181 份、DOM 约 638KB；样式已恢复，但性能问题仍属卡侧，未在本版处理。
+
+兼容记录:
+- 文件：`交付/🧀穿越解锁昏君系统，荒淫一点很合理吧！v1（剧情向大世界）_聊天记录_20261207_125113_320_兼容修复.jsonl`
+- 230 条、9.8MB；移除正文中的 531 个 `[M...]` 引用标记，保留分支、正文、UI 变量与记忆数据。
+- 用于未升级到 195 的 193/194；升级 195 后可直接用原始记录。
+- 代价：内联记忆引用角标不再显示。
+
+真机状态: 未连接真机；覆盖安装与聊天列表实际滚动需设备端确认
+VERDICT: 195 样式保留修复、包结构、签名、对齐与回归通过
