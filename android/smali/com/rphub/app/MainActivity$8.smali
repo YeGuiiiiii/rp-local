@@ -312,3 +312,23 @@
 
     return p1
 .end method
+
+.method public onShowCustomView(Landroid/view/View;Landroid/webkit/WebChromeClient$CustomViewCallback;)V
+    .locals 1
+
+    iget-object v0, p0, Lcom/rphub/app/MainActivity$8;->this$0:Lcom/rphub/app/MainActivity;
+
+    invoke-virtual {v0, p1, p2}, Lcom/rphub/app/MainActivity;->enterFullscreenView(Landroid/view/View;Landroid/webkit/WebChromeClient$CustomViewCallback;)V
+
+    return-void
+.end method
+
+.method public onHideCustomView()V
+    .locals 1
+
+    iget-object v0, p0, Lcom/rphub/app/MainActivity$8;->this$0:Lcom/rphub/app/MainActivity;
+
+    invoke-virtual {v0}, Lcom/rphub/app/MainActivity;->exitFullscreenView()V
+
+    return-void
+.end method

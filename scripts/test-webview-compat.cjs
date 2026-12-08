@@ -74,7 +74,7 @@ fs.mkdirSync(output, { recursive: true });
         }));
         assert.deepEqual(boot, {
             hasOwnType: 'undefined', dataError: null, detail: '',
-            version: '2.9.196', code: 496
+            version: '2.9.197', code: 498
         });
         await page.waitForFunction(() => !document.querySelector('.entry-transition'));
         const loaded = await page.evaluate(() => {

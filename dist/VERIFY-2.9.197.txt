@@ -1,0 +1,23 @@
+APK: RP-local-2.9.197.apk
+字节数: 8795525
+SHA256: 8224d830e2f327488ac86753b54a6fac23419f514c59aa614d0aabbce144ac58
+badging: package: name='com.rphub.local2' versionCode='498' versionName='2.9.197' compileSdkVersion='33'
+签名: v1/v2/v3=true；证书 SHA-256=5c60d5df0a803e825a7dab9477942c23415d7daea14854d94e4de8bc8c24b57b
+zipalign -c -p 4: 通过
+ZIP: 217 条目，CRC 通过，无重复条目
+
+原生修复:
+- MainActivity 增加 customView / customViewCallback / customViewShowing。
+- MainActivity$8（主 WebView WebChromeClient）实现 onShowCustomView / onHideCustomView。
+- 进入全屏：custom view 全屏加入 rootLayout，隐藏 WebView，调用 enableImmersiveFullscreen。
+- 退出：移除 custom view，恢复 WebView，调用 CustomViewCallback.onCustomViewHidden。
+- 返回键优先退出 HTML5 全屏，再走原有 rphubHandleBack。
+- 灯塔 WebView（MainActivity$17）未改；本次只覆盖主聊天 WebView。
+
+验证:
+- classes.dex 实际含 onShowCustomView、onHideCustomView、enterFullscreenView、exitFullscreenView、customViewShowing。
+- 旧 WebView 498、保留楼层 80 回归通过。
+- 包结构、签名、对齐通过。
+- 未连接真机；进入/退出、返回键、旋转、软键盘需设备端实测。
+
+VERDICT: 正常 197 原生 HTML5 全屏回调已装入包内，待真机确认

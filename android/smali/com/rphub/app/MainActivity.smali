@@ -130,6 +130,12 @@
 
 .field private rootLayout:Landroid/widget/FrameLayout;
 
+.field private customView:Landroid/view/View;
+
+.field private customViewCallback:Landroid/webkit/WebChromeClient$CustomViewCallback;
+
+.field private customViewShowing:Z
+
 .field private uploadMessage:Landroid/webkit/ValueCallback;
     .annotation system Ldalvik/annotation/Signature;
         value = {
@@ -1920,6 +1926,16 @@
 
 .method private handleBackPressed()V
     .locals 6
+
+    iget-boolean v0, p0, Lcom/rphub/app/MainActivity;->customViewShowing:Z
+
+    if-eqz v0, :cond_custom_view_back
+
+    invoke-virtual {p0}, Lcom/rphub/app/MainActivity;->exitFullscreenView()V
+
+    return-void
+
+    :cond_custom_view_back
 
     .line 2594
     iget-object v0, p0, Lcom/rphub/app/MainActivity;->lighthouseLayer:Landroid/widget/FrameLayout;
@@ -5053,6 +5069,102 @@
     .line 2588
     invoke-direct {p0}, Lcom/rphub/app/MainActivity;->handleBackPressed()V
 
+    return-void
+.end method
+
+.method public enterFullscreenView(Landroid/view/View;Landroid/webkit/WebChromeClient$CustomViewCallback;)V
+    .locals 3
+
+    iget-boolean v0, p0, Lcom/rphub/app/MainActivity;->customViewShowing:Z
+
+    if-eqz v0, :cond_0
+
+    if-eqz p2, :cond_ret
+
+    invoke-interface {p2}, Landroid/webkit/WebChromeClient$CustomViewCallback;->onCustomViewHidden()V
+
+    :cond_ret
+    return-void
+
+    :cond_0
+    iput-object p1, p0, Lcom/rphub/app/MainActivity;->customView:Landroid/view/View;
+
+    iput-object p2, p0, Lcom/rphub/app/MainActivity;->customViewCallback:Landroid/webkit/WebChromeClient$CustomViewCallback;
+
+    const/4 v0, 0x1
+
+    iput-boolean v0, p0, Lcom/rphub/app/MainActivity;->customViewShowing:Z
+
+    invoke-direct {p0}, Lcom/rphub/app/MainActivity;->enableImmersiveFullscreen()V
+
+    iget-object v0, p0, Lcom/rphub/app/MainActivity;->rootLayout:Landroid/widget/FrameLayout;
+
+    if-eqz v0, :cond_1
+
+    new-instance v1, Landroid/widget/FrameLayout$LayoutParams;
+
+    const/4 v2, -0x1
+
+    invoke-direct {v1, v2, v2}, Landroid/widget/FrameLayout$LayoutParams;-><init>(II)V
+
+    invoke-virtual {v0, p1, v1}, Landroid/widget/FrameLayout;->addView(Landroid/view/View;Landroid/view/ViewGroup$LayoutParams;)V
+
+    :cond_1
+    iget-object v0, p0, Lcom/rphub/app/MainActivity;->webView:Landroid/webkit/WebView;
+
+    if-eqz v0, :cond_2
+
+    const/16 v1, 0x8
+
+    invoke-virtual {v0, v1}, Landroid/webkit/WebView;->setVisibility(I)V
+
+    :cond_2
+    return-void
+.end method
+
+.method public exitFullscreenView()V
+    .locals 3
+
+    iget-boolean v0, p0, Lcom/rphub/app/MainActivity;->customViewShowing:Z
+
+    if-eqz v0, :cond_3
+
+    iget-object v0, p0, Lcom/rphub/app/MainActivity;->customView:Landroid/view/View;
+
+    iget-object v1, p0, Lcom/rphub/app/MainActivity;->rootLayout:Landroid/widget/FrameLayout;
+
+    if-eqz v0, :cond_0
+
+    if-eqz v1, :cond_0
+
+    invoke-virtual {v1, v0}, Landroid/widget/FrameLayout;->removeView(Landroid/view/View;)V
+
+    :cond_0
+    iget-object v1, p0, Lcom/rphub/app/MainActivity;->webView:Landroid/webkit/WebView;
+
+    if-eqz v1, :cond_1
+
+    const/4 v2, 0x0
+
+    invoke-virtual {v1, v2}, Landroid/webkit/WebView;->setVisibility(I)V
+
+    :cond_1
+    const/4 v1, 0x0
+
+    iput-boolean v1, p0, Lcom/rphub/app/MainActivity;->customViewShowing:Z
+
+    iput-object v1, p0, Lcom/rphub/app/MainActivity;->customView:Landroid/view/View;
+
+    iget-object v0, p0, Lcom/rphub/app/MainActivity;->customViewCallback:Landroid/webkit/WebChromeClient$CustomViewCallback;
+
+    if-eqz v0, :cond_2
+
+    invoke-interface {v0}, Landroid/webkit/WebChromeClient$CustomViewCallback;->onCustomViewHidden()V
+
+    :cond_2
+    iput-object v1, p0, Lcom/rphub/app/MainActivity;->customViewCallback:Landroid/webkit/WebChromeClient$CustomViewCallback;
+
+    :cond_3
     return-void
 .end method
 

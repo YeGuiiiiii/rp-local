@@ -1,5 +1,13 @@
 # 维护问题清单
 
+## 2026-12-08 2.9.197 WebView HTML5 全屏
+
+- 角色卡内「全屏」按钮调用 `element.requestFullscreen()`。官网浏览器支持，Android WebView 壳的两个 WebChromeClient 只有 onCreateWindow，没有 onShowCustomView/onHideCustomView，所以按钮无反应。
+- 主 WebView 的 `MainActivity$8` 补 `onShowCustomView`/`onHideCustomView`；`MainActivity` 增加 `customView`/`customViewCallback`/`customViewShowing` 与 `enterFullscreenView`/`exitFullscreenView`；custom view 铺满 rootLayout，隐藏/恢复 WebView，退出回调 `onCustomViewHidden`；`handleBackPressed` 优先退出全屏。灯塔 `$17` 未改。
+- 只重编 apktool 的 `classes.dex`（111784 B），helper classes2 未变。网页层、正则、记忆、存档未改。
+- 正常 197/498：8,795,525 B，SHA256 `8224d830e2f327488ac86753b54a6fac23419f514c59aa614d0aabbce144ac58`；classes.dex 实际含五个全屏符号；旧 WebView/保留楼层通过。
+- 已知边界：卡的全屏容器若固定高度且 overflow:hidden，仍可能不可滚动，属卡 CSS；本次只覆盖主 WebView，灯塔未覆盖。未连真机。
+
 ## 2026-12-08 2.9.196 画师串示例图预览
 
 - 新增 `ArtistPreviewModal` 与 `showArtistPreview` / `previewArtistEntry` / `openArtistPreview` / `setArtistPreviewImage` / `removeArtistPreviewImage`。
