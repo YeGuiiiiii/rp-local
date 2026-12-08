@@ -13,7 +13,7 @@ fs.mkdirSync(output, { recursive: true });
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
     await context.addInitScript(require('./mock-files.cjs'), { skin: null, persistFiles: false });
     await context.addInitScript(() => {
-        try { localStorage.setItem('rp-local-release-shown', '492'); } catch (_) {}
+        try { localStorage.setItem('rp-local-release-shown', '496'); } catch (_) {}
     });
     const page = await context.newPage();
     const pageErrors = [];

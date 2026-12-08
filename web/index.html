@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="rphub-update-api" content="https://rphub-presence.zeabur.app">
-    <script>window.RP_LOCAL_VERSION = '2.9.195'; window.RP_LOCAL_RELEASE = 494;</script>
+    <script>window.RP_LOCAL_VERSION = '2.9.196'; window.RP_LOCAL_RELEASE = 496;</script>
     <script>
         // [rphub 2.9.187] 本包不含审卡台页面（review.html 与其入口都没进公开线），必须显式关掉原生下载捕获：
         // MainActivity.writeBase64ToDownloads 在 capture=true 时把任何 PNG 交给 ReviewDownloads.handleBase64，
@@ -2348,9 +2348,17 @@
                                                                     生效中
                                                                 </span>
                                                             </button>
-                                                            <button v-if="settings.customImageArtists.length > 1" type="button"
-                                                                class="rounded-lg border border-red-200/80 bg-red-50/80 hover:bg-red-100 text-red-600 px-2 py-1 text-[11px] font-bold active:scale-95 transition-all shadow-2xs"
-                                                                @click="removeCustomArtist(customArtistIdx)">删除</button>
+                                                            <div class="flex flex-none items-center gap-1.5">
+                                                                <button type="button"
+                                                                    class="inline-flex items-center gap-1 rounded-lg border border-gray-200/80 bg-white/80 px-2 py-1 text-[11px] font-bold text-gray-600 hover:bg-gray-50 active:scale-95 transition-all shadow-2xs"
+                                                                    @click.stop="openArtistPreview(customArtistIdx)" title="查看画风示例" aria-label="查看画风示例">
+                                                                    <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M4 5h16v14H4zM4 15l4.5-4.5L13 15l2.5-2.5L20 17"></path><circle cx="9" cy="9" r="1.5"></circle></svg>
+                                                                    预览
+                                                                </button>
+                                                                <button v-if="settings.customImageArtists.length > 1" type="button"
+                                                                    class="rounded-lg border border-red-200/80 bg-red-50/80 hover:bg-red-100 text-red-600 px-2 py-1 text-[11px] font-bold active:scale-95 transition-all shadow-2xs"
+                                                                    @click="removeCustomArtist(customArtistIdx)">删除</button>
+                                                            </div>
                                                         </div>
                                                         <input type="text" v-model="customArtistEntry.name" class="settings-control !py-1.5 !text-xs !bg-white/90 dark:!bg-gray-700/80" placeholder="条目备注名称（如：厚涂水彩 / 赛博朋克）">
                                                         <textarea v-model="customArtistEntry.artists" rows="2"
@@ -2362,7 +2370,7 @@
                                                     </div>
                                                     <button type="button"
                                                         class="w-full py-2 px-3 rounded-xl border border-dashed border-primary-300 dark:border-primary-700/80 bg-primary-50/60 hover:bg-primary-50 dark:bg-primary-950/20 text-xs font-bold text-primary-600 dark:text-primary-400 active:scale-[0.99] transition-all flex items-center justify-center gap-1.5 shadow-2xs"
-                                                        @click="settings.customImageArtists.push({ name: '', artists: '', negative: '', selected: false })">
+                                                        @click="settings.customImageArtists.push({ name: '', artists: '', negative: '', previewImage: '', selected: false })">
                                                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
                                                         + 添加新画师串
                                                     </button>
@@ -3730,6 +3738,9 @@
             @update:tavily-api-key="editingActiveTool.data.tavilyApiKey = $event"></active-tool-editor-modal>
 
         <auto-image-gen-modal :show="showAutoImageGenModal" @decide="setAutoImageGen"></auto-image-gen-modal>
+        <artist-preview-modal :show="showArtistPreview" :entry="previewArtistEntry"
+            @close="closeArtistPreview" @choose="setArtistPreviewImage"
+            @remove="removeArtistPreviewImage"></artist-preview-modal>
         <export-selection-modal :show="showExportModal" :items="exportItems" :selected="selectedExportIndices"
             @close="showExportModal = false" @select-all="selectAllExportItems"
             @deselect-all="deselectAllExportItems" @toggle="toggleExportSelection"

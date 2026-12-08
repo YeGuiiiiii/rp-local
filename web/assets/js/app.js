@@ -8,6 +8,7 @@ const {
     ActionConfirmModal,
     ActiveToolEditorModal,
     AddCharacterModal,
+    ArtistPreviewModal,
     AutoImageGenModal,
     CharacterExportModal,
     CharacterEditorModal,
@@ -243,6 +244,7 @@ const app = createApp({
         ActionConfirmModal,
         ActiveToolEditorModal,
         AddCharacterModal,
+        ArtistPreviewModal,
         AppNavigation,
         AutoImageGenModal,
         CharacterExportModal,
@@ -996,7 +998,7 @@ const app = createApp({
             uiFontSize: 16,
             imageGenKey: '',
             imageStyle: 'vertical',
-            customImageArtists: [{ name: '', artists: '', negative: '', selected: true }],
+            customImageArtists: [{ name: '', artists: '', negative: '', previewImage: '', selected: true }],
             freezeGeneratedImages: false,
             freezeGeneratedImagesExplicit: false,
             imageModel: 'nai-diffusion-4-5-full',
@@ -1120,6 +1122,12 @@ const app = createApp({
 
         const showApiProviderSelector = ref(false);
         const showCustomArtistEditor = ref(false);
+        const showArtistPreview = ref(false);
+        const previewArtistIndex = ref(-1);
+        const previewArtistEntry = computed(() => {
+            const list = Array.isArray(settings.customImageArtists) ? settings.customImageArtists : [];
+            return list[previewArtistIndex.value] || null;
+        });
         const showCustomApiSites = ref(false);
 
         const activeCustomArtist = computed(() => {
@@ -1135,12 +1143,51 @@ const app = createApp({
         const removeCustomArtist = (index) => {
             const list = Array.isArray(settings.customImageArtists) ? settings.customImageArtists : [];
             if (list.length <= 1) return;
+            if (previewArtistIndex.value === index) closeArtistPreview();
+            else if (previewArtistIndex.value > index) previewArtistIndex.value -= 1;
             const removingActive = !!(list[index] && list[index].selected);
             list.splice(index, 1);
             if (removingActive || !list.some(item => item && typeof item === 'object' && item.selected)) {
                 const nextIndex = Math.max(0, Math.min(index, list.length - 1));
                 list.forEach((item, i) => { if (item && typeof item === 'object') item.selected = (i === nextIndex); });
             }
+        };
+        const openArtistPreview = (index) => {
+            const list = Array.isArray(settings.customImageArtists) ? settings.customImageArtists : [];
+            if (!list[index]) return;
+            previewArtistIndex.value = index;
+            showArtistPreview.value = true;
+        };
+        const closeArtistPreview = () => {
+            showArtistPreview.value = false;
+            previewArtistIndex.value = -1;
+        };
+        const setArtistPreviewImage = async (event) => {
+            const file = event?.target?.files?.[0];
+            if (event?.target) event.target.value = '';
+            if (!file) return;
+            if (!String(file.type || '').startsWith('image/')) {
+                showToast('请选择图片文件', 'warning');
+                return;
+            }
+            if (file.size > 20 * 1024 * 1024) {
+                showToast('图片过大，请选择 20MB 以下的图片', 'warning');
+                return;
+            }
+            const entry = previewArtistEntry.value;
+            if (!entry) return;
+            try {
+                entry.previewImage = await compressImage(file, 720, 0.8);
+                showToast('画风示例图已保存', 'success');
+            } catch (error) {
+                showToast(error?.message || '图片处理失败', 'error');
+            }
+        };
+        const removeArtistPreviewImage = () => {
+            const entry = previewArtistEntry.value;
+            if (!entry) return;
+            entry.previewImage = '';
+            showToast('画风示例图已移除', 'info');
         };
         const customApiProviderOption = {
             id: 'custom',
@@ -8853,7 +8900,7 @@ const app = createApp({
                 if (!Array.isArray(settings.customImageArtists)) settings.customImageArtists = [];
                 settings.customImageArtists = settings.customImageArtists.map(item => {
                     if (item && typeof item === 'object') {
-                        return { name: String(item.name == null ? '' : item.name), artists: String(item.artists == null ? '' : item.artists), negative: String(item.negative == null ? '' : item.negative), selected: item.selected === true };
+                        return { name: String(item.name == null ? '' : item.name), artists: String(item.artists == null ? '' : item.artists), negative: String(item.negative == null ? '' : item.negative), previewImage: typeof item.previewImage === 'string' ? item.previewImage : '', selected: item.selected === true };
                     }
                     return { name: '', artists: String(item == null ? '' : item), negative: '', selected: false };
                 });
@@ -18860,7 +18907,7 @@ const app = createApp({
             showCharacterExportModal, openCharacterExportModal, confirmCharacterExport, // Character Export Modal
             showConfirmModal, confirmMessage, modelMode, isGeminiModel, isTruncationEnabled, isPresetEnabled, chatModelSlots, selectChatModelSlot, slotTemperature, reasoningEffortSlider, reasoningEffortLabel, // Export for template
             isGenerating, isReceiving, isThinking, hasActiveToolInlineWork, isConversationBusy, activeToolContinuationMessageId, activeToolContinuationHasResponse, userInput, pendingCardInteraction, clearPendingCardInteraction, pendingChatImages, pendingChatImageReadCount, requestChatImageSelection, handleChatImageSelection, removePendingChatImage, modelSearchQuery, activeModelTag, modelTags, characterSearchQuery, filteredModels, filteredCharacters,
-            user, settings, apiProviderOptions, selectedApiProvider, isCustomApiProvider, customApiProviderOptions, showApiProviderSelector, selectApiProvider, createCustomApiProvider, onCustomApiEntryClick, requestRemoveCustomApiProvider, removeCustomApiProvider, updateCustomApiProvider, updateCustomApiKey, showCustomArtistEditor, showCustomApiSites, activeCustomArtist, selectCustomArtist, removeCustomArtist, toggleFreezeGeneratedImages, characters, currentCharacter, currentCharacterAvatar, currentCharacterIndex, switchingCharacterIndex, chatHistory, displayedChatMessages, runtimeEnv, refreshRuntimeEnv, copyRuntimeEnv, handleChatScroll, chatAtBottom, jumpChatToBottom, fontFamilyOptions: FONT_FAMILY_OPTIONS, uiFontSizeOptions, fontFaceCss, independentImageConfigured, independentImageBusyIndex, independentImageHasPrompts, independentImageAvailableModels, isFetchingIndependentImageModels, openIndependentImageModelSelector, requestIndependentImage, autoIndependentImageFor, channelProviderOptions, resolveChannelApi, independentImageProviderOptions, independentImageDefaultInstruction: INDEPENDENT_IMAGE_INSTRUCTION, presets, presetRoleOptions, fontSizeOptions, availableImageStyleOptions, imageModelOptions, imageSizeOptions, imageGenCountOptions, imageGenParams, setImageGenParam, resetImageGenParams, imageGenSamplerOptions: IMAGE_GEN_SAMPLER_OPTIONS, imageGenNoiseOptions: IMAGE_GEN_NOISE_OPTIONS, scopeOptions, uiTemplatePlacementOptions, worldInfoPositionOptions, getPresetRoleLabel, getPresetRoleDisplayLabel, getPresetRoleBadgeClass, getSortableItemKey, regexScripts, worldInfo,
+            user, settings, apiProviderOptions, selectedApiProvider, isCustomApiProvider, customApiProviderOptions, showApiProviderSelector, selectApiProvider, createCustomApiProvider, onCustomApiEntryClick, requestRemoveCustomApiProvider, removeCustomApiProvider, updateCustomApiProvider, updateCustomApiKey, showCustomArtistEditor, showCustomApiSites, activeCustomArtist, selectCustomArtist, removeCustomArtist, showArtistPreview, previewArtistEntry, openArtistPreview, closeArtistPreview, setArtistPreviewImage, removeArtistPreviewImage, toggleFreezeGeneratedImages, characters, currentCharacter, currentCharacterAvatar, currentCharacterIndex, switchingCharacterIndex, chatHistory, displayedChatMessages, runtimeEnv, refreshRuntimeEnv, copyRuntimeEnv, handleChatScroll, chatAtBottom, jumpChatToBottom, fontFamilyOptions: FONT_FAMILY_OPTIONS, uiFontSizeOptions, fontFaceCss, independentImageConfigured, independentImageBusyIndex, independentImageHasPrompts, independentImageAvailableModels, isFetchingIndependentImageModels, openIndependentImageModelSelector, requestIndependentImage, autoIndependentImageFor, channelProviderOptions, resolveChannelApi, independentImageProviderOptions, independentImageDefaultInstruction: INDEPENDENT_IMAGE_INSTRUCTION, presets, presetRoleOptions, fontSizeOptions, availableImageStyleOptions, imageModelOptions, imageSizeOptions, imageGenCountOptions, imageGenParams, setImageGenParam, resetImageGenParams, imageGenSamplerOptions: IMAGE_GEN_SAMPLER_OPTIONS, imageGenNoiseOptions: IMAGE_GEN_NOISE_OPTIONS, scopeOptions, uiTemplatePlacementOptions, worldInfoPositionOptions, getPresetRoleLabel, getPresetRoleDisplayLabel, getPresetRoleBadgeClass, getSortableItemKey, regexScripts, worldInfo,
             activeTools, activeToolAggressivenessOptions: ACTIVE_TOOL_AGGRESSIVENESS_OPTIONS, editingActiveTool, normalizeActiveTools, isWebActiveTool, getActiveToolDisplayDescription, getActiveToolResultCountMin, getActiveToolResultCountMax,
             getToolCallModeText, hasThinkingOrTools, isMessageThinkingOrRunning, isThinkingSummaryOpen, toggleThinkingSummary, markThinkingSummaryDetailOpened, getTimelineSteps,
             isStyleFilterDetailsOpen, toggleStyleFilterDetails, getStyleFilterHitSegments,
@@ -19271,6 +19318,7 @@ const app = createApp({
 // 公共弹窗部件需要全局注册，供其他弹窗组件内部直接复用。
 app.component('ModalShell', ModalShell);
 app.component('ModalHeader', ModalHeader);
+app.component('ArtistPreviewModal', ArtistPreviewModal);
 app.component('LocalFilesPanel', window.RPLocalPanel);
 app.component('ShellIcon', window.RPAppShell.Icon);
 app.component('MascotHeader', window.RPAppShell.MascotHeader);

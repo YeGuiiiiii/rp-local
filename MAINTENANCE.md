@@ -1,5 +1,16 @@
 # 维护问题清单
 
+## 2026-12-08 2.9.196 画师串示例图预览
+
+- 新增 `ArtistPreviewModal` 与 `showArtistPreview` / `previewArtistEntry` / `openArtistPreview` / `setArtistPreviewImage` / `removeArtistPreviewImage`。
+- `settings.customImageArtists` 每条新增 `previewImage`；加载归一化保留该字段，旧数据补空串。
+- UI 在 index 与 classic layout 三处画师串头部加「预览」；弹窗支持选择/更换/移除；图片 `compressImage(file,720,0.8)` 后存本机，单图 20MB 上限。
+- 模板改动后必须运行 `scripts/compile-ui.cjs` 更新 `main-render.js`，否则按钮不出现。
+- 验证：上传 53KB JPG 压缩为约 10KB；弹窗显示；刷新后 `previewImage` 仍存在；移除清空；旧 WebView 496、保留楼层 80 通过。
+- 正常包：**`2.9.196 / 496`**，8,795,525 字节，SHA256 **`e8c5e7bc10f84b86bee0a1dfbd9d6d6874e6dbf1177cb639797dc5fb686f199e`**；GitHub Release `v2.9.196`。
+- S 包：**`2.9.196-S / 497`**，9,147,937 字节，SHA256 **`7566b749a523249d569f814ece945e86c300065c3a185ee2c21253ed07e51305`**；审卡台/本子保留，只留本地。
+- 本地 196 包未连接真机；相册选图与覆盖安装需设备端确认。
+
 ## 2026-12-08 最终确认统一local2新签名维护线
 
 - 用户与合作伙伴最终决定只维护local2新签名线，不继续双包发布；**本节优先于下方17:36的旧签名495恢复记录**，旧记录保留作历史。

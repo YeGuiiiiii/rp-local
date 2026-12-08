@@ -3040,8 +3040,61 @@
             </section>`
     };
 
+    const ArtistPreviewModal = {
+        props: {
+            show: Boolean,
+            entry: { type: Object, default: null }
+        },
+        emits: ['close', 'choose', 'remove'],
+        template: `
+            <modal-shell :show="show" close-on-backdrop @close="$emit('close')"
+                overlay-class="z-[120] p-4" panel-class="bg-white rounded-2xl border border-gray-200 w-full max-w-lg flex flex-col shadow-2xl max-h-[90vh] overflow-hidden">
+                <section role="dialog" aria-modal="true" aria-labelledby="artist-preview-title" class="flex min-h-0 flex-col">
+                    <modal-header @close="$emit('close')">
+                        <div class="flex min-w-0 items-center gap-3">
+                            <div class="flex h-9 w-9 flex-none items-center justify-center rounded-xl bg-primary-50 text-primary-600">
+                                <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 5h16v14H4zM4 15l4.5-4.5L13 15l2.5-2.5L20 17"></path>
+                                    <circle cx="9" cy="9" r="1.5"></circle>
+                                </svg>
+                            </div>
+                            <div class="min-w-0">
+                                <h3 id="artist-preview-title" class="truncate text-base font-bold text-gray-800">画风示例</h3>
+                                <p class="truncate text-xs text-gray-500">{{ entry && (entry.name || '未命名画师串') }}</p>
+                            </div>
+                        </div>
+                    </modal-header>
+                    <div class="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
+                        <div v-if="entry && entry.previewImage" class="overflow-hidden rounded-xl border border-gray-200 bg-gray-100">
+                            <img :src="entry.previewImage" alt="画风示例图" class="max-h-[60vh] w-full object-contain">
+                        </div>
+                        <div v-else class="flex min-h-48 flex-col items-center justify-center rounded-xl border border-dashed border-gray-300 bg-gray-50 px-4 text-center">
+                            <svg class="h-8 w-8 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M4 5h16v14H4zM4 15l4.5-4.5L13 15l2.5-2.5L20 17"></path>
+                                <circle cx="9" cy="9" r="1.5"></circle>
+                            </svg>
+                            <p class="mt-2 text-sm font-bold text-gray-500">还没有示例图</p>
+                            <p class="mt-1 text-xs text-gray-400">放一张这张画师串生成过的图，方便对比画风。</p>
+                        </div>
+                        <p class="text-[11px] leading-relaxed text-gray-500">示例图只用于查看画风，不会加入聊天，也不参与生图。图片会压缩后保存在本机。</p>
+                        <div class="flex gap-2">
+                            <label class="modal-primary-button flex flex-1 cursor-pointer items-center justify-center gap-1.5">
+                                <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 16V4m0 0L8 8m4-4 4 4M5 20h14"></path>
+                                </svg>
+                                {{ entry && entry.previewImage ? '更换示例图' : '选择示例图' }}
+                                <input type="file" accept="image/*" class="hidden" @change="$emit('choose', $event)">
+                            </label>
+                            <button v-if="entry && entry.previewImage" type="button" class="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-bold text-red-600 active:scale-95" @click="$emit('remove')">移除</button>
+                        </div>
+                    </div>
+                </section>
+            </modal-shell>`
+    };
+
     window.RPHubComponents = {
         ActionConfirmModal,
+        ArtistPreviewModal,
         ActiveToolEditorModal,
         AddCharacterModal,
         AutoImageGenModal,
