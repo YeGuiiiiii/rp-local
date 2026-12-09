@@ -85,3 +85,15 @@
 
     return-void
 .end method
+
+.method public setDownloadName(Ljava/lang/String;Ljava/lang/String;)V
+    .locals 1
+    .annotation runtime Landroid/webkit/JavascriptInterface;
+    .end annotation
+
+    iget-object v0, p0, Lcom/rphub/app/MainActivity$14;->this$0:Lcom/rphub/app/MainActivity;
+
+    invoke-virtual {v0, p1, p2}, Lcom/rphub/app/MainActivity;->setDownloadName(Ljava/lang/String;Ljava/lang/String;)V
+
+    return-void
+.end method

@@ -1,5 +1,18 @@
 # 维护问题清单
 
+## 2026-12-09 2.9.198 万相广场下载保留卡片原名
+
+- 现象：广场下载落盘统一是 `file.png`，连下 3-5 张出现 `file (2).png`。
+- 根因：广场改成 `triggerDirectDownload(data.download_url, 卡名.png)`，即 `<a href="https://…/file" download="卡名.png">`。WebView 的 `onDownloadStart` 不传 `download` 属性；原生 `URLUtil.guessFileName` 只认 `attachment; filename="…"`，RFC5987 `filename*=UTF-8''…` 与通用尾段都落到 URL 最后一段 `file` + MIME 扩展，于是 `file.png`，同名批量再被去重成 `file (2).png`。
+- 改动：
+  1. `web/assets/native/download-hook.js` 增加 http(s)+`download` 分支：只调 `setDownloadName(node.href, name)`，不 preventDefault，下载仍由 DownloadManager 流式完成；blob/data 路径不变；分离节点 `a.click()` 也递名字。
+  2. `MainActivity` 增加 `pendingDownloadName` / `pendingDownloadNameUrl` 与 `setDownloadName` / `resolveDownloadName`（URL 完全匹配才用提示，否则回退，避免批量串名）；`enqueueDownload` 的 `URLUtil.guessFileName` 换成 `resolveDownloadName`。
+  3. `AndroidBridge`（`MainActivity$6`）与 `RPHubLighthouse`（`MainActivity$14`）各加一个 `@JavascriptInterface setDownloadName`。
+  4. 新增 `native/com/rphub/app/DownloadNames.java`（进 `classes2.dex`）：`filename*` → `filename=` → URL 尾段，按 MIME 补扩展名、清洗非法字符、90 字截断保留扩展名。
+- 测试：DownloadNames 13 项 JVM 单测 PASS；Edge 点击验证 http 只递名不拦、无 download 不接管、分离节点可递名、blob 仍拦；旧 WebView 500、保留楼层 80 PASS。
+- 包：`2.9.198 / 500`，8,799,621 B，SHA256 `cbd699e4f154d55af456180be3bfea91fed8244cc4a70c21f3faf578faa665f9`；classes.dex 112,160、classes2.dex 48,316。
+- 边界：S 线未同步该改动；未连真机，批量落盘名与 emoji 文件名显示待设备确认。
+
 ## 2026-12-08 2.9.197 WebView HTML5 全屏
 
 - 角色卡内「全屏」按钮调用 `element.requestFullscreen()`。官网浏览器支持，Android WebView 壳的两个 WebChromeClient 只有 onCreateWindow，没有 onShowCustomView/onHideCustomView，所以按钮无反应。

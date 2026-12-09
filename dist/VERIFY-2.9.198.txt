@@ -1,0 +1,55 @@
+RP-local 2.9.198 / 500 验收记录
+生成时间：2026-12-09 14:40 (+08:00)
+包：dist/RP-local-2.9.198.apk
+大小：8,799,621 字节
+SHA256：cbd699e4f154d55af456180be3bfea91fed8244cc4a70c21f3faf578faa665f9
+
+一、修的是什么
+万相广场 2026-12 改成「直接用链接下载」：
+  <a href="/api/cards/{id}/download/file" download="卡名.png"> → click
+Android WebView 的 onDownloadStart 只给 url / userAgent / contentDisposition / mime，
+不传 download 属性；原生又只靠 URLUtil.guessFileName（只认 attachment; filename="…"），
+于是名字退回 URL 尾段 file → file.png，批量下载全撞名 → file (2).png。
+
+二、改动
+1. web/assets/native/download-hook.js
+   - anchorTarget 支持 http(s) + download 属性，href 用 node.href（绝对化，便于和原生 URL 对齐）。
+   - 命中后只调 AndroidBridge/RPHubLighthouse.setDownloadName(href, name)，不 preventDefault，
+     下载仍由 DownloadManager 流式完成，不产生 base64、不占渲染进程内存。
+   - blob:/data: 路径保持原样（仍 preventDefault + saveFile）。
+   - 分离节点（createElement 后未 append）的 a.click 同样递名字。
+2. android/smali MainActivity
+   - 新增 pendingDownloadName / pendingDownloadNameUrl 字段；
+   - 新增 setDownloadName(url, name)（写入提示）与 resolveDownloadName(url, disposition, mime)：
+     URL 完全匹配才用提示，否则回退解析，避免批量下载串名；
+   - enqueueDownload 的 URLUtil.guessFileName 换成 resolveDownloadName。
+3. android/smali MainActivity$6（AndroidBridge）、MainActivity$14（RPHubLighthouse）
+   - 各加 @JavascriptInterface setDownloadName(url, name)。
+4. native/com/rphub/app/DownloadNames.java（编译进 classes2.dex）
+   - 顺序：Content-Disposition(filename* 优先，支持 UTF-8'' 百分号解码) → filename= → URL 尾段；
+   - 扩展名按 MIME 补，非法字符替换，名称上限 90 字并保留扩展名。
+
+三、测试
+1. DownloadNames 桌面 JVM 单测 13 项全 PASS：
+   RFC5987 中文名、filename="…"、URL 尾段回退、URL 百分号解码、emoji 保留、
+   无扩展名补 .png、路径分隔符清洗、RFC2047 忽略、空名回落、超长截断保留扩展名、加号不被解成空格。
+2. Edge 真实点击（verify-download-name.cjs）：
+   - http + download：setDownloadName 收到绝对 URL 与「幽游白书三界录🎲.png」，defaultPrevented=false，saveFile 0 次；
+   - 无 download 属性的 http 链接：0 次接管；
+   - 分离节点 a.click：名字照常送达；
+   - blob + download：仍 preventDefault 且 saveFile 一次，名称/MIME 正确；pageerror 0。
+3. 旧 WebView（test-webview-compat）：PASS。
+4. 保留楼层 80（test-memory-keep-floors-default）：PASS；首跑「capped=64」为 IndexedDB 写入竞态，复跑 80，与本包改动无关。
+
+四、包内核对
+- aapt badging：com.rphub.local2 / 2.9.198 / 500。
+- classes.dex 112,160 B，含 setDownloadName / resolveDownloadName / pendingDownloadName；
+- classes2.dex 48,316 B，含 DownloadNames；
+- assets/local-site/assets/native/download-hook.js 含 3 处 setDownloadName；
+- v1/v2/v3 签名证书 SHA-256 5c60d5df0a803e825a7dab9477942c23415d7daea14854d94e4de8bc8c24b57b；
+- zipalign -c 4 通过。
+
+五、边界
+- 只改正常线；S 线（2.9.197-S / 499）本轮未动，S 上下载名仍会是 file.png。
+- 未连真机：批量 3-5 张的实际落盘名、同名去重、emoji 文件名在文件管理器里的显示需设备确认。
+- 若站点以后把 download_url 换成 blob，走原 blob 路径，名称仍来自 download 属性，不受影响。

@@ -209,11 +209,22 @@
   function anchorTarget(node) {
     if (!node || node.tagName !== 'A') return null;
 
-    var href = node.getAttribute('href') || '';
+    // node.href 把相对地址展开成绝对地址，才能和原生 onDownloadStart 收到的 URL 对齐。
+    var href = node.href || node.getAttribute('href') || '';
     var name = node.getAttribute('download') || '';
-    var isBlob = href.indexOf('blob:') === 0;
-    var isData = href.indexOf('data:') === 0;
-    if (!isBlob && !isData) return null;
+    var lower = href.toLowerCase();
+    var isBlob = lower.indexOf('blob:') === 0;
+    var isData = lower.indexOf('data:') === 0;
+    var isHttp = lower.indexOf('http:') === 0 || lower.indexOf('https:') === 0;
+    if (!isBlob && !isData) {
+      // [2.9.198] 广场卡片下载改成 http(s) 链接 + download 属性。
+      // WebView 的 DownloadListener 不传 download 属性，原生只能拿 URL 尾段，
+      // 通用尾段 file 就变成 file.png / file (2).png。这里只把名字递过去，
+      // 不拦默认行为：下载仍由 DownloadManager 流式完成，不占渲染进程内存。
+      if (!isHttp || !name) return null;
+      if (!bridge()) return null;
+      return { href: href, name: name, isBlob: false, isHttp: true };
+    }
     if (!name && !isBlob) return null;
     if (!name && isBlob) {
       // 没有 download 属性的 blob 链接可能是站内的图片/PDF 预览，不去抢它。
@@ -227,12 +238,26 @@
     // （桌面端根本不注入本脚本；灯塔窗口的桥是随 WebView 建的，正常不会走到这里。）
     if (!bridge()) return null;
 
-    return { href: href, name: name, isBlob: isBlob };
+    return { href: href, name: name, isBlob: isBlob, isHttp: false };
+  }
+
+  // 把 <a download> 的名字同步交给原生，供 onDownloadStart 取用。
+  function rememberName(href, name) {
+    var api = bridge();
+    if (!api || typeof api.setDownloadName !== 'function') return false;
+    try {
+      api.setDownloadName(href, name);
+      return true;
+    } catch (e) {
+      log('setDownloadName threw: ' + (e && e.message ? e.message : String(e)));
+      return false;
+    }
   }
 
   function handleAnchor(node) {
     var hit = anchorTarget(node);
     if (!hit) return false;
+    if (hit.isHttp) return rememberName(hit.href, hit.name);
     if (hit.isBlob) fromBlobUrl(hit.href, hit.name);
     else fromDataUrl(hit.href, hit.name);
     return true;
@@ -246,7 +271,14 @@
       node = node.parentNode;
     }
     if (!node || node === document) return;
-    if (!anchorTarget(node)) return;
+    var hit = anchorTarget(node);
+    if (!hit) return;
+
+    // http(s) 只递名字，不拦点击 —— 拦下来就得自己 fetch + base64，大卡会撑内存。
+    if (hit.isHttp) {
+      rememberName(hit.href, hit.name);
+      return;
+    }
 
     event.preventDefault();
     event.stopPropagation();
@@ -271,10 +303,17 @@
       proto.__rphubClickPatched = 1;
       proto.click = function () {
         try {
-          if (isDetached(this) && anchorTarget(this)) {
-            log('detached anchor: ' + (this.getAttribute('download') || '(no name)'));
-            handleAnchor(this);
-            return;
+          if (isDetached(this)) {
+            var hit = anchorTarget(this);
+            if (hit) {
+              log('detached anchor: ' + (hit.name || '(no name)'));
+              if (hit.isHttp) {
+                rememberName(hit.href, hit.name);
+                return rawClick.apply(this, arguments);
+              }
+              handleAnchor(this);
+              return;
+            }
           }
         } catch (e) {
         }
