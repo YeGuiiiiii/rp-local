@@ -1483,8 +1483,18 @@
                                         <!-- Image Model -->
                                         <div v-if="imageApi.current.protocol !== 'openai'" class="min-w-0">
                                             <label class="settings-label">生图版本</label>
-                                            <custom-select v-model="settings.imageModel" :options="imageModelOptions" button-class="settings-control" menu-class="text-sm">
+                                            <custom-select v-model="settings.imageModel" :options="imageModelOptionList" button-class="settings-control" menu-class="text-sm">
                                             </custom-select>
+                                                    <div v-if="imageApi.selectedId !== 'builtin'" class="mt-2 flex items-center gap-2">
+                                                        <button type="button" class="inline-flex items-center gap-1 rounded-lg border border-gray-200 bg-white px-2 py-1 text-[11px] font-bold text-gray-600 hover:bg-gray-50 active:scale-95 disabled:opacity-60" :disabled="imageModelFetchState.busy" @click="fetchImageGenModels">
+                                                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+                                                            </svg>
+                                                            {{ imageModelFetchState.busy ? '获取中…' : '获取生图模型' }}
+                                                        </button>
+                                                        <span v-if="imageModelFetchState.error" class="min-w-0 truncate text-[11px] text-rose-600">{{ imageModelFetchState.error }}</span>
+                                                        <span v-else-if="imageModelFetchState.fetchedAt" class="text-[11px] text-gray-400">{{ imageModelFetchState.fetchedAt }} 个</span>
+                                                    </div>
                                         </div>
 
                                         <!-- Image Style -->
@@ -2962,8 +2972,18 @@
                                         <!-- Image Model -->
                                         <div v-if="imageApi.current.protocol !== 'openai'" class="min-w-0">
                                             <label class="settings-label">生图版本</label>
-                                            <custom-select v-model="settings.imageModel" :options="imageModelOptions" button-class="settings-control" menu-class="text-sm">
+                                            <custom-select v-model="settings.imageModel" :options="imageModelOptionList" button-class="settings-control" menu-class="text-sm">
                                             </custom-select>
+                                                    <div v-if="imageApi.selectedId !== 'builtin'" class="mt-2 flex items-center gap-2">
+                                                        <button type="button" class="inline-flex items-center gap-1 rounded-lg border border-gray-200 bg-white px-2 py-1 text-[11px] font-bold text-gray-600 hover:bg-gray-50 active:scale-95 disabled:opacity-60" :disabled="imageModelFetchState.busy" @click="fetchImageGenModels">
+                                                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+                                                            </svg>
+                                                            {{ imageModelFetchState.busy ? '获取中…' : '获取生图模型' }}
+                                                        </button>
+                                                        <span v-if="imageModelFetchState.error" class="min-w-0 truncate text-[11px] text-rose-600">{{ imageModelFetchState.error }}</span>
+                                                        <span v-else-if="imageModelFetchState.fetchedAt" class="text-[11px] text-gray-400">{{ imageModelFetchState.fetchedAt }} 个</span>
+                                                    </div>
                                         </div>
 
                                         <!-- Image Style -->

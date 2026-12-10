@@ -1003,6 +1003,8 @@ const app = createApp({
             freezeGeneratedImages: false,
             freezeGeneratedImagesExplicit: false,
             imageModel: 'nai-diffusion-4-5-full',
+            // [2.9.210] 自定义生图站点拉回来的模型清单，并进「生图版本」下拉。
+            imageModelsCustom: [],
             imageSize: '竖图',
             imageGenCount: 2,
             // [rphub 2.9.179] 独立模型配图：独立文字模型中转只负责挑画面并写 image###提示词###，出图仍走本站生图链路。
@@ -1049,8 +1051,74 @@ const app = createApp({
         const availableImageStyleOptions = computed(() => settings.imageModel === 'nai-diffusion-5-full'
             ? imageStyleOptions.filter(option => !v5UnsupportedImageStyles.has(option.value))
             : imageStyleOptions);
-        const getImageModelName = (value) => (imageModelOptions.find(option => option.value === value)?.label
-            || imageModelOptions[0].label).replace(/（[^）]*）$/, '');
+        // [2.9.210] 自定义生图站点各有各的模型清单，内置两档不够用：
+        // 拉回来的模型并进下拉，选中值原样作为 model 传给站点。
+        const imageModelFetchState = ref({ busy: false, error: '', fetchedAt: 0 });
+        const imageModelOptionList = computed(() => {
+            const merged = [...imageModelOptions];
+            const custom = Array.isArray(settings.imageModelsCustom) ? settings.imageModelsCustom : [];
+            custom.forEach(option => {
+                const value = String(option?.value || '').trim();
+                if (!value || merged.some(item => item.value === value)) return;
+                merged.push({ value, label: String(option?.label || value) });
+            });
+            return merged;
+        });
+        const fetchImageGenModels = async () => {
+            const provider = imageApi.current;
+            if (!provider || provider.id === 'builtin') {
+                showToast('先切到自定义生图站点再获取模型', 'warning', 3000);
+                return;
+            }
+            if (!String(provider.url || '').trim()) {
+                showToast('先填写生图接口地址', 'warning', 3000);
+                return;
+            }
+            imageModelFetchState.value = { busy: true, error: '', fetchedAt: 0 };
+            const base = String(provider.url).trim().replace(/\/+$/, '')
+                .replace(/\/v1\/images\/generations$/i, '')
+                .replace(/\/ai\/generate-image$/i, '')
+                .replace(/\/api\/jobs$/i, '');
+            const headers = provider.key && provider.key.trim() ? { Authorization: 'Bearer ' + provider.key.trim() } : {};
+            const endpoints = [base + '/v1/models', base + '/models'];
+            let models = [];
+            let lastError = '';
+            for (const endpoint of endpoints) {
+                try {
+                    const response = await fetch(endpoint, { headers, cache: 'no-store' });
+                    const text = await response.text();
+                    let payload = null;
+                    try { payload = JSON.parse(text); } catch (_) { lastError = '返回的不是 JSON'; continue; }
+                    if (!response.ok) {
+                        lastError = payload?.error?.message || payload?.error || ('HTTP ' + response.status);
+                        // 401/403 是密钥问题，换路径也不会好，直接报出来。
+                        if (response.status === 401 || response.status === 403) break;
+                        continue;
+                    }
+                    const rows = Array.isArray(payload?.data) ? payload.data
+                        : Array.isArray(payload?.models) ? payload.models
+                        : Array.isArray(payload) ? payload : [];
+                    models = [...new Set(rows.map(row => (typeof row === 'string' ? row : row?.id))
+                        .filter(id => typeof id === 'string' && id.trim()))];
+                    if (models.length) break;
+                    lastError = '接口没有返回模型列表';
+                } catch (error) {
+                    lastError = error?.message || '网络不可用';
+                }
+            }
+            if (!models.length) {
+                imageModelFetchState.value = { busy: false, error: lastError || '获取失败', fetchedAt: 0 };
+                showToast('没有取到模型列表：' + (lastError || '接口无返回'), 'error', 4500);
+                return;
+            }
+            settings.imageModelsCustom = models.map(id => ({ value: id, label: id }));
+            if (!models.includes(settings.imageModel)) settings.imageModel = models[0];
+            imageModelFetchState.value = { busy: false, error: '', fetchedAt: models.length };
+            showToast('已获取 ' + models.length + ' 个生图模型', 'success', 3000);
+            void saveData();
+        };
+        const getImageModelName = (value) => (imageModelOptionList.value.find(option => option.value === value)?.label
+            || imageModelOptionList.value[0].label).replace(/（[^）]*）$/, '');
         // [rphub 2.9.184] 生图台配置：只认自己的四个字段，其余一律丢弃。
         const normalizeWorkbenchImage = (value) => {
             const source = value && typeof value === 'object' ? value : {};
@@ -9791,8 +9859,8 @@ const app = createApp({
                 settings.independentImage = normalizeIndependentImage(settings.independentImage);
                 settings.workbenchImage = normalizeWorkbenchImage(settings.workbenchImage);
                 if (settings.reasoningEffort === 'xhigh') settings.reasoningEffort = 'max';
-                if (!imageModelOptions.some(option => option.value === settings.imageModel)) {
-                    settings.imageModel = imageModelOptions[0].value;
+                if (!imageModelOptionList.value.some(option => option.value === settings.imageModel)) {
+                    settings.imageModel = imageModelOptionList.value[0].value;
                 }
                 if (!imageSizeOptions.some(option => option.value === settings.imageSize)) {
                     const legacySize = String(settings.imageSize || '');
@@ -15066,7 +15134,7 @@ const app = createApp({
             setImageGenParam: (name, value) => setImageGenParam(name, value),
             navigate: view => navigateWorkspace(view),
             styleOptions: () => availableImageStyleOptions.value,
-            modelOptions: () => imageModelOptions,
+            modelOptions: () => imageModelOptionList.value,
             sizeOptions: () => imageSizeOptions,
             countOptions: () => imageGenCountOptions,
             setStyle: value => { settings.imageStyle = value; },
@@ -19857,7 +19925,7 @@ const app = createApp({
             plazaLogin, plazaLogout, downloadPlazaCard,
             showConfirmModal, confirmMessage, modelMode, isGeminiModel, isTruncationEnabled, isPresetEnabled, chatModelSlots, selectChatModelSlot, slotTemperature, reasoningEffortSlider, reasoningEffortLabel, // Export for template
             isGenerating, isReceiving, isThinking, hasActiveToolInlineWork, isConversationBusy, activeToolContinuationMessageId, activeToolContinuationHasResponse, userInput, pendingCardInteraction, clearPendingCardInteraction, pendingChatImages, pendingChatImageReadCount, requestChatImageSelection, handleChatImageSelection, removePendingChatImage, modelSearchQuery, activeModelTag, modelTags, characterSearchQuery, filteredModels, filteredCharacters,
-            user, settings, apiProviderOptions, selectedApiProvider, isCustomApiProvider, customApiProviderOptions, showApiProviderSelector, selectApiProvider, createCustomApiProvider, onCustomApiEntryClick, requestRemoveCustomApiProvider, removeCustomApiProvider, updateCustomApiProvider, updateCustomApiKey, showCustomArtistEditor, showCustomApiSites, activeCustomArtist, selectCustomArtist, removeCustomArtist, showArtistPreview, previewArtistEntry, openArtistPreview, closeArtistPreview, setArtistPreviewImage, removeArtistPreviewImage, toggleFreezeGeneratedImages, characters, currentCharacter, currentCharacterAvatar, currentCharacterIndex, switchingCharacterIndex, chatHistory, displayedChatMessages, runtimeEnv, refreshRuntimeEnv, copyRuntimeEnv, handleChatScroll, chatAtBottom, jumpChatToBottom, fontFamilyOptions: FONT_FAMILY_OPTIONS, uiFontSizeOptions, fontFaceCss, independentImageConfigured, independentImageBusyIndex, independentImageHasPrompts, independentImageAvailableModels, isFetchingIndependentImageModels, openIndependentImageModelSelector, requestIndependentImage, autoIndependentImageFor, channelProviderOptions, resolveChannelApi, independentImageProviderOptions, independentImageDefaultInstruction: INDEPENDENT_IMAGE_INSTRUCTION, presets, presetRoleOptions, fontSizeOptions, availableImageStyleOptions, imageModelOptions, imageSizeOptions, imageGenCountOptions, imageGenParams, setImageGenParam, resetImageGenParams, imageGenSamplerOptions: IMAGE_GEN_SAMPLER_OPTIONS, imageGenNoiseOptions: IMAGE_GEN_NOISE_OPTIONS, scopeOptions, uiTemplatePlacementOptions, worldInfoPositionOptions, getPresetRoleLabel, getPresetRoleDisplayLabel, getPresetRoleBadgeClass, getSortableItemKey, regexScripts, worldInfo,
+            user, settings, apiProviderOptions, selectedApiProvider, isCustomApiProvider, customApiProviderOptions, showApiProviderSelector, selectApiProvider, createCustomApiProvider, onCustomApiEntryClick, requestRemoveCustomApiProvider, removeCustomApiProvider, updateCustomApiProvider, updateCustomApiKey, showCustomArtistEditor, showCustomApiSites, activeCustomArtist, selectCustomArtist, removeCustomArtist, showArtistPreview, previewArtistEntry, openArtistPreview, closeArtistPreview, setArtistPreviewImage, removeArtistPreviewImage, toggleFreezeGeneratedImages, characters, currentCharacter, currentCharacterAvatar, currentCharacterIndex, switchingCharacterIndex, chatHistory, displayedChatMessages, runtimeEnv, refreshRuntimeEnv, copyRuntimeEnv, handleChatScroll, chatAtBottom, jumpChatToBottom, fontFamilyOptions: FONT_FAMILY_OPTIONS, uiFontSizeOptions, fontFaceCss, independentImageConfigured, independentImageBusyIndex, independentImageHasPrompts, independentImageAvailableModels, isFetchingIndependentImageModels, openIndependentImageModelSelector, requestIndependentImage, autoIndependentImageFor, channelProviderOptions, resolveChannelApi, independentImageProviderOptions, independentImageDefaultInstruction: INDEPENDENT_IMAGE_INSTRUCTION, presets, presetRoleOptions, fontSizeOptions, availableImageStyleOptions, imageModelOptions, imageModelOptionList, imageModelFetchState, fetchImageGenModels, imageSizeOptions, imageGenCountOptions, imageGenParams, setImageGenParam, resetImageGenParams, imageGenSamplerOptions: IMAGE_GEN_SAMPLER_OPTIONS, imageGenNoiseOptions: IMAGE_GEN_NOISE_OPTIONS, scopeOptions, uiTemplatePlacementOptions, worldInfoPositionOptions, getPresetRoleLabel, getPresetRoleDisplayLabel, getPresetRoleBadgeClass, getSortableItemKey, regexScripts, worldInfo,
             activeTools, activeToolAggressivenessOptions: ACTIVE_TOOL_AGGRESSIVENESS_OPTIONS, editingActiveTool, normalizeActiveTools, isWebActiveTool, getActiveToolDisplayDescription, getActiveToolResultCountMin, getActiveToolResultCountMax,
             getToolCallModeText, hasThinkingOrTools, isMessageThinkingOrRunning, isThinkingSummaryOpen, toggleThinkingSummary, markThinkingSummaryDetailOpened, getTimelineSteps,
             isStyleFilterDetailsOpen, toggleStyleFilterDetails, getStyleFilterHitSegments,

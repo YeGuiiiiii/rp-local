@@ -1,4 +1,4 @@
-﻿param([string]$Version = '2.9.209')
+﻿param([string]$Version = '2.9.211')
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent $PSScriptRoot
 Set-Location -LiteralPath $projectRoot
@@ -41,6 +41,22 @@ if (!$stagedSite.StartsWith($stagingRoot, [StringComparison]::OrdinalIgnoreCase)
 }
 if (Test-Path -LiteralPath $stagedSite) { Remove-Item -LiteralPath $stagedSite -Recurse -Force }
 Copy-Item -LiteralPath "$projectRoot\web" -Destination $stagedSite -Recurse
+# [2.9.211] index.html 里的 RP_LOCAL_VERSION / RP_LOCAL_RELEASE 是写死的，之前几版忘了跟 apktool.yml 同步：
+# 已是最新版的用户会被提示「有更新」，点下载又被原生判成「更新包信息不匹配」。出包时按 apktool.yml 重写，
+# 只改暂存副本，不动源码。
+$stagedIndex = Join-Path $stagedSite 'index.html'
+if (Test-Path -LiteralPath $stagedIndex) {
+    $apktoolText = [IO.File]::ReadAllText("$projectRoot\android\apktool.yml")
+    $stampCode = [regex]::Match($apktoolText, 'versionCode://s*(//d+)').Groups[1].Value
+    $stampName = [regex]::Match($apktoolText, "versionName://s*'([^']+)'").Groups[1].Value
+    if ($stampCode -and $stampName) {
+        $stagedHtml = [IO.File]::ReadAllText($stagedIndex)
+        $stagedHtml = [regex]::Replace($stagedHtml, "window\.RP_LOCAL_VERSION\s*=\s*'[^']*'", "window.RP_LOCAL_VERSION = '$stampName'")
+        $stagedHtml = [regex]::Replace($stagedHtml, 'window\.RP_LOCAL_RELEASE\s*=\s*\d+', "window.RP_LOCAL_RELEASE = $stampCode")
+        [IO.File]::WriteAllText($stagedIndex, $stagedHtml, (New-Object System.Text.UTF8Encoding($false)))
+        Write-Host "stamped version $stampName / $stampCode"
+    }
+}
 Copy-Item -LiteralPath "$projectRoot\LICENSE" -Destination "$projectRoot\android\assets\RP-Hub-LICENSE.txt" -Force
 & "$PSScriptRoot\compile-native.ps1"
 $unsigned = Join-Path $buildAlias ".tools\rp-local-$Version.apk"

@@ -1,5 +1,30 @@
 # 维护问题清单
 
+## 2026-12-10 2.9.210～2.9.211 自定义生图模型清单 / 修更新包误报与断点续传
+
+- **2.9.210 自定义生图站点可拉模型**：内置「生图版本」写死两档（`uiOptions.imageModels`：`nai-diffusion-4-5-full`、`nai-diffusion-5-full`），
+  `image-providers.js` 的 `fetchModels()` 开头 `if (protocol !== 'openai') return`，所以换 NovelAI 兼容站后下拉永远只有两档。
+  现在设置里加「获取生图模型」按钮（仅非 builtin 站点显示）：按接口地址推导 base（去掉 `/v1/images/generations`、`/ai/generate-image`、`/api/jobs`），
+  先试 `{base}/v1/models` 再试 `{base}/models`，解析 `data[].id` / `models[]` / 纯数组；401/403 直接报站点原文不再瞎试第二条。
+  拉到的清单存 `settings.imageModelsCustom`，与内置合并成 `imageModelOptionList` 供下拉、`getImageModelName`、启动校验、生图台 `modelOptions()` 共用
+  —— 否则自定义模型会在下次启动被打回第一档。实测 `https://nai.lycoris-radiata.fans/v1/models` 未带 key 回 401 JSON 且带 `Access-Control-Allow-Origin: *`，
+  普通 fetch 可用，未动原生。
+- **2.9.211 两个真问题，同一个根因**：`web/index.html` 第 7 行的 `window.RP_LOCAL_VERSION / RP_LOCAL_RELEASE` 是写死的，
+  从 2.9.203 起没跟 `apktool.yml` 同步（S 树停在 `2.9.202-S / 509`、正常树 `2.9.202 / 508`）。
+  1. 前端 `app-updates.js` 用 `currentCode: RP_LOCAL_RELEASE` 判断「有没有新版」⇒ 509 看到服务端 515 就提示有更新并展示 515 的更新内容；
+  2. 原生 `UpdatePolicy.validate()` 用 `PackageManager` 里**真实安装**的 versionCode 校验，撞 `versionCode <= currentCode` 就抛
+     **「更新包信息不匹配，请重新检查更新。」** ⇒ 已经装了 515 的用户点下载必报错；
+  3. 右下角「版本 2.9.202」也是这个常量。
+  修法：`build.ps1` 在 `Copy-Item web → android/assets/local-site` 之后，用 `apktool.yml` 的 versionName/versionCode 重写**暂存副本**的 index.html
+  （`stamped version X / Y` 日志，不动源码），源码常量同步到当前版。以后再漏不掉。
+- **2.9.211 更新包断点续传**（`AppUpdates.java`）：原来 30 s 读超时，一断流就把 `update.part` 删掉，慢网络永远下不完（实测有用户到 3.7 MB 挂死）。
+  现在半包保留，重试时带 `Range: bytes=N-`（206 追加 / 200 覆盖重来），读超时放宽到 60 s，读流结束但没到声明长度时抛
+  「下载中断，已保留进度，重新点「下载更新」可继续。」；只有校验或大小不符（文案含「重新下载」）才删半包。
+- 服务端核实：`/srv/rp-updates/updates/stable/RP-local-2.9.209.apk` 8,832,389 B、sha 与 `latest.json` 一致，Range 可用 ⇒ 那两个现象与服务器无关。
+- 包：`2.9.211 / 517`，8,836,485 B，SHA256 `e626a6936f932c0201b23057dda3b0d73211704fb8bc5d280ff6ba68f48d996b`；
+  classes.dex 112,160、classes2.dex 56,388；证书 `5c60d5df…b57b`。
+- 边界：装 209/515 的旧客户端不会因服务端换版而自愈，必须手动装一次 211；断点续传与真实慢网络未在真机验证。
+
 ## 2026-12-10 2.9.199～2.9.209 角色卡版本迁移与广场更新检查
 
 - 背景：卡从 v2 升到 v3 时 uuid 会重新生成，聊天/记忆按 uuid 存、图库按 storageFolder 存，新卡全是空的；只能手工导出 JSONL 再导入。本轮把「迁移」做成产品功能，并把广场那边的「查新版」接进同一条链路。

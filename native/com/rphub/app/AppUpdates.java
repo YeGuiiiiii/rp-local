@@ -80,12 +80,21 @@ public final class AppUpdates {
             if (!apk.getParentFile().isDirectory() && !apk.getParentFile().mkdirs())
                 throw new IOException("无法创建更新目录。");
             connection = (HttpURLConnection) new URL(info.getString("url")).openConnection();
-            connection.setConnectTimeout(15000); connection.setReadTimeout(30000);
+            connection.setConnectTimeout(15000);
+            // 服务器到手机这条链路很慢，30 s 读超时会在半路掐断；放宽到 60 s。
+            connection.setReadTimeout(60000);
             connection.setInstanceFollowRedirects(false);
-            if (connection.getResponseCode() != 200) throw new IOException("下载失败，请稍后重试。");
-            long size = info.getLong("size"), count = 0;
+            // 断点续传：上次留下的半包不清，这次带 Range 接着下。
+            long resume = partial.isFile() ? partial.length() : 0;
+            if (resume > 0) connection.setRequestProperty("Range", "bytes=" + resume + "-");
+            int responseCode = connection.getResponseCode();
+            boolean appending = resume > 0 && responseCode == 206;
+            if (!appending && responseCode != 200) throw new IOException("下载失败，请稍后重试。");
+            long size = info.getLong("size"), count = appending ? resume : 0;
+            if (count > size) { count = 0; appending = false; }
             byte[] buffer = new byte[65536];
-            try (InputStream input = connection.getInputStream(); FileOutputStream output = new FileOutputStream(partial)) {
+            try (InputStream input = connection.getInputStream();
+                 FileOutputStream output = new FileOutputStream(partial, appending)) {
                 int length;
                 while ((length = input.read(buffer)) != -1) {
                     if (automatic && !isUnmetered()) throw new IOException("Wi-Fi 已断开，请重新下载更新。");
@@ -96,6 +105,8 @@ public final class AppUpdates {
                 }
                 output.getFD().sync();
             }
+            // 读流结束但没到声明长度：是断流，不是包坏了。保留半包，下次续传。
+            if (count < size) throw new IOException("下载中断，已保留进度，重新点「下载更新」可继续。");
             synchronized (this) { phase = "verifying"; }
             try (InputStream input = new FileInputStream(partial)) {
                 UpdatePolicy.verify(input, size, info.getString("sha256"));
@@ -105,7 +116,9 @@ public final class AppUpdates {
             if (!partial.renameTo(apk)) throw new IOException("无法保存更新包。");
             synchronized (this) { phase = "ready"; progress = 100; }
         } catch (Exception failure) {
-            partial.delete();
+            // 只有校验/大小不符才删半包；断流、超时保留下来供续传。
+            String message = failure.getMessage() == null ? "" : failure.getMessage();
+            if (message.contains("重新下载")) partial.delete();
             synchronized (this) { fail(failure); }
         } finally { if (connection != null) connection.disconnect(); }
     }

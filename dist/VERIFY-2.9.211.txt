@@ -1,0 +1,45 @@
+RP-local 2.9.211 / 517 验收记录
+生成时间：2026-12-10 14:45 (+08:00)
+包：dist/RP-local-2.9.211.apk
+大小：8,836,485 字节
+SHA256：e626a6936f932c0201b23057dda3b0d73211704fb8bc5d280ff6ba68f48d996b
+证书 SHA-256：5c60d5df0a803e825a7dab9477942c23415d7daea14854d94e4de8bc8c24b57b
+versionCode 517 / versionName 2.9.211；minSdk 21，targetSdk 33
+dex：classes.dex 112,160 B，classes2.dex 56,388 B
+
+一、修的是什么
+两处现象，同一个根因：web/index.html 的 window.RP_LOCAL_VERSION / RP_LOCAL_RELEASE 写死，
+从 2.9.203 起没跟 apktool.yml 同步（停在 2.9.202 / 508）。
+1. app-updates.js 用 RP_LOCAL_RELEASE 判断有没有新版 ⇒ 508 看到服务端 515 就提示有更新；
+2. 原生 UpdatePolicy.validate() 用真实安装的 versionCode 校验，撞 versionCode <= currentCode
+   就抛「更新包信息不匹配，请重新检查更新。」⇒ 已装 515 的用户点下载必报错；
+3. 右下角「版本 2.9.202」也是这个常量。
+另有独立问题：更新包下载 30 s 读超时，一断流就删半包，慢网络下永远下不完（实测到 3.7 MB 挂死）。
+
+二、改动
+1. scripts/build.ps1：Copy-Item web → android/assets/local-site 之后，用 apktool.yml 的
+   versionName / versionCode 重写暂存副本 index.html 的两处常量，并打印 `stamped version X / Y`；
+   只改暂存副本，不动源码。源码里的常量也同步为 2.9.211 / 517。
+2. native/com/rphub/app/AppUpdates.java：
+   - 读超时 30 s → 60 s；
+   - 半包 update.part 不再随手删除，下载前带 Range: bytes=N-；
+     206 走 FileOutputStream(append=true) 续写，200 走覆盖重来；
+   - 读流结束但 count < size 时抛「下载中断，已保留进度，重新点「下载更新」可继续。」，保留半包；
+   - 只有错误文案含「重新下载」（大小不符 / 校验失败）才删半包。
+3. web/assets/js/app.js：2.9.210 的自定义生图模型清单（settings.imageModelsCustom、
+   imageModelOptionList、fetchImageGenModels）随本版一起进入公开线。
+
+三、验证
+1. zipalign -c 4 通过；apksigner verify 通过 v1 + v2 + v3，证书与 2.9.185 起的 rplocal.p12 一致。
+2. 包内 assets/local-site/index.html 的常量为 `2.9.211` / `517`（铸版生效）。
+3. classes2.dex 内含 `bytes=`、`Range`、`下载中断，已保留进度`、`更新包校验失败` 四条新串。
+4. scripts/check-resources.mjs 通过（构建链内执行，0 errors）。
+5. 服务端复核：209 的 APK 与 latest.json 大小/哈希一致、Range 可用 ⇒ 此前两个现象与服务器无关。
+
+四、未验证
+1. 未连接真机：断点续传在真实慢网络下的表现、安装 211 后「检查更新」显示「已是最新」都需设备确认。
+2. 已装 2.9.209/515 的旧客户端不会因服务端换版而自愈，必须手动安装一次 211。
+
+五、S 线（不上传）
+2.9.211-S / 518，9,184,801 字节，SHA256 f353856606ebc4f94c21610063cbe64160f51bd27a11a73f16f5b860164a988f，
+未进 Git、未进 Release、未上传服务器。
