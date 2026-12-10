@@ -302,6 +302,314 @@ public final class LocalFiles {
         } catch (Exception error) { return response(null, error); }
     }
 
+    /** Copies card gallery images between two 图片/ folders without decoding them. */
+    @JavascriptInterface
+    public synchronized String copyFolder(String from, String to) {
+        try {
+            if (from == null || to == null) throw new IOException("Invalid folder");
+            if (!from.startsWith("图片/") || !to.startsWith("图片/") || from.endsWith("/") || to.endsWith("/"))
+                throw new IOException("Only image folders may be copied");
+            File source = file(from);
+            File target = file(to);
+            if (!source.isDirectory()) throw new IOException("Source folder missing");
+            if (target.equals(source)) throw new IOException("Source and target are the same folder");
+            if (!target.isDirectory() && !target.mkdirs()) throw new IOException("Cannot create target folder");
+            int copied = 0;
+            int skipped = 0;
+            int failed = 0;
+            File[] children = source.listFiles();
+            if (children != null) for (File child : children) {
+                String name = child.getName();
+                if (!child.isFile() || name.endsWith(".bak") || name.endsWith(".new")) continue;
+                File dest = new File(target, name);
+                if (dest.isFile() && dest.length() == child.length()) { skipped += 1; continue; }
+                try {
+                    copyStream(child, dest);
+                    copied += 1;
+                } catch (Exception copyError) {
+                    failed += 1;
+                }
+            }
+            return response(new JSONObject().put("copied", copied).put("skipped", skipped).put("failed", failed), null);
+        } catch (Exception error) {
+            return response(null, error);
+        }
+    }
+
+    private static void copyStream(File from, File to) throws IOException {
+        File parent = to.getParentFile();
+        if (parent != null && !parent.isDirectory() && !parent.mkdirs()) throw new IOException("Cannot create directory");
+        try (InputStream input = new FileInputStream(from); OutputStream output = new FileOutputStream(to)) {
+            byte[] buffer = new byte[16384];
+            int count;
+            while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
+        }
+    }
+
+    /**
+     * 广场搜索用的最小 GET。App 页面从 file:// 加载，WebView 里直接 fetch 广场会撞 CORS
+     * （接口不返 Access-Control-Allow-Origin，真机报 Failed to fetch），改由原生取文本。
+     * 只放行广场域名，避免这个接口变成任意 URL 的代理。
+     */
+    /** 广场接口统一出口：只放行广场域名，带上 Bearer 令牌与 WebView 里的登录 cookie。 */
+    private String requestPlaza(String url, String method, String body, String token) {
+        java.net.HttpURLConnection connection = null;
+        try {
+            if (url == null || !url.startsWith("https://rphforum.zeabur.app/"))
+                throw new IOException("Blocked host");
+            connection = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+            connection.setConnectTimeout(6000);
+            connection.setReadTimeout(15000);
+            connection.setInstanceFollowRedirects(true);
+            connection.setRequestMethod(method);
+            connection.setRequestProperty("Accept", "application/json");
+            connection.setRequestProperty("User-Agent", "RP-Hub-local");
+            if (token != null && !token.isEmpty())
+                connection.setRequestProperty("Authorization", "Bearer " + token);
+            String cookie = android.webkit.CookieManager.getInstance().getCookie(url);
+            if (cookie != null && !cookie.isEmpty()) connection.setRequestProperty("Cookie", cookie);
+            if (body != null) {
+                connection.setDoOutput(true);
+                connection.setRequestProperty("Content-Type", "application/json");
+                try (OutputStream output = connection.getOutputStream()) {
+                    output.write(body.getBytes(StandardCharsets.UTF_8));
+                }
+            }
+            int code = connection.getResponseCode();
+            InputStream input = code >= 200 && code < 300 ? connection.getInputStream() : connection.getErrorStream();
+            String text = "";
+            if (input != null) {
+                try (InputStream stream = input;
+                     ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+                    byte[] buffer = new byte[16384];
+                    int count;
+                    while ((count = stream.read(buffer)) != -1) {
+                        output.write(buffer, 0, count);
+                        if (output.size() > 4 * 1024 * 1024) throw new IOException("Response too large");
+                    }
+                    text = new String(output.toByteArray(), StandardCharsets.UTF_8);
+                }
+            }
+            if (code < 200 || code >= 300) {
+                String message = text;
+                try {
+                    JSONObject parsed = new JSONObject(text);
+                    if (parsed.has("error")) message = parsed.getString("error");
+                } catch (Exception ignored) { }
+                if (message == null || message.isEmpty()) message = "HTTP " + code;
+                if (message.length() > 200) message = message.substring(0, 200);
+                throw new IOException(message);
+            }
+            return response(text, null);
+        } catch (Exception error) {
+            return response(null, error);
+        } finally {
+            if (connection != null) connection.disconnect();
+        }
+    }
+
+    /**
+     * 下载角色卡：返回 {"base64","bytes"}，上限 32 MB。
+     * 文件地址可能是广场同源的相对路径（前端已补全成绝对地址），也可能落在对象存储上，
+     * 所以这里只要求 https，不再锁死主机；但令牌与 cookie 只发给广场域名，
+     * 免得把登录态带给第三方存储。
+     */
+    private String requestPlazaFile(String url, String token) {
+        java.net.HttpURLConnection connection = null;
+        try {
+            if (url == null) throw new IOException("下载地址为空");
+            java.net.URL target = new java.net.URL(url);
+            if (!"https".equalsIgnoreCase(target.getProtocol()))
+                throw new IOException("Blocked scheme: " + target.getProtocol());
+            boolean plazaHost = "rphforum.zeabur.app".equalsIgnoreCase(target.getHost());
+            connection = (java.net.HttpURLConnection) target.openConnection();
+            connection.setConnectTimeout(6000);
+            connection.setReadTimeout(30000);
+            connection.setInstanceFollowRedirects(true);
+            connection.setRequestMethod("GET");
+            connection.setRequestProperty("Accept", "*/*");
+            connection.setRequestProperty("User-Agent", "RP-Hub-local");
+            if (plazaHost && token != null && !token.isEmpty())
+                connection.setRequestProperty("Authorization", "Bearer " + token);
+            if (plazaHost) {
+                String cookie = android.webkit.CookieManager.getInstance().getCookie(url);
+                if (cookie != null && !cookie.isEmpty()) connection.setRequestProperty("Cookie", cookie);
+            }
+            int code = connection.getResponseCode();
+            if (code < 200 || code >= 300) throw new IOException("下载失败 HTTP " + code);
+            try (InputStream input = connection.getInputStream();
+                 ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+                byte[] buffer = new byte[32768];
+                int count;
+                while ((count = input.read(buffer)) != -1) {
+                    output.write(buffer, 0, count);
+                    if (output.size() > 32 * 1024 * 1024) throw new IOException("角色卡超过 32 MB");
+                }
+                byte[] bytes = output.toByteArray();
+                return response(new JSONObject().put("base64", Base64.encodeToString(bytes, Base64.NO_WRAP))
+                    .put("bytes", bytes.length), null);
+            }
+        } catch (Exception error) {
+            return response(null, error);
+        } finally {
+            if (connection != null) connection.disconnect();
+        }
+    }
+
+    @JavascriptInterface
+    public String httpGetText(String url) {
+        return requestPlaza(url, "GET", null, null);
+    }
+
+    @JavascriptInterface
+    public String httpGetTextAuth(String url, String token) {
+        return requestPlaza(url, "GET", null, token);
+    }
+
+    @JavascriptInterface
+    public String httpPostJson(String url, String body, String token) {
+        return requestPlaza(url, "POST", body == null ? "" : body, token);
+    }
+
+    @JavascriptInterface
+    public String httpGetBase64(String url, String token) {
+        return requestPlazaFile(url, token);
+    }
+
+    // ── 下载交给后台线程 ──────────────────────────────────────────────
+    // 之前的 httpGetBase64 是同步 JS 接口：网络读 30 s 期间整条 JS 线程被占住，
+    // 界面（连「下载导入中…」）全冻住，看着就是点下去卡死。
+    // 现在拆成 启动 / 轮询 / 分块读，单次调用都只做几十毫秒的活。
+    private static final ConcurrentHashMap<String, PlazaDownload> plazaDownloads = new ConcurrentHashMap<>();
+
+    private static final class PlazaDownload {
+        volatile String state = "running";
+        volatile String error;
+        volatile long received;
+        volatile long total;
+        volatile File file;
+    }
+
+    @JavascriptInterface
+    public String startPlazaDownload(final String url, final String token, final String key) {
+        try {
+            if (key == null || !key.matches("[\\w-]{1,64}")) throw new IOException("下载标识无效");
+            final java.net.URL target = new java.net.URL(url);
+            if (!"https".equalsIgnoreCase(target.getProtocol()))
+                throw new IOException("Blocked scheme: " + target.getProtocol());
+            final boolean plazaHost = "rphforum.zeabur.app".equalsIgnoreCase(target.getHost());
+            File dir = new File(context.getCacheDir(), "plaza-download");
+            if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("缓存目录不可用");
+            final File out = new File(dir, key + ".png");
+            final PlazaDownload task = new PlazaDownload();
+            task.file = out;
+            plazaDownloads.put(key, task);
+            Thread worker = new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    java.net.HttpURLConnection connection = null;
+                    try {
+                        connection = (java.net.HttpURLConnection) target.openConnection();
+                        connection.setConnectTimeout(8000);
+                        connection.setReadTimeout(30000);
+                        connection.setInstanceFollowRedirects(true);
+                        connection.setRequestMethod("GET");
+                        connection.setRequestProperty("Accept", "*/*");
+                        connection.setRequestProperty("User-Agent", "RP-Hub-local");
+                        if (plazaHost && token != null && !token.isEmpty())
+                            connection.setRequestProperty("Authorization", "Bearer " + token);
+                        if (plazaHost) {
+                            String cookie = android.webkit.CookieManager.getInstance().getCookie(url);
+                            if (cookie != null && !cookie.isEmpty())
+                                connection.setRequestProperty("Cookie", cookie);
+                        }
+                        int code = connection.getResponseCode();
+                        if (code < 200 || code >= 300) throw new IOException("下载失败 HTTP " + code);
+                        task.total = connection.getContentLength();
+                        long written = 0;
+                        try (InputStream input = connection.getInputStream();
+                             FileOutputStream output = new FileOutputStream(out)) {
+                            byte[] buffer = new byte[32768];
+                            int count;
+                            while ((count = input.read(buffer)) != -1) {
+                                output.write(buffer, 0, count);
+                                written += count;
+                                task.received = written;
+                                if (written > 32L * 1024 * 1024) throw new IOException("角色卡超过 32 MB");
+                            }
+                        }
+                        task.total = written;
+                        task.state = "done";
+                    } catch (Exception error) {
+                        task.error = error.getMessage() == null ? "下载失败" : error.getMessage();
+                        task.state = "failed";
+                        try { if (out.exists()) out.delete(); } catch (Exception ignored) { }
+                    } finally {
+                        if (connection != null) connection.disconnect();
+                    }
+                }
+            }, "plaza-download");
+            worker.setDaemon(true);
+            worker.start();
+            return response(true, null);
+        } catch (Exception error) {
+            return response(null, error);
+        }
+    }
+
+    @JavascriptInterface
+    public String pollPlazaDownload(String key) {
+        try {
+            PlazaDownload task = plazaDownloads.get(key);
+            if (task == null) return response(new JSONObject().put("state", "missing"), null);
+            JSONObject value = new JSONObject().put("state", task.state)
+                .put("received", task.received)
+                .put("total", task.total);
+            if ("failed".equals(task.state))
+                value.put("error", task.error == null ? "下载失败" : task.error);
+            return response(value, null);
+        } catch (Exception error) {
+            return response(null, error);
+        }
+    }
+
+    /** 分块读：单次最多 1 MB，避免一次性 20 MB 的 base64 把 JS 线程按住。 */
+    @JavascriptInterface
+    public String readPlazaDownloadChunk(String key, int offset, int length) {
+        java.io.RandomAccessFile handle = null;
+        try {
+            PlazaDownload task = plazaDownloads.get(key);
+            if (task == null || task.file == null || !task.file.isFile())
+                throw new IOException("下载文件不存在");
+            long size = task.file.length();
+            int start = Math.max(0, offset);
+            if (start >= size) throw new IOException("已读到文件末尾");
+            int want = Math.max(1, Math.min(length, 1024 * 1024));
+            byte[] buffer = new byte[(int) Math.min(want, size - start)];
+            handle = new java.io.RandomAccessFile(task.file, "r");
+            handle.seek(start);
+            handle.readFully(buffer);
+            JSONObject value = new JSONObject()
+                .put("base64", Base64.encodeToString(buffer, Base64.NO_WRAP))
+                .put("bytes", buffer.length)
+                .put("size", size);
+            return response(value, null);
+        } catch (Exception error) {
+            return response(null, error);
+        } finally {
+            if (handle != null) { try { handle.close(); } catch (Exception ignored) { } }
+        }
+    }
+
+    @JavascriptInterface
+    public String releasePlazaDownload(String key) {
+        PlazaDownload task = plazaDownloads.remove(key);
+        if (task != null && task.file != null) {
+            try { task.file.delete(); } catch (Exception ignored) { }
+        }
+        return response(true, null);
+    }
+
     @JavascriptInterface
     public String downloadDirectory() {
         return DownloadFiles.directory(DownloadFiles.BACKUPS);

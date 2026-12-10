@@ -1,4 +1,4 @@
-﻿param([string]$Version = '2.9.166-S')
+﻿param([string]$Version = '2.9.209')
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent $PSScriptRoot
 Set-Location -LiteralPath $projectRoot
@@ -20,7 +20,8 @@ if (!(Test-Path -LiteralPath $configPath)) {
     $password = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(24))
     @{ password = $password; alias = 'rplocal' } | ConvertTo-Json | Set-Content -LiteralPath $configPath -Encoding utf8
 }
-$signing = Get-Content -LiteralPath $configPath -Raw | ConvertFrom-Json
+# PS 5.1 默认按 ANSI 读，签名备注里的中文会把 JSON 读坏（ConvertFrom-Json 报无效字符）。
+$signing = Get-Content -LiteralPath $configPath -Raw -Encoding UTF8 | ConvertFrom-Json
 $env:RP_LOCAL_KEY_PASSWORD = $signing.password
 $keystore = Join-Path $signingDir 'rplocal.p12'
 if (!(Test-Path -LiteralPath $keystore)) {
@@ -51,10 +52,19 @@ if ($LASTEXITCODE -ne 0) { throw 'APK build failed.' }
 # 现改用 finalize-apk.py：apktool 条目按原始字节搬运，只追加 classes2.dex，与 2.9.043 同构。
 & python "$PSScriptRoot\finalize-apk.py" $unsigned "$buildAlias\.tools\native-dex\classes.dex" $unsigned
 if ($LASTEXITCODE -ne 0) { throw 'APK finalize failed.' }
-& $javaExe '-Dfile.encoding=UTF-8' -jar "$buildAlias\.tools\signer.jar" --apks $unsigned --ks $keystore --ksAlias $signing.alias --ksPass $signing.password --ksKeyPass $signing.password --overwrite
+# [2.9.203] apktool + finalize 的产物没有 4 字节对齐，Android 11+ 直接装不上（MIUI 报安装失败 -124
+# 「与系统不兼容」）。对齐必须放在签名之前：v2/v3 签名覆盖条目偏移，签完再对齐就验不过。
+$zipalign = (Get-ChildItem "$buildAlias\.tools\build-tools-r34" -Recurse -Filter 'zipalign.exe' | Select-Object -First 1).FullName
+if (-not $zipalign) { throw 'zipalign is missing.' }
+$aligned = Join-Path $buildAlias ".tools\rp-local-$Version-aligned.apk"
+& $zipalign -f -p 4 $unsigned $aligned
+if ($LASTEXITCODE -ne 0) { throw 'APK alignment failed.' }
+# [2.9.203] .tools\signer.jar 是新版 apksigner（子命令式）：旧的 `--apks/--ksAlias/--overwrite`
+# 写法直接报 Unsupported command: --apks，改成 `sign --ks --ks-key-alias`，原地签名。
+& $javaExe '-Dfile.encoding=UTF-8' -jar "$buildAlias\.tools\signer.jar" sign --ks $keystore --ks-key-alias $signing.alias --ks-pass "pass:$($signing.password)" --key-pass "pass:$($signing.password)" $aligned
 if ($LASTEXITCODE -ne 0) { throw 'APK signing failed.' }
 $final = Join-Path $projectRoot "dist\RP-local-$Version.apk"
-Copy-Item -LiteralPath $unsigned -Destination $final -Force
+Copy-Item -LiteralPath $aligned -Destination $final -Force
 $hash = (Get-FileHash -LiteralPath $final -Algorithm SHA256).Hash.ToLowerInvariant()
 "$hash  RP-local-$Version.apk" | Set-Content -LiteralPath "$projectRoot\dist\SHA256SUMS-$Version.txt" -Encoding ascii
 Remove-Item Env:\RP_LOCAL_KEY_PASSWORD

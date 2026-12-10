@@ -738,13 +738,13 @@
                     </div>
                 </div>
 
-                <character-deck ref="characterDeck" v-if="filteredCharacters.length" v-show="useCharacterDeck" :visible="currentView === 'characters' &amp;&amp; useCharacterDeck" :items="filteredCharacters" :active-id="currentCharacter?.uuid" :loading-index="switchingCharacterIndex" :world-info-count="getCharacterWICount" :regex-count="getCharacterRegexCount" @select="selectCharacter" @edit="editCharacter" @export-card="openCharacterExportModal" @toggle-favorite="toggleCharacterFavorite" @delete-card="deleteCharacter">
+                <character-deck ref="characterDeck" v-if="filteredCharacters.length" v-show="useCharacterDeck" :visible="currentView === 'characters' &amp;&amp; useCharacterDeck" :items="filteredCharacters" :active-id="currentCharacter?.uuid" :loading-index="switchingCharacterIndex" :world-info-count="getCharacterWICount" :regex-count="getCharacterRegexCount" @select="selectCharacter" @edit="editCharacter" @export-card="openCharacterExportModal" @toggle-favorite="toggleCharacterFavorite" @delete-card="deleteCharacter" @check-updates="openCardUpdateCheck">
                 </character-deck>
 
                 <div v-if="!useCharacterDeck" :class="isDesktopCharacterLayout
                     ? 'grid md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6'
                     : 'grid grid-cols-2 gap-4'">
-                    <character-card v-for="char in displayedCharacters" :key="(isDesktopCharacterLayout ? 'desktop-' : 'mobile-') + char.uuid" :mobile="!isDesktopCharacterLayout" :char="char" :active="currentCharacter?.uuid === char.uuid" :loading="switchingCharacterIndex === char.originalIndex" :batch-mode="isBatchDeleteMode" :selected="selectedCharacterIndices.has(char.originalIndex)" :favorite="isCharacterFavorite(char)" :world-info-count="char.worldInfoCount" :regex-count="char.regexCount" @select="isBatchDeleteMode ? toggleCharacterSelection(char.originalIndex) : selectCharacter(char.originalIndex)" @edit="editCharacter(char.originalIndex)" @export-card="openCharacterExportModal(char.originalIndex)" @toggle-favorite="toggleCharacterFavorite(char.originalIndex)" @delete-card="deleteCharacter(char.originalIndex)">
+                    <character-card v-for="char in displayedCharacters" :key="(isDesktopCharacterLayout ? 'desktop-' : 'mobile-') + char.uuid" :mobile="!isDesktopCharacterLayout" :char="char" :active="currentCharacter?.uuid === char.uuid" :loading="switchingCharacterIndex === char.originalIndex" :batch-mode="isBatchDeleteMode" :selected="selectedCharacterIndices.has(char.originalIndex)" :favorite="isCharacterFavorite(char)" :world-info-count="char.worldInfoCount" :regex-count="char.regexCount" @select="isBatchDeleteMode ? toggleCharacterSelection(char.originalIndex) : selectCharacter(char.originalIndex)" @edit="editCharacter(char.originalIndex)" @export-card="openCharacterExportModal(char.originalIndex)" @toggle-favorite="toggleCharacterFavorite(char.originalIndex)" @delete-card="deleteCharacter(char.originalIndex)" @check-updates="openCardUpdateCheck(char.originalIndex)">
                     </character-card>
                 </div>
 
@@ -3357,6 +3357,23 @@
         <export-selection-modal :show="showExportModal" :items="exportItems" :selected="selectedExportIndices" @close="showExportModal = false" @select-all="selectAllExportItems" @deselect-all="deselectAllExportItems" @toggle="toggleExportSelection" @confirm="confirmExport"></export-selection-modal>
 
         <character-export-modal :show="showCharacterExportModal" @close="showCharacterExportModal = false" @export="confirmCharacterExport"></character-export-modal>
+        <version-migrate-modal :show="showVersionMigrateModal"
+            :source-name="migrateSourceCard ? (migrateSourceCard.name || migrateSourceCard.importedName || '旧版角色卡') : ''"
+            :candidates="migrateCandidates" :all-cards="migrateAllCards" :target-stats="migrateTargetStats"
+            :check-state="migrateCheckState" :mode="migrateModalMode"
+            @switch-mode="switchMigrateMode"
+            :imported-at="migrateSourceCard ? (Number(migrateSourceCard.createdAt) || 0) : 0"
+            :auth="migratePlazaAuth" :login-state="migratePlazaLogin" :download-state="migrateDownloadState"
+            :auto-migrate="migrateAutoMigrate"
+            @login="plazaLogin" @logout="plazaLogout" @download="downloadPlazaCard"
+            @update:auto-migrate="migrateAutoMigrate = $event"
+            :target-uuid="migrateTargetUuid" :strategy="migrateStrategy"
+            :keep-old="migrateKeepOld" :busy="migrateBusy" :report="migrateReport"
+            @update:target-uuid="migrateTargetUuid = $event" @update:strategy="migrateStrategy = $event"
+            @update:keep-old="migrateKeepOld = $event"
+            @check-updates="checkMigrationUpdates" @open-update="openMigrationUpdate"
+            @close="closeVersionMigration" @confirm="runVersionMigration">
+        </version-migrate-modal>
 
         <world-info-editor-modal :show="showWorldInfoEditor" :entry="editingWorldInfo.data" :editing="editingWorldInfo.id !== undefined" :keys-text="worldInfoKeysText" :scope-options="scopeOptions" :position-options="worldInfoPositionOptions" @close="showWorldInfoEditor = false" @save="saveWorldInfo" @update-field="editingWorldInfo.data[$event.field] = $event.value" @update-keys="updateEditingWorldInfoKeys"></world-info-editor-modal>
 

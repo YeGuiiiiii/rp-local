@@ -11,6 +11,7 @@ const {
     ArtistPreviewModal,
     AutoImageGenModal,
     CharacterExportModal,
+    VersionMigrateModal,
     CharacterEditorModal,
     CharacterCard,
     CharacterDeck,
@@ -1472,14 +1473,7 @@ const app = createApp({
                 }
                 squareImportPending = true;
                 try {
-                    if (!(buffer instanceof ArrayBuffer) || !buffer.byteLength || buffer.byteLength > 100 * 1024 * 1024) {
-                        throw new Error('角色卡文件无效或超过 100 MB');
-                    }
-                    const { data } = cardUtils.parsePngCharacterData(buffer);
-                    const source = data?.data || data;
-                    if (!source || typeof source.name !== 'string' || !source.name.trim()) throw new Error('角色卡缺少有效名称');
-                    const avatar = await cardUtils.blobToDataUrl(new Blob([buffer], { type: 'image/png' }));
-                    const char = await importCharacterData(data, avatar, { activate: false });
+                    const char = await importSquareCardBuffer(buffer);
                     try {
                         const index = characters.value.findIndex(item => item.uuid === char.uuid);
                         if (!await selectCharacter(index, false, { silent: true })) throw new Error('切换未完成');
@@ -7920,6 +7914,24 @@ const app = createApp({
 
         // Character Export Modal State
         const showCharacterExportModal = ref(false);
+        // [2.9.199] 版本迁移：旧卡 → 新版卡，搬聊天/分支/记忆/变量/图库。
+        const showVersionMigrateModal = ref(false);
+        const migrateSourceIndex = ref(null);
+        const migrateTargetUuid = ref('');
+        const migrateCandidates = ref([]);
+        const migrateStrategy = ref('overwrite');
+        const migrateKeepOld = ref(true);
+        const migrateBusy = ref(false);
+        const migrateReport = ref(null);
+        const migrateModalMode = ref('migrate');
+        // [2.9.203] 自动匹配不到时手动挑目标卡；顺手查一遍广场有没有新版。
+        const migrateAllCards = ref([]);
+        const migrateTargetStats = ref({});
+        const migrateCheckState = ref({ busy: false, done: false, error: '', items: [], query: '' });
+        const migrateSourceCard = computed(() => {
+            const index = migrateSourceIndex.value;
+            return index === null ? null : (characters.value[index] || null);
+        });
         const characterToExportIndex = ref(null);
 
         const openCharacterExportModal = (index) => {
@@ -7930,7 +7942,10 @@ const app = createApp({
         const confirmCharacterExport = (type) => {
             showCharacterExportModal.value = false;
             if (characterToExportIndex.value !== null) {
-                if (type === 'json') {
+                if (type === 'migrate') {
+                    // 迁移需要旧卡 index，先同步接管再清空 characterToExportIndex。
+                    openVersionMigration(characterToExportIndex.value);
+                } else if (type === 'json') {
                     exportCharacterJson(characterToExportIndex.value);
                 } else if (type === 'chat') {
                     // [RP-Hub 2.8.43] 先选导出内容再导出。index 必须在清空前取出，
@@ -7941,6 +7956,898 @@ const app = createApp({
                     exportCharacterPng(characterToExportIndex.value);
                 }
                 characterToExportIndex.value = null;
+            }
+        };
+
+        // ── [2.9.199] 版本迁移 ────────────────────────────────────────────
+        // 痛点：卡从 v1 升到 v2 后 uuid 会重新生成，聊天/记忆按 uuid 存、图库按
+        // storageFolder 存，新卡都是空的。这里只做本机搬运，不改卡内容本身。
+        const MIGRATE_VERSION_SUFFIX = /(?:^|[-_\s])(?:v|ver\.?)?\d+(?:\.\d+){1,3}(?:\s*版)?$/i;
+
+        const normalizeMigrateName = (value) => {
+            let name = String(value || '').normalize('NFC').trim();
+            name = name.replace(/[（(]\s*(?:重置版|重制版|新版|旧版|复制版|副本|修订版|更新版)\s*[)）]/g, ' ');
+            name = name.replace(/[（(]\s*\d{1,3}\s*[)）]\s*$/g, ' ');
+            name = name.replace(/[（(]\s*\d{1,3}\s*[)）]/g, ' ');
+            for (let i = 0; i < 3; i += 1) {
+                const next = name.replace(MIGRATE_VERSION_SUFFIX, '').trim();
+                if (next === name) break;
+                name = next;
+            }
+            return name.replace(/[\s\-_·•—]+/g, '').toLowerCase();
+        };
+
+        const migrateSimilarity = (left, right) => {
+            if (!left || !right) return 0;
+            if (left === right) return 1;
+            if (left.includes(right) || right.includes(left)) return 0.74;
+            const rows = left.length + 1;
+            const cols = right.length + 1;
+            let prev = new Array(cols);
+            let next = new Array(cols);
+            for (let j = 0; j < cols; j += 1) prev[j] = j;
+            for (let i = 1; i < rows; i += 1) {
+                next[0] = i;
+                for (let j = 1; j < cols; j += 1) {
+                    const cost = left[i - 1] === right[j - 1] ? 0 : 1;
+                    next[j] = Math.min(prev[j] + 1, next[j - 1] + 1, prev[j - 1] + cost);
+                }
+                const swap = prev; prev = next; next = swap;
+            }
+            const distance = prev[cols - 1];
+            return 1 - distance / Math.max(left.length, right.length);
+        };
+
+        const readMigrateCardStats = async (card) => {
+            let branches = 0;
+            let messages = 0;
+            let memories = 0;
+            try {
+                const saved = await getScopedStoredValue('branches', card.uuid);
+                const list = normalizeStoryBranches(card, saved);
+                branches = list.length;
+                for (const branch of list) {
+                    const scopeId = getStoryBranchScopeId(card.uuid, branch.id);
+                    const chat = await getScopedStoredValue('chat', scopeId);
+                    if (Array.isArray(chat)) messages += chat.length;
+                    const entries = await getScopedStoredValue('classic_memories', scopeId);
+                    if (Array.isArray(entries)) memories += entries.length;
+                }
+            } catch (error) {
+                console.warn('[迁移] 读取候选卡统计失败:', card?.name, error);
+            }
+            let images = 0;
+            try {
+                const folder = card.storageFolder || window.RPLocalStore?.safeName?.(card.importedName || card.name) || '';
+                images = window.RPLocalStore?.listImageNames ? window.RPLocalStore.listImageNames(folder).length : 0;
+            } catch (error) {
+                images = 0;
+            }
+            return { branches, messages, memories, images };
+        };
+
+        const collectMigrationCandidates = async (sourceIndex) => {
+            const source = characters.value[sourceIndex];
+            if (!source) return [];
+            const sourceName = normalizeMigrateName(source.name || source.importedName);
+            const sourceOpening = String(source.first_mes || '').slice(0, 200);
+            const scored = [];
+            characters.value.forEach((card, index) => {
+                if (index === sourceIndex || !card || !card.uuid || card.uuid === source.uuid) return;
+                const name = normalizeMigrateName(card.name || card.importedName);
+                const sameOpening = !!sourceOpening && String(card.first_mes || '').slice(0, 200) === sourceOpening;
+                const score = Math.max(migrateSimilarity(sourceName, name), sameOpening ? 0.9 : 0);
+                if (score >= 0.45) scored.push({ card, index, score, sameOpening });
+            });
+            scored.sort((a, b) => b.score - a.score || (Number(b.card.createdAt) || 0) - (Number(a.card.createdAt) || 0));
+            const rows = [];
+            for (const item of scored.slice(0, 6)) {
+                const stats = await readMigrateCardStats(item.card);
+                rows.push({
+                    uuid: item.card.uuid,
+                    index: item.index,
+                    name: item.card.name || item.card.importedName || '未命名角色卡',
+                    score: Math.round(item.score * 100),
+                    sameOpening: item.sameOpening,
+                    createdAt: Number(item.card.createdAt) || 0,
+                    ...stats
+                });
+            }
+            return rows;
+        };
+
+        // mode：'migrate' 只显示迁移本身；'update' 只显示广场检查更新与下载。
+        const openVersionMigration = async (index, mode = 'migrate') => {
+            const source = characters.value[index];
+            if (!source) return;
+            migrateSourceIndex.value = index;
+            migrateModalMode.value = mode === 'update' ? 'update' : 'migrate';
+            migrateTargetUuid.value = '';
+            migrateCandidates.value = [];
+            migrateReport.value = null;
+            migrateStrategy.value = 'overwrite';
+            migrateKeepOld.value = true;
+            migrateBusy.value = true;
+            showVersionMigrateModal.value = true;
+            migrateCheckState.value = { busy: false, done: false, error: '', items: [], query: '' };
+            if (migrateModalMode.value === 'update') {
+                // 更新视图不需要候选卡列表，省掉一次全库扫描。
+                migrateBusy.value = false;
+                return;
+            }
+            migrateTargetStats.value = {};
+            migrateAllCards.value = characters.value
+                .map((card, index) => ({
+                    uuid: card?.uuid || '',
+                    index,
+                    name: card?.name || card?.importedName || '未命名角色卡',
+                    createdAt: Number(card?.createdAt) || 0
+                }))
+                .filter(row => row.uuid && row.uuid !== source.uuid)
+                .sort((left, right) => right.createdAt - left.createdAt);
+            try {
+                const rows = await collectMigrationCandidates(index);
+                migrateCandidates.value = rows;
+                if (rows.length) migrateTargetUuid.value = rows[0].uuid;
+                else showToast('没有找到名字相近的角色卡', 'warning', 2500);
+            } catch (error) {
+                console.error('[迁移] 扫描候选失败:', error);
+                showToast('扫描候选角色卡失败：' + (error?.message || error), 'error');
+            } finally {
+                migrateBusy.value = false;
+            }
+        };
+
+        const closeVersionMigration = () => {
+            if (migrateBusy.value) return;
+            showVersionMigrateModal.value = false;
+            migrateSourceIndex.value = null;
+            migrateTargetUuid.value = '';
+            migrateCandidates.value = [];
+            migrateReport.value = null;
+            migrateAllCards.value = [];
+            migrateTargetStats.value = {};
+            migrateCheckState.value = { busy: false, done: false, error: '', items: [], query: '' };
+        };
+
+        // ── [2.9.203] 迁移辅助：手动选目标卡 + 去广场查更新 ────────────────
+        // 广场页面本身就是 App 里的一个 WebView 页面，卡片列表读的是公开接口
+        // /api/cards?q=…&search_scope=work。这里只用来「看看有没有新版」，
+        // 不下卡也不改任何本地数据。
+        const PLAZA_API_ORIGIN = 'https://rphforum.zeabur.app';
+        // 卡名尾巴的版本号常贴着中文（奴隶少女希尔薇v2.5），MIGRATE_VERSION_SUFFIX
+        // 要求前面是分隔符，剥不掉，这里单独用一条宽松规则：v2.5 / 2.5 / 2 版 都算。
+        const MIGRATE_NAME_TAIL_VERSION = /(?:[\s\-_·]*[vV]\d+(?:\.\d+){0,3}|[\s\-_·]*\d+(?:\.\d+){1,3}|[\s\-_·]*\d+\s*版)\s*$/i;
+
+        // 只能从卡名尾巴取版本号（奴隶少女希尔薇v2.5 → 2.5），卡本身没有版本字段。
+        const readCardNameVersion = (name) => {
+            const hit = String(name || '').match(/[vV]?(\d+(?:\.\d+){1,3})(?:\s*版)?\s*$/);
+            return hit ? hit[1] : '';
+        };
+
+        const compareCardVersion = (left, right) => {
+            const a = String(left).split('.').map(Number);
+            const b = String(right).split('.').map(Number);
+            const size = Math.max(a.length, b.length);
+            for (let i = 0; i < size; i += 1) {
+                const diff = (a[i] || 0) - (b[i] || 0);
+                if (diff) return diff > 0 ? 1 : -1;
+            }
+            return 0;
+        };
+
+        // 手动选中的卡不在候选统计里，选中后补读一次；uuid 变了就作废。
+        const loadMigrateTargetStats = async (uuid) => {
+            if (!uuid || migrateTargetStats.value[uuid]) return;
+            if (migrateCandidates.value.some(item => item.uuid === uuid)) return;
+            const card = characters.value.find(item => item.uuid === uuid);
+            if (!card) return;
+            const stats = await readMigrateCardStats(card);
+            if (migrateTargetUuid.value !== uuid) return;
+            migrateTargetStats.value = { ...migrateTargetStats.value, [uuid]: stats };
+        };
+        watch(migrateTargetUuid, uuid => { void loadMigrateTargetStats(uuid); });
+
+        const PLAZA_LINK_KEY = 'rphub-plaza-link-v1';
+
+        const readPlazaPayload = (body) => (Array.isArray(body)
+            ? body
+            : (Array.isArray(body?.items) ? body.items : []));
+
+        // 同名卡靠不住：广场上「奴隶少女希尔薇」有两个作者各发一份。这里记住用户
+        // 上次点开的是哪一个（按归一名 → 卡 id），下次检查时把它置顶。
+        const readPlazaLinks = () => {
+            try {
+                const parsed = JSON.parse(localStorage.getItem(PLAZA_LINK_KEY) || '{}');
+                return parsed && typeof parsed === 'object' ? parsed : {};
+            } catch (_) {
+                return {};
+            }
+        };
+
+        const rememberPlazaLink = (key, item) => {
+            if (!key || !item?.id) return;
+            try {
+                const links = readPlazaLinks();
+                links[key] = { id: item.id, name: item.name, author: item.author || '', at: Date.now() };
+                const keys = Object.keys(links);
+                if (keys.length > 40) {
+                    keys.sort((left, right) => (links[left]?.at || 0) - (links[right]?.at || 0))
+                        .slice(0, keys.length - 40)
+                        .forEach(old => { delete links[old]; });
+                }
+                localStorage.setItem(PLAZA_LINK_KEY, JSON.stringify(links));
+            } catch (_) {
+                // 记不住只是下次还得再认一遍，不影响搜索
+            }
+        };
+
+        // ── 广场账号 ──────────────────────────────────────────────────────
+        // 下载接口要登录（401「请先登录后再操作」），R18 卡也只对登录用户可见。
+        // 令牌只存在本机 localStorage，密码不落盘；请求由原生按 Bearer 头发出去。
+        const PLAZA_AUTH_KEY = 'rphub-plaza-auth-v1';
+
+        const readPlazaAuth = () => {
+            try {
+                const parsed = JSON.parse(localStorage.getItem(PLAZA_AUTH_KEY) || 'null');
+                return parsed && parsed.token ? parsed : null;
+            } catch (_) {
+                return null;
+            }
+        };
+
+        const migratePlazaAuth = ref(readPlazaAuth());
+        const migratePlazaLogin = ref({ busy: false, error: '', open: false });
+        const migrateDownloadState = ref({ busy: false, id: '', error: '', progress: 0 });
+        const migrateAutoMigrate = ref(true);
+
+        // App 页面从 file:// 加载，WebView 里直接 fetch 广场会被 CORS 拦（接口不返
+        // Access-Control-Allow-Origin），真机实测报 Failed to fetch。Android 侧统一走
+        // RPLocalFiles 的原生请求；桌面调试环境没有这个桥才退回 fetch。
+        const plazaJson = (path, options = {}) => {
+            const { method = 'GET', body = '' } = options;
+            const url = PLAZA_API_ORIGIN + path;
+            const token = migratePlazaAuth.value?.token || '';
+            const bridge = window.RPLocalFiles;
+            if (typeof bridge?.httpPostJson === 'function') {
+                const raw = method === 'POST'
+                    ? bridge.httpPostJson(url, body, token)
+                    : (typeof bridge.httpGetTextAuth === 'function'
+                        ? bridge.httpGetTextAuth(url, token)
+                        : bridge.httpGetText(url));
+                const result = JSON.parse(raw || '{}');
+                if (!result?.ok) throw new Error(result?.error || '原生请求失败');
+                const parsed = JSON.parse(result.value || 'null');
+                return parsed ?? {};
+            }
+            const headers = token ? { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' } : {};
+            return fetch(url, {
+                method,
+                headers,
+                body: method === 'POST' ? body : undefined,
+                credentials: 'omit',
+                cache: 'no-store'
+            }).then(async response => {
+                const text = await response.text();
+                if (!response.ok) {
+                    let message = text;
+                    try { message = JSON.parse(text)?.error || text; } catch (_) {}
+                    throw new Error(message || ('HTTP ' + response.status));
+                }
+                return text ? JSON.parse(text) : {};
+            });
+        };
+
+        const plazaAbsoluteUrl = (url) => {
+            // 广场回的 download_url 可能是相对路径（/api/cards/<id>/...），
+            // 直接丢给原生会判成「Blocked host」，这里按接口来源补全。
+            try {
+                return new URL(String(url || ''), PLAZA_API_ORIGIN + '/').toString();
+            } catch (_) {
+                return String(url || '');
+            }
+        };
+
+        // 下载走「后台线程 + 轮询 + 分块读」：同步接口会把整条 JS 线程按住几十秒，
+        // 界面连「下载中」都画不出来，表现就是点下去卡死。
+        const plazaBinary = async (url, onProgress) => {
+            const token = migratePlazaAuth.value?.token || '';
+            const target = plazaAbsoluteUrl(url);
+            const bridge = window.RPLocalFiles;
+            if (typeof bridge?.startPlazaDownload === 'function') {
+                const key = 'dl-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
+                const started = JSON.parse(bridge.startPlazaDownload(target, token, key) || '{}');
+                if (!started?.ok) throw new Error(started?.error || '无法开始下载');
+                let size = 0;
+                const deadline = Date.now() + 120000;
+                while (Date.now() < deadline) {
+                    await new Promise(resolve => setTimeout(resolve, 150));
+                    const status = JSON.parse(bridge.pollPlazaDownload(key) || '{}');
+                    if (!status?.ok) throw new Error(status?.error || '下载状态读取失败');
+                    const value = status.value || {};
+                    if (value.state === 'failed') throw new Error(value.error || '下载失败');
+                    if (value.state === 'missing') throw new Error('下载任务已失效');
+                    if (typeof onProgress === 'function' && value.total) {
+                        onProgress(Math.min(99, Math.round((Number(value.received) || 0) / Number(value.total) * 100)));
+                    }
+                    if (value.state === 'done') {
+                        size = Number(value.total) || Number(value.received) || 0;
+                        break;
+                    }
+                }
+                if (!size) throw new Error('下载超时或文件为空');
+                const buffer = new Uint8Array(size);
+                let offset = 0;
+                while (offset < size) {
+                    const chunk = JSON.parse(bridge.readPlazaDownloadChunk(key, offset, 1024 * 1024) || '{}');
+                    if (!chunk?.ok) throw new Error(chunk?.error || '读取下载文件失败');
+                    const binary = atob(chunk.value?.base64 || '');
+                    if (!binary.length) break;
+                    for (let i = 0; i < binary.length; i += 1) buffer[offset + i] = binary.charCodeAt(i);
+                    offset += binary.length;
+                    if (typeof onProgress === 'function') {
+                        onProgress(Math.min(99, Math.round(offset / size * 100)));
+                    }
+                    await new Promise(resolve => setTimeout(resolve, 0));
+                }
+                if (typeof bridge.releasePlazaDownload === 'function') bridge.releasePlazaDownload(key);
+                return buffer.buffer;
+            }
+            const response = await fetch(target, {
+                headers: token ? { Authorization: 'Bearer ' + token } : {},
+                credentials: 'omit',
+                cache: 'no-store'
+            });
+            if (!response.ok) throw new Error('下载失败 HTTP ' + response.status);
+            return response.arrayBuffer();
+        };
+
+        const plazaLogin = async ({ username, password }) => {
+            if (migratePlazaLogin.value.busy) return;
+            migratePlazaLogin.value = { busy: true, error: '', open: true };
+            try {
+                const data = await plazaJson('/api/user/login', {
+                    method: 'POST',
+                    body: JSON.stringify({ username, password })
+                });
+                if (!data?.token) throw new Error('登录返回里没有令牌');
+                const auth = {
+                    token: data.token,
+                    username: data.user?.username || username,
+                    userId: data.user?.id || null,
+                    at: Date.now()
+                };
+                migratePlazaAuth.value = auth;
+                try { localStorage.setItem(PLAZA_AUTH_KEY, JSON.stringify(auth)); } catch (_) {}
+                migratePlazaLogin.value = { busy: false, error: '', open: false };
+                showToast('已登录广场：' + auth.username, 'success', 2500);
+                void checkMigrationUpdates();
+            } catch (error) {
+                migratePlazaLogin.value = { busy: false, error: error?.message || '登录失败', open: true };
+            }
+        };
+
+        const plazaLogout = () => {
+            migratePlazaAuth.value = null;
+            try { localStorage.removeItem(PLAZA_AUTH_KEY); } catch (_) {}
+            showToast('已退出广场账号', 'info', 2000);
+        };
+
+        const searchPlazaCards = async (query, offset = 0) => {
+            const params = new URLSearchParams({
+                q: query,
+                search_scope: 'work',
+                zone: 'reviewed',
+                sort: 'latest',
+                limit: '40',
+                offset: String(offset)
+            });
+            const data = await plazaJson('/api/cards?' + params.toString());
+            return readPlazaPayload(data);
+        };
+
+        const checkMigrationUpdates = async (customQuery) => {
+            const source = migrateSourceCard.value;
+            if (!source || migrateCheckState.value.busy) return;
+            const baseName = String(source.name || source.importedName || '').trim();
+            if (!baseName) {
+                showToast('这张卡没有名字，无法搜索', 'warning');
+                return;
+            }
+            const fallbackQuery = baseName.replace(MIGRATE_NAME_TAIL_VERSION, '').trim() || baseName;
+            let query = String(customQuery || '').trim() || fallbackQuery;
+            migrateCheckState.value = { busy: true, done: false, error: '', items: [], query, poolSize: 0 };
+            try {
+                // 原生取数是同步阻塞，先让这一帧把「正在广场搜索…」画出来。
+                await new Promise(resolve => setTimeout(resolve, 60));
+                // 广场的 q 是全文模糊匹配（名字、简介、备注都算），噪声会吃掉前几十条，
+                // 所以一次拿 40 条，装满就再补一页，再由本地按名字相似度筛。
+                let pool = await searchPlazaCards(query, 0);
+                if (pool.length >= 40) {
+                    try {
+                        const more = await searchPlazaCards(query, 40);
+                        if (more.length) pool = pool.concat(more);
+                    } catch (error) {
+                        console.warn('[迁移] 广场第二页读取失败:', error);
+                    }
+                }
+                if (!pool.length && query !== fallbackQuery) {
+                    query = fallbackQuery;
+                    pool = await searchPlazaCards(query, 0);
+                }
+                const localVersion = readCardNameVersion(baseName);
+                // 本地卡名带版本号时，再用带版本的原名补搜一遍：广场上按 v3.1 命名的那张，
+                // 用去掉版本号的词不一定排得上来。
+                if (localVersion && baseName !== query) {
+                    try {
+                        const versioned = await searchPlazaCards(baseName, 0);
+                        const known = new Set(pool.map(card => String(card?.id || '')));
+                        versioned.forEach(card => {
+                            const id = String(card?.id || '');
+                            if (id && !known.has(id)) {
+                                known.add(id);
+                                pool.push(card);
+                            }
+                        });
+                    } catch (error) {
+                        console.warn('[迁移] 带版本号补搜失败:', error);
+                    }
+                }
+                const localKey = normalizeMigrateName(baseName);
+                const importedAt = Number(source.createdAt) || 0;
+                const linked = readPlazaLinks()[localKey] || null;
+                const seen = new Set();
+                const counts = new Map();
+                const rows = [];
+                for (const card of pool) {
+                    const id = String(card?.id || '');
+                    if (!id || seen.has(id)) continue;
+                    seen.add(id);
+                    const name = String(card?.name || '未命名角色卡');
+                    const norm = normalizeMigrateName(name);
+                    const score = migrateSimilarity(localKey, norm);
+                    // 名字对不上的直接丢：全文匹配会把简介里提过一句的卡也算进来。
+                    if (score < 0.5) continue;
+                    // 同名计数按「完整卡名」分组：v3.1 与不带版本号的同名卡不是同一张，
+                    // 并成一组就分不出谁是谁了。
+                    const nameKey = name.trim().toLowerCase();
+                    counts.set(nameKey, (counts.get(nameKey) || 0) + 1);
+                    const remoteVersion = readCardNameVersion(name);
+                    const updatedAt = Date.parse(card?.updated_at || card?.created_at || '') || 0;
+                    const byTime = !(localVersion && remoteVersion);
+                    let newer = false;
+                    if (!byTime) newer = compareCardVersion(remoteVersion, localVersion) > 0;
+                    else if (importedAt && updatedAt) newer = updatedAt > importedAt;
+                    rows.push({
+                        id,
+                        name,
+                        norm,
+                        nameKey,
+                        score,
+                        version: remoteVersion,
+                        updatedAt,
+                        byTime,
+                        newer,
+                        author: String(card?.uploader_username || ''),
+                        downloads: Number(card?.downloads_count) || 0,
+                        exact: norm === localKey,
+                        pinned: !!linked && linked.id === id
+                    });
+                }
+                rows.forEach(row => { row.sameName = counts.get(row.nameKey) || 1; });
+                rows.sort((left, right) => (Number(right.pinned) - Number(left.pinned))
+                    || (Number(right.exact) - Number(left.exact))
+                    || (Number(right.newer) - Number(left.newer))
+                    || (right.updatedAt - left.updatedAt));
+                migrateCheckState.value = {
+                    busy: false,
+                    done: true,
+                    error: '',
+                    query,
+                    poolSize: pool.length,
+                    items: rows.slice(0, 20)
+                };
+            } catch (error) {
+                console.warn('[迁移] 广场搜索失败:', error);
+                const reason = error?.name === 'AbortError' ? '搜索超时' : (error?.message || '网络不可用');
+                migrateCheckState.value = { busy: false, done: true, error: reason, items: [], query, poolSize: 0 };
+            }
+        };
+
+        // 角色卡右上角那个小图标：只弹「版本更新」，不混迁移界面。
+        const openCardUpdateCheck = async (index) => {
+            const card = characters.value[index];
+            if (!card) return;
+            await openVersionMigration(index, 'update');
+            await checkMigrationUpdates();
+        };
+
+        // 两个视图互切时按需补齐迁移所需的候选卡。
+        const switchMigrateMode = async (mode) => {
+            if (mode === 'update') {
+                migrateModalMode.value = 'update';
+                return;
+            }
+            migrateModalMode.value = 'migrate';
+            if (migrateCandidates.value.length || migrateSourceIndex.value === null || migrateBusy.value) return;
+            migrateBusy.value = true;
+            try {
+                const rows = await collectMigrationCandidates(migrateSourceIndex.value);
+                migrateCandidates.value = rows;
+                if (rows.length && !migrateTargetUuid.value) migrateTargetUuid.value = rows[0].uuid;
+            } catch (error) {
+                console.warn('[迁移] 重新扫描候选失败:', error);
+            } finally {
+                migrateBusy.value = false;
+            }
+        };
+
+        const openMigrationUpdate = (item) => {
+            if (!item?.id) return;
+            rememberPlazaLink(item.norm || normalizeMigrateName(migrateSourceCard.value?.name || ''), item);
+            showVersionMigrateModal.value = false;
+            try {
+                window.rphubOpenSquare(PLAZA_API_ORIGIN + '/card/' + encodeURIComponent(item.id));
+            } catch (error) {
+                showToast('打开广场失败：' + (error?.message || error), 'error');
+                return;
+            }
+            showToast('已在广场打开「' + item.name + '」，下载导入后再回来迁移', 'success', 4000);
+        };
+
+        // 直接把广场上的卡下下来导进角色库，不跳广场页面。
+        // 导入走的是广场导入用的同一条路径（parsePngCharacterData → importCharacterData），
+        // 导完按需立刻把旧卡迁过去。
+        const importSquareCardBuffer = async (buffer) => {
+            if (!(buffer instanceof ArrayBuffer) || !buffer.byteLength || buffer.byteLength > 100 * 1024 * 1024) {
+                throw new Error('角色卡文件无效或超过 100 MB');
+            }
+            const { data } = cardUtils.parsePngCharacterData(buffer);
+            const source = data?.data || data;
+            if (!source || typeof source.name !== 'string' || !source.name.trim()) throw new Error('角色卡缺少有效名称');
+            const avatar = await cardUtils.blobToDataUrl(new Blob([buffer], { type: 'image/png' }));
+            return importCharacterData(data, avatar, { activate: false });
+        };
+
+        const refreshMigrateCardList = () => {
+            const sourceUuid = migrateSourceCard.value?.uuid || '';
+            migrateAllCards.value = characters.value
+                .map((card, index) => ({
+                    uuid: card?.uuid || '',
+                    index,
+                    name: card?.name || card?.importedName || '未命名角色卡',
+                    createdAt: Number(card?.createdAt) || 0
+                }))
+                .filter(row => row.uuid && row.uuid !== sourceUuid)
+                .sort((left, right) => right.createdAt - left.createdAt);
+        };
+
+        const downloadPlazaCard = async (item) => {
+            if (!item?.id || migrateDownloadState.value.busy) return;
+            if (!migratePlazaAuth.value?.token) {
+                migratePlazaLogin.value = { ...migratePlazaLogin.value, open: true, error: '下载需要先登录广场账号' };
+                showToast('下载需要先登录广场账号', 'warning', 3000);
+                return;
+            }
+            migrateDownloadState.value = { busy: true, id: item.id, error: '', progress: 0 };
+            try {
+                const info = await plazaJson('/api/cards/' + encodeURIComponent(item.id) + '/download', {
+                    method: 'POST',
+                    body: JSON.stringify({ delivery: 'browser' })
+                });
+                if (!info?.download_url) throw new Error('广场没有返回下载地址');
+                const buffer = await plazaBinary(info.download_url, percent => {
+                    migrateDownloadState.value = {
+                        ...migrateDownloadState.value,
+                        progress: Math.max(migrateDownloadState.value.progress || 0, percent)
+                    };
+                });
+                migrateDownloadState.value = { busy: true, id: item.id, error: '', progress: 100 };
+                const char = await importSquareCardBuffer(buffer);
+                migrateDownloadState.value = { busy: false, id: '', error: '' };
+                refreshMigrateCardList();
+                if (migrateAutoMigrate.value) {
+                    await nextTick();
+                    migrateTargetUuid.value = char.uuid;
+                    await runVersionMigration();
+                } else {
+                    showToast('已导入「' + (char.name || item.name) + '」，可在上方的「迁移到」里选它', 'success', 4000);
+                }
+            } catch (error) {
+                console.warn('[迁移] 广场下载失败:', error);
+                migrateDownloadState.value = { busy: false, id: '', error: error?.message || '下载失败' };
+                showToast('下载失败：' + (error?.message || error), 'error', 4500);
+            }
+        };
+        // 历史图片不是文件路径，而是两处记录：
+        //   ① localStorage「冻结表」rphub-image-freeze::<作用域>（每分支一份）
+        //   ② IndexedDB RPHubImageVaultV1.images（键 k = <作用域>::<tag>，owner = 角色 uuid）
+        // 两者都按角色/分支作用域归属。只搬聊天消息，这两处仍是旧作用域，
+        // 渲染时命中不到就落到「历史图片未找到」。这里按分支映射一起搬。
+        const migrateImageVaultRecords = async (source, target, scopePairs, sourceFolder, targetFolder) => {
+            const local = window.RPLocalStore;
+            if (!local?.available || !scopePairs.length) return 0;
+            const db = await new Promise((resolve, reject) => {
+                const request = indexedDB.open('RPHubImageVaultV1', 1);
+                request.onupgradeneeded = () => {
+                    const store = request.result.createObjectStore('images', { keyPath: 'k' });
+                    store.createIndex('g', 'g'); store.createIndex('a', 'a');
+                    request.result.createObjectStore('meta', { keyPath: 'k' });
+                };
+                request.onsuccess = () => resolve(request.result);
+                request.onerror = () => reject(request.error);
+            });
+            try {
+                const records = await new Promise((resolve, reject) => {
+                    const tx = db.transaction('images', 'readonly');
+                    const get = tx.objectStore('images').getAll();
+                    get.onsuccess = () => resolve(get.result || []);
+                    get.onerror = () => reject(get.error);
+                });
+                const map = new Map(scopePairs);
+                const oldOwner = { uuid: source.uuid, storageFolder: sourceFolder, identity: '' };
+                const newOwner = { uuid: target.uuid, storageFolder: targetFolder, identity: '' };
+                let migrated = 0;
+                for (const record of records) {
+                    const key = String(record?.k || '');
+                    const sep = key.indexOf('::');
+                    if (sep < 0) continue;
+                    const newScope = map.get(key.slice(0, sep));
+                    if (!newScope) continue;
+                    const newKey = newScope + key.slice(sep);
+                    let blob = record.b instanceof Blob ? record.b : null;
+                    if (!blob) {
+                        // 早先的版本会把记录挪到 图片/<角色>/.索引/，这里按旧身份读回来再落到新目录。
+                        try {
+                            const found = await local.findImage(key, oldOwner);
+                            if (found?.file) {
+                                const stored = local.call('readImage', found.file);
+                                if (stored?.base64) {
+                                    const binary = atob(stored.base64);
+                                    const bytes = new Uint8Array(binary.length);
+                                    for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+                                    blob = new Blob([bytes], { type: stored.mime || 'image/png' });
+                                }
+                            }
+                        } catch (error) {
+                            // 单张读不回来不影响其它图片
+                        }
+                    }
+                    if (!blob) continue;
+                    const saved = await local.saveImage(newKey, blob, newOwner);
+                    if (saved) migrated += 1;
+                }
+                return migrated;
+            } finally {
+                try { db.close(); } catch (_) {}
+            }
+        };
+
+        const runVersionMigration = async () => {
+            const source = migrateSourceCard.value;
+            const target = characters.value.find(card => card.uuid === migrateTargetUuid.value);
+            if (!source || !target || source.uuid === target.uuid) {
+                showToast('请选择要迁移到的目标角色卡', 'warning');
+                return;
+            }
+            if (migrateBusy.value) return;
+            migrateBusy.value = true;
+            migrateReport.value = null;
+            try {
+                if (!getMainDb()) await initDB();
+                if (currentCharacter.value?.uuid === source.uuid) await flushPendingChatHistorySave();
+
+                const sourceSaved = await getScopedStoredValue('branches', source.uuid);
+                const sourceBranches = normalizeStoryBranches(source, sourceSaved);
+                const sourceActiveId = String(sourceSaved?.activeBranchId || STORY_BRANCH_MAIN_ID);
+                const targetSaved = await getScopedStoredValue('branches', target.uuid);
+                const targetBranches = normalizeStoryBranches(target, targetSaved);
+                const targetActiveId = String(targetSaved?.activeBranchId || STORY_BRANCH_MAIN_ID);
+
+                // 分支按名字对齐；目标没有的分支追加，父级强制挂主线，避免悬空。
+                const byName = new Map();
+                targetBranches.forEach(branch => { if (branch.id !== STORY_BRANCH_MAIN_ID) byName.set(branch.name, branch); });
+                const mapping = new Map();
+                const addedBranches = [];
+                for (const branch of sourceBranches) {
+                    let hit = null;
+                    if (branch.id === STORY_BRANCH_MAIN_ID) {
+                        hit = targetBranches.find(item => item.id === STORY_BRANCH_MAIN_ID) || null;
+                    } else {
+                        hit = byName.get(branch.name) || null;
+                    }
+                    if (!hit) {
+                        // 目标没有这个分支：优先沿用旧 id（作用域按角色隔离，撞不上别家），
+                        // 被占用才退回 migrated- 前缀，保证聊天作用域可预测。
+                        const base = String(branch.id).replace(/[^\w-]/g, '').slice(0, 40);
+                        let id = base && !targetBranches.some(item => item.id === base) ? base : '';
+                        if (!id) {
+                            const prefix = 'migrated-' + (base || Date.now());
+                            id = prefix;
+                            let salt = 2;
+                            while (targetBranches.some(item => item.id === id)) id = prefix + '-' + (salt++);
+                        }
+                        hit = { ...branch, id, parentId: STORY_BRANCH_MAIN_ID };
+                        targetBranches.push(hit);
+                        if (hit.name) byName.set(hit.name, hit);
+                        addedBranches.push(hit.name || id);
+                    }
+                    mapping.set(branch.id, hit.id);
+                }
+
+                const chatWrites = [];
+                let movedMessages = 0;
+                let movedBranches = 0;
+                let skippedBranches = 0;
+                let movedMemories = 0;
+                for (const branch of sourceBranches) {
+                    const targetBranchId = mapping.get(branch.id);
+                    const targetBranch = targetBranches.find(item => item.id === targetBranchId);
+                    if (!targetBranch) continue;
+                    const sourceScope = getStoryBranchScopeId(source.uuid, branch.id);
+                    const targetScope = getStoryBranchScopeId(target.uuid, targetBranchId);
+                    const sourceChat = await getScopedStoredValue('chat', sourceScope);
+                    const messages = Array.isArray(sourceChat) ? cloneForStorage(sourceChat) : [];
+                    const existing = await getScopedStoredValue('chat', targetScope);
+                    const existingCount = Array.isArray(existing) ? existing.length : 0;
+                    if (migrateStrategy.value === 'skip' && existingCount > 0) {
+                        skippedBranches += 1;
+                        continue;
+                    }
+                    if (messages.length) {
+                        chatWrites.push({ key: window.RPHubStorage.scopedStorageKeyFor('chat', targetScope), value: messages });
+                        movedMessages += messages.length;
+                    }
+                    targetBranch.floorCount = postprocessChatHistory(messages, { includeSystem: false }).length;
+                    targetBranch.messageCount = messages.filter(message => ['user', 'assistant'].includes(message?.role)).length;
+                    targetBranch.wordCount = getConversationBodyLength(messages);
+                    targetBranch.updatedAt = Number(branch.updatedAt) || targetBranch.updatedAt;
+                    movedBranches += 1;
+
+                    const sourceMemory = await getScopedStoredValue('classic_memories', sourceScope);
+                    if (Array.isArray(sourceMemory) && sourceMemory.length) {
+                        await window.RPHubStorage.replaceMemoryScopeList(targetScope, cloneForStorage(sourceMemory));
+                        movedMemories += sourceMemory.length;
+                    }
+                }
+
+                const mappedActive = mapping.get(sourceActiveId) || targetActiveId;
+                chatWrites.push({
+                    key: window.RPHubStorage.scopedStorageKeyFor('branches', target.uuid),
+                    value: { version: 1, activeBranchId: mappedActive, branches: targetBranches }
+                });
+                const committed = await window.RPHubStorage.commitStoredValueBatch({ writes: chatWrites });
+                if (committed.status !== 'committed') throw committed.error || new Error('分支或聊天写入未完成');
+
+                // 记忆工具的 character-scoped 键原样复制。
+                for (const name of CHARACTER_SCOPED_STORAGE_NAMES) {
+                    if (['chat', 'branches', 'classic_memories'].includes(name)) continue;
+                    try {
+                        const value = await getScopedStoredValue(name, source.uuid);
+                        if (value !== undefined && value !== null) await setScopedStoredValue(name, target.uuid, value, { clone: false });
+                    } catch (error) {
+                        console.warn('[迁移] 记忆工具键复制跳过:', name, error);
+                    }
+                }
+
+                // UI 变量：按模板名匹配（导入时模板 id 会重生成，不能按 id）。
+                let restoredTemplates = 0;
+                try {
+                    const sourceFull = await window.RPHubStorage.readCharacter(source);
+                    const targetFull = await window.RPHubStorage.readCharacter(target);
+                    if (sourceFull && targetFull) {
+                        const snapshot = {
+                            templates: getUiTemplatesForRuntime(sourceFull).map(template => ({
+                                name: template.name || '',
+                                currentVariableState: cloneForStorage(template.variableState || template.initialVariableState || {}),
+                                changeLog: cloneForStorage(template.changeLog || [])
+                            }))
+                        };
+                        const targetIndex = characters.value.findIndex(card => card.uuid === target.uuid);
+                        if (targetIndex >= 0) {
+                            characters.value[targetIndex] = targetFull;
+                            restoredTemplates = restoreUiVariablesFromChatImport(snapshot, targetFull);
+                            if (restoredTemplates > 0) {
+                                await saveCharactersNow({ force: true });
+                                const savedIndex = characters.value.findIndex(card => card.uuid === target.uuid);
+                                if (savedIndex >= 0 && currentCharacterIndex.value !== savedIndex) {
+                                    characters.value[savedIndex] = await window.RPHubStorage.toCharacterStub(characters.value[savedIndex]);
+                                }
+                            }
+                        }
+                    }
+                } catch (error) {
+                    console.warn('[迁移] 变量还原失败:', error);
+                }
+
+                // 图库：只复制不移动，失败不回滚已复制的文件。
+                const sourceFolder = source.storageFolder || window.RPLocalStore?.safeName?.(source.importedName || source.name);
+                const targetFolder = target.storageFolder || window.RPLocalStore?.safeName?.(target.importedName || target.name);
+                let gallery = { copied: 0, skipped: 0, failed: 0 };
+                try {
+                    if (sourceFolder && targetFolder && sourceFolder !== targetFolder && window.RPLocalStore?.copyFolder) {
+                        gallery = await window.RPLocalStore.copyFolder(sourceFolder, targetFolder);
+                    }
+                } catch (error) {
+                    console.warn('[迁移] 图库复制失败:', error);
+                    gallery = { copied: 0, skipped: 0, failed: -1 };
+                }
+
+                // 历史图片记录：冻结表 + 本地图库，按分支作用域搬过去。
+                let imageTables = 0;
+                let imageVault = 0;
+                try {
+                    const scopePairs = [...mapping].map(([oldBranchId, newBranchId]) => [
+                        getStoryBranchScopeId(source.uuid, oldBranchId),
+                        getStoryBranchScopeId(target.uuid, newBranchId)
+                    ]).filter(([oldScope, newScope]) => oldScope && newScope && oldScope !== newScope);
+                    for (const [oldScope, newScope] of scopePairs) {
+                        const raw = localStorage.getItem('rphub-image-freeze::' + oldScope);
+                        if (!raw) continue;
+                        localStorage.setItem('rphub-image-freeze::' + newScope, raw);
+                        imageTables += 1;
+                    }
+                    imageVault = await migrateImageVaultRecords(source, target, scopePairs, sourceFolder, targetFolder);
+                } catch (error) {
+                    console.warn('[迁移] 历史图片记录未搬完:', error);
+                }
+
+                // 目标卡正在使用时必须原地刷新：
+                //   selectCharacter 发现 index 与当前相同会直接 return，聊天不重载；
+                //   而内存里的分支/记忆还是旧值，任何一次切卡都会把旧状态回写，
+                //   撞上新写入的记忆基线 → StorageConflictError → 切卡被中止。
+                //   所以这里重读分支/聊天/记忆，把内存与基线一起换到迁移后的状态。
+                const targetIndex = characters.value.findIndex(card => card.uuid === target.uuid);
+                if (currentCharacter.value?.uuid === target.uuid && targetIndex >= 0) {
+                    _isApplyingCharacterScopedData = true;
+                    try {
+                        const liveTarget = characters.value[targetIndex] || target;
+                        const refreshed = await readStoryBranchesForCharacter(liveTarget);
+                        storyBranches.value = refreshed.branches;
+                        activeStoryBranchId.value = refreshed.activeBranchId;
+                        selectedStoryBranchId.value = refreshed.activeBranchId;
+                        resetChatRenderWindow();
+                        const activeScope = getStoryBranchScopeId(target.uuid, refreshed.activeBranchId);
+                        chatHistory.value = await loadStoredChatHistory(liveTarget, targetIndex, activeScope);
+                        _chatHydrated = true;
+                        await loadCharacterMemories(activeScope, ' after version migration');
+                        loadGlobalUiTemplateRuntimeForCharacter(liveTarget);
+                        resetChatRenderWindow();
+                        await scrollChatToBottom();
+                    } catch (refreshError) {
+                        console.warn('[迁移] 刷新当前对话失败:', refreshError);
+                        showToast('数据已写入，但界面刷新失败，切到别的角色再切回来即可', 'warning', 5000);
+                    } finally {
+                        finishApplyingCharacterScopedData();
+                    }
+                }
+
+                migrateReport.value = {
+                    branches: movedBranches,
+                    addedBranches,
+                    messages: movedMessages,
+                    memories: movedMemories,
+                    templates: restoredTemplates,
+                    skippedBranches,
+                    images: { ...gallery, frozen: imageTables, vault: imageVault }
+                };
+                const parts = [`分支 ${movedBranches}`, `消息 ${movedMessages}`];
+                if (movedMemories) parts.push(`记忆 ${movedMemories}`);
+                if (gallery.copied || gallery.skipped) parts.push(`图片 ${gallery.copied + gallery.skipped}`);
+                if (imageTables || imageVault) parts.push(`历史图记录 ${imageTables + imageVault}`);
+                if (restoredTemplates) parts.push(`变量 ${restoredTemplates}`);
+                showToast('迁移完成：' + parts.join(' · '), 'success', 4000);
+
+                if (!migrateKeepOld.value) {
+                    const sourceIndex = migrateSourceIndex.value;
+                    closeVersionMigration();
+                    setTimeout(() => { if (sourceIndex !== null) deleteCharacter(sourceIndex); }, 400);
+                }
+            } catch (error) {
+                console.error('[迁移] 失败:', error);
+                showToast('迁移失败：' + (error?.message || error), 'error', 4000);
+            } finally {
+                migrateBusy.value = false;
             }
         };
 
@@ -16814,9 +17721,21 @@ const app = createApp({
                 branches: cloneForStorage(storyBranches.value)
             };
             saveGlobalUiTemplateRuntimeForCharacter();
-            if (!await saveChatHistoryNow(storyScopeId, historySource)) return false;
+            if (!await saveChatHistoryNow(storyScopeId, historySource)) {
+                showToast('聊天记录未保存，已取消这次切换，请重试', 'error', 5000);
+                return false;
+            }
             // 没有读到基线就保留库内记忆；已有基线失效时仍按原保护拒绝保存。
-            if (_b1MemoryState) await saveClassicMemoriesNow(storyScopeId, classicMemorySource);
+            // 记忆基线可能已经被别的路径改过（清理工具、恢复、导入、另一个窗口），
+            // 这时回写必然撞 StorageConflictError。记忆不该成为切卡闸门：
+            // 库内那份是别处刚写的新值，丢掉内存副本即可，切卡继续。
+            if (_b1MemoryState) {
+                try {
+                    await saveClassicMemoriesNow(storyScopeId, classicMemorySource);
+                } catch (memoryError) {
+                    console.warn('[切卡] 旧卡记忆未回写（库内记忆优先）:', memoryError);
+                }
+            }
             if (!isCurrentRequest()) return false;
             await saveStoryBranchesAndRuntime(char, branchState);
             return true;
@@ -17275,14 +18194,38 @@ const app = createApp({
                     return;
                 }
             }
-            await flushPendingChatHistorySave();
+            try {
+                await flushPendingChatHistorySave();
+            } catch (flushError) {
+                if (!isLatestSwitch()) return;
+                console.warn('[切卡] 聊天记录写入失败，已取消切换:', flushError);
+                showToast('聊天记录未保存，已取消这次切换，请重试', 'error', 5000);
+                return;
+            }
             if (!isLatestSwitch()) return;
             abortUiTemplateUpdate();
             const previousCharacterIndex = currentCharacterIndex.value;
             abortClassicBatchExtraction();
-            if (previousCharacterIndex !== -1 && !await saveCurrentStoryBranchState(switchEpoch)) return;
-            if (previousCharacterIndex !== -1 && _characterWriteBarrier > 0)
-                await window.RPHubStorage.saveCharacterLibrary(characters.value.filter(card => card.uuid !== char.uuid));
+            if (previousCharacterIndex !== -1) {
+                let previousSaved = false;
+                try {
+                    previousSaved = await saveCurrentStoryBranchState(switchEpoch);
+                } catch (previousError) {
+                    // 旧卡的分支/角色库写入失败不该把用户锁在旧卡里：提示后照常切走，
+                    // 库里保留上一次成功保存的状态。
+                    console.warn('[切卡] 旧卡状态保存异常，继续切换:', previousError);
+                    showToast('旧卡本次状态未写入，已继续切换', 'warning', 4000);
+                    previousSaved = true;
+                }
+                if (!previousSaved) return;
+            }
+            if (previousCharacterIndex !== -1 && _characterWriteBarrier > 0) {
+                try {
+                    await window.RPHubStorage.saveCharacterLibrary(characters.value.filter(card => card.uuid !== char.uuid));
+                } catch (barrierError) {
+                    console.warn('[切卡] 角色库补写失败，继续切换:', barrierError);
+                }
+            }
             if (!isLatestSwitch()) return;
 
             let branchState;
@@ -18905,6 +19848,13 @@ const app = createApp({
             getUncachedInputTokens, formatTokenCount, formatTokenAggregate, formatTokenUsageTime, getTokenUsageCategory, clearTokenUsageHistory,
             cloudBackup, openCloudBackup, closeCloudBackup, startCloudBackup, startCloudRestore, copyCloudBackupKey, formatCloudBackupTime,
             showCharacterExportModal, openCharacterExportModal, confirmCharacterExport, // Character Export Modal
+            showVersionMigrateModal, migrateSourceCard, migrateCandidates, migrateTargetUuid, migrateStrategy,
+            migrateKeepOld, migrateBusy, migrateReport, openVersionMigration, closeVersionMigration, runVersionMigration,
+            migrateAllCards, migrateTargetStats, migrateCheckState, migrateModalMode, switchMigrateMode,
+            checkMigrationUpdates, openMigrationUpdate,
+            openCardUpdateCheck,
+            migratePlazaAuth, migratePlazaLogin, migrateDownloadState, migrateAutoMigrate,
+            plazaLogin, plazaLogout, downloadPlazaCard,
             showConfirmModal, confirmMessage, modelMode, isGeminiModel, isTruncationEnabled, isPresetEnabled, chatModelSlots, selectChatModelSlot, slotTemperature, reasoningEffortSlider, reasoningEffortLabel, // Export for template
             isGenerating, isReceiving, isThinking, hasActiveToolInlineWork, isConversationBusy, activeToolContinuationMessageId, activeToolContinuationHasResponse, userInput, pendingCardInteraction, clearPendingCardInteraction, pendingChatImages, pendingChatImageReadCount, requestChatImageSelection, handleChatImageSelection, removePendingChatImage, modelSearchQuery, activeModelTag, modelTags, characterSearchQuery, filteredModels, filteredCharacters,
             user, settings, apiProviderOptions, selectedApiProvider, isCustomApiProvider, customApiProviderOptions, showApiProviderSelector, selectApiProvider, createCustomApiProvider, onCustomApiEntryClick, requestRemoveCustomApiProvider, removeCustomApiProvider, updateCustomApiProvider, updateCustomApiKey, showCustomArtistEditor, showCustomApiSites, activeCustomArtist, selectCustomArtist, removeCustomArtist, showArtistPreview, previewArtistEntry, openArtistPreview, closeArtistPreview, setArtistPreviewImage, removeArtistPreviewImage, toggleFreezeGeneratedImages, characters, currentCharacter, currentCharacterAvatar, currentCharacterIndex, switchingCharacterIndex, chatHistory, displayedChatMessages, runtimeEnv, refreshRuntimeEnv, copyRuntimeEnv, handleChatScroll, chatAtBottom, jumpChatToBottom, fontFamilyOptions: FONT_FAMILY_OPTIONS, uiFontSizeOptions, fontFaceCss, independentImageConfigured, independentImageBusyIndex, independentImageHasPrompts, independentImageAvailableModels, isFetchingIndependentImageModels, openIndependentImageModelSelector, requestIndependentImage, autoIndependentImageFor, channelProviderOptions, resolveChannelApi, independentImageProviderOptions, independentImageDefaultInstruction: INDEPENDENT_IMAGE_INSTRUCTION, presets, presetRoleOptions, fontSizeOptions, availableImageStyleOptions, imageModelOptions, imageSizeOptions, imageGenCountOptions, imageGenParams, setImageGenParam, resetImageGenParams, imageGenSamplerOptions: IMAGE_GEN_SAMPLER_OPTIONS, imageGenNoiseOptions: IMAGE_GEN_NOISE_OPTIONS, scopeOptions, uiTemplatePlacementOptions, worldInfoPositionOptions, getPresetRoleLabel, getPresetRoleDisplayLabel, getPresetRoleBadgeClass, getSortableItemKey, regexScripts, worldInfo,
@@ -19319,6 +20269,7 @@ const app = createApp({
 app.component('ModalShell', ModalShell);
 app.component('ModalHeader', ModalHeader);
 app.component('ArtistPreviewModal', ArtistPreviewModal);
+app.component('VersionMigrateModal', VersionMigrateModal);
 app.component('LocalFilesPanel', window.RPLocalPanel);
 app.component('ShellIcon', window.RPAppShell.Icon);
 app.component('MascotHeader', window.RPAppShell.MascotHeader);

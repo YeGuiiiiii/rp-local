@@ -1,5 +1,5 @@
 (() => {
-  // scripts/ui-build/node_modules/@streamparser/json/dist/mjs/utils/utf-8.js
+  // ../rp-local/scripts/ui-build/node_modules/@streamparser/json/dist/mjs/utils/utf-8.js
   var charset;
   (function(charset2) {
     charset2[charset2["BACKSPACE"] = 8] = "BACKSPACE";
@@ -114,7 +114,7 @@
     [charset.LATIN_SMALL_LETTER_T]: charset.TAB
   };
 
-  // scripts/ui-build/node_modules/@streamparser/json/dist/mjs/utils/bufferedString.js
+  // ../rp-local/scripts/ui-build/node_modules/@streamparser/json/dist/mjs/utils/bufferedString.js
   var NonBufferedString = class {
     constructor() {
       this.decoder = new TextDecoder("utf-8");
@@ -174,7 +174,7 @@
     }
   };
 
-  // scripts/ui-build/node_modules/@streamparser/json/dist/mjs/utils/types/tokenType.js
+  // ../rp-local/scripts/ui-build/node_modules/@streamparser/json/dist/mjs/utils/types/tokenType.js
   var TokenType;
   (function(TokenType2) {
     TokenType2[TokenType2["LEFT_BRACE"] = 0] = "LEFT_BRACE";
@@ -192,7 +192,7 @@
   })(TokenType || (TokenType = {}));
   var tokenType_default = TokenType;
 
-  // scripts/ui-build/node_modules/@streamparser/json/dist/mjs/tokenizer.js
+  // ../rp-local/scripts/ui-build/node_modules/@streamparser/json/dist/mjs/tokenizer.js
   var TokenizerStates;
   (function(TokenizerStates2) {
     TokenizerStates2[TokenizerStates2["START"] = 0] = "START";
@@ -868,14 +868,14 @@
     }
   };
 
-  // scripts/ui-build/node_modules/@streamparser/json/dist/mjs/utils/types/stackElement.js
+  // ../rp-local/scripts/ui-build/node_modules/@streamparser/json/dist/mjs/utils/types/stackElement.js
   var TokenParserMode;
   (function(TokenParserMode2) {
     TokenParserMode2[TokenParserMode2["OBJECT"] = 0] = "OBJECT";
     TokenParserMode2[TokenParserMode2["ARRAY"] = 1] = "ARRAY";
   })(TokenParserMode || (TokenParserMode = {}));
 
-  // scripts/ui-build/node_modules/@streamparser/json/dist/mjs/tokenparser.js
+  // ../rp-local/scripts/ui-build/node_modules/@streamparser/json/dist/mjs/tokenparser.js
   var TokenParserState;
   (function(TokenParserState2) {
     TokenParserState2[TokenParserState2["VALUE"] = 0] = "VALUE";

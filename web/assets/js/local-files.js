@@ -331,6 +331,42 @@
             });
             return out;
         },
+        // [2.9.199] 版本迁移：把旧卡图库复制到新卡目录。
+        //   原生有 copyFolder 时走字节流复制；没有（旧桥/桌面桩）就逐张 readImage → writeImage。
+        //   不移动、不删源目录：迁移失败时旧图仍在，最多多占一份空间。
+        listImageNames: folder => {
+            if (!bridge || !folder) return [];
+            try {
+                return call('list', '图片/' + folder)
+                    .filter(entry => !entry.directory && /\.(webp|png|jpe?g|gif)$/i.test(entry.name))
+                    .map(entry => entry.name);
+            } catch (error) {
+                return [];
+            }
+        },
+        copyFolder: async (fromFolder, toFolder) => {
+            if (!bridge || !fromFolder || !toFolder || fromFolder === toFolder) {
+                return { copied: 0, skipped: 0, failed: 0 };
+            }
+            if (typeof bridge.copyFolder === 'function') {
+                return call('copyFolder', '图片/' + fromFolder, '图片/' + toFolder);
+            }
+            const names = window.RPLocalStore.listImageNames(fromFolder);
+            let copied = 0;
+            let skipped = 0;
+            let failed = 0;
+            for (const name of names) {
+                try {
+                    const stored = call('readImage', '图片/' + fromFolder + '/' + name);
+                    if (!stored || !stored.base64) { failed += 1; continue; }
+                    call('writeImage', '图片/' + toFolder + '/' + name, stored.base64);
+                    copied += 1;
+                } catch (error) {
+                    failed += 1;
+                }
+            }
+            return { copied, skipped, failed };
+        },
         // 只删文件夹里的文件，不删目录本身：桥的 remove 对目录的语义没有保证，
         //   删空目录省不了多少空间，删错目录却是不可逆的。
         removeCardFolderFiles: folder => {

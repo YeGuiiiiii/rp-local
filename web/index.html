@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="rphub-update-api" content="https://rphub-presence.zeabur.app">
-    <script>window.RP_LOCAL_VERSION = '2.9.198'; window.RP_LOCAL_RELEASE = 500;</script>
+    <script>window.RP_LOCAL_VERSION = '2.9.202'; window.RP_LOCAL_RELEASE = 508;</script>
     <script>
         // [rphub 2.9.187] 本包不含审卡台页面（review.html 与其入口都没进公开线），必须显式关掉原生下载捕获：
         // MainActivity.writeBase64ToDownloads 在 capture=true 时把任何 PNG 交给 ReviewDownloads.handleBase64，
@@ -1480,7 +1480,8 @@
                     :items="filteredCharacters" :active-id="currentCharacter?.uuid" :loading-index="switchingCharacterIndex"
                     :world-info-count="getCharacterWICount" :regex-count="getCharacterRegexCount"
                     @select="selectCharacter" @edit="editCharacter" @export-card="openCharacterExportModal"
-                    @toggle-favorite="toggleCharacterFavorite" @delete-card="deleteCharacter">
+                    @toggle-favorite="toggleCharacterFavorite" @delete-card="deleteCharacter"
+                    @check-updates="openCardUpdateCheck">
                 </character-deck>
 
                 <div v-if="!useCharacterDeck" :class="isDesktopCharacterLayout
@@ -1500,7 +1501,8 @@
                         @edit="editCharacter(char.originalIndex)"
                         @export-card="openCharacterExportModal(char.originalIndex)"
                         @toggle-favorite="toggleCharacterFavorite(char.originalIndex)"
-                        @delete-card="deleteCharacter(char.originalIndex)">
+                        @delete-card="deleteCharacter(char.originalIndex)"
+                        @check-updates="openCardUpdateCheck(char.originalIndex)">
                     </character-card>
                 </div>
 
@@ -3748,6 +3750,23 @@
 
         <character-export-modal :show="showCharacterExportModal" @close="showCharacterExportModal = false"
             @export="confirmCharacterExport"></character-export-modal>
+        <version-migrate-modal :show="showVersionMigrateModal"
+            :source-name="migrateSourceCard ? (migrateSourceCard.name || migrateSourceCard.importedName || '旧版角色卡') : ''"
+            :candidates="migrateCandidates" :all-cards="migrateAllCards" :target-stats="migrateTargetStats"
+            :check-state="migrateCheckState" :mode="migrateModalMode"
+            @switch-mode="switchMigrateMode"
+            :imported-at="migrateSourceCard ? (Number(migrateSourceCard.createdAt) || 0) : 0"
+            :auth="migratePlazaAuth" :login-state="migratePlazaLogin" :download-state="migrateDownloadState"
+            :auto-migrate="migrateAutoMigrate"
+            @login="plazaLogin" @logout="plazaLogout" @download="downloadPlazaCard"
+            @update:auto-migrate="migrateAutoMigrate = $event"
+            :target-uuid="migrateTargetUuid" :strategy="migrateStrategy"
+            :keep-old="migrateKeepOld" :busy="migrateBusy" :report="migrateReport"
+            @update:target-uuid="migrateTargetUuid = $event" @update:strategy="migrateStrategy = $event"
+            @update:keep-old="migrateKeepOld = $event"
+            @check-updates="checkMigrationUpdates" @open-update="openMigrationUpdate"
+            @close="closeVersionMigration" @confirm="runVersionMigration">
+        </version-migrate-modal>
 
         <world-info-editor-modal :show="showWorldInfoEditor" :entry="editingWorldInfo.data"
             :editing="editingWorldInfo.id !== undefined" :keys-text="worldInfoKeysText"

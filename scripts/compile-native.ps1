@@ -31,8 +31,16 @@ function Invoke-Java {
     return $proc.ExitCode
 }
 
-$ecjArgs = @('-jar', "$buildAlias\.tools\ecj.jar", '-encoding', 'UTF-8', '-source', '8', '-target', '8',
-    '-classpath', "$buildAlias\.tools\android.jar", '-d', $classes) + $sources
+# [2.9.203] 这台机子的 .tools\java 只有 JDK17，ecj 读不到 jrt 里的 LambdaMetafactory
+# （AppUpdates.java 直接报 cannot be resolved）。给它一份 JRE8 的 rt.jar 当 bootclasspath。
+$jre8 = if ($env:RP_JRE8_HOME) { $env:RP_JRE8_HOME } else { 'C://Program Files\Java\jre-1.8' }
+$rtJar = Join-Path $jre8 'lib\rt.jar'
+$bootClasspath = @()
+if (Test-Path -LiteralPath $rtJar) { $bootClasspath = @('-bootclasspath', ($rtJar + ';' + "$buildAlias\.tools\android.jar")) }
+
+$ecjArgs = @('-jar', "$buildAlias\.tools\ecj.jar", '-encoding', 'UTF-8', '-source', '8', '-target', '8') +
+    @('-classpath', "$buildAlias\.tools\android.jar") + $bootClasspath +
+    @('-d', $classes) + $sources
 $code = Invoke-Java -Exe $javaExe -ArgList $ecjArgs -LogPath "$buildAlias\.tools\ecj.log"
 if ($code -ne 0) {
     Get-Content -LiteralPath "$buildAlias\.tools\ecj.log" -Encoding UTF8 | Write-Host

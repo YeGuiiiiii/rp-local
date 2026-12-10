@@ -1,0 +1,66 @@
+RP-local 2.9.209 / 515 验收记录
+生成时间：2026-12-10 13:10 (+08:00)
+包：dist/RP-local-2.9.209.apk
+大小：8,832,389 字节
+SHA256：dcc06810594c8f9b0ee85ce7d2c43052408ac789bbdacddceecf1f48dc9c04a0
+证书 SHA-256：5c60d5df0a803e825a7dab9477942c23415d7daea14854d94e4de8bc8c24b57b
+versionCode 515 / versionName 2.9.209；minSdk 21，targetSdk 33
+dex：classes.dex 112,160 B，classes2.dex 56,024 B
+
+一、本版范围
+2.9.199 ~ 2.9.209 连续十一个版本的改动首次进入公开线，核心是「角色卡版本迁移」这条链路：
+  1. 2.9.199 版本迁移：导出选项 → 版本迁移，把聊天/分支/记忆/UI 变量/图库搬到新版卡。
+  2. 2.9.200 迁移到当前卡不生效、切卡冲突；2.9.201 修通用「切卡点不进去」；2.9.202 迁移带走历史图片记录。
+  3. 2.9.203 迁移弹窗可手动选目标卡；新增「检查广场有没有新版」。
+  4. 2.9.204/206 广场取数改走原生（WebView 里 fetch 被 CORS 拦），并带登录态以取回 R18 卡。
+  5. 2.9.207 弹窗内登录广场、直接下载导入、可选一键迁移。
+  6. 2.9.208 迁移与更新拆成两套视图。
+  7. 2.9.209 下载改「后台线程 + 轮询 + 分块读」，修同步 JS 接口把界面冻死的问题。
+
+二、原生改动（native/com/rphub/app/LocalFiles.java）
+1. requestPlaza(url, method, body, token)：广场接口统一出口，只放行
+   https://rphforum.zeabur.app/，带 Bearer 与 CookieManager 里的广场登录态；
+   非 2xx 时从响应体取 error 文案回给前端。
+2. requestPlazaFile：旧的一次性下载通道（保留但前端不再使用）。
+3. startPlazaDownload(url, token, key)：daemon 线程下载到
+   context.getCacheDir()/plaza-download/<key>.png，边写边更新 received/total。
+   文件地址只要求 https；Bearer 与 cookie 只发给广场域名。
+4. pollPlazaDownload(key)：返回 {state: running|done|failed|missing, received, total, error}。
+5. readPlazaDownloadChunk(key, offset, 1MB) + releasePlazaDownload(key)：RandomAccessFile 分块读，
+   单次最多 1 MB base64，读完删文件。
+
+三、网页层改动
+- web/assets/js/app.js：广场登录（令牌只存 localStorage rphub-plaza-auth-v1）、搜索（limit 40 + 第二页）、
+  同名按完整卡名分组、plazaAbsoluteUrl 补全相对下载地址、downloadPlazaCard（下载→导入→一键迁移）、
+  migrateModalMode 双视图、switchMigrateMode。
+- web/assets/js/ui-components.js：VersionMigrateModal 增加 mode / auth / loginState / downloadState /
+  autoMigrate，登录表单、结果行「下载并导入 | 在广场打开」、进度文案 downloadBusyLabel()；
+  CharacterCard 动作列在收藏下新增刷新图标（检查广场更新）。
+- web/assets/js/main-render.js：由 scripts/compile-ui.cjs 重新生成（61 个组件，Vue 3.5.41）。
+- web/assets/themes/classic/layout.html、web/index.html：绑定新 props 与 @check-updates；顺手修好
+  index.html 里 version-migrate-modal 被塞进 character-export-modal 标签中间（少一个 >）的问题，
+  此前现代主题下迁移弹窗不渲染、导出按钮丢 @export。
+- scripts/build.ps1：签名配置按 UTF-8 读、apksigner 改子命令语法、finalize 后加 zipalign。
+- scripts/compile-native.ps1：补 JRE8 bootclasspath，解决 ecj 在 JDK17 下找不到 LambdaMetafactory。
+
+四、验证
+1. 构建门禁：scripts/check-resources.mjs 通过（200 文件 / 73 脚本 / 0 errors）。
+2. 对齐：build-tools zipalign -c 4 通过（继承 2.9.203 那次 -124 安装失败的教训，
+   apktool + finalize 产物必须在签名之前 zipalign）。
+3. 签名：apksigner verify 通过 v1 + v2 + v3，证书指纹与 2.9.185 起的 rplocal.p12 一致。
+4. 包内自检：classes2.dex 含 httpGetTextAuth / httpPostJson / httpGetBase64 /
+   startPlazaDownload / pollPlazaDownload / readPlazaDownloadChunk；assets 内 app.js、ui-components.js 含新逻辑。
+5. 界面：Playwright(msedge) 挂载单个组件验证
+   - 迁移视图有「迁移到 / 保留旧卡 / 开始迁移」，无广场区与下载按钮；
+   - 更新视图有「广场有没有新版 / 下载并导入 / 一键迁移」，无「迁移到 / 保留旧卡 / 开始迁移」；
+   - 登录表单、下载中态、事件 login/download、无页面错误。
+6. 分块下载：用假桥把 3.5 MB（非 1 MB 整块）数据分 4 块读回，字节完全一致。
+
+五、未验证
+1. 未连接真机：真实账号登录、真实下载耗时、下载后导入、一键迁移的端到端都未在设备上跑过。
+2. 广场对 download_url 的具体形态（相对路径推断）只有间接证据；若仍报 Blocked scheme 需回报原值。
+3. 广场下载会消耗账号的下载次数配额，本版未做配额预检查，失败原因直接透出。
+
+六、S 线（不上传）
+2.9.209-S / 516，9,180,705 字节，SHA256 4c50970260f324314c8421602079137655afd360217cd34011d39f68dc63f3fc，
+classes2.dex 56,228 B；含双通审卡台与审核本子，未进 Git、未进 Release、未上传服务器。

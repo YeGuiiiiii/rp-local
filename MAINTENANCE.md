@@ -1,5 +1,27 @@
 # 维护问题清单
 
+## 2026-12-10 2.9.199～2.9.209 角色卡版本迁移与广场更新检查
+
+- 背景：卡从 v2 升到 v3 时 uuid 会重新生成，聊天/记忆按 uuid 存、图库按 storageFolder 存，新卡全是空的；只能手工导出 JSONL 再导入。本轮把「迁移」做成产品功能，并把广场那边的「查新版」接进同一条链路。
+- 各版要点：
+  1. **2.9.199 版本迁移**：导出选项 → 版本迁移。分支按名字对齐（缺的沿用旧 id 追加、父级挂主线），聊天批量写、记忆 `replaceMemoryScopeList`、记忆工具 4 键原样复制、UI 变量按模板名走 `restoreUiVariablesFromChatImport`、图库 `LocalFiles.copyFolder`。默认覆盖、保留旧卡。
+  2. **2.9.200 迁移到当前卡不生效**：`selectCharacter` 在 index 相同时直接 return，库写了界面不刷；随后切卡回写旧状态撞 `StorageConflictError`。改为原地 `readStoryBranchesForCharacter` + `loadStoredChatHistory` + `loadCharacterMemories` 重设基线，用 `_isApplyingCharacterScopedData` 包住。
+  3. **2.9.201 通用切卡卡死**：`_b1MemoryState` 只在载入/保存时更新，任何外部路径改同一 scope 的记忆都会让基线过期，下次切卡回写即抛冲突，异常冒出去无提示。改为记忆回写 catch 后继续、聊天写失败 toast 并取消切换、旧卡保存异常 toast 后继续。
+  4. **2.9.202 迁移带走历史图片**：图片本体不在消息里，而在 localStorage `rphub-image-freeze::<作用域>` 与 IndexedDB `RPHubImageVaultV1`（键 `<作用域>::<tag>`，owner=角色 uuid）。迁移按分支映射复制冻结表，vault 记录改写作用域并用新 owner 重新落盘。
+  5. **2.9.203 手动选目标卡 + 广场查更新**：候选不到时「没找到？手动选择」切出全量列表，选中后补读统计。广场接口 `GET /api/cards?q=…&search_scope=work&zone=reviewed&limit=40`，按归一名相似度 ≥0.5 过滤。
+  6. **2.9.204/206 原生取数**：App 页面是 `file:///android_asset`，`setAllowUniversalAccessFromFileURLs(true)` **对 CORS 模式的 fetch 不生效**，真机报 `Failed to fetch`。改由 `RPLocalFiles` 的原生请求发出，并带上 WebView 里广场的 cookie。广场对未登录访客隐藏 R18 卡（实测 `q=希尔薇v3.1` 返回 0 条），登录后才可见。
+  7. **2.9.207 弹窗内登录与直连下载**：`POST /api/user/login {username,password}` → token；`Authorization: Bearer`；`POST /api/cards/<id>/download {delivery:'browser'}` 未登录 401「请先登录后再操作」，下载消耗账号下载次数。下载后走与广场导入相同的 `parsePngCharacterData → importCharacterData`，可选一键迁移。
+  8. **2.9.208 两个视图拆开**：`VersionMigrateModal` 增加 `mode`。更新视图不再显示「迁移到 / 覆盖-跳过 / 保留旧卡 / 开始迁移」，迁移视图不再显示广场区。
+  9. **2.9.209 下载卡死**：`httpGetBase64` 是同步 JS 接口，网络读 30 s 期间 JS 与渲染线程都被按住，界面全冻。拆成 `startPlazaDownload`（后台线程落盘）/ `pollPlazaDownload`（150 ms 轮询）/ `readPlazaDownloadChunk`（1 MB 分块 RandomAccessFile）+ `releasePlazaDownload`。
+- 构建链修复（本机踩出来，已写进脚本）：
+  - `build.ps1` 的 `Get-Content -Raw` 按 ANSI 读签名配置，中文备注会让 `ConvertFrom-Json` 报错 → 加 `-Encoding UTF8`；
+  - `.tools/signer.jar` 已是子命令式 apksigner，旧 `--apks/--ksAlias/--overwrite` 报 `Unsupported command` → 改 `sign --ks --ks-key-alias`；
+  - `compile-native.ps1` 在 JDK17 + 仅 android.jar 下报 `LambdaMetafactory cannot be resolved` → 加 JRE8 `-bootclasspath`；
+  - **`build.ps1` 原先没有 zipalign**：apktool + finalize 产物未 4 字节对齐，Android 11+ 装不上，MIUI 报「安装失败(-124) 与系统不兼容」。现在 finalize 之后、签名之前插 `zipalign -f -p 4`。判据只能是 `zipalign -c -v 4` 与 `resources.arsc` 的 `stored + 偏移%4==0`，**体积完全不变**，不能看体积。
+- 测试：`check-resources.mjs` 0 errors；zipalign / apksigner(v1+v2+v3) 通过；Playwright(msedge) 组件级验证两套视图互不混、登录表单、下载中态、事件流；分块下载用假桥把 3.5 MB 分 4 块还原，字节一致。
+- 包：`2.9.209 / 515`，8,832,389 B，SHA256 `08ba0301c63930c3d49e1a46df0786695f75c60efa3cda4befb1faa1b6b0f372`；classes.dex 112,160、classes2.dex 56,024；证书 `5c60d5df…b57b`。
+- 边界：**未连真机**，登录 / 下载 / 导入 / 一键迁移的端到端未在设备上验证；广场 `download_url` 的形态（推断为站内相对路径）只有间接证据；广场下载会消耗账号次数配额；同名但改名发布的新版（本地「X v3.0」→ 广场「X·重生」）按名字匹配会失手，需手输搜索词。
+
 ## 2026-12-09 2.9.198 万相广场下载保留卡片原名
 
 - 现象：广场下载落盘统一是 `file.png`，连下 3-5 张出现 `file (2).png`。

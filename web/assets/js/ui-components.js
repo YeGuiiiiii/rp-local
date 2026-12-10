@@ -1860,7 +1860,8 @@
             options: [
                 { type: 'json', title: '导出为 JSON 文件', description: '导出角色卡数据 .json', path: 'M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12' },
                 { type: 'png', title: '导出为 PNG 文件', description: '导出带头像图片的角色卡 .png', path: 'M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12' },
-                { type: 'chat', title: '导出聊天记录', description: '一次性导出当前角色的全部分支聊天 .jsonl', path: 'M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z' }
+                { type: 'chat', title: '导出聊天记录', description: '一次性导出当前角色的全部分支聊天 .jsonl', path: 'M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z' },
+                { type: 'migrate', title: '版本迁移', description: '把旧版的聊天、记忆、变量与图库搬到新版角色卡', path: 'M8 7h9m-9 5h9m-9 5h5M5 3h9l5 5v12a1 1 0 01-1 1H5a1 1 0 01-1-1V4a1 1 0 011-1z' }
             ]
         }),
         template: `
@@ -1881,6 +1882,296 @@
                             </button>
                         </div>
                     </div>
+            </modal-shell>`
+    };
+
+    const VersionMigrateModal = {
+        props: {
+            show: Boolean,
+            sourceName: { type: String, default: '' },
+            candidates: { type: Array, default: () => [] },
+            allCards: { type: Array, default: () => [] },
+            targetUuid: { type: String, default: '' },
+            targetStats: { type: Object, default: () => ({}) },
+            checkState: { type: Object, default: () => ({ busy: false, done: false, error: '', items: [], query: '' }) },
+            strategy: { type: String, default: 'overwrite' },
+            keepOld: { type: Boolean, default: true },
+            importedAt: { type: Number, default: 0 },
+            auth: { type: Object, default: null },
+            loginState: { type: Object, default: () => ({ busy: false, error: '', open: false }) },
+            downloadState: { type: Object, default: () => ({ busy: false, id: '', error: '', progress: 0 }) },
+            autoMigrate: { type: Boolean, default: true },
+            mode: { type: String, default: 'migrate' },
+            busy: Boolean,
+            report: { type: Object, default: null }
+        },
+        emits: ['close', 'confirm', 'check-updates', 'open-update', 'download', 'login', 'logout', 'switch-mode',
+            'update:auto-migrate', 'update:target-uuid', 'update:strategy', 'update:keep-old'],
+        data() {
+            return { manualMode: false, manualQuery: '', searchDraft: '', loginOpen: false, loginName: '', loginPass: '' };
+        },
+        computed: {
+            target() {
+                return this.candidates.find(item => item.uuid === this.targetUuid)
+                    || this.allCards.find(item => item.uuid === this.targetUuid)
+                    || null;
+            },
+            // 手动选中的卡只有名字和创建时间，统计要等主进程补读完。
+            targetDetail() {
+                const uuid = this.targetUuid;
+                if (!uuid) return null;
+                const fromCandidate = this.candidates.find(item => item.uuid === uuid);
+                if (fromCandidate) return fromCandidate;
+                const fromAll = this.allCards.find(item => item.uuid === uuid);
+                if (!fromAll) return { name: '已选角色卡' };
+                return { ...fromAll, ...(this.targetStats[uuid] || {}) };
+            },
+            manualList() {
+                const keyword = String(this.manualQuery || '').trim().toLowerCase();
+                if (!keyword) return this.allCards;
+                return this.allCards.filter(item => String(item.name || '').toLowerCase().includes(keyword));
+            },
+            localVersionText() {
+                const hit = String(this.sourceName || '').match(/[vV]?(\d+(?:\.\d+){1,3})(?:\s*版)?\s*$/);
+                return hit ? '你这张是 v' + hit[1] : '你的卡名里没有版本号';
+            }
+        },
+        watch: {
+            show(value) {
+                if (!value) {
+                    this.manualMode = false;
+                    this.manualQuery = '';
+                    this.searchDraft = '';
+                    this.loginPass = '';
+                }
+            },
+            auth(value) {
+                if (value) {
+                    this.loginOpen = false;
+                    this.loginPass = '';
+                }
+            }
+        },
+        methods: {
+            formatDate(value) {
+                const time = Number(value) || 0;
+                if (!time) return '未知时间';
+                const date = new Date(time);
+                return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0')
+                    + '-' + String(date.getDate()).padStart(2, '0');
+            },
+            formatDateTime(value) {
+                const time = Number(value) || 0;
+                if (!time) return '未知时间';
+                const date = new Date(time);
+                return this.formatDate(time) + ' '
+                    + String(date.getHours()).padStart(2, '0') + ':' + String(date.getMinutes()).padStart(2, '0');
+            },
+            downloadBusyLabel(item) {
+                if (!this.downloadState.busy || this.downloadState.id !== item.id) return '下载并导入';
+                const percent = Number(this.downloadState.progress) || 0;
+                if (!percent) return '准备下载…';
+                return percent >= 100 ? '正在导入…' : '下载中 ' + percent + '%';
+            },
+            submitLogin() {
+                if (!this.loginName || !this.loginPass) return;
+                this.$emit('login', { username: this.loginName, password: this.loginPass });
+            },
+            toggleManual() {
+                this.manualMode = !this.manualMode;
+                if (!this.manualMode) this.manualQuery = '';
+            }
+        },
+        template: `
+            <modal-shell :show="show" close-on-backdrop @close="$emit('close')"
+                overlay-class="z-[95] p-4" panel-class="compact-modal-panel">
+                <div class="choice-modal" role="dialog" aria-modal="true" :aria-label="mode === 'update' ? '版本更新' : '版本迁移'">
+                    <div class="choice-modal__head">
+                        <div>
+                            <h3>{{ mode === 'update' ? '版本更新' : '版本迁移' }}</h3>
+                            <p v-if="mode === 'update'" class="mt-1 text-xs text-gray-500">检查「{{ sourceName }}」在广场上有没有新版本，可直接下载导入</p>
+                            <p v-else class="mt-1 text-xs text-gray-500">从「{{ sourceName }}」搬到新版角色卡，搬完旧卡仍保留</p>
+                        </div>
+                        <button type="button" @click="$emit('close')" class="modal-close-button" aria-label="关闭">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                        </button>
+                    </div>
+                    <div class="p-4 space-y-4 max-h-[70vh] overflow-y-auto">
+                        <section v-if="mode === 'migrate' && busy && !report" class="rounded-xl border border-gray-200 bg-gray-50 px-4 py-6 text-center text-sm text-gray-500">
+                            正在扫描名字相近的角色卡…
+                        </section>
+                        <section v-else-if="mode === 'migrate' && !candidates.length && !manualMode" class="rounded-xl border border-dashed border-gray-300 bg-gray-50 px-4 py-6 text-center">
+                            <p class="text-sm font-bold text-gray-600">没有找到名字相近的角色卡</p>
+                            <p class="mt-1 text-xs text-gray-500">去广场看看有没有新版，或者自己挑一张。</p>
+                            <div class="mt-3 flex flex-wrap justify-center gap-2">
+                                <button type="button" class="modal-secondary-button" @click="$emit('switch-mode', 'update')">去检查更新</button>
+                                <button type="button" class="modal-secondary-button" @click="toggleManual">手动选择</button>
+                            </div>
+                        </section>
+                        <section v-else-if="mode === 'migrate'" class="space-y-2">
+                            <div class="flex items-center justify-between gap-2">
+                                <p class="text-xs font-bold text-gray-500">迁移到</p>
+                                <button type="button" class="text-xs font-bold text-primary-600 hover:underline" @click="toggleManual">
+                                    {{ manualMode ? '收起手动选择' : '没找到？手动选择' }}
+                                </button>
+                            </div>
+                            <input v-if="manualMode" v-model="manualQuery" type="search" placeholder="搜索角色卡名称…"
+                                class="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-primary-400">
+                            <div v-if="manualMode" class="max-h-56 space-y-1.5 overflow-y-auto pr-0.5">
+                                <button v-for="item in manualList" :key="item.uuid" type="button"
+                                    class="w-full rounded-xl border px-3 py-2.5 text-left transition-all"
+                                    :class="item.uuid === targetUuid ? 'border-primary-400 bg-primary-50/70 shadow-sm' : 'border-gray-200 bg-white hover:bg-gray-50'"
+                                    @click="$emit('update:target-uuid', item.uuid)">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <span class="truncate text-sm font-bold text-gray-800">{{ item.name }}</span>
+                                        <span v-if="item.uuid === targetUuid" class="flex-none text-[11px] font-bold text-primary-600">已选</span>
+                                    </div>
+                                    <div class="mt-1 text-[11px] text-gray-500">创建 {{ formatDate(item.createdAt) }}</div>
+                                </button>
+                                <p v-if="!manualList.length" class="px-1 py-3 text-center text-xs text-gray-400">没有匹配的角色卡</p>
+                            </div>
+                            <template v-else>
+                                <button v-for="item in candidates" :key="item.uuid" type="button"
+                                    class="w-full rounded-xl border px-3 py-2.5 text-left transition-all"
+                                    :class="item.uuid === targetUuid ? 'border-primary-400 bg-primary-50/70 shadow-sm' : 'border-gray-200 bg-white hover:bg-gray-50'"
+                                    @click="$emit('update:target-uuid', item.uuid)">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <span class="truncate text-sm font-bold text-gray-800">{{ item.name }}</span>
+                                        <span class="flex-none text-[11px] font-bold"
+                                            :class="item.uuid === targetUuid ? 'text-primary-600' : 'text-gray-400'">{{ item.score }}%</span>
+                                    </div>
+                                    <div class="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-gray-500">
+                                        <span>{{ formatDate(item.createdAt) }}</span>
+                                        <span>分支 {{ item.branches }}</span>
+                                        <span>消息 {{ item.messages }}</span>
+                                        <span>记忆 {{ item.memories }}</span>
+                                        <span>图库 {{ item.images }}</span>
+                                        <span v-if="item.sameOpening" class="text-primary-600 font-bold">开场白相同</span>
+                                    </div>
+                                </button>
+                            </template>
+                            <p v-if="manualMode && targetDetail" class="rounded-lg bg-gray-50 px-3 py-2 text-[11px] leading-relaxed text-gray-600">
+                                已选「{{ targetDetail.name }}」<template v-if="targetDetail.score !== undefined"> · 相似度 {{ targetDetail.score }}%</template>
+                                <template v-if="targetDetail.branches !== undefined"> · 分支 {{ targetDetail.branches }} · 消息 {{ targetDetail.messages }} · 记忆 {{ targetDetail.memories }} · 图库 {{ targetDetail.images }}</template>
+                                <template v-else> · 正在读取统计…</template>
+                            </p>
+                        </section>
+                        <section v-if="mode === 'update'" class="space-y-2">
+                            <p class="text-xs font-bold text-gray-500">广场有没有新版<span class="ml-1 font-normal text-gray-400">（{{ localVersionText }}{{ importedAt ? ' · 导入于 ' + formatDate(importedAt) : '' }}）</span></p>
+                            <div v-if="!auth" class="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] leading-relaxed text-amber-700">
+                                没登录广场：R18 卡搜不到，也不能在这里直接下载。
+                                <button type="button" class="font-bold text-primary-600" @click="loginOpen = !loginOpen">{{ loginOpen ? '收起' : '登录' }}</button>
+                            </div>
+                            <template v-if="!auth && loginOpen">
+                                <input v-model.trim="loginName" type="text" placeholder="广场用户名" autocomplete="username"
+                                    class="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-primary-400">
+                                <input v-model="loginPass" type="password" placeholder="密码" autocomplete="current-password"
+                                    class="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-primary-400"
+                                    @keydown.enter="submitLogin">
+                                <p v-if="loginState.error" class="text-[11px] text-rose-600">{{ loginState.error }}</p>
+                                <button type="button" class="w-full rounded-xl bg-primary-600 px-3 py-2 text-sm font-bold text-white disabled:opacity-60"
+                                    :disabled="loginState.busy || !loginName || !loginPass" @click="submitLogin">
+                                    {{ loginState.busy ? '登录中…' : '登录广场' }}
+                                </button>
+                            </template>
+                            <p v-else-if="auth" class="text-[11px] text-gray-500">
+                                已登录广场：<span class="font-bold text-gray-700">{{ auth.username }}</span>
+                                <button type="button" class="ml-1 font-bold text-primary-600" @click="$emit('logout')">退出</button>
+                            </p>
+                            <input v-model="searchDraft" type="search"
+                                :placeholder="checkState.query ? '搜索词：' + checkState.query : '默认用卡名去掉版本号'"
+                                class="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-primary-400"
+                                @keydown.enter="$emit('check-updates', searchDraft.trim())">
+                            <button type="button"
+                                class="w-full rounded-xl border border-primary-300 bg-primary-50/60 px-3 py-2.5 text-sm font-bold text-primary-700 transition-colors hover:bg-primary-50 disabled:cursor-not-allowed disabled:opacity-60"
+                                :disabled="checkState.busy" @click="$emit('check-updates', searchDraft.trim())">
+                                {{ checkState.busy ? '正在广场搜索…' : (checkState.done ? '重新检查更新' : '检查更新') }}
+                            </button>
+                            <div v-if="checkState.busy" class="rounded-xl border border-gray-200 bg-gray-50 px-3 py-3 text-center text-xs text-gray-500">
+                                正在广场搜索「{{ checkState.query }}」…
+                            </div>
+                            <div v-else-if="checkState.error" class="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] leading-relaxed text-rose-700">
+                                没能读到广场数据（{{ checkState.error }}）。可以自己到广场搜「{{ checkState.query }}」。
+                            </div>
+                            <template v-else-if="checkState.done">
+                                <p v-if="!checkState.items.length" class="rounded-xl border border-dashed border-gray-300 bg-gray-50 px-3 py-3 text-center text-xs text-gray-500">
+                                    广场上没有「{{ checkState.query }}」相关角色卡
+                                </p>
+                                <div v-for="item in checkState.items" :key="item.id"
+                                    class="w-full rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-left"
+                                    :class="item.pinned ? 'border-primary-300' : ''">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <span class="truncate text-sm font-bold text-gray-800">{{ item.name }}</span>
+                                        <span v-if="item.pinned" class="flex-none rounded-full bg-primary-100 px-2 py-0.5 text-[10px] font-bold text-primary-700">上次打开</span>
+                                        <span v-else-if="item.newer" class="flex-none rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-700">可能更新</span>
+                                    </div>
+                                    <div class="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-gray-500">
+                                        <span v-if="item.author">作者 {{ item.author }}</span>
+                                        <span>更新 {{ formatDateTime(item.updatedAt) }}</span>
+                                        <span v-if="item.version" class="font-bold text-gray-600">该卡标 v{{ item.version }}</span>
+                                        <span>下载 {{ item.downloads }}</span>
+                                        <span v-if="item.sameName > 1" class="font-bold text-amber-600">同名 {{ item.sameName }} 张</span>
+                                        <span v-if="item.newer && item.byTime">按更新时间推断</span>
+                                    </div>
+                                    <div class="mt-2 flex gap-2">
+                                        <button type="button"
+                                            class="flex-1 rounded-lg border border-primary-300 bg-primary-50/60 px-2 py-1.5 text-xs font-bold text-primary-700 disabled:cursor-not-allowed disabled:opacity-60"
+                                            :disabled="downloadState.busy" @click="$emit('download', item)">
+                                            {{ downloadBusyLabel(item) }}
+                                        </button>
+                                        <button type="button"
+                                            class="flex-none rounded-lg border border-gray-200 px-2 py-1.5 text-xs font-bold text-gray-600 hover:bg-gray-50"
+                                            @click="$emit('open-update', item)">在广场打开</button>
+                                    </div>
+                                </div>
+                                <p v-if="checkState.items.length" class="text-[11px] leading-relaxed text-gray-400">
+                                    共搜到 {{ checkState.poolSize || checkState.items.length }} 条，按名字筛出 {{ checkState.items.length }} 条。点条目在 App 内打开那张卡，下载导入后再回来迁移。
+                                </p>
+                            </template>
+                        </section>
+                        <section v-if="mode === 'migrate'" class="space-y-2">
+                            <p class="text-xs font-bold text-gray-500">目标卡已有同分支聊天时</p>
+                            <label class="flex items-start gap-2 text-sm text-gray-700">
+                                <input type="radio" value="overwrite" :checked="strategy === 'overwrite'"
+                                    @change="$emit('update:strategy', 'overwrite')" class="mt-1">
+                                <span>覆盖 <span class="text-xs text-gray-500">（旧卡聊天替换目标卡同分支）</span></span>
+                            </label>
+                            <label class="flex items-start gap-2 text-sm text-gray-700">
+                                <input type="radio" value="skip" :checked="strategy === 'skip'"
+                                    @change="$emit('update:strategy', 'skip')" class="mt-1">
+                                <span>跳过 <span class="text-xs text-gray-500">（目标卡该分支已有聊天就不动）</span></span>
+                            </label>
+                        </section>
+                        <label v-if="mode === 'migrate'" class="flex items-center gap-2 text-sm text-gray-700">
+                            <input type="checkbox" :checked="keepOld" @change="$emit('update:keep-old', $event.target.checked)">
+                            保留旧卡（推荐）
+                        </label>
+                        <label v-if="mode === 'update'" class="flex items-center gap-2 text-sm text-gray-700">
+                            <input type="checkbox" :checked="autoMigrate" @change="$emit('update:auto-migrate', $event.target.checked)">
+                            下载导入后直接迁移（一键）
+                        </label>
+                        <p v-if="mode === 'update'" class="text-[11px] leading-relaxed text-gray-400">
+                            要自己挑迁移目标卡？<button type="button" class="font-bold text-primary-600" @click="$emit('switch-mode', 'migrate')">切到版本迁移</button>
+                        </p>
+                        <p v-if="mode === 'migrate'" class="rounded-lg bg-amber-50 px-3 py-2 text-[11px] leading-relaxed text-amber-700">
+                            图库只复制不移动；迁移失败时旧卡与旧图都还在。记忆按分支覆盖写入，变量按模板名匹配。
+                        </p>
+                        <section v-if="report" class="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-xs text-emerald-800 space-y-1">
+                            <p class="font-bold">迁移结果</p>
+                            <p>分支 {{ report.branches }} · 消息 {{ report.messages }} · 记忆 {{ report.memories }} · 变量 {{ report.templates }}</p>
+                            <p>图片：复制 {{ report.images.copied }} · 跳过 {{ report.images.skipped }} · 失败 {{ report.images.failed < 0 ? '未知' : report.images.failed }}</p>
+                            <p v-if="report.addedBranches.length">新增分支：{{ report.addedBranches.join('、') }}</p>
+                            <p v-if="report.skippedBranches">按「跳过」策略略过 {{ report.skippedBranches }} 个分支</p>
+                        </section>
+                    </div>
+                    <div class="p-4 border-t border-gray-100 flex justify-end gap-3 bg-gray-50/80">
+                        <button type="button" class="modal-secondary-button" @click="$emit('close')" :disabled="busy">关闭</button>
+                        <button v-if="mode === 'migrate'" type="button" class="modal-primary-button disabled:opacity-50 disabled:cursor-not-allowed"
+                            :disabled="busy || !target" @click="$emit('confirm')">
+                            {{ busy ? '迁移中…' : (report ? '再迁移一次' : '开始迁移') }}
+                        </button>
+                    </div>
+                </div>
             </modal-shell>`
     };
 
@@ -2617,7 +2908,7 @@
             worldInfoCount: { type: Number, default: 0 },
             regexCount: { type: Number, default: 0 }
         },
-        emits: ['select', 'edit', 'export-card', 'toggle-favorite', 'delete-card'],
+        emits: ['select', 'edit', 'export-card', 'toggle-favorite', 'delete-card', 'check-updates'],
         setup() {
             let pressStartedAt = 0;
             let releaseTimer = null;
@@ -2727,6 +3018,13 @@
                             :title="favorite ? '取消收藏' : '收藏角色'" :aria-label="favorite ? '取消收藏' : '收藏角色'">
                             <svg class="w-4 h-4" :fill="favorite ? 'currentColor' : 'none'" stroke="currentColor" viewBox="0 0 24 24"><use href="#icon-star"></use></svg>
                         </button>
+                        <button @click.stop="$emit('check-updates')"
+                            class="p-2 bg-white/20 backdrop-blur-md text-white rounded-full border border-white/20 active:bg-white/40 shadow-lg"
+                            title="检查广场更新" aria-label="检查广场更新">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+                            </svg>
+                        </button>
                         <button v-if="deck" @click.stop="$emit('delete-card')" title="删除角色" aria-label="删除角色"
                             class="p-2 bg-white/20 backdrop-blur-md text-white rounded-full border border-white/20 active:bg-white/40 shadow-lg">
                             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#icon-delete"></use></svg>
@@ -2772,6 +3070,13 @@
                                 :title="favorite ? '取消收藏' : '收藏角色'" :aria-label="favorite ? '取消收藏' : '收藏角色'">
                                 <svg class="w-4 h-4" :fill="favorite ? 'currentColor' : 'none'" stroke="currentColor" viewBox="0 0 24 24"><use href="#icon-star"></use></svg>
                             </button>
+                            <button @click.stop="$emit('check-updates')"
+                                class="p-2 bg-white/90 backdrop-blur-sm text-gray-700 hover:text-primary-600 rounded-full shadow-lg transition-all hover:scale-110"
+                                title="检查广场更新" aria-label="检查广场更新">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+                                </svg>
+                            </button>
                             <button @click.stop="$emit('delete-card')" class="p-2 bg-white/90 backdrop-blur-sm text-red-500 hover:text-red-700 rounded-full shadow-lg transition-all hover:scale-110" title="删除角色">
                                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
@@ -2814,7 +3119,7 @@
             worldInfoCount: { type: Function, required: true },
             regexCount: { type: Function, required: true }
         },
-        emits: ['select', 'edit', 'export-card', 'toggle-favorite', 'delete-card'],
+        emits: ['select', 'edit', 'export-card', 'toggle-favorite', 'delete-card', 'check-updates'],
         setup(props, { expose }) {
             const focusedId = ref(props.activeId || '');
             const opening = ref(false);
@@ -3018,7 +3323,8 @@
                                 :world-info-count="worldInfoCount(item.char)" :regex-count="regexCount(item.char)"
                                 :inert="item.offset !== 0" :aria-hidden="item.offset !== 0"
                                 @edit="$emit('edit', item.originalIndex)" @export-card="$emit('export-card', item.originalIndex)"
-                                @toggle-favorite="$emit('toggle-favorite', item.originalIndex)" @delete-card="$emit('delete-card', item.originalIndex)">
+                                @toggle-favorite="$emit('toggle-favorite', item.originalIndex)" @delete-card="$emit('delete-card', item.originalIndex)"
+                                @check-updates="$emit('check-updates', item.originalIndex)">
                             </character-card>
                             <button v-if="item.offset !== 0" class="character-deck__peek" :disabled="busy"
                                 :aria-label="'浏览角色：' + item.char.name" @click="focusCard(item)"></button>
@@ -3099,6 +3405,7 @@
         AddCharacterModal,
         AutoImageGenModal,
         CharacterExportModal,
+        VersionMigrateModal,
         CharacterEditorModal,
         CharacterCover,
         CharacterCard,
