@@ -1,5 +1,28 @@
 # 维护问题清单
 
+## 2026-12-10 2.9.212～2.9.218 设置页分节与生图模型适配
+
+- **设置页分节**：`settingsSection` 早就有 6 节定义但只有一个卡片用了它，其余全堆在一页。
+  现在 `settings` 视图顶部加一排横滑 chip（个人设定 / API 与模型 / 生图 / 对话与外观 / 数据与高级）+「全部设置」开关，
+  每张卡片按 `showSection()` 显示；「全部设置」打开时恢复一页式。`openSettingsSection()` 改为跳 `settings` 并选中节，
+  `reading`/`legacy` 等旧键做了别名映射。
+  - 踩过的坑：生图块原本嵌在 API 卡片里，用 `v-if` 包住 API 侧内容会把它一起关掉（表现为「生图设置」卡片空白）；
+    正确做法是只删容器、保留生图块自己的条件。
+  - **在线时长 / 向量缓存不在模板里**：分别由 `web/assets/native/sakura-features.js`（`#sf-presence-card`）与
+    `web/assets/native/rphub-embedding-cache.js`（`#rphub-emb-cache-card`）运行时 append 到 `.settings-stack`。
+    给两张卡加 `data-rp-section`（persona / advanced），`app.js` 的 `applySectionGate()` 监听 section 变化切 `display`，
+    挂卡后立即调用 `window.__rpApplySectionGate()`；「全部设置」时两张都显示在底部原位。
+- **生图模型清单**：`GET {base}/v1/models` 拉清单（实测该站 31 条，`{data:[{id}]}`）。非 NAI 模型
+  （gemini / gpt-image / seedream 等）排到后面并加「· 非 NAI 协议」后缀，因为本站出图走 NAI 协议。
+- **模型参数限制自适配**（该站 medium 档：步数固定 14、不许改 sampler 与噪声调度）：
+  1. 选到 `-medium` 模型时先把步数压到 14；
+  2. 受限模型改发**最小参数** `{width, height, n_samples, seed}`，其余交给站点默认值（实测 `POST /ai/generate-image`
+     用最小参数回 200 + zip；带 sampler/steps 则报「不支持修改 sampler」）；
+  3. 兜底：报错里出现「步数固定为 N」「不支持修改 sampler / 噪声」时解析后重试（最多 4 轮），
+     并把限制写进 localStorage `rphub-image-model-limits`，同一模型下次直接用正确参数。
+- 包：`2.9.218 / 524`，8,836,485 B，SHA256 `34ba7ed46ef2b400c57dead5caec6e8303406101259c48d6af0fe5332f4ac508`。
+- 边界：未真机验证；sampler 的合法值是按默认值猜的；改的是全局参数，不按模型分别记忆；curated 档未强制最小参数。
+
 ## 2026-12-10 2.9.210～2.9.211 自定义生图模型清单 / 修更新包误报与断点续传
 
 - **2.9.210 自定义生图站点可拉模型**：内置「生图版本」写死两档（`uiOptions.imageModels`：`nai-diffusion-4-5-full`、`nai-diffusion-5-full`），

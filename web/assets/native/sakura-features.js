@@ -334,6 +334,8 @@
             '</details>'
         ].join('');
         stack.appendChild(card);
+        card.dataset.rpSection = 'persona';
+        if (window.__rpApplySectionGate) window.__rpApplySectionGate();
     }
 
     function renderPresence() {

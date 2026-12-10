@@ -1,0 +1,31 @@
+RP-local 2.9.218 / 524 验收记录
+生成时间：2026-12-10 20:10 (+08:00)
+包：dist/RP-local-2.9.218.apk
+大小：8,836,485 字节
+SHA256：34ba7ed46ef2b400c57dead5caec6e8303406101259c48d6af0fe5332f4ac508
+versionCode 524 / versionName 2.9.218
+dex：classes.dex 112,160 B，classes2.dex 56,388 B
+
+一、本版内容（2.9.212～2.9.218 累积）
+1. 设置页按节展示：顶部 chip 五节 + 「全部设置」兜底；卡片按 showSection 显示。
+2. 在线时长（个人设定）/ 向量缓存（数据与高级）由运行时注入的卡片按节显示，全部设置时回到底部原位。
+3. 自定义生图站点可拉模型清单（/v1/models），非 NAI 模型排序垫底并标注。
+4. 受限模型（medium 档）改发最小参数，并支持从报错学习限制后重试。
+5. 更新包断点续传、版本常量铸版（2.9.211 起）。
+
+二、验证
+1. scripts/check-resources.mjs：0 errors（构建链内执行）。
+2. zipalign -c 4 通过；apksigner verify v1+v2+v3 通过，证书 5c60d5df…b57b。
+3. 包内 local-site/index.html 常量 2.9.218 / 524（铸版生效）。
+4. 包内 app.js 含 restrictedModel / parseImageModelLimit / applySectionGate / rphub-image-model-limits；
+   image-providers.js 含 minimal 通道；main-render.js 含 selectSettingsSection。
+5. 正常线不含审卡台（review.html 命中 0）。
+6. 真实站点验证：GET /v1/models 200（31 条）；最小参数 POST /ai/generate-image 200 + application/zip；
+   带 sampler/steps 被拒（「不支持修改 sampler」「步数固定为 14」）。
+
+三、未验证
+1. 未连真机：分节观感、模型下拉、受限模型出图在设备上的表现。
+2. 报错文案若与假设不符，「学习限制」可能接不住，需按实际文案补规则。
+
+四、S 线（不上传）
+2.9.218-S / 525，9,188,897 字节，SHA256 2c041a56045fad11c832beec286ce4e02063762524d2c0af9fec9995623daa76。

@@ -722,6 +722,8 @@
             '<div id="rphub-emb-cache-stat" class="mt-1.5 text-xs font-semibold text-gray-600">读取中…</div>'
         ].join('');
         stack.appendChild(card);
+        card.dataset.rpSection = 'advanced';
+        if (window.__rpApplySectionGate) window.__rpApplySectionGate();
 
         var btn = card.querySelector('#rphub-emb-cache-clear');
         if (btn) {

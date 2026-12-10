@@ -412,11 +412,37 @@ const app = createApp({
         const dockFolded = ref(localStorage.getItem('rp-dock-folded') === '1');
         const galleryPage = ref(null);
         const settingsSection = ref('persona');
+        // [2.9.212] 设置页按节展示：一屏一节，顶部 chip 切换；「全部设置」保留旧的一页式兜底。
         const settingTitles = {
-            persona: '个人设定', api: 'API 连接与服务', image: '生图设置',
-            reading: '阅读与性能', appearance: '外观',
-            legacy: '旧版共享配置'
+            persona: '个人设定', api: 'API 与模型', image: '生图',
+            appearance: '对话与外观', performance: '性能', advanced: '数据与高级'
         };
+        const settingsSectionKeys = Object.freeze(['persona', 'api', 'image', 'appearance', 'performance', 'advanced']);
+        const showAllSettings = ref(false);
+        const showSection = (...names) => showAllSettings.value || names.includes(settingsSection.value);
+        // [2.9.218] 在线时长 / 向量缓存由原生脚本 append 到 .settings-stack（不在模板里），
+        // 分节时按 data-rp-section 只显示归属那一节；「全部设置」时全显示。
+        const applySectionGate = () => {
+            const mode = showAllSettings.value ? 'all' : settingsSection.value;
+            document.documentElement.dataset.rpSettings = mode;
+            document.querySelectorAll('.settings-card[data-rp-section]').forEach(card => {
+                const want = card.dataset.rpSection;
+                card.style.display = (mode === 'all' || mode === want) ? '' : 'none';
+            });
+        };
+        window.__rpApplySectionGate = applySectionGate;
+        watch([settingsSection, showAllSettings], applySectionGate, { flush: 'post' });
+        const selectSettingsSection = key => {
+            if (!settingsSectionKeys.includes(key)) return;
+            settingsSection.value = key;
+            showAllSettings.value = false;
+        };
+        const advancedCardTitle = computed(() => {
+            if (showAllSettings.value) return '外观 · 性能 · 更新';
+            if (settingsSection.value === 'performance') return '性能';
+            if (settingsSection.value === 'advanced') return '更新与诊断';
+            return '对话与外观';
+        });
         const shellParent = ref('characters');
         const foldDock = folded => {
             dockFolded.value = folded;
@@ -468,8 +494,12 @@ const app = createApp({
         };
         const openSettingsSection = section => {
             if (section === 'storage') { navigateWorkspace('backup'); return; }
-            navigateWorkspace('settings-detail');
-            settingsSection.value = section;
+            // 旧键继续可用：reading/legacy 映射到新的节名。
+            const aliases = { reading: 'performance', legacy: 'advanced', tools: 'advanced', memory: 'advanced' };
+            const target = aliases[section] || section;
+            showAllSettings.value = false;
+            settingsSection.value = settingsSectionKeys.includes(target) ? target : 'persona';
+            navigateWorkspace('settings');
         };
         const shellGoBack = destination => {
             const updateNotice = document.querySelector('.update-notice[open]');
@@ -1111,7 +1141,17 @@ const app = createApp({
                 showToast('没有取到模型列表：' + (lastError || '接口无返回'), 'error', 4500);
                 return;
             }
-            settings.imageModelsCustom = models.map(id => ({ value: id, label: id }));
+            // NovelAI 兼容站常把 gemini / gpt-image 这类图生大模型也列在同一份清单里，
+            // 但本站出图走的是 NAI 协议（action=generate + v4_prompt），这些模型调不通：
+            // 排到后面并加后缀，避免选中后只得到一句莫名的报错。
+            const isNai = id => /^nai[-.]/i.test(id);
+            if (provider.protocol !== 'openai') {
+                models.sort((a, b) => (isNai(b) ? 1 : 0) - (isNai(a) ? 1 : 0));
+            }
+            settings.imageModelsCustom = models.map(id => ({
+                value: id,
+                label: provider.protocol === 'openai' || isNai(id) ? id : id + ' · 非 NAI 协议'
+            }));
             if (!models.includes(settings.imageModel)) settings.imageModel = models[0];
             imageModelFetchState.value = { busy: false, error: '', fetchedAt: models.length };
             showToast('已获取 ' + models.length + ' 个生图模型', 'success', 3000);
@@ -10782,6 +10822,40 @@ const app = createApp({
             });
             return out;
         };
+        // 站点对个别模型锁死生成参数（medium 档：步数固定 14、不许改 sampler / 噪声调度）。
+        // 这里把「被锁的字段」记到 localStorage，同一模型下次直接用正确参数，不再每次都失败一轮。
+        const IMAGE_MODEL_LIMITS_KEY = 'rphub-image-model-limits';
+        const readImageModelLimits = (model) => {
+            try {
+                const all = JSON.parse(localStorage.getItem(IMAGE_MODEL_LIMITS_KEY) || '{}');
+                return model && all[model] ? all[model] : null;
+            } catch (_) { return null; }
+        };
+        const memoryImageModelLimits = (model, patch) => {
+            if (!model || !patch) return;
+            try {
+                const all = JSON.parse(localStorage.getItem(IMAGE_MODEL_LIMITS_KEY) || '{}');
+                all[model] = { ...(all[model] || {}), ...patch };
+                localStorage.setItem(IMAGE_MODEL_LIMITS_KEY, JSON.stringify(all));
+            } catch (_) { }
+        };
+        const parseImageModelLimit = (message, params, current = {}) => {
+            const text = String(message || '');
+            const patch = {};
+            const steps = /(?:步数|steps)[^\d]{0,10}(\d{1,2})/i.exec(text);
+            if (steps && /固定|锁定|只能|不支持/.test(text) && Number(steps[1]) !== Number(params.steps)) {
+                patch.steps = String(Number(steps[1]));
+            }
+            if (/不支持修改\s*sampler|sampler[^。\n]{0,10}(不可|不支持)/i.test(text)
+                && String(params.sampler) !== 'k_dpmpp_2m_sde') patch.sampler = 'k_dpmpp_2m_sde';
+            if (/不支持修改\s*(噪声|noise)|(噪声|noise)[^。\n]{0,10}(不可|不支持)/i.test(text)
+                && String(params.noise_schedule) !== 'karras') patch.noise_schedule = 'karras';
+            Object.keys(patch).forEach(key => {
+                const now = String(current[key] !== undefined ? current[key] : params[key]);
+                if (now === String(patch[key])) delete patch[key];
+            });
+            return Object.keys(patch).length ? patch : null;
+        };
         const imageGenParams = ref(readImageGenParams());
         const saveImageGenParams = () => {
             try {
@@ -11039,9 +11113,35 @@ const app = createApp({
                 task.baseUrl = imageApi.endpoint(provider);
                 if (provider.protocol === 'novelai') {
                     publish({ status: 'running' });
-                    const imageUrl = cachedImageUrl || await window.RPImageProviders.generateNovelImage(
+                    const imageParams = Object.fromEntries(request.searchParams.entries());
+                    // medium 档与「学到过限制」的模型：只发必需字段，其余用站点默认值。
+                    const restrictedModel = /-medium/i.test(String(provider.model || imageParams.model || ''))
+                        || !!readImageModelLimits(String(provider.model || imageParams.model || ''));
+                    const paint = (extra = {}) => window.RPImageProviders.generateNovelImage(
                         { ...provider, endpoint: task.baseUrl },
-                        Object.fromEntries(request.searchParams.entries()));
+                        { ...imageParams, ...(restrictedModel ? { minimal: '1' } : {}), ...extra });
+                    // 站点对部分模型锁死了生成参数：medium 档步数只能 14、不许改 sampler / 噪声调度。
+                    // 做法是「学一次，记下来」：从报错里解析出被锁的字段，改好再画一次，
+                    // 并把这条限制存进 rphub-image-model-limits，下次选到这个模型直接用正确参数。
+                    const limitKey = String(provider.model || imageParams.model || '');
+                    const learned = readImageModelLimits(limitKey);
+                    let overrides = { ...(learned || {}) };
+                    let attempt = 0;
+                    const imageUrl = cachedImageUrl || await (async () => {
+                        for (;;) {
+                            try {
+                                return await paint(overrides);
+                            } catch (error) {
+                                attempt += 1;
+                                const patch = parseImageModelLimit(error?.message, imageParams, overrides);
+                                if (!patch || attempt >= 4) throw error;
+                                overrides = { ...overrides, ...patch };
+                                memoryImageModelLimits(limitKey, patch);
+                                setImageGenParam('steps', Number(overrides.steps) || imageGenParams.value.steps);
+                                showToast('该模型限制已自动适配：' + Object.keys(patch).join(' / ') + '，正在重试', 'info', 4000);
+                            }
+                        }
+                    })();
                     const job = { status: 'done', imageUrl };
                     publish(job);
                     return job;
@@ -11392,6 +11492,20 @@ const app = createApp({
             syncSettingsToGenerator();
         }, { deep: true });
 
+        watch(() => settings.imageModel, (imageModel) => {
+            const key = String(imageModel || '').toLowerCase();
+            const learned = readImageModelLimits(imageModel);
+            if (learned) {
+                if (learned.steps && Number(imageGenParams.value.steps) !== Number(learned.steps))
+                    setImageGenParam('steps', Number(learned.steps));
+                return;
+            }
+            // medium 档是这个站的硬限制：步数 14、sampler 与噪声调度都不可改。
+            if (/-medium/.test(key)) {
+                if (Number(imageGenParams.value.steps) !== 14) setImageGenParam('steps', 14);
+                showToast('medium 档步数固定 14、采样器与噪声调度不可改，已自动调整', 'info', 3500);
+            }
+        });
         watch(() => settings.imageModel, (imageModel) => {
             if (imageModel === 'nai-diffusion-5-full' && v5UnsupportedImageStyles.has(settings.imageStyle)) {
                 settings.imageStyle = 'vertical';
@@ -19981,7 +20095,8 @@ const app = createApp({
             onlineOpen, dockFolded, foldDock, galleryPage, shellGoBack, streamImportPanel, backupTask, backupProfiles, backupProfile,
             showAnnouncement, openAnnouncement, closeAnnouncement,
             prepareStreamImport, restoreRphubBinaryDeep, showVueConfirmModal,
-            settingsSection, settingTitles, openSettingsSection,
+            settingsSection, settingTitles, settingsSectionKeys, showAllSettings, showSection,
+            selectSettingsSection, advancedCardTitle, applySectionGate, openSettingsSection,
             downloadJsonFile,
             performDailyAutoBackup,
             fetchModels, fetchMemoryModels, fetchIndependentImageModels, isFetchingMemoryModels, exportAllData, importAllData, selectModel, selectQuickModels, sendMessage,

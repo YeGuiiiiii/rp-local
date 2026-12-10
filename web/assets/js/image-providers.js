@@ -171,7 +171,10 @@
         const model = params.model || 'nai-diffusion-4-5-full';
         const seed = params.seed !== '' && params.seed != null && Number(params.seed) >= 0
             ? Math.floor(Number(params.seed)) : crypto.getRandomValues(new Uint32Array(1))[0];
-        const parameters = {
+        // 站点对 medium / curated 这类模型锁死了 sampler、steps、noise_schedule：
+        // 只要带上这些字段就报「不支持修改」。这种情况改成只发必需字段，其余交给站点默认值。
+        const minimal = String(params.minimal || '') === '1';
+        const parameters = minimal ? { width, height, n_samples: 1, seed } : {
             params_version: 3, width, height, n_samples: 1, seed,
             steps: Number(params.steps) || 28, scale: Number(params.scale) || 6, cfg_rescale: Number(params.cfg) || 0,
             sampler: params.sampler || 'k_dpmpp_2m_sde', noise_schedule: params.noise_schedule || 'karras',
@@ -181,7 +184,7 @@
             prefer_brownian: true, deliberate_euler_ancestral_bug: false, controlnet_strength: 1, uncond_scale: 1,
             reference_image_multiple: [], reference_information_extracted_multiple: [], reference_strength_multiple: []
         };
-        if (/nai-diffusion-[45]/.test(model)) {
+        if (!minimal && /nai-diffusion-[45]/.test(model)) {
             parameters.v4_prompt = { caption: { base_caption: input, char_captions: [] }, use_coords: false, use_order: true };
             parameters.v4_negative_prompt = { caption: { base_caption: parameters.negative_prompt, char_captions: [] } };
         }
