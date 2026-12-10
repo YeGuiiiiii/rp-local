@@ -14436,7 +14436,7 @@ return function render(_ctx, _cache) {
                     ]))
                   : _createCommentVNode("v-if", true),
                 _createCommentVNode(" Advanced Settings "),
-                (showSection('appearance') || showSection('performance') || showSection('advanced'))
+                (showSection('appearance') || showSection('advanced') || showSection('advanced'))
                   ? (_openBlock(), _createElementBlock("div", _hoisted_475, [
                       _createElementVNode("div", _hoisted_476, [
                         _createElementVNode("div", _hoisted_477, [
@@ -14594,7 +14594,7 @@ return function render(_ctx, _cache) {
                                   }, null, 8 /* PROPS */, ["modelValue", "onUpdate:modelValue", "options"])
                                 ]))
                               : _createCommentVNode("v-if", true),
-                            (showSection('performance'))
+                            (showSection('advanced'))
                               ? (_openBlock(), _createElementBlock("div", _hoisted_499, [
                                   _createElementVNode("div", _hoisted_500, [
                                     _cache[185] || (_cache[185] = _createElementVNode("label", { class: "settings-label !mb-0" }, "聊天渲染上限", -1 /* CACHED */)),
@@ -14651,7 +14651,7 @@ return function render(_ctx, _cache) {
                                   _cache[186] || (_cache[186] = _createElementVNode("p", { class: "mt-2 text-[11px] leading-relaxed text-gray-400" }, "最多保留多少条聊天消息在当前页面；只影响显示，完整聊天历史仍保存在本地。", -1 /* CACHED */))
                                 ]))
                               : _createCommentVNode("v-if", true),
-                            (showSection('performance'))
+                            (showSection('advanced'))
                               ? (_openBlock(), _createElementBlock("div", _hoisted_506, [
                                   _createElementVNode("div", _hoisted_507, [
                                     _cache[189] || (_cache[189] = _createElementVNode("label", { class: "settings-label !mb-0" }, "UI 模板保留楼数", -1 /* CACHED */)),
@@ -14708,7 +14708,7 @@ return function render(_ctx, _cache) {
                                   _cache[190] || (_cache[190] = _createElementVNode("p", { class: "mt-2 text-[11px] leading-relaxed text-gray-400" }, "只影响页面加载，不会减少存档中的旧快照。", -1 /* CACHED */))
                                 ]))
                               : _createCommentVNode("v-if", true),
-                            (showSection('performance'))
+                            (showSection('advanced'))
                               ? (_openBlock(), _createElementBlock("div", _hoisted_513, [
                                   _createElementVNode("p", _hoisted_514, "此卡 UI 快照保留量 · " + _toDisplayString(currentCharacter?.name || '请先进入角色'), 1 /* TEXT */),
                                   _createElementVNode("label", _hoisted_515, [

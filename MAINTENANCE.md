@@ -1,5 +1,17 @@
 # 维护问题清单
 
+## 2026-12-11 2.9.219 修设置页分节把跳转打断
+
+- 现象（2.9.218 公开版）：现代/紧凑布局里点「API 连接与服务」「生图设置」「个人设定」全都没反应；默认布局点「外观」也没反应。
+- 根因：2.9.218 把 `openSettingsSection()` 改成 `navigateWorkspace('settings')`。但**现代布局的 `settings` 视图是设置首页列表**
+  （`app-shell.js` 的 `ShellSettings`，每行 `$emit('section', key)`），跳回 `settings` 等于原地弹回列表；
+  默认布局的「外观」也是同一路径，`settings` 里没有皮肤设置，于是看着像点不动。
+- 修法：恢复跳 `settings-detail`（按节渲染的详情页），只保留 `showAllSettings=false`。
+  classic 顶部 chip 仍走 `selectSettingsSection()`（纯本地切节，不动导航）。
+- 顺带：2.9.218 残留 4 处 `showSection('performance')`（该节已并入数据与高级），会导致三个滑块在分节里永不显示；已改成 `advanced`。
+- 包：`2.9.219 / 526`，8,836,485 B，SHA256 `d5391c3d8e65da314a7022b9863cf1ccc52417c2d3f620a077e96fa5251c5d87`。
+- 边界：未真机验证三套布局的点击链路。
+
 ## 2026-12-10 2.9.212～2.9.218 设置页分节与生图模型适配
 
 - **设置页分节**：`settingsSection` 早就有 6 节定义但只有一个卡片用了它，其余全堆在一页。

@@ -1,0 +1,20 @@
+RP-local 2.9.219 / 526 验收记录
+包：dist/RP-local-2.9.219.apk
+大小：8,836,485 字节
+SHA256：d5391c3d8e65da314a7022b9863cf1ccc52417c2d3f620a077e96fa5251c5d87
+
+一、修的是什么
+2.9.218 把 openSettingsSection 改成跳 settings 视图；现代布局的 settings 是设置首页列表，
+于是点「API / 生图 / 人设」原地弹回列表，看起来点不动。默认布局的「外观」同样落到 settings，里面没有皮肤设置。
+
+二、改动
+1. app.js：openSettingsSection 恢复 navigateWorkspace('settings-detail')，保留 showAllSettings=false。
+2. layout.html：4 处 showSection('performance') 改为 showSection('advanced')（性能已并入数据与高级）。
+
+三、验证
+1. compile-ui 通过（61 组件）。
+2. 包内 app.js 含 navigateWorkspace('settings-detail') 1 处；index.html 常量 2.9.219 / 526。
+3. 正常线不含 review.html。
+
+四、未验证
+未真机验证三套布局的点击链路。

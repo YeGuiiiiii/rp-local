@@ -494,12 +494,11 @@ const app = createApp({
         };
         const openSettingsSection = section => {
             if (section === 'storage') { navigateWorkspace('backup'); return; }
-            // 旧键继续可用：reading/legacy 映射到新的节名。
-            const aliases = { reading: 'performance', legacy: 'advanced', tools: 'advanced', memory: 'advanced' };
-            const target = aliases[section] || section;
+            // 这里必须去 settings-detail：现代布局的 settings 视图是设置首页列表，
+            // 把 section 键当成「跳 settings」会原地弹回列表，表现为点了没反应。
+            navigateWorkspace('settings-detail');
             showAllSettings.value = false;
-            settingsSection.value = settingsSectionKeys.includes(target) ? target : 'persona';
-            navigateWorkspace('settings');
+            settingsSection.value = section;
         };
         const shellGoBack = destination => {
             const updateNotice = document.querySelector('.update-notice[open]');
