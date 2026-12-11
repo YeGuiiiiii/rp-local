@@ -1,0 +1,19 @@
+RP-local 2.9.223 / 535 验收记录
+包：dist/RP-local-2.9.223.apk
+大小：8,840,581 字节
+SHA256：1160f7bef8f18fa1ebcf3562fad23a3a8b45bc90be76726fb46ca110482dde61
+
+一、本版内容（220～223）
+1. 导出/云备份遇封面缺失不再整包失败（allowMissingCover）。
+2. 封面记录缺失时先回退读磁盘 封面数据.json，尽量保住原图。
+3. 每日备份提醒改读备份目录（文件名日期优先），提醒内「备份」与「创建备份」同一条链，成功即记账。
+4. 备份成功后统计目录占用，≥6 份或 ≥2 GB 提示清理，不自动删手动包。
+
+二、验证
+1. compile-ui 通过（61 组件）。
+2. 包内 data-services.js 含 readCoverFromDisk / allowMissingCover；app.js 含 lastBackupDayOnDisk / exportAllData(true) 回调。
+3. index.html 常量 2.9.223 / 535。
+4. 正常线不含 review.html。
+
+三、未验证
+未真机验证：备份目录列举、占用统计、提醒触发时机。

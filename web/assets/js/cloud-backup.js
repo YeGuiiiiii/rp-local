@@ -162,8 +162,8 @@
                 if (value !== undefined) entries.push(await measure({ name, id, read: () => getScopedStoredValue(name, id) }, value));
             }
             const name = String(character.name || '').slice(0, 200);
-            manifest.push(await measure({ uuid: character.uuid, name, read: () => storage().readCharacter(character), entries },
-                await storage().readCharacter(character)));
+            manifest.push(await measure({ uuid: character.uuid, name, read: () => storage().readCharacter(character, { allowMissingCover: true }), entries },
+                await storage().readCharacter(character, { allowMissingCover: true })));
         }
 
         // 2. The server says which pieces it lacks; the rest are skipped.

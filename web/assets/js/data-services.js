@@ -962,7 +962,23 @@
             regexNames: (card.regexScripts || []).map(script => script.name || script.scriptName)
         };
     };
-    const readCharacter = async card => {
+    // [2.9.220] 备份导出时允许封面缺失：一颗坏卡不该让整次导出失败。
+    // 正常读取路径仍然严格报错，避免把「封面真丢了」当成正常状态。
+    let missingCoverCount = 0;
+    // 磁盘上的封面是 JSON 字符串（local-files.js 用 JSON.stringify(avatar) 写入）。
+    const readCoverFromDisk = card => {
+        try {
+            const bridge = window.RPLocalFiles;
+            const folder = card?.storageFolder;
+            if (!bridge?.readText || !folder) return '';
+            const envelope = JSON.parse(bridge.readText('角色卡数据/' + folder + '/封面数据.json'));
+            if (!envelope?.ok || typeof envelope.value !== 'string') return '';
+            const raw = JSON.parse(envelope.value);
+            return typeof raw === 'string' && raw ? raw : '';
+        } catch (_) { return ''; }
+    };
+
+    const readCharacter = async (card, options = {}) => {
         if (!isCharacterStub(card)) return card;
         const value = await dbGet(cardRecordKey(CARD_RECORD_PREFIX, card));
         if (!value || value.uuid !== card.uuid || isCharacterStub(value))
@@ -970,9 +986,20 @@
         const imageSaved = value.avatar?.rphubCardImage === 1;
         if (imageSaved) {
             const image = await dbGet(cardRecordKey(CARD_IMAGE_PREFIX, card));
-            if (image?.uuid !== card.uuid || typeof image.avatar !== 'string')
-                throw storageWriteError('StorageDataError', '角色卡封面缺失，请从备份恢复');
-            value.avatar = image.avatar;
+            if (image?.uuid !== card.uuid || typeof image.avatar !== 'string') {
+                // [2.9.221] IndexedDB 里的封面记录可能因为渲染进程崩溃时写入中断而丢掉，
+                // 但磁盘上的 封面数据.json 往往还在 —— 先回退读盘，别直接判缺。
+                const fromDisk = readCoverFromDisk(card);
+                if (fromDisk) {
+                    value.avatar = fromDisk;
+                } else if (options.allowMissingCover) {
+                    missingCoverCount += 1;
+                    console.warn('备份导出跳过缺失封面:', card.uuid);
+                    value.avatar = '';
+                } else {
+                    throw storageWriteError('StorageDataError', '角色卡封面缺失，请从备份恢复');
+                }
+            } else value.avatar = image.avatar;
         }
         // Directory edits (for example favorites) never replace the full card body.
         characterMetadata.forEach(key => {
@@ -1968,6 +1995,8 @@
         readCharacterDirectory,
         refreshCharacterPreview,
         readCharacter,
+        readMissingCoverCount: () => missingCoverCount,
+        resetMissingCoverCount: () => { missingCoverCount = 0; },
         toCharacterStub,
         characterPreviewUrl: card => characterPreviews.get(Vue.toRaw(card))?.preview ?? card?.avatar ?? '',
         saveCharacterLibrary,

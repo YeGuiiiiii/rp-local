@@ -5563,8 +5563,31 @@ const app = createApp({
                 + String(d.getDate()).padStart(2, '0');
         };
         // 距上次备份的天数；-1 = 从未备份。日期算术只在 JS 里做，模板只做展示。
+        // [2.9.222] 备份目录里真实存在的备份也要算数：改了文件夹或挪走近乎必然让 lastBackupDate 落后，
+        // 只看内部记录就会一直提醒"没备份"。文件名里的日期优先，取不到再看文件时间。
+        const lastBackupDayOnDisk = computed(() => {
+            let newest = '';
+            const items = Array.isArray(autoBackupHistory.value) ? autoBackupHistory.value : [];
+            for (const item of items) {
+                const day = /^\d{4}-\d{2}-\d{2}$/.test(String(item?.date || '')) ? String(item.date) : '';
+                const stamp = Number(item?.timestamp) || 0;
+                const fromStamp = stamp ? (() => {
+                    const d = new Date(stamp);
+                    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0')
+                        + '-' + String(d.getDate()).padStart(2, '0');
+                })() : '';
+                const value = day || fromStamp;
+                if (value > newest) newest = value;
+            }
+            return newest;
+        });
+        const lastBackupDay = computed(() => {
+            const recorded = String(autoBackupConfig.value.lastBackupDate || '').trim();
+            const disk = lastBackupDayOnDisk.value;
+            return disk > recorded ? disk : recorded;
+        });
         const backupOverdueDays = computed(() => {
-            const last = String(autoBackupConfig.value.lastBackupDate || '').trim();
+            const last = String(lastBackupDay.value || '').trim();
             if (!/^\d{4}-\d{2}-\d{2}$/.test(last)) return -1;
             const parts = last.split('-').map(Number);
             const lastDay = new Date(parts[0], parts[1] - 1, parts[2]).getTime();
@@ -5583,6 +5606,15 @@ const app = createApp({
             if (showConfirmModal.value) return;   // 已经有确认弹窗在，不叠加
             if (isConversationBusy.value) return; // 出卡时不打断；不重排，等下一个检查点
             const todayStr = getLocalDateStr();
+            // 先看磁盘：目录里有今天的备份就别再烦人，并把内部记录对齐。
+            try { await loadAutoBackupHistory(); } catch (_) { }
+            if (lastBackupDayOnDisk.value === todayStr) {
+                if (cfg.lastBackupDate !== todayStr) {
+                    autoBackupConfig.value.lastBackupDate = todayStr;
+                    await saveAutoBackupConfig();
+                }
+                return;
+            }
             if (cfg.lastBackupDate === todayStr) return; // 今天已经备过
             if (cfg.lastRemindDate === todayStr) return; // 今天已经问过一次
             // 先落盘再弹：用户直接杀进程也不会导致下次启动重复问。
@@ -5592,9 +5624,11 @@ const app = createApp({
             const days = backupOverdueDays.value;
             const when = days < 0 ? '还没有任何备份'
                 : (days === 0 ? '上次备份是今天' : ('上次备份是 ' + days + ' 天前'));
+            // 提醒里的"备份"与设置页「创建备份」走同一条链（exportAllData(true)），
+            // 否则两边写不同目录、不同命名，用户手动备过还会被继续提醒。
             confirmAction(
                 '今天还没有备份。' + when + '。现在备份吗？',
-                () => { performDailyAutoBackup(true); }
+                () => { exportAllData(true); }
             );
         };
         const inspectBackupReadiness = async () => {
@@ -5743,7 +5777,7 @@ const app = createApp({
                 const { count } = await window.RPBackupTransfer.writeBackup({
                     profile: 'light',
                     entries: iterateBackupEntries([getMainDb(), getLegacyDb()].filter(Boolean)),
-                    readCharacter: window.RPHubStorage.readCharacter,
+                    readCharacter: card => window.RPHubStorage.readCharacter(card, { allowMissingCover: true }),
                     transform: entry => withBackupSettings(slimBackupEntry(entry, true), backupSettings),
                     companions: collectCompanionDatabasesDump,
                     webStorage: collectLocalStorageDump,
@@ -7427,7 +7461,7 @@ const app = createApp({
                     profile: backupProfile.value,
                     entries: iterateBackupEntries(sources, local), total: new Set(keys.flat().filter(key => !key.startsWith('__rp_')
                         && shouldIncludeBackupEntry({ key })).map(getStorageLogicalKey)).size + local.length,
-                    readCharacter: window.RPHubStorage.readCharacter,
+                    readCharacter: card => window.RPHubStorage.readCharacter(card, { allowMissingCover: true }),
                     transform: entry => withBackupSettings(slimBackupEntry(entry, true), backupSettings),
                     companions: collectCompanionDatabasesDump,
                     webStorage: collectLocalStorageDump,
@@ -7459,6 +7493,20 @@ const app = createApp({
                         setTimeout(() => URL.revokeObjectURL(url), 3000);
                     }
                 }
+                // 手动创建/提醒触发的备份成功后也要记账，否则下次启动照样提醒。
+                autoBackupConfig.value.lastBackupDate = getLocalDateStr();
+                await saveAutoBackupConfig();
+                try { await loadAutoBackupHistory(); } catch (_) { }
+                const missingCover = window.RPHubStorage.readMissingCoverCount?.() || 0;
+                // [2.9.223] 手动备份不参与轮换（轮换只认每日备份文件名），文件夹会一直涨。
+                // 不擅自删用户亲手留的包，只在明显变大时提醒一次，清理动作交给用户。
+                try { await loadBackupManagerFiles(); } catch (_) { }
+                const usage = backupFolderUsage.value || {};
+                const tooBig = (Number(usage.count) || 0) >= 6 || (Number(usage.bytes) || 0) >= 2 * 1024 ** 3;
+                const notices = [];
+                if (missingCover) notices.push(missingCover + ' 张角色卡缺封面，已用空封面导出（其余数据完整）');
+                if (tooBig) notices.push('备份文件夹已有 ' + (usage.count || 0) + ' 份、占用 ' + (usage.size || '') + '，可到「数据与备份」清理旧包');
+                if (notices.length) showToast(notices.join('；'), missingCover ? 'warning' : 'info', 7000);
                 Object.assign(backupTask, { percent: 100, locked: false, message: '备份已导出' });
                 if (!nativeReported) showToast(`已导出全部软件数据（${result.count} 项）`, 'success');
             } catch (error) {
