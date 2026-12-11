@@ -363,7 +363,9 @@ const app = createApp({
         onBeforeUnmount(() => window.removeEventListener('rp-ui-theme-change', syncUiPack));
         const shellRoots = ['characters', 'album', 'advanced', 'settings'];
         // 内嵌网页视图：侧滑返回走系统手势，很容易误触，离开前要求再返回一次。
-        const embeddedViewLabels = { square: '万相广场', generator: '角色卡生成', novel: '小说生成' };
+        // [rphub 2.9.224] 生图台也纳入二次返回保护：Android 侧滑很容易误触，
+        //   离开会丢提示词、轮询却继续跑（站点照样扣额度）、回来结果被清空。
+        const embeddedViewLabels = { square: '万相广场', generator: '角色卡生成', novel: '小说生成', 'image-workbench': '生图台' };
         let embeddedBackArmedView = '';
         let embeddedBackArmedAt = 0;
         const shellHistory = [];
@@ -1019,7 +1021,9 @@ const app = createApp({
             // [rphub 2.9.180] 指向「API 连接与服务」里的站点 id；有值时地址与密钥都取该站。
             uiTemplateProviderId: '',
             // [rphub 2.9.184] 生图台独立配置：与设置里的生图接口互不影响。
-            workbenchImage: { station: 'sta1n', sta1nKey: '', customUrl: '', customKey: '' },
+            // count 是生图台自己的组数：不复用 settings.imageGenCount，那个字段被角色卡生图占用，
+            // 且载入时会被强制抬到 2（见下方归一化），生图台选 1 根本存不住。
+            workbenchImage: { station: 'sta1n', sta1nKey: '', customUrl: '', customKey: '', count: 1 },
             uiTemplateAnalysisDepth: 4,
             uiTemplateInjectContext: false,
             uiTemplateMainModelAnalysis: true,
@@ -1165,7 +1169,8 @@ const app = createApp({
                 station: source.station === 'custom' ? 'custom' : 'sta1n',
                 sta1nKey: typeof source.sta1nKey === 'string' ? source.sta1nKey.trim() : '',
                 customUrl: typeof source.customUrl === 'string' ? source.customUrl.trim() : '',
-                customKey: typeof source.customKey === 'string' ? source.customKey.trim() : ''
+                customKey: typeof source.customKey === 'string' ? source.customKey.trim() : '',
+                count: Math.min(8, Math.max(1, Math.round(Number(source.count) || 1)))
             };
         };
         // [rphub 2.9.179] 独立模型配图：默认指令留空时用这一份，改这里即改默认值。
@@ -15292,7 +15297,10 @@ const app = createApp({
             attachChatImage: payload => handleChatImageSelection(payload),
             toast: (text, type, duration) => showToast(text, type, duration),
             imageStyleArtists: (style, custom) => cardUtils.getImageStyleArtists(style, custom),
-            setImageGenParam: (name, value) => setImageGenParam(name, value),
+            // [rphub 2.9.224] 必须透传第三参 input：宿主在用户取消「提高步数」确认时
+            //   靠它把滑块还原（app.js setImageGenParam 的 if (input) input.value = …）。
+            //   之前只传两个参数，那条还原分支永不执行 —— 参数回 28 而滑块停在 40。
+            setImageGenParam: (name, value, input) => setImageGenParam(name, value, input),
             navigate: view => navigateWorkspace(view),
             styleOptions: () => availableImageStyleOptions.value,
             modelOptions: () => imageModelOptionList.value,
@@ -15318,6 +15326,8 @@ const app = createApp({
             refreshQuota: () => fetchQuota(),
             openSettings: section => openSettingsSection(section),
             workbenchImage: () => (settings.workbenchImage || {}),
+            // 插入聊天前先问槽位：宿主在槽位不足时是静默 return 的，不问就会假报成功。
+            chatImageSlots: () => Math.max(0, MAX_CHAT_IMAGES - pendingChatImages.value.length - pendingChatImageReadCount.value),
             setWorkbenchImage: patch => {
                 settings.workbenchImage = normalizeWorkbenchImage({ ...(settings.workbenchImage || {}), ...(patch || {}) });
             },

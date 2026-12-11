@@ -1,5 +1,37 @@
 # 维护问题清单
 
+## 2026-12-11 2.9.224 生图台重排 + 可用性修复
+
+- **根因：生图台在默认站根本出不了图。** `buildParams()` 漏了 token —— 密钥只出现在轮询地址上，
+  提交那一步站点直接 401「密钥无效或已被禁用。」。实测默认站 `POST /api/jobs` 必须带密钥
+  （body.token / `?token=` / `Authorization: Bearer` 三种都 202）。
+- 连带修的：① `job.imageUrl` 是相对路径，直接 fetch 按页面 origin 解析必失败 ⇒ `new URL(job.imageUrl, cfg.url)`；
+  ② `nocache:'0'` 实测命中缓存（同参数两次提交返回同一个任务号）⇒ 固定 `'1'`；
+  ③ 裸 fetch 无超时、轮询 `while` 无总上限（站点一直回 queued 会无限循环）⇒ 单次 30/15/60s + 排队 120s / 单任务 300s；
+  ④ `createObjectURL` 从不 `revokeObjectURL`；⑤ 离开再回来 `attach()` 无条件 `clearPreview()` 把结果丢了
+  （`previews` 是模块级变量，本可活过 `v-if` 销毁）；⑥ 提示词草稿存 localStorage。
+- **状态块移进新的 `.rpwb-foot`**（`flex:none`，在 `.rpwb-body` 之外）。原实现把状态放在 compose 页内，
+  校验失败时「先 setStatus 再 switchTab」会让错误当场被 `display:none` 吃掉。
+- **组数改用独立的 `settings.workbenchImage.count`**：原先读 `settings.imageGenCount`，该字段被角色卡生图占用，
+  载入时被 `Math.max(2,…)` 强制抬到 2（选 1 重启就没），改动还会触发 `enforceSpecialRules()` 重写角色卡 NAI 正则。
+- **插入聊天不再假报成功**：宿主 `handleChatImageSelection` 在 `availableSlots<=0` 时静默 return
+  （`MAX_CHAT_IMAGES=3`，生图台最多出 4 张）⇒ 桥接加 `chatImageSlots()`，插不下直说。
+- **复制嵌入代码不带密钥**：只用 `/api/images/{id}/content`（实测不带 token 也 200）；
+  兜底那条 `/api/jobs/{id}/content` 不带 token 是 403，复制出去等于泄密钥。
+- **步数滑块脱同步**：桥接原来只传 2 参，宿主 `setImageGenParam(name,value,input)` 的「取消后还原滑块」
+  分支永不执行 ⇒ 透传第三参；滑块改 `change` 提交（`input` 提交会连弹 2–4 次确认）、提交期间禁用、结束回读真实值。
+- **Android 侧滑二次返回**：`embeddedViewLabels` 加 `'image-workbench': '生图台'`。
+- **UI 按 phase1-visual.md + phase2-ux.md（含 §10 修订 R1）重排**：触控 44px、主按钮 `--primary-700` 底 +
+  `var(--c-surface)` 字（原来写死白字，深色皮肤下对比度只有 1.91–1.98:1）、输入框描边 `--c-text-3`
+  （原来 `--c-raised` 对页面底只有 1.06–1.13:1，边界等于没有）、负面提示词默认折叠、预览区每张完成立即进网格、
+  状态块 44/65px 两档（砍掉「预计分钟」第三行）、「插入聊天（N 张）」。
+- **顺手修了 `build.ps1` 的版本盖章正则**：原写 `'versionCode://s*(//d+)'`，PowerShell 单引号串里
+  `//s` `//d` 是字面量不是正则转义，匹配不上 ⇒ 盖章块被静默跳过，包内版本戳停在上一版
+  （用户会看到「有更新」而下载被原生判成「更新包信息不匹配」）。改成 `\s*(\d+)`。
+- 包：`2.9.224 / 536`，8,852,869 B，SHA256 `59ce8f0c1bb869df3cb3a298af797e96ba2495532c925cfd566986520c87ca94`。
+- 边界：**未真机验证**；版本号 536 与已装的 `2.9.223-S`（536）相同，同签名可覆盖但更新服务器可能判同版；
+  S 树（`rp-local`）未同步；预览页里的取消、剪贴板三级兜底、离开拦截只做了界面形态，逻辑已实现但未实测。
+
 ## 2026-12-11 2.9.220～2.9.223 备份可靠性三连
 
 - **2.9.220 导出不再被单张坏卡拖死**：`readCharacter` 增加 `options.allowMissingCover`；

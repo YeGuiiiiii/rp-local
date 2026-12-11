@@ -1,4 +1,4 @@
-﻿param([string]$Version = '2.9.218')
+﻿param([string]$Version = '2.9.223')
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent $PSScriptRoot
 Set-Location -LiteralPath $projectRoot
@@ -47,8 +47,11 @@ Copy-Item -LiteralPath "$projectRoot\web" -Destination $stagedSite -Recurse
 $stagedIndex = Join-Path $stagedSite 'index.html'
 if (Test-Path -LiteralPath $stagedIndex) {
     $apktoolText = [IO.File]::ReadAllText("$projectRoot\android\apktool.yml")
-    $stampCode = [regex]::Match($apktoolText, 'versionCode://s*(//d+)').Groups[1].Value
-    $stampName = [regex]::Match($apktoolText, "versionName://s*'([^']+)'").Groups[1].Value
+    # [2.9.224] 原来写的是 'versionCode://s*(//d+)'：PowerShell 单引号串里 //s 与 //d 是字面量，
+    #   不是正则转义，匹配不上 'versionCode: 536'，整个盖章块被静默跳过 —— 包内版本戳停在上一版，
+    #   用户会看到「有更新」而下载被原生判成「更新包信息不匹配」。
+    $stampCode = [regex]::Match($apktoolText, 'versionCode:\s*(\d+)').Groups[1].Value
+    $stampName = [regex]::Match($apktoolText, "versionName:\s*'([^']+)'").Groups[1].Value
     if ($stampCode -and $stampName) {
         $stagedHtml = [IO.File]::ReadAllText($stagedIndex)
         $stagedHtml = [regex]::Replace($stagedHtml, "window\.RP_LOCAL_VERSION\s*=\s*'[^']*'", "window.RP_LOCAL_VERSION = '$stampName'")
