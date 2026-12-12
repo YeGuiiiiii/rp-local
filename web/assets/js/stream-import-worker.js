@@ -1164,7 +1164,6 @@
   ];
   var isSpaceByte = (c) => c === 32 || c === 9 || c === 10 || c === 13;
   var NULL_BYTES = Uint8Array.from([110, 117, 108, 108]);
-  var nextStructuralCodes = [123, 125, 91, 93];
   var trailingBackslashes = (bytes) => {
     let count = 0;
     for (let k = bytes.length - 1; k >= 0 && bytes[k] === BACKSLASH; k--) count++;
@@ -1228,6 +1227,8 @@
       };
       this.pick = options && Array.isArray(options.pick) && options.pick.length ? new Set(options.pick) : null;
       this.survey = !!(options && options.survey);
+      this.allowMomentsOnly = options?.allowMomentsOnly === true;
+      this.sawDatabaseRecord = false;
       this.stringSkip = null;
       this.maxUnitBytes = maxUnitBytes;
       this.frames = [];
@@ -1253,7 +1254,15 @@
       this.tokenizer = new Tokenizer({ stringBufferSize: 64 * 1024, numberBufferSize: 128 });
       this.textDecoder = new TextDecoder("utf-8", { fatal: true });
       this.validator = new TokenParser({ paths: [], keepStack: false });
-      this.tokenizer.onToken = (info) => this.token(info);
+      this.tokenizer.onToken = (info) => {
+        this.sawColon = info.token === tokenType_default.COLON;
+        if (this.fastString !== void 0) {
+          if (info.token !== tokenType_default.STRING) throw this.failure("\u5907\u4EFD\u5B57\u7B26\u4E32\u89E3\u6790\u72B6\u6001\u5F02\u5E38");
+          info.value = this.fastString;
+          this.fastString = void 0;
+        }
+        this.token(info);
+      };
       this.tokenizer.onEnd = () => {
         if (!this.validator.isEnded) this.validator.end();
       };
@@ -1354,6 +1363,12 @@
           record.hasValue = true;
           record.array = token === tokenType_default.LEFT_BRACKET;
           if (this.shouldSkipKey(record.key)) {
+            if (location.source.startsWith("database:") && record.key) this.sawDatabaseRecord = true;
+            if (location.mapKey && !record.array) {
+              this.records.delete(JSON.stringify([location.source, location.id]));
+              this.mute(info, record.key);
+              return;
+            }
             record.skipped = true;
             record.count = 0;
             record.skipStart = typeof info.offset === "number" ? info.offset + this.offsetAdjust : this.bytes;
@@ -1371,7 +1386,7 @@
         if (relative.length === 2 && ["value", "v"].includes(relative[0]) && typeof relative[1] === "number" && record.array) {
           if (record.skipped) return;
           this.capture(path, info, (value, bytes) => {
-            this.emit({ kind: "unit", source: record.source, entry: record.entry, part: relative[1], value, bytes });
+            this.emit({ kind: "unit", source: record.source, entry: record.entry, part: relative[1], value, bytes }, record.key);
             record.count++;
           });
           return;
@@ -1469,7 +1484,38 @@
     feedSlice(bytes, start, end) {
       if (end <= start) return;
       const text = this.textDecoder.decode(bytes.subarray(start, end), { stream: true });
-      if (text) this.tokenizer.write(text);
+      if (!text) return;
+      if (this.survey || text.length < 260) {
+        this.tokenizer.write(text);
+        return;
+      }
+      let from = 0;
+      for (let at = text.indexOf(':"'); at >= 0; at = text.indexOf(':"', at + 2)) {
+        const start2 = at + 2;
+        let stop = start2;
+        const limit = Math.min(text.length, start2 + 32768);
+        for (; stop < limit; stop++) {
+          const code = text.charCodeAt(stop);
+          if (code === 34 || code < 32 || code === 65279) break;
+          if (code === 92) {
+            if (!'"\\/bfnrt'.includes(text[stop + 1])) break;
+            stop++;
+          }
+        }
+        if (stop >= limit || text[stop] !== '"' || stop - start2 < 256) continue;
+        if (at > from) this.tokenizer.write(text.slice(from, at));
+        this.sawColon = false;
+        this.tokenizer.write(":");
+        from = at + 1;
+        if (!this.sawColon) continue;
+        const literal = text.slice(from, stop + 1);
+        this.fastString = JSON.parse(literal);
+        this.tokenizer.write('""');
+        this.offsetAdjust += utf8.encode(literal).length - 2;
+        from = stop + 1;
+        at = stop - 1;
+      }
+      if (from < text.length) this.tokenizer.write(text.slice(from));
     }
     atEntriesElement() {
       const frames = this.frames;
@@ -1483,16 +1529,13 @@
       if (end < 0) return "";
       return decodeKeyBytes(bytes, start, end);
     }
-    // 从条目对象的 '{' 起按字节找配对的 '}'，全程不构造字符串。
-    // 下一个结构字节：引号 / 花括号 / 方括号，取最早的一个。全部走原生 indexOf。
+    // 仅在字符串外调用。逐字节走到最近结构符，避免为缺席的括号反复搜到块尾。
     nextStructural(bytes, from) {
-      let next = bytes.indexOf(QUOTE, from);
-      if (next < 0) next = bytes.length;
-      for (const code of nextStructuralCodes) {
-        const at = bytes.indexOf(code, from);
-        if (at >= 0 && at < next) next = at;
+      for (let i = from; i < bytes.length; i++) {
+        const c = bytes[i];
+        if (c === QUOTE || c === 123 || c === 125 || c === 91 || c === 93) return i;
       }
-      return next;
+      return bytes.length;
     }
     // [rphub 2.9.039] 导出端把整份 localStorage 原样写进 webStorage.localStorage，旧快照就是那里的
     //   一个「值是一整份旧包」的字符串成员。这条分支原先只有 mute（不构造值），可 tokenizer 会把
@@ -1558,7 +1601,8 @@
       while (i < total) {
         const q = bytes.indexOf(QUOTE, i);
         if (q < 0) {
-          state.tail = trailingBackslashes(bytes);
+          const run = trailingBackslashes(bytes);
+          state.tail = run === total ? state.tail + run : run;
           return total;
         }
         let backslashes = 0;
@@ -1585,7 +1629,8 @@
         if (state.inStr) {
           const q = bytes.indexOf(QUOTE, i);
           if (q < 0) {
-            state.tail = trailingBackslashes(bytes);
+            const run = trailingBackslashes(bytes);
+            state.tail = run === total ? state.tail + run : run;
             return total;
           }
           let backslashes = 0;
@@ -1636,8 +1681,16 @@
     }
     write(bytes) {
       try {
+        if (this.entryTail) {
+          const joined = new Uint8Array(this.entryTail.length + bytes.length);
+          joined.set(this.entryTail);
+          joined.set(bytes, this.entryTail.length);
+          this.entryTail = null;
+          bytes = joined;
+        }
         const total = bytes.byteLength;
         let from = 0;
+        let local;
         while (from < total) {
           if (this.skipState) {
             from = this.skipLegacyEntry(bytes, from);
@@ -1655,12 +1708,24 @@
               hit = indexOfBytes(bytes, legacyEntryPrefix, hit + 1);
             }
           }
-          const local = this.findLocalStorageSkip(bytes, from);
+          if (local === void 0 || local && local.hit < from) local = this.findLocalStorageSkip(bytes, from);
           if (local && (hit < 0 || local.hit < hit)) {
             this.feedSlice(bytes, from, local.valueStart);
             this.stringSkip = { key: local.key, start: this.bytes + local.valueStart, tail: 0, started: false };
             from = this.skipLegacyString(bytes, local.valueStart);
             continue;
+          }
+          if (hit < 0 && this.survey) {
+            const tail = bytes.lastIndexOf(123);
+            if (tail >= from && total - tail < legacyEntryPrefix.length && equalsAt(legacyEntryPrefix, 0, bytes.subarray(tail))) {
+              this.feedSlice(bytes, from, tail);
+              if (this.atEntriesElement()) {
+                this.entryTail = Uint8Array.from(bytes.subarray(tail));
+                this.bytes += tail;
+                return;
+              }
+              from = tail;
+            }
           }
           if (hit < 0) {
             this.feedSlice(bytes, from, total);
@@ -1671,6 +1736,12 @@
             this.feedSlice(bytes, hit, hit + 1);
             from = hit + 1;
             continue;
+          }
+          const keyStart = hit + legacyEntryPrefix.length;
+          if (this.survey && total - keyStart < 512 && scanStringEnd(bytes, keyStart) < 0) {
+            this.entryTail = Uint8Array.from(bytes.subarray(hit));
+            this.bytes += hit;
+            return;
           }
           const entryKey = this.legacyKeyAt(bytes, hit);
           if (!entryKey || !this.shouldSkipKey(entryKey)) {
@@ -1696,6 +1767,7 @@
       }
     }
     end() {
+      if (this.entryTail) throw this.failure("\u6587\u4EF6\u7ED3\u5C3E\u4E0D\u5B8C\u6574\uFF0C\u539F\u6570\u636E\u672A\u6539\u52A8");
       this.settleSkip();
       try {
         const tail = this.textDecoder.decode();
@@ -1706,11 +1778,11 @@
       }
       if (!this.rootClosed || this.active || this.records.size || this.skipState || this.muted || this.stringSkip)
         throw this.failure("\u5907\u4EFD\u4E0D\u5B8C\u6574\uFF0C\u4E0D\u80FD\u542F\u7528");
-      if (this.metadata.type !== "rp-hub-complete-backup" && !this.metadata.__rphub_backup__ && !Object.keys(this.entryCounts).some((key) => key.startsWith("database:"))) {
+      if (this.metadata.type !== "rp-hub-complete-backup" && !this.metadata.__rphub_backup__ && !this.sawDatabaseRecord && !Object.keys(this.entryCounts).some((key) => key.startsWith("database:"))) {
         throw this.failure("\u672A\u8BC6\u522B\u4E3A RP-Hub \u5168\u91CF\u5907\u4EFD");
       }
       const source = this.sawEntries ? "entries" : ["database:RPHubDB", "database:main", "database:SillyTavernDB"].find((key) => this.entryCounts[key] > 0);
-      if ((!source || !this.entryCounts[source]) && !this.survey && !this.pick)
+      if ((!source || !this.entryCounts[source]) && !this.survey && !this.pick && !this.allowMomentsOnly)
         throw this.failure("\u5907\u4EFD\u6CA1\u6709\u53EF\u7528\u7684\u4E3B\u5E93\u6761\u76EE");
       const grouped = /* @__PURE__ */ new Map();
       for (const item of this.skippedEntries) {
@@ -1751,6 +1823,7 @@
     restore_web: ["session", "key"],
     restore_companions: ["session", "database", "store", "part"]
   };
+  var momentsRank = (item) => item.database === "sf_moments_db" && item.store === "moments" ? 0 : item.database === "SakuraMomentsDB" && item.store === "moments" ? 1 : item.database === "moments" && item.store === "list" ? 2 : -1;
   function upgrade(db) {
     if (!db.objectStoreNames.contains("store")) db.createObjectStore("store");
     for (const [name, keyPath] of Object.entries(stores)) {
@@ -1846,7 +1919,18 @@
       Object.assign(this, { db, session, queue: [] });
       this.tally = /* @__PURE__ */ new Map();
     }
-    emit(item) {
+    emit(item, key) {
+      if (item.kind === "unit" && typeof key === "string" && key.startsWith("rp_hub_chat_") && Number.isSafeInteger(item.bytes) && item.bytes > 0 && item.bytes <= 131072) {
+        const last = this.queue[this.queue.length - 1];
+        if (last?.rows && last.source === item.source && last.entry === item.entry && last.part + last.rows.length === item.part && last.rows.length < 128 && last.bytes + item.bytes <= 131072) {
+          last.rows.push({ part: item.part, value: item.value });
+          last.bytes += item.bytes;
+          return;
+        }
+        const { value, ...meta } = item;
+        this.queue.push({ ...meta, rows: [{ part: item.part, value }] });
+        return;
+      }
       this.queue.push(item);
     }
     async flush() {
@@ -1856,9 +1940,10 @@
       for (const { kind, ...item } of this.queue) {
         if (kind === "unit") {
           const key = id(item);
-          const tally = this.tally.get(key) || { count: 0, bytes: 0 };
-          tally.count += 1;
+          const tally = this.tally.get(key) || { count: 0, bytes: 0, maxPartBytes: 0 };
+          tally.count += item.rows?.length ?? 1;
           tally.bytes += Number(item.bytes) || 0;
+          tally.maxPartBytes = tally.maxPartBytes !== null && Number.isSafeInteger(item.bytes) && item.bytes > 0 ? Math.max(tally.maxPartBytes, item.bytes) : null;
           this.tally.set(key, tally);
         } else if (kind === "record") {
           const tally = this.tally.get(id(item)) || { count: 0, bytes: 0 };
@@ -1866,6 +1951,7 @@
           if (tally.count !== item.count)
             throw new Error("\u6682\u5B58\u8BB0\u5F55\u4E0D\u5B8C\u6574\uFF1A" + item.key);
           item.bytes = tally.bytes;
+          item.maxPartBytes = tally.maxPartBytes ?? null;
         }
         prepared.push([kind, item]);
       }
@@ -1907,7 +1993,7 @@
         let count = 0;
         await each(db, "restore_units", rangeOf(session, source, record.entry), (unit) => {
           bytes += Number(unit.bytes) || 0;
-          count++;
+          count += unit.rows?.length ?? 1;
         });
         if (count !== record.count) throw new Error("\u6682\u5B58\u8BB0\u5F55\u4E0D\u5B8C\u6574\uFF1A" + key);
       }
@@ -1962,14 +2048,16 @@
       collectionBytes: Math.max(base.collectionBytes, Number(asked.collectionBytes) || 0)
     };
     const survey = !!data.survey;
-    const pick = Array.isArray(data.pick) && data.pick.length ? data.pick.map(String) : null;
-    const ranges = !survey && Array.isArray(data.ranges) && data.ranges.length && data.file ? data.ranges : null;
-    const rangeBytes = ranges ? ranges.reduce((sum, item) => sum + (item.end - item.start), 0) : 0;
+    const quick = data.mode === "quick";
+    const selective = !quick && !survey && (data.selective === true || data.pick != null || data.ranges != null || "includeMoments" in data || "expectedMoments" in data);
+    const includeMoments = !quick && !selective || data.includeMoments === true;
+    const pick = selective ? data.pick : null;
+    const ranges = selective && Array.isArray(data.ranges) && data.ranges.length && data.file ? data.ranges : null;
     const session = {
       id: data.id,
       name: data.file?.name || data.name,
       state: "reading",
-      bytes: ranges ? rangeBytes : data.file?.size || data.bytes || 0,
+      bytes: data.file?.size || data.bytes || 0,
       read: 0,
       unitBytes: limits.unitBytes
     };
@@ -1995,25 +2083,61 @@
       })]).finally(() => clearTimeout(handle));
     };
     try {
+      const invalid = () => new Error("\u5BFC\u5165\u6E05\u5355\u65E0\u6548\uFF0C\u8BF7\u91CD\u65B0\u9009\u62E9\u8981\u5BFC\u5165\u7684\u5185\u5BB9");
+      if ("mode" in data && !quick) throw invalid();
+      if (quick && ("survey" in data && data.survey !== false || "selective" in data || "pick" in data || "ranges" in data || "expectedMoments" in data || "includeMoments" in data && typeof data.includeMoments !== "boolean")) throw invalid();
+      if ("expectedMoments" in data && (!selective || !includeMoments || !data.expectedMoments)) throw invalid();
+      const allowed = selective ? /* @__PURE__ */ new Set() : null;
+      if (selective) {
+        if (!Array.isArray(pick) || !pick.length && !includeMoments) throw invalid();
+        for (const key of pick) {
+          if (typeof key !== "string" || !key) throw invalid();
+          allowed.add(modernKey(key));
+        }
+      }
+      if (ranges) session.bytes = ranges.reduce((sum, item) => sum + (item.end - item.start), 0);
+      const momentsOnly = selective && !pick.length;
+      const missing = selective ? new Set(allowed) : null;
       if (!survey) {
+        if (quick) session.mode = "quick";
+        Object.assign(session, { selective, includeMoments });
         db = await database();
         await saveSession(db, session);
       }
       const sink = survey ? null : new StagingSink(db, session.id);
+      let moments = null;
+      const emit = (item, key) => {
+        if (item.kind === "companion") {
+          const rank = momentsRank(item);
+          if (rank < 0 || !includeMoments || moments && rank > moments.rank) return;
+          if (!moments || rank < moments.rank) moments = { rank, bytes: 0, parts: 0 };
+          moments.bytes += item.bytes;
+          moments.parts++;
+        } else {
+          if (survey || momentsOnly) return;
+          if (allowed && (item.key || key) && !allowed.has(modernKey(item.key || key))) return;
+          if (missing && item.kind === "localStorage") missing.delete(modernKey(item.key));
+        }
+        sink?.emit(item, key);
+      };
       const parser = new BackupStreamDecoder({
-        emit: sink ? (item) => sink.emit(item) : () => {
-        },
+        emit,
         maxUnitBytes: limits.unitBytes,
         pick,
-        survey
+        // 空 pick 在旧解码器中等同于全量。仅选手记时走清点路径跳过全部普通值。
+        survey: survey || momentsOnly,
+        allowMomentsOnly: quick && includeMoments
       });
       const chunks = async function* () {
         const file = data.file;
         if (ranges) {
-          for (const range of ranges) {
-            for (let at = range.start; at < range.end; at += limits.chunkBytes) {
+          for (let i = 0; i < ranges.length; i++) {
+            const start = ranges[i].start;
+            let stop = ranges[i].end;
+            while (i + 1 < ranges.length && ranges[i + 1].start === stop) stop = ranges[++i].end;
+            for (let at = start; at < stop; at += limits.chunkBytes) {
               await wait();
-              const end = Math.min(range.end, at + limits.chunkBytes);
+              const end = Math.min(stop, at + limits.chunkBytes);
               yield new Uint8Array(await readWithTimeout(file.slice(at, end).arrayBuffer()));
             }
           }
@@ -2039,6 +2163,7 @@
           yield new Uint8Array(await readWithTimeout(file.slice(offset, offset + limits.chunkBytes).arrayBuffer()));
         }
       };
+      const startedAt = performance.now();
       let pendingBytes = 0;
       for await (const buffer of chunks()) {
         await wait();
@@ -2062,7 +2187,9 @@
           type: "survey",
           bytes: session.read,
           items: parsed.items || [],
+          moments,
           unitLimit: limits.unitBytes,
+          legacy: old,
           legacyCount: old.length,
           legacyBytes: oldBytes,
           // [rphub 2.9.042] 把每条的字节区间一并交回去，下一趟就能只读勾选的那几条。
@@ -2075,6 +2202,7 @@
       }
       progress("\u6682\u5B58\u6536\u5C3E");
       await withTimeout(sink.flush(), 45e3, "\u5199\u5165\u6682\u5B58\u5E93\u8D85\u65F6\uFF08\u53EF\u80FD\u662F\u8BBE\u5907\u5B58\u50A8\u7A7A\u95F4\u4E0D\u8DB3\uFF09\uFF0C\u539F\u6570\u636E\u672A\u6539\u52A8");
+      const stagedAt = performance.now();
       progress("\u6838\u5BF9\u89D2\u8272\u5361\u3001\u804A\u5929\u4E0E\u8BB0\u5FC6");
       const ticker = setInterval(() => progress(), 1e3);
       let stepNotice = 0;
@@ -2085,11 +2213,21 @@
         progress("\u6838\u5BF9\u6570\u636E " + done + " / " + total);
       };
       try {
+        if (selective && includeMoments && !moments) throw new Error("\u6CA1\u6709\u8BFB\u5230\u9009\u4E2D\u7684\u540D\u573A\u9762\u624B\u8BB0\uFF0C\u8BF7\u91CD\u65B0\u9009\u62E9\u5907\u4EFD");
+        if (data.expectedMoments && ["rank", "bytes", "parts"].some((field) => data.expectedMoments[field] !== moments[field]))
+          throw new Error("\u540D\u573A\u9762\u624B\u8BB0\u4E0E\u6E05\u5355\u4E0D\u4E00\u81F4\uFF0C\u8BF7\u91CD\u65B0\u9009\u62E9\u5907\u4EFD");
+        const source = parsed.source || "entries";
         Object.assign(
           session,
-          await validate(db, session.id, parsed.source, wait, limits.collectionBytes, stepProgress),
-          { source: parsed.source, state: "complete" }
+          await validate(db, session.id, source, wait, limits.collectionBytes, stepProgress),
+          { source, state: "complete", moments }
         );
+        if (quick && !session.plan.length && !moments) throw new Error("\u5907\u4EFD\u6CA1\u6709\u53EF\u7528\u7684\u4E3B\u5E93\u6761\u76EE");
+        if (missing?.size) {
+          for (const record of session.plan) missing.delete(record.key);
+          if (missing.size) throw new Error("\u6CA1\u6709\u8BFB\u5230\u9009\u4E2D\u7684\u5B58\u50A8\u9879\uFF0C\u8BF7\u91CD\u65B0\u9009\u62E9\u5907\u4EFD\uFF1A" + missing.values().next().value);
+        }
+        if (moments) session.summary.hasMoments = true;
       } finally {
         clearInterval(ticker);
       }
@@ -2100,11 +2238,14 @@
           throw new Error("\u6309\u533A\u95F4\u8BFB\u53D6\u53EA\u5F97\u5230 " + got + " / " + expect + " \u6761\uFF0C\u539F\u6570\u636E\u672A\u6539\u52A8\uFF0C\u8BF7\u91CD\u65B0\u5BFC\u5165");
       }
       await saveSession(db, session);
+      const timing = { stageMs: stagedAt - startedAt, validateMs: performance.now() - stagedAt };
       const legacy = (parsed.skipped || []).filter((item) => shouldSkipEntryKey(item.key));
       let legacyBytes = 0;
       for (const item of legacy) legacyBytes += Math.max(0, Number(item.bytes) || 0);
       postMessage({
         type: "complete",
+        timing,
+        ...quick ? { mode: "quick", includeMoments } : {},
         summary: session.summary,
         bytes: data.file?.size || session.read,
         read: session.read,

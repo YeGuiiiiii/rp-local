@@ -255,7 +255,17 @@
             baselines.delete(oldest);
         }
     };
-    const rememberChatBaseline = (directory, groups) => rememberChunkBaseline(chatDirectoryBaselines, isChatDirectory, directory, groups);
+    const rememberChatBaseline = (directory, groups) => {
+        rememberChunkBaseline(chatDirectoryBaselines, isChatDirectory, directory, groups);
+        // 限制旧卡驻留；最新一份即使超过预算也保留，以便后续增量保存。
+        let parts = 0;
+        for (const list of chatDirectoryBaselines.values()) parts += list.length;
+        while (parts > 32 && chatDirectoryBaselines.size > 1) {
+            const oldest = chatDirectoryBaselines.keys().next().value;
+            parts -= chatDirectoryBaselines.get(oldest).length;
+            chatDirectoryBaselines.delete(oldest);
+        }
+    };
     const rememberMemoryBaseline = (directory, groups) => rememberChunkBaseline(memoryDirectoryBaselines, isMemoryDirectory, directory, groups);
     const estimateStorableBytes = (item, depth = 0) => {
         if (item === null || item === undefined) return 8;
@@ -354,6 +364,28 @@
         && directory.sizes.every(count => Number.isSafeInteger(count) && count >= 0)
         && directory.sizes.reduce((total, count) => total + count, 0) === directory.length;
 
+    // 同一事务内通过请求回调续写，不在事务内等待计时器。只有独立保存走分批路径。
+    const putChatParts = (store, key, value, directory, baseline, parts) => {
+        const publish = () => {
+            chatVersions.set(value, directory);
+            if (baseline) rememberChatBaseline(directory, baseline);
+        };
+        store.transaction.addEventListener('complete', publish, { once: true });
+        if (!store.checkChatWrite || parts.length < 4) {
+            for (const part of parts) store.put(part.items, chatPartKey(directory, part.index));
+            return store.put(directory, key);
+        }
+        let cursor = 0;
+        const advance = () => {
+            try {
+                store.checkChatWrite();
+                if (cursor === parts.length) return store.put(directory, key);
+                const part = parts[cursor++];
+                store.put(part.items, chatPartKey(directory, part.index)).onsuccess = advance;
+            } catch (error) { store.fail(error); }
+        };
+        return advance();
+    };
     const writeChatFull = (store, key, value) => {
         removeChatParts(store, key);
         const groups = chunkChatMessages(value);
@@ -370,10 +402,7 @@
             sizes: groups.map(group => group.length),
             edge: groups.map(chatEdgeOf)
         };
-        groups.forEach((items, index) => store.put(items, chatPartKey(directory, index)));
-        chatVersions.set(value, directory);
-        rememberChatBaseline(directory, groups);
-        return store.put(directory, key);
+        return putChatParts(store, key, value, directory, groups, groups.map((items, index) => ({ items, index })));
     };
 
     // 定位变化分块：支持「仅局部块等长更新（如展开思维链）」「一字未改幂等写」与「尾部增删重排」。
@@ -414,28 +443,7 @@
                 return { mode: 'tail', first: last, keep: offset - directory.sizes[last], baseline };
             }
         }
-        if (value.length === directory.length) return null;
-        const position = new Map();
-        for (let index = 0; index < value.length; index++) {
-            const id = chatIdOf(value[index]);
-            if (id === null || position.has(id)) return null;
-            position.set(id, index);
-        }
-        let offset = 0;
-        for (let index = 0; index < directory.parts; index++) {
-            const count = directory.sizes[index];
-            if (count === 0) continue;
-            const [firstId, lastId] = directory.edge[index];
-            if (firstId === null || lastId === null) return null;
-            if (position.get(firstId) !== offset || position.get(lastId) !== offset + count - 1) {
-                return { mode: 'tail', first: index, keep: offset, baseline: null };
-            }
-            offset += count;
-        }
-        if (offset === directory.length && value.length > directory.length) {
-            const last = directory.parts - 1;
-            return { mode: 'tail', first: last, keep: offset - directory.sizes[last], baseline: null };
-        }
+        // 无快照时首尾 ID 相同不能证明块内正文未变，尤其是编辑后又追加的情况。
         return null;
     };
 
@@ -450,7 +458,6 @@
             for (const dirty of plan.dirtyParts) {
                 nextGroups[dirty.index] = dirty.items;
                 nextEdge[dirty.index] = chatEdgeOf(dirty.items);
-                store.put(dirty.items, chatPartKey(directory, dirty.index));
             }
             const next = {
                 rphubChat: 1,
@@ -461,9 +468,7 @@
                 sizes: directory.sizes,
                 edge: nextEdge
             };
-            chatVersions.set(value, next);
-            rememberChatBaseline(next, nextGroups);
-            return store.put(next, key);
+            return putChatParts(store, key, value, next, nextGroups, plan.dirtyParts);
         }
         const first = plan.first;
         const groups = chunkChatMessages(value.slice(plan.keep));
@@ -485,12 +490,8 @@
             sizes: directory.sizes.slice(0, first).concat(groups.map(group => group.length)),
             edge: directory.edge.slice(0, first).concat(groups.map(chatEdgeOf))
         };
-        groups.forEach((items, offset) => store.put(items, chatPartKey(next, first + offset)));
-        chatVersions.set(value, next);
-        if (plan.baseline && plan.baseline.length >= first) {
-            rememberChatBaseline(next, plan.baseline.slice(0, first).concat(groups));
-        }
-        return store.put(next, key);
+        return putChatParts(store, key, value, next, plan.baseline.slice(0, first).concat(groups),
+            groups.map((items, offset) => ({ items, index: first + offset })));
     };
 
     const memorySizeCache = new WeakMap();
@@ -585,28 +586,7 @@
                 return { mode: 'tail', first: last, keep: offset - directory.sizes[last], baseline };
             }
         }
-        if (value.length === directory.length) return null;
-        const position = new Map();
-        for (let index = 0; index < value.length; index++) {
-            const id = chatIdOf(value[index]);
-            if (id === null || position.has(id)) return null;
-            position.set(id, index);
-        }
-        let offset = 0;
-        for (let index = 0; index < directory.parts; index++) {
-            const count = directory.sizes[index];
-            if (count === 0) continue;
-            const [firstId, lastId] = directory.edge[index];
-            if (firstId === null || lastId === null) return null;
-            if (position.get(firstId) !== offset || position.get(lastId) !== offset + count - 1) {
-                return { mode: 'tail', first: index, keep: offset, baseline: null };
-            }
-            offset += count;
-        }
-        if (offset === directory.length && value.length > directory.length) {
-            const last = directory.parts - 1;
-            return { mode: 'tail', first: last, keep: offset - directory.sizes[last], baseline: null };
-        }
+        // 与聊天相同：没有可信基线时不能仅凭首尾 ID 复用中间内容。
         return null;
     };
     const writeMemoryIncremental = (store, key, value, directory, plan) => {
@@ -759,6 +739,7 @@
             }
             const store = transaction.objectStore('store');
             store.fail = abortWith;
+            if (options.singleChatWrite) store.checkChatWrite = () => assertStorageWriteAllowed(options, options.writeEpoch);
             const mirror = targetDb === mainDb && options.mirror !== false && window.RPLocalStore?.available;
             if (mirror) {
                 const put = store.put.bind(store), remove = store.delete.bind(store);
@@ -803,7 +784,8 @@
         let payload;
         try { payload = options.clone === false ? value : cloneForStorage(value); }
         catch (error) { return Promise.reject(error); }
-        return runStorageWriteTransaction(targetDb, store => { store.put(payload, key); }, options);
+        return runStorageWriteTransaction(targetDb, store => { store.put(payload, key); },
+            isChatKey(key) ? { ...options, singleChatWrite: true } : options);
     };
 
     const dbSet = async (key, value, options = {}) => {
@@ -964,7 +946,6 @@
     };
     // [2.9.220] 备份导出时允许封面缺失：一颗坏卡不该让整次导出失败。
     // 正常读取路径仍然严格报错，避免把「封面真丢了」当成正常状态。
-    let missingCoverCount = 0;
     // 磁盘上的封面是 JSON 字符串（local-files.js 用 JSON.stringify(avatar) 写入）。
     const readCoverFromDisk = card => {
         try {
@@ -993,7 +974,7 @@
                 if (fromDisk) {
                     value.avatar = fromDisk;
                 } else if (options.allowMissingCover) {
-                    missingCoverCount += 1;
+                    options.onMissingCover?.(card.uuid);
                     console.warn('备份导出跳过缺失封面:', card.uuid);
                     value.avatar = '';
                 } else {
@@ -1180,9 +1161,13 @@
         return entry;
     };
     // Each entry gets its own read transaction: awaiting a card read cannot expire a cursor.
-    async function* iterateStoredEntries(targetDb, expand = true, includeKey = () => true) {
+    async function* iterateStoredEntries(targetDb, expand = true, includeKey = () => true, { backupParts = false } = {}) {
         for (const key of await readStorageKeys(targetDb)) {
             if (isPrivateCardKey(key) || isPrivateChunkKey(key) || key === LOCAL_MIRROR_KEY || !includeKey(key)) continue;
+            if (backupParts && !expand && (isChatKey(key) || isMemoryBodyKey(key))) {
+                yield (await readStoredValueSetFrom(targetDb, [key], { backupParts: true }))[0];
+                continue;
+            }
             const entry = { key, value: await dbGetFrom(targetDb, key) };
             yield expand ? await expandStorageEntry(entry) : entry;
         }
@@ -1345,7 +1330,7 @@
         if (value !== null && typeof value === 'object') immutableFingerprints.set(value, fp);
         return fp;
     };
-    const readStoredValueSetFrom = (targetDb, keys, { verifyOnly = false } = {}) => {
+    const readStoredValueSetFrom = (targetDb, keys, { verifyOnly = false, backupParts = false } = {}) => {
         const names = [...keys];
         if (!names.length || names.some(key => typeof key !== 'string' || !key) || new Set(names).size !== names.length) {
             throw storageWriteError('StorageDataError', '读取键必须非空且不重复');
@@ -1416,6 +1401,21 @@
                                 }
                                 parts[part] = chunk.result;
                                 if (--remaining) return;
+                                // 导出也在同一只读事务取齐并验数，但不创建编辑基线、不挤出活跃聊天。
+                                if (backupParts) {
+                                    const incomplete = parts.some((group, i) => {
+                                        if (directory.sizes && group.length !== directory.sizes[i]) return true;
+                                        for (let j = 0; j < group.length; j++) if (!Object.prototype.hasOwnProperty.call(group, j)) return true;
+                                        return false;
+                                    });
+                                    if (incomplete || parts.reduce((sum, group) => sum + group.length, 0) !== directory.length) {
+                                        failure = storageWriteError('StorageDataError', `${label}条数不完整，已停止读取`);
+                                        transaction.abort();
+                                        return;
+                                    }
+                                    records[index] = { key, backupParts: parts };
+                                    return;
+                                }
                                 const value = parts.flat();
                                 if (value.length !== directory.length) {
                                     failure = storageWriteError('StorageDataError', `${label}条数不完整，已停止读取`);
@@ -1995,8 +1995,6 @@
         readCharacterDirectory,
         refreshCharacterPreview,
         readCharacter,
-        readMissingCoverCount: () => missingCoverCount,
-        resetMissingCoverCount: () => { missingCoverCount = 0; },
         toCharacterStub,
         characterPreviewUrl: card => characterPreviews.get(Vue.toRaw(card))?.preview ?? card?.avatar ?? '',
         saveCharacterLibrary,

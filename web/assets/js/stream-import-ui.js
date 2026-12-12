@@ -129,8 +129,8 @@
             const art = ref(window.RPThemePacks.asset('transfer'));
             const syncArt = () => { art.value = window.RPThemePacks.asset('transfer'); };
             window.addEventListener('rp-ui-theme-change', syncArt);
-            const state = reactive({ phase: 'idle', name: '', bytes: 0, read: 0, message: '', error: '', errorPath: '', errorLimit: 0, storageWarning: '', summary: null, paused: false, applied: 0, legacy: [], cleanLegacy: false, unitLimit: 0, recap: '', legacyCount: 0, legacyTotal: 0, items: [], picked: [], clock: 0, spans: [], entriesOpen: -1, entriesClose: -1, indexed: false });
-            const busy = computed(() => ['reading', 'ready', 'applying', 'success', 'recovery'].includes(state.phase));
+            const state = reactive({ phase: 'idle', includeMoments: false, committed: false, progress: 0, timing: {}, name: '', bytes: 0, read: 0, message: '', error: '', errorPath: '', errorLimit: 0, storageWarning: '', summary: null, paused: false, applied: 0, legacy: [], cleanLegacy: false, unitLimit: 0, recap: '', legacyCount: 0, legacyTotal: 0, items: [], picked: [], clock: 0, spans: [], entriesOpen: -1, entriesClose: -1, indexed: false });
+            const busy = computed(() => ['confirm', 'select', 'reading', 'ready', 'applying', 'success', 'recovery'].includes(state.phase));
             const isApplying = computed(() => ['applying', 'success', 'recovery'].includes(state.phase));
             const external = computed(() => props.task?.active);
             const trace = readTrace();
@@ -169,14 +169,44 @@
             });
             const isOpen = computed(() => external.value || state.phase !== 'idle' || !!state.recap);
             const canClose = computed(() => external.value ? !props.task.locked : !busy.value);
-            const percent = computed(() => external.value ? props.task.percent : isApplying.value ? state.applied
-                : state.bytes ? Math.min(100, Math.floor(state.read / state.bytes * 100)) : 0);
+            const percent = computed(() => external.value ? props.task.percent : state.progress);
+            const advance = n => { if (Number.isFinite(n)) state.progress = Math.max(state.progress, Math.min(99, Math.floor(n))); };
+            const active = run => !disposed && generation === run;
+            let pausedEnd = null, surveyedMoments = null;
+            const resumeEnd = () => { const resolve = pausedEnd; pausedEnd = null; resolve?.(); };
+            const guard = async action => {
+                const run = generation;
+                try { await action(run); }
+                catch (error) { if (active(run) && !isApplying.value) fail(error.message || String(error)); }
+            };
+
             const format = bytes => bytes < 1048576 ? (bytes / 1024).toFixed(1) + ' KB' : (bytes / 1048576).toFixed(1) + ' MB';
             // [rphub 2.9.044] 量体函数已上提到 IIFE 顶层（window.RPStreamImportLimits），
             //   备份页要用同一个口径显示本机实测值，这里保留调用点不变。
             const legacyBytes = computed(() => (state.legacy || []).reduce((sum, item) => sum + (Number(item.bytes) || 0), 0));
-            const pickedBytes = computed(() => (state.items || []).reduce((sum, row) =>
-                state.picked.includes(row.group) ? sum + (Number(row.bytes) || 0) : sum, 0));
+            // 清单和已选组按整批替换；避免为每一行、每个复选框线性搜索全表。
+            const MOMENTS = 'companion:moments';
+            const PAGE_SIZE = 50;
+            const expanded = ref(false), page = ref(1);
+            const pages = computed(() => Math.max(1, Math.ceil(state.items.length / PAGE_SIZE)));
+            const pageRows = computed(() => expanded.value
+                ? state.items.slice((page.value - 1) * PAGE_SIZE, page.value * PAGE_SIZE) : []);
+            const pickedSet = computed(() => new Set(state.picked));
+            const pickedBytes = computed(() => {
+                const selected = pickedSet.value;
+                let sum = 0;
+                for (const row of state.items) if (selected.has(row.group)) sum += row.bytes;
+                return sum;
+            });
+            const toggleRow = (group, checked) => {
+                const selected = new Set(pickedSet.value);
+                if (checked) selected.add(group); else selected.delete(group);
+                state.picked = Vue.markRaw([...selected]);
+            };
+            const changePage = n => { page.value = Math.min(pages.value, Math.max(1, Math.trunc(Number(n)) || 1)); };
+            const selectionText = computed(() => '共 ' + state.items.length + ' 项 · '
+                + (state.picked.length === state.items.length ? '已全选' : '已选 ' + state.picked.length + ' 项')
+                + ' · ' + format(pickedBytes.value));
             let previousFocus, previousOverflow, previousInert;
             const restorePage = () => {
                 const app = document.getElementById('app');
@@ -221,7 +251,7 @@
             const trapFocus = event => {
                 if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); handleBack(); }
                 if (event.key !== 'Tab') return;
-                const items = [...panel.value.querySelectorAll('button:not(:disabled)')].filter(item => item.getClientRects().length);
+                const items = [...panel.value.querySelectorAll('button:not(:disabled), summary, input:not(:disabled):not([hidden])')].filter(item => item.getClientRects().length);
                 const first = items[0], last = items.at(-1);
                 if (!first) { event.preventDefault(); return; }
                 if (event.shiftKey && (document.activeElement === first || document.activeElement === panel.value)) {
@@ -257,12 +287,13 @@
                 try { await RPStreamImport.removeSession(db, sessionId); } finally { db.close(); }
             };
             const fail = (message, detail) => {
+                generation++; resumeEnd();
                 const translated = translateImportError(message);
                 mark('fail', { msg: translated, why: '最后消息：' + lastWorkerMessage });
                 const settle = settlePass; settlePass = null; settle?.();
                 stopWorker();
                 setPhase('failed', 'fail');
-                state.paused = false; state.error = translated; state.message = '导入未完成，原数据未改动';
+                fileRef = null; state.paused = false; state.error = translated; state.message = '导入未完成，原数据未改动';
                 state.errorPath = detail?.path || ''; state.errorLimit = detail?.unitLimit || 0;
                 cleanup(id).catch(error => console.warn('清理导入暂存失败:', error));
             };
@@ -275,7 +306,8 @@
                 }, delay);
             };
             const cancel = async () => {
-                generation++;
+                if (state.committed || ['success','recovery'].includes(state.phase)) return;
+                generation++; resumeEnd(); fileRef = null;
                 if (isApplying.value) { controller?.abort(); return; }
                 mark('cancel', { why: '用户取消', msg: '最后消息：' + lastWorkerMessage });
                 const settle = settlePass; settlePass = null; settle?.();
@@ -285,10 +317,8 @@
                 state.paused = false; state.message = '已取消，原数据未改动';
                 await cleanup(previous);
             };
-            // [rphub 2.9.040] 大文件先清点再导入。307MB 的包一次全塞进去，手机端必然在
-            //   「进度 100%」之后卡死：暂存库里躺着三百兆，解码器还要把每条的值都建出来。
-            //   清单这一遍全程按字节整段跳过，一个值都不建、一条都不落库，只报每项多大。
-            const SURVEY_MIN = 48 * 1048576;
+            // 选中文件只显示恢复范围；直到确认或选择自定义才开始读取。
+
             const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
             let fileRef = null;
             // 旧版自动备份快照永远不参与导入（解码器里就跳过了），不能列成可勾选项。
@@ -311,7 +341,7 @@
             // 记忆正文（classic_memories_*）与记忆版本记录（b1_memory_state_*）必须同进同退，
             //   否则核对会判「缺少正文」。按同一段 scope 合成一行。
             const memoryScope = key => {
-                const raw = String(key || '');
+                const raw = String(key || '').replace(/^silly_tavern_/, 'rp_hub_');
                 for (const prefix of ['rp_hub_classic_memories_', 'rp_hub_b1_memory_state_'])
                     if (raw.startsWith(prefix)) return raw.slice(prefix.length);
                 return '';
@@ -357,6 +387,7 @@
                         try { target = (await fileRef.resolveUrl()) || target; }
                         catch (error) { throw new Error((error && error.message) || '读取本地备份失败，请重新选择文件'); }
                     }
+                    if (!active(run)) return null;
                     const content = await fetch(target, { cache: 'no-store', signal: readController.signal });
                     if (!content.ok || !content.body) throw new Error('读取本地备份失败，请重新选择文件');
                     stream = content.body;
@@ -375,12 +406,16 @@
                         };
                         settlePass = () => settle(null);
                         worker.onmessage = ({ data }) => {
-                            if (settled) return;
+                            if (settled || !active(run)) return;
                             watchdog();
                             if (data.type === 'ready') {
                                 worker.postMessage({ type: 'import', id, profile: props.profile,
                                     limits: measureTransferLimits(RPStreamImport.profile(props.profile)),
-                                    survey: !!extra.survey, pick: extra.pick || null,
+                                survey: !!extra.survey,
+                                ...(extra.mode === 'quick' ? { mode: 'quick', includeMoments: extra.includeMoments === true } : {}),
+                                ...(extra.selective ? { selective: true, pick: extra.pick, includeMoments: extra.includeMoments === true,
+                                    ...(extra.expectedMoments ? { expectedMoments: extra.expectedMoments } : {}) } : {}),
+
                                     ...(extra.ranges ? { ranges: extra.ranges } : {}),
                                     ...(stream ? { stream, name: fileRef.name, bytes: fileRef.size } : { file: fileRef.file }) },
                                     stream ? [stream] : []);
@@ -389,6 +424,11 @@
                             if (data.type === 'progress') {
                                 lastWorkerMessage = 'progress: ' + String(data.phase || '');
                                 state.read = data.read; state.bytes = data.bytes || state.bytes; state.message = data.phase;
+                                const fraction = Math.min(1, state.read / (state.bytes || Infinity));
+                                const base = extra.selective ? 15 : 0;
+                                advance(extra.survey ? fraction * 15 : base + fraction * (64 - base));
+                                const check = /^核对数据 (\d+) \/ (\d+)/.exec(data.phase || '');
+                                if (check && +check[2]) advance(64 + 8 * +check[1] / +check[2]);
                                 // 每 2 秒留一条采样：中断后能看出「最后推进到多少 MB、当时堆多大」。
                                 if (performance.now() - lastSample >= 2000) {
                                     lastSample = performance.now();
@@ -399,13 +439,13 @@
                             if (data.type === 'failed') { fail(data.message, data); settle(null); return; }
                             if (data.type === expect) settle(data);
                         };
-                        worker.onerror = event => { event.preventDefault(); fail('导入组件异常，请重试；原数据未改动'); settle(null); };
-                        worker.onmessageerror = () => { fail('导入消息读取失败，请重试'); settle(null); };
+                        worker.onerror = event => { if (settled || !active(run)) return; event.preventDefault(); fail('导入组件异常，请重试；原数据未改动'); settle(null); };
+                        worker.onmessageerror = () => { if (settled || !active(run)) return; fail('导入消息读取失败，请重试'); settle(null); };
                     });
                 } finally {
                     // 这一趟的东西全部作废：先停 worker，worker 里那份暂存连接和整棵解析树
                     //   才跟着线程一起没。收尾放在这里，界面重绘之前就已经干净了。
-                    stopWorker({ graceful: true });
+                    if (active(run)) stopWorker({ graceful: true });
                 }
             };
             // [rphub 2.9.044] 默认全选 —— 但只在「能按字节区间读」时。
@@ -426,63 +466,69 @@
                 return picked;
             };
             const defaultPick = (items, canRange) => canRange ? items.map(row => row.group) : pickSmallBatch(items);
-            const surveyPass = async () => {
+            const surveyPass = async run => {
+                const began = performance.now();
                 setPhase('reading', 'survey', '清点文件 ' + state.name + ' ' + format(state.bytes));
-                state.message = '正在清点内容（只量体积，不读数据本体）';
+                state.message = '正在清点可导入的内容和体积，尚未写入数据';
                 const data = await launch({ survey: true }, 'survey');
-                if (!data) return false;
+                if (!data || !active(run)) return false;
+                if (state.paused) await new Promise(resolve => { pausedEnd = resolve; });
+                if (!active(run)) return false;
+                state.timing.surveyMs = Math.round(performance.now() - began);
+                advance(15); surveyedMoments = data.moments || null;
+                state.legacy = (data.legacy || []).filter(row => isLegacyKey(row.key));
                 const items = buildItems(data.items || []);
-                if (!items.length) { fail('没有读出可导入的内容，请确认这是 RP-Hub 全量备份'); return false; }
                 // 能不能按区间读：既要清点出连续区间，也得真有可随机读取的 File。
                 const canRange = !!data.indexed && !!fileRef.file;
-                Object.assign(state, { items, picked: defaultPick(items, canRange),
+                const picked = defaultPick(items, canRange);
+                // 独立分组，不用可与真实存储键碰撞的占位键；自动勾选始终不包含手记。
+                if (data.moments) items.unshift({ group: MOMENTS, keys: [], bytes: data.moments.bytes, label: '名场面手记' });
+                if (!items.length) { fail('没有读出可导入的内容，请确认这是 RP-Hub 全量备份'); return false; }
+                expanded.value = false; page.value = 1;
+                Object.assign(state, { items: Vue.markRaw(items), picked: Vue.markRaw(picked), hasMoments: !!data.moments,
                     legacyCount: Number(data.legacyCount) || 0, legacyTotal: Number(data.legacyBytes) || 0,
                     // [rphub 2.9.042] 清点顺带量出的字节区间：导入时只读勾选的那几条。
-                    spans: Array.isArray(data.spans) ? data.spans : [], indexed: !!data.indexed,
+                    spans: Vue.markRaw(Array.isArray(data.spans) ? data.spans : []), indexed: !!data.indexed,
                     entriesOpen: Number.isFinite(data.entriesOpen) ? data.entriesOpen : -1,
                     entriesClose: Number.isFinite(data.entriesClose) ? data.entriesClose : -1 });
                 setPhase('select', 'survey-done');
-                const rest = items.length - state.picked.length;
-                state.message = canRange
-                    ? '共 ' + items.length + ' 项，已全选；点开清单可逐项取消'
-                    : '共 ' + items.length + ' 项；这类备份不能按区间读，先选体积小的一批'
-                        + (rest > 0 ? '，剩下 ' + rest + ' 项可点开清单自己勾' : '');
-                estimateStorageSpace(pickedBytes.value || state.bytes, format).then(warning => {
-                    if (state.phase === 'select') state.storageWarning = warning;
-                });
+                state.storageWarning = '';
+                state.message = canRange ? '' : '此备份需从头读取，建议分批选择。';
                 return true;
             };
-            const importPass = async (pick, ranges) => {
+            const importPass = async (selection, run) => {
+                const began = performance.now();
+                state.clock = 0; state.read = 0;
+                const { ranges } = selection;
                 id = newId();
                 setPhase('reading', 'import', ranges ? '正在读取选中的那几条（跳过其余 ' + format(Math.max(0, state.bytes -
                     ranges.reduce((sum, item) => sum + (item.end - item.start), 0))) + '）' : '');
                 state.message = ranges ? '正在读取选中的条目（只读这一段，不再重读整个文件）' : '准备读取文件';
-                const data = await launch({ pick: pick || null, ranges: ranges || null }, 'complete');
-                if (!data) return;
-                try {
-                    mark('done', { msg: data.ranged ? '核对完成（只读了选中的 ' + format(Number(data.read) || 0) + '）' : '核对完成，等待确认' });
-                    state.bytes = data.bytes || state.bytes; state.read = state.bytes; state.summary = data.summary;
-                    state.legacy = Array.isArray(data.legacy) ? data.legacy.filter(item => item && item.key) : [];
-                    state.cleanLegacy = false;
-                    state.unitLimit = Number(data.unitLimit) || 0;
-                    state.paused = false;
-                    state.legacyCount = Number(data.legacyCount) || 0;
-                    state.legacyTotal = Number(data.legacyBytes) || 0;
-                    state.message = data.ranged
-                        ? '校验完成，这次只读了选中的 ' + format(Number(data.read) || 0) + '，等待确认'
-                        : '校验完成，等待确认';
-                    setPhase('ready', 'complete');
-                } catch (error) {
-                    mark('complete-error', { msg: String((error && error.message) || error) });
-                    fail('导入收尾失败：' + ((error && error.message) || error));
-                }
+                const data = await launch(selection, 'complete');
+                if (!data || !active(run)) return;
+                if (selection.mode === 'quick' && (data.mode !== 'quick' || data.includeMoments !== selection.includeMoments))
+                    throw new Error('导入组件版本不一致，请重开应用后重试');
+                if (!selection.includeMoments && data.summary?.hasMoments) throw new Error('手记范围不符，已停止导入');
+                state.timing = { ...state.timing, ...data.timing, prepareMs: Math.round(performance.now() - began) };
+                state.summary = data.summary; state.unitLimit = Number(data.unitLimit) || 0;
+                state.bytes = data.bytes || state.bytes; state.read = state.bytes;
+                state.legacy = [...new Map([...state.legacy, ...(data.legacy || [])].filter(x => x && isLegacyKey(x.key)).map(x => [x.key, x])).values()];
+                advance(72);
+                state.message = '校验完成，准备恢复';
+                if (state.paused) await new Promise(resolve => { pausedEnd = resolve; });
+                if (!active(run) || state.phase !== 'reading') return;
+                fileRef = null; setPhase('ready', 'validated');
+                await apply(selection);
+
             };
             const start = async event => {
                 const file = event.target.files?.[0];
                 event.target.value = '';
-                if (busy.value || external.value || state.phase === 'select') return;
-                await cancel();
-                if (disposed) return;
+                if (!file || disposed || busy.value || external.value) return;
+                const previous = id; id = null;
+                if (previous) cleanup(previous).catch(console.warn);
+
+
                 // 上一轮没走完留下的那行字不能跟着这一轮一起显示，否则截图永远对不上号。
                 state.recap = '';
                 const isBlob = file instanceof Blob;
@@ -490,16 +536,26 @@
                     ? { file, name: String(file.name || ''), size: Number(file.size) || 0 }
                     : { url: file.url, name: String(file.name || ''), size: Number(file.size) || 0, resolveUrl: file.resolveUrl };
                 generation++;
-                Object.assign(state, { name: fileRef.name, bytes: fileRef.size, read: 0, error: '', errorPath: '',
+                Object.assign(state, { legacy: [], cleanLegacy: false, hasMoments: false, includeMoments: false, progress: 0, committed: false, timing: {}, clock: 0, message: '', name: fileRef.name, bytes: fileRef.size, read: 0, error: '', errorPath: '',
                     storageWarning: '', summary: null, paused: false, items: [], picked: [], unitLimit: 0, legacyCount: 0, legacyTotal: 0,
                     spans: [], indexed: false, entriesOpen: -1, entriesClose: -1 });
                 if (/\.zip$/i.test(fileRef.name)) { fail('ZIP 文件请使用“导入备份”'); return; }
-                setPhase('reading', 'start', '文件 ' + fileRef.name + ' ' + format(fileRef.size));
+                surveyedMoments = null;
+                setPhase('confirm', 'chosen');
+                const run = generation;
                 estimateStorageSpace(fileRef.size, format).then(warning => {
-                    if (['reading', 'select'].includes(state.phase)) state.storageWarning = warning;
+                    if (active(run) && state.phase === 'confirm') state.storageWarning = warning;
                 });
-                if (fileRef.size >= SURVEY_MIN) { await surveyPass(); return; }
-                await importPass(null);
+            };
+            const quickRestore = () => {
+                if (state.phase !== 'confirm' || external.value) return;
+                return guard(run => importPass({ mode: 'quick', includeMoments: state.includeMoments === true }, run));
+            };
+            const customRestore = () => {
+                if (state.phase !== 'confirm' || external.value) return;
+                state.clock = 0; state.includeMoments = false; state.storageWarning = '';
+                return guard(surveyPass);
+
             };
             // [rphub 2.9.042] 由清点量出的区间拼出第二趟要读的字节段：
             //   头部（到 entries 的 '[' 之后）+ 勾选的每一条 + 尾巴（']' 及其后）。
@@ -512,7 +568,9 @@
                 if (state.entriesClose > fileRef.size) return null;
                 const wanted = new Set(keys);
                 const chosen = state.spans.filter(item => wanted.has(item.key));
-                if (!chosen.length) return null;
+                if (chosen.length !== wanted.size || new Set(chosen.map(item => item.key)).size !== wanted.size) return null;
+                // 仅选手记时 entries 为空，仍保留根对象的头、尾。普通键匹配不到区间则按原逻辑整读。
+                if (!chosen.length && keys.length) return null;
                 const ranges = [{ start: 0, end: state.entriesOpen }];
                 for (let index = 0; index < chosen.length; index++) {
                     const span = chosen[index];
@@ -524,41 +582,51 @@
             };
             Vue.watch(pickedBytes, nextBytes => {
                 if (state.phase !== 'select') return;
-                estimateStorageSpace(nextBytes || state.bytes, format).then(warning => {
-                    if (state.phase === 'select') state.storageWarning = warning;
+                state.storageWarning = '';
+                if (!nextBytes) return;
+                const run = generation;
+                estimateStorageSpace(nextBytes, format).then(warning => {
+                    if (run === generation && state.phase === 'select' && nextBytes === pickedBytes.value) state.storageWarning = warning;
                 });
             });
-            const pickAll = on => { state.picked = on ? state.items.map(item => item.group) : []; };
+            const pickAll = on => { state.picked = Vue.markRaw(on ? state.items.map(item => item.group) : []); };
             const startImport = async () => {
-                if (state.phase !== 'select' || !state.picked.length) return;
-                const keys = [];
-                for (const row of state.items) if (state.picked.includes(row.group)) keys.push(...row.keys);
-                if (!keys.length) return;
-                const ranges = buildRanges(keys);
-                // 勾选清单照旧传下去：区间读省掉的是「没勾选的那几百兆」，
-                //   尾巴里的偏好仍要靠 pick 逐条筛，否则取消勾选的偏好也会被写进去。
-                await importPass(keys, ranges);
+                if (external.value || state.phase !== 'select' || !state.picked.length) return;
+                const keys = [], selected = pickedSet.value;
+                const includeMoments = state.hasMoments && selected.has(MOMENTS);
+                for (const row of state.items) if (selected.has(row.group)) keys.push(...row.keys);
+                if (!keys.length && !includeMoments) return;
+                // 区间只减少读取量；头尾的偏好和附属库仍须按各自的授权过滤。
+                await guard(run => importPass({ selective: true, pick: keys, includeMoments,
+                    expectedMoments: includeMoments ? { rank: surveyedMoments.rank, bytes: surveyedMoments.bytes, parts: surveyedMoments.parts } : null,
+                    ranges: buildRanges(keys) }, run));
             };
             const pause = () => {
+                if (state.phase !== 'reading') return;
                 state.paused = !state.paused;
                 worker?.postMessage({ type: state.paused ? 'pause' : 'resume' });
-                if (state.paused) clearTimeout(timer); else watchdog();
+                if (state.paused) clearTimeout(timer); else if (pausedEnd) resumeEnd(); else watchdog();
             };
-            const apply = async () => {
+            const apply = async selection => {
                 if (state.phase !== 'ready') return;
+                const began = performance.now();
                 setPhase('applying', 'apply');
                 state.applied = 0; state.message = '正在恢复数据'; state.error = '';
                 controller = new AbortController();
                 try {
                     const applyResult = await RPStreamImport.apply(id, {
+                        mode: selection.mode, includeMoments: selection.includeMoments,
+                        onCommitted: () => { state.committed = true; advance(96); state.message = '正在同步本地文件'; },
                         beforeApply: props.prepare, restoreValue: value => props.decode(value), signal: controller.signal,
-                        progress: (done, total, message) => { state.applied = total ? Math.floor(done / total * 100) : 0; state.message = message || '正在恢复数据 ' + done + ' / ' + total; },
+                        progress: (done, total, message) => { state.applied = total ? Math.floor(done / total * 100) : 0; advance(72 + 23 * state.applied / 100); state.message = message || '正在恢复数据 ' + done + ' / ' + total; },
                     });
-                    if (state.cleanLegacy && state.legacy.length) {
+                    if (selection.selective && state.cleanLegacy && state.legacy.length) {
                         state.message = '正在清理旧版备份快照';
-                        await purgeLegacyKeys(state.legacy.map(item => item.key));
+                        await purgeLegacyKeys(state.legacy.map(item => item.key).filter(isLegacyKey));
                     }
-                    mark('applied', { msg: '导入完成' });
+                    state.timing.applyMs = Math.round(performance.now() - began);
+                    mark('applied', { msg: '导入完成(ms) ' + JSON.stringify(state.timing) });
+                    state.progress = 100; fileRef = null; id = null;
                     setPhase('success', 'applied');
                     state.applied = 100;
                     state.message = applyResult?.imageFreezeSkipped
@@ -569,9 +637,9 @@
                         window.location.reload();
                     }, 300);
                 } catch (error) {
-                    const translated = error.name === 'AbortError' ? '已取消，原数据已恢复' : translateImportError(error.message || error);
+                    const translated = error.recoveryRequired ? '恢复尚未完成，请重新打开应用继续恢复。' + String(error.message || '') : error.name === 'AbortError' ? '已取消，原数据已恢复' : translateImportError(error.message || error);
                     setPhase(error.recoveryRequired ? 'recovery' : 'failed', 'apply-error', String(translated || ''));
-                    state.error = translated;
+                    state.error = translated; state.message = ''; if (error.recoveryRequired) id = null;
                 } finally { controller = null; }
             };
             // 旧版自动备份快照：当前版本不读取，删掉只是回收空间。走存储层统一入口，
@@ -622,7 +690,7 @@
                 if (!TRACE_SETTLED.includes(state.phase)) {
                     mark('unmount', { why: '面板卸载', msg: '最后消息：' + lastWorkerMessage });
                 }
-                disposed = true; generation++; settlePass?.(); settlePass = null; stopWorker(); controller?.abort();
+                disposed = true; generation++; resumeEnd(); settlePass?.(); settlePass = null; stopWorker(); if (!state.committed) controller?.abort();
                 clearInterval(clockTimer);
                 window.removeEventListener('beforeunload', beforeUnload);
                 window.removeEventListener('rp-ui-theme-change', syncArt);
@@ -639,7 +707,8 @@
                 input.value?.click();
             };
             const resume = () => { state.recap = ''; input.value?.click(); };
-            return { input, panel, art, state, busy, external, isApplying, isOpen, canClose, close, handleBack, trapFocus, percent, format, start, pause, cancel, apply, choose, resume, pickedBytes, pickAll, startImport,
+            return { input, panel, art, state, busy, external, isApplying, isOpen, canClose, close, handleBack, trapFocus, percent, format, start, pause, cancel, apply, choose, resume, pickedBytes, pickAll, startImport, quickRestore, customRestore,
+                expanded, page, pages, pageRows, pickedSet, toggleRow, changePage, selectionText, MOMENTS,
                 reload: () => window.location.reload(),
                 startUrl: (url, name, bytes, options) => start({ target: { value: '', files: [{ url, name, size: bytes, resolveUrl: options && options.resolveUrl }] } }) };
         },
@@ -650,8 +719,13 @@
                     <section ref="panel" class="stream-import-dialog transfer-dialog" tabindex="-1" @keydown="trapFocus">
                         <button v-if="canClose" class="transfer-close" type="button" :aria-label="external ? '关闭备份弹窗' : '关闭导入弹窗'" @click="close"><shell-icon name="X"></shell-icon></button>
                         <img v-if="art" class="transfer-mascot" :src="art" alt="" aria-hidden="true" draggable="false">
-                        <h3>{{ external ? task.title : state.phase === 'recovery' ? '请重新打开软件完成恢复' : state.phase === 'ready' ? '备份已准备好' : state.phase === 'select' ? '选择要导入的内容' : state.phase === 'failed' ? '这次没有导入成功' : state.phase === 'cancelled' ? '已取消导入' : '导入备份' }}</h3>
+                        <h3>{{ external ? task.title : state.phase === 'recovery' ? '请重新打开软件完成恢复' : state.phase === 'confirm' ? '快速恢复' : state.phase === 'select' ? '选择要导入的内容' : state.phase === 'failed' ? '这次没有导入成功' : state.phase === 'cancelled' ? '已取消导入' : '导入备份' }}</h3>
                         <p v-if="!external" class="transfer-filename">{{ state.name }}</p>
+                        <div v-if="!external && state.phase === 'confirm'">
+                            <p class="transfer-warning">{{ state.bytes ? format(state.bytes) + ' · ' : '' }}恢复备份中的角色、聊天、记忆和设置，覆盖对应的本机数据。确认后将自动完成。</p>
+                            <label><input type="checkbox" v-model="state.includeMoments"> 同时覆盖名场面手记（如有）</label>
+                            <p>只恢复部分内容？选择下方「自定义恢复」。</p>
+                        </div>
                         <div v-if="!external && state.recap" style="margin:8px 0 12px;padding:10px 12px;border-radius:10px;border:1px solid #f0c2a8;background:#fff7f1;text-align:left">
                             <p style="font-size:12px;font-weight:600;color:#9a3412;margin:0 0 4px">上次导入没有正常结束</p>
                             <p style="font-size:12px;color:#7c2d12;line-height:1.6;margin:0;word-break:break-all">{{ state.recap }}</p>
@@ -662,44 +736,53 @@
                         <div class="transfer-progress-meta" v-if="external">
                             <span>{{ task.detail }}</span><span>{{ Math.floor(percent) }}%</span>
                         </div>
-                        <div class="transfer-progress-meta" v-else-if="['reading','ready'].includes(state.phase)">
-                            <span>{{ format(state.read) }} / {{ format(state.bytes) }}</span><span>{{ percent }}%</span>
+                        <div class="transfer-progress-meta" v-else-if="['reading','ready','applying','success'].includes(state.phase)">
+                            <span v-if="isApplying">{{ state.committed ? '收尾' : '写入' }}</span><span v-else>{{ format(state.read) }} / {{ format(state.bytes) }}</span><span>{{ percent }}%</span>
                         </div>
-                        <p role="status" v-if="external || state.message">{{ external ? task.message : state.paused ? '已暂停，随时可以继续。' : state.message }}<span v-if="!external && state.phase === 'reading'" style="color:#9ca3af"> · {{ state.clock }}</span></p>
+                        <p role="status" v-if="!external && state.phase === 'select'">{{ selectionText }}<span v-if="state.message"><br>{{ state.message }}</span></p>
+                        <p role="status" v-else-if="external || state.message">{{ external ? task.message : state.paused ? '已暂停，随时可以继续。' : state.message }}<span v-if="!external && state.phase === 'reading'" style="color:#9ca3af"> · {{ Math.floor(state.clock / 2) }} 秒</span></p>
                         <div v-if="!external && state.storageWarning && state.phase !== 'failed'" role="status" style="margin:8px 0;padding:10px 12px;border-radius:10px;border:1px solid #f59e0b;background:#fffbeb;text-align:left;font-size:12px;color:#92400e;line-height:1.6">{{ state.storageWarning }}</div>
                         <p v-if="external ? task.error : state.error" role="alert" class="transfer-error">{{ external ? task.error : state.error }}</p>
                         <p v-if="!external && state.errorPath" class="transfer-error transfer-error-path">出错位置：{{ state.errorPath }}<span v-if="state.errorLimit">（当前档位单条上限 {{ Math.round(state.errorLimit / 1048576) }} MB）</span></p>
-                        <p v-if="!external && state.summary" class="transfer-summary">角色卡 {{ state.summary.cards }} 张 · 聊天 {{ state.summary.messages }} 条 · 记忆 {{ state.summary.memories }} 条</p>
+                        <p v-if="!external && state.summary" class="transfer-summary">角色卡 {{ state.summary.cards }} 张 · 聊天 {{ state.summary.messages }} 条 · 记忆 {{ state.summary.memories }} 条<span v-if="state.summary.hasMoments"> · 将覆盖名场面手记</span></p>
                         <div v-if="!external && state.phase === 'select'" style="margin:8px 0;padding:10px 12px;border-radius:10px;border:1px solid #e5e7eb;background:#f9fafb;text-align:left">
-                            <details>
-                                <summary style="font-size:12px;color:#374151;cursor:pointer;line-height:1.6">共 {{ state.items.length }} 项 · 已选 {{ state.picked.length }} 项 · {{ format(pickedBytes) }}<span style="color:#9ca3af">（点开可逐项取消）</span></summary>
-                                <div style="display:flex;gap:6px;margin:8px 0 6px">
-                                    <button class="shell-button" type="button" @click.prevent="pickAll(true)">全选</button>
-                                    <button class="shell-button" type="button" @click.prevent="pickAll(false)">全不选</button>
-                                </div>
-                                <div style="max-height:36vh;overflow:auto;border:1px solid #e5e7eb;border-radius:8px;background:#ffffff">
-                                    <label v-for="row in state.items" :key="row.group" style="display:flex;align-items:center;gap:8px;padding:7px 10px;border-bottom:1px solid #f3f4f6;font-size:12px;color:#374151">
-                                        <input type="checkbox" :value="row.group" v-model="state.picked">
-                                        <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ row.label }}</span>
-                                        <span style="flex:none;color:#6b7280">{{ format(row.bytes) }}</span>
-                                    </label>
-                                </div>
+                            <p v-if="state.hasMoments" role="status" style="font-size:12px;color:#374151;margin:0 0 6px">{{ pickedSet.has(MOMENTS) ? '已选名场面手记，将覆盖本机手记。' : '名场面手记未选，保留本机手记。可在清单中勾选或点全选。' }}</p>
+                            <details @toggle="expanded = $event.target.open">
+                                <summary style="font-size:12px;color:#374151;cursor:pointer;line-height:1.6">{{ expanded ? '收起导入清单' : '展开清单，逐项选择' }}（{{ state.picked.length }} / {{ state.items.length }} 项 · {{ format(pickedBytes) }}）</summary>
+                                <template v-if="expanded">
+                                    <div style="display:flex;gap:6px;margin:8px 0 6px">
+                                        <button class="shell-button" type="button" @click="pickAll(true)">全选</button>
+                                        <button class="shell-button" type="button" @click="pickAll(false)">全不选</button>
+                                    </div>
+                                    <div v-if="pages > 1" role="group" aria-label="导入清单翻页" style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:6px;font-size:12px;color:#374151">
+                                        <button type="button" class="shell-button" :disabled="page === 1" @click="changePage(page - 1)">上一页</button>
+                                        <label>第 <input type="number" min="1" :max="pages" :value="page" aria-label="跳至页码" style="width:5em" @change="changePage($event.target.value); $event.target.value = page"> / {{ pages }} 页</label>
+                                        <button type="button" class="shell-button" :disabled="page === pages" @click="changePage(page + 1)">下一页</button>
+                                    </div>
+                                    <div :key="page" role="group" :aria-label="'导入清单第 ' + page + ' 页'" style="max-height:36vh;overflow:auto;border:1px solid #e5e7eb;border-radius:8px;background:#ffffff">
+                                        <label v-for="row in pageRows" :key="row.group" style="display:flex;align-items:center;gap:8px;padding:7px 10px;border-bottom:1px solid #f3f4f6;font-size:12px;color:#374151">
+                                            <input type="checkbox" :value="row.group" :checked="pickedSet.has(row.group)" @change="toggleRow(row.group, $event.target.checked)">
+                                            <span :title="row.label" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ row.label }}</span>
+                                            <span style="flex:none;color:#6b7280">{{ format(row.bytes) }}</span>
+                                        </label>
+                                    </div>
+                                </template>
                             </details>
                             <p v-if="state.legacyCount" style="font-size:11px;color:#1d4ed8;line-height:1.5;margin:6px 0 0">另有 {{ state.legacyCount }} 条旧备份快照（{{ format(state.legacyTotal) }}）已自动跳过，不在这里列。</p>
                             <p style="font-size:11px;color:#9ca3af;line-height:1.5;margin:6px 0 0">导入只会写入选中的项，没选的保持原样。体积大的项建议单独导一次；同名的项以最后一次导入为准。</p>
                         </div>
-                        <div v-if="!external && state.phase === 'ready' && state.legacy.length" style="margin:8px 0;padding:10px 12px;border:1px solid #e5e7eb;border-radius:10px;background:#f9fafb;text-align:left">
+                        <div v-if="!external && state.phase === 'select' && state.legacy.length" style="margin:8px 0;padding:10px 12px;border:1px solid #e5e7eb;border-radius:10px;background:#f9fafb;text-align:left">
                             <p style="font-size:12px;font-weight:600;color:#374151;margin:0 0 4px">检测到 {{ state.legacy.length }} 条旧版备份快照，共 {{ format(legacyBytes) }}</p>
                             <p style="font-size:11px;color:#6b7280;line-height:1.5;margin:0 0 6px">当前版本既不读取、也不参与还原，只是占着空间。导入会自动跳过它们。</p>
                             <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:#374151">
-                                <input type="checkbox" v-model="state.cleanLegacy"> 导入后一并删除这些旧快照
+                                <input type="checkbox" v-model="state.cleanLegacy"> 恢复后删除本机同名旧快照
                             </label>
                             <p style="font-size:11px;color:#9ca3af;margin:6px 0 0">删除后无法从应用内找回；不确定就先别勾，可稍后在「数据体检」里导出再清理。</p>
                         </div>
-                        <div v-else-if="!external && state.phase === 'ready' && state.legacyCount" style="margin:8px 0;padding:10px 12px;border-radius:10px;border:1px solid #d7e3f4;background:#f4f8ff;text-align:left">
+                        <div v-else-if="!external && state.phase === 'select' && state.legacyCount" style="margin:8px 0;padding:10px 12px;border-radius:10px;border:1px solid #d7e3f4;background:#f4f8ff;text-align:left">
                             <p style="font-size:12px;color:#1e3a8a;line-height:1.6;margin:0">已跳过 {{ state.legacyCount }} 条旧备份快照（{{ format(state.legacyTotal) }}），不参与这次导入。原文件里这些数据还在，需要时从原文件取即可。</p>
                         </div>
-                        <p v-if="!external && state.phase === 'ready'" class="transfer-warning">导入会覆盖备份中对应的现有数据。请先保留当前备份，再确认导入。</p>
+                        <p v-if="!external && state.phase === 'select'" class="transfer-warning">仅覆盖选中项对应的本机数据，确认后自动完成。</p>
                         <div v-if="external && task.confirm" class="transfer-actions">
                             <button class="shell-button" type="button" @click="task.confirm(false)">取消</button>
                             <button class="shell-button transfer-primary" type="button" @click="task.confirm(true)">确认导入</button>
@@ -707,14 +790,16 @@
                         <div v-if="external && task.recovery" class="transfer-actions">
                             <button class="shell-button transfer-primary" type="button" @click="reload">重新打开并恢复</button>
                         </div>
-                        <div v-if="!external" class="transfer-actions">
+                        <div v-if="!external" class="transfer-actions" style="flex-wrap:wrap">
                             <button v-if="state.recap && state.phase === 'idle'" class="shell-button transfer-primary" type="button" @click="resume">重新选择备份</button>
+                            <button v-if="state.phase === 'confirm'" class="shell-button transfer-primary" type="button" @click="quickRestore">确认恢复</button>
+                            <button v-if="state.phase === 'confirm'" class="shell-button" type="button" @click="customRestore">自定义恢复</button>
                             <button v-if="state.phase === 'reading'" class="shell-button" type="button" @click="pause">{{ state.paused ? '继续' : '暂停' }}</button>
-                            <button v-if="state.phase === 'select'" class="shell-button transfer-primary" type="button" :disabled="!state.picked.length" @click="startImport">导入选中项</button>
-                            <button v-if="['reading','ready','select'].includes(state.phase)" class="shell-button" type="button" @click="cancel">取消</button>
-                            <button v-if="state.phase === 'ready'" class="shell-button transfer-primary" type="button" @click="apply">确认导入</button>
+                            <button v-if="state.phase === 'select'" class="shell-button transfer-primary" type="button" :disabled="!state.picked.length" @click="startImport">确认恢复所选</button>
+                            <button v-if="['confirm','reading','select'].includes(state.phase)" class="shell-button" type="button" @click="cancel">取消</button>
+
                             <button v-if="['failed','cancelled'].includes(state.phase)" class="shell-button transfer-primary" type="button" @click="choose">重新选择</button>
-                            <button v-if="state.phase === 'applying'" class="shell-button" type="button" @click="cancel">取消并恢复原数据</button>
+                            <button v-if="state.phase === 'applying' && !state.committed" class="shell-button" type="button" @click="cancel">取消并恢复原数据</button>
                             <button v-if="state.phase === 'recovery'" class="shell-button transfer-primary" type="button" @click="reload">重新打开并恢复</button>
                         </div>
                     </section>

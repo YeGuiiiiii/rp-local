@@ -83,11 +83,31 @@ const fixture = () => ({
     await page.getByLabel('选择备份文件', { exact: true }).waitFor({ state: 'attached' });
     assert.equal(await page.getByLabel('选择备份文件', { exact: true }).count(), 1, 'JSON and ZIP share one backup picker');
   }
-  async function stage(data = fixture(), phase = 'ready') {
-    if (await page.evaluate(() => __qa.streamImportPanel?.state.phase === 'ready'))
-      await page.getByRole('button', { name: '取消', exact: true }).click();
+  // Only freeze at the final Worker event for tests that inject faults into the staged database.
+  async function holdAtValidation() {
+    await page.evaluate(() => {
+      const Native = window.Worker;
+      window.Worker = class extends Native {
+        constructor(...args) {
+          super(...args); window.Worker = Native;
+          this.addEventListener('message', event => {
+            if (event.data.type === 'complete') __qa.streamImportPanel.pause();
+          });
+        }
+      };
+    });
+    await page.getByLabel(/同时覆盖名场面手记/).check();
+    await page.getByRole('button', { name: '确认恢复', exact: true }).click();
+    await page.waitForFunction(() => __qa.streamImportPanel.state.paused && __qa.streamImportPanel.state.summary);
+  }
+  async function stage(data = fixture(), phase = 'confirm') {
+    if (await page.evaluate(() => __qa.streamImportPanel?.state.paused)) await page.evaluate(() => __qa.streamImportPanel.cancel());
     const buffer = Buffer.from(typeof data === 'string' ? data : JSON.stringify(data));
     await page.getByLabel('选择流式导入文件').setInputFiles({ name: 'fixture.json', mimeType: 'application/json', buffer });
+    await page.waitForFunction(() => __qa.streamImportPanel.state.phase === 'confirm');
+    assert.equal(await page.getByLabel(/同时覆盖名场面手记/).isChecked(), false);
+    if (phase === 'hold') return holdAtValidation();
+    if (phase === 'failed') await page.getByRole('button', { name: '确认恢复', exact: true }).click();
     await page.waitForFunction(phase => __qa.streamImportPanel?.state.phase === phase, phase, { timeout: 60000 });
   }
   async function unchanged() {
@@ -208,29 +228,29 @@ const fixture = () => ({
     assert.ok((await page.evaluate(() => __qa.backupTask.error)).includes('磁盘已满'));
     await page.getByRole('button', { name: '关闭备份弹窗', exact: true }).click();
     await page.evaluate(() => { delete window.AndroidBridge; });
-    await stage();
+    await stage(fixture(), 'hold');
     await page.evaluate(() => { __qa.shellGoBack(); __qa.navigateWorkspace('characters'); });
     assert.equal(await page.evaluate(() => __qa.currentView), 'backup', '返回和切页不得中断等待确认的导入');
     assert.equal(await page.getByRole('dialog', { name: '导入备份' }).count(), 1, '读文件起使用独立弹窗');
     assert.equal(await page.evaluate(() => document.getElementById('app').inert), true);
     await page.keyboard.press('Tab');
     assert.equal(await page.evaluate(() => !!document.activeElement.closest('.stream-import-dialog')), true, '焦点保持在弹窗内');
-    assert.deepEqual(await page.evaluate(() => JSON.parse(JSON.stringify(__qa.streamImportPanel.state.summary))), { records: 12, cards: 1, messages: 1, memories: 1 });
+    assert.deepEqual(await page.evaluate(() => JSON.parse(JSON.stringify(__qa.streamImportPanel.state.summary))), { records: 12, cards: 1, messages: 1, memories: 1, hasMoments: true });
+    assert.equal(await page.locator('.stream-import-dialog .transfer-summary span').filter({ hasText: '将覆盖名场面手记' }).isVisible(), true);
     await unchanged();
     await page.getByRole('button', { name: '取消', exact: true }).click();
     workerMode = 'native-url';
     await page.evaluate(() => __qa.streamImportPanel.startUrl(
       'https://sta1n156.github.io/RP-Hub/__qa_native_backup__', 'native.json', 100));
-    await page.waitForFunction(() => ['ready', 'failed'].includes(__qa.streamImportPanel.state.phase));
-    assert.equal(await page.evaluate(() => __qa.streamImportPanel.state.phase), 'ready',
-      'Native URL must be opened by the page and streamed to the worker');
+    await holdAtValidation();
+    assert.equal(await page.evaluate(() => __qa.streamImportPanel.state.summary.records), 12);
     workerMode = '';
     await page.getByRole('button', { name: '取消', exact: true }).click();
     await unchanged();
     await page.getByRole('button', { name: '关闭导入弹窗', exact: true }).click();
     const normalBuffer = Buffer.from(JSON.stringify(fixture()));
     await page.locator('input[type=file][accept*=".zip"]').first().setInputFiles({ name: 'normal.json', mimeType: 'application/json', buffer: normalBuffer });
-    await page.waitForFunction(() => __qa.streamImportPanel.state.phase === 'ready');
+    await page.waitForFunction(() => __qa.streamImportPanel.state.phase === 'confirm');
     assert.equal(await page.getByRole('dialog', { name: '导入备份', exact: true }).count(), 1, '普通JSON入口也使用受保护的逐段导入');
     await page.getByRole('button', { name: '取消', exact: true }).click();
     await stage('{"type":"rp-hub-complete-backup","entries":[', 'failed');
@@ -238,7 +258,7 @@ const fixture = () => ({
     const chooser = page.waitForEvent('filechooser');
     await page.getByRole('button', { name: '重新选择', exact: true }).click();
     await (await chooser).setFiles({ name: 'retry.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(fixture())) });
-    await page.waitForFunction(() => __qa.streamImportPanel.state.phase === 'ready');
+    await page.waitForFunction(() => __qa.streamImportPanel.state.phase === 'confirm');
     await page.getByRole('button', { name: '取消', exact: true }).click();
     const invalid = fixture();
     invalid.entries.find(item => item.key === 'rp_hub_b1_memory_state_stream-new').value.revision = 'broken';
@@ -251,6 +271,7 @@ const fixture = () => ({
     larger.entries[0].value[0].description = 'x'.repeat(5 * 1048576);
     const buffer = Buffer.from(JSON.stringify(larger));
     await page.getByLabel('选择流式导入文件').setInputFiles({ name: 'pause.json', mimeType: 'application/json', buffer });
+    await page.getByRole('button', { name: '确认恢复', exact: true }).click();
     await page.waitForFunction(() => __qa.streamImportPanel.state.read > 0);
     await page.getByRole('button', { name: '暂停', exact: true }).click();
     await page.evaluate(() => { for (let i = 0; i < 3; i++) __qa.shellGoBack(); });
@@ -266,7 +287,7 @@ const fixture = () => ({
     workerMode = '';
     await unchanged();
     for (const failure of ['decode', 'quota', 'cancel', 'rollback']) {
-      await stage();
+      await stage(fixture(), 'hold');
       const message = await page.evaluate(async failure => {
         const db = await RPStreamImport.database();
         const sessions = await new Promise((resolve, reject) => {
@@ -311,6 +332,7 @@ const fixture = () => ({
       }
       await unchanged();
     }
+    await page.evaluate(() => __qa.streamImportPanel.cancel());
     // Reopen after a simulated process death between companion writes and the main commit.
     await page.evaluate(async () => {
       const db = await RPStreamImport.database();
@@ -319,6 +341,11 @@ const fixture = () => ({
         oldWeb: [{ key: 'stream-pref', value: 'old-pref' }], hasMoments: true, oldMoments: [{ content: '原名场面' }] });
       try { await new Promise((resolve, reject) => { tx.oncomplete = resolve; tx.onabort = () => reject(tx.error); }); }
       finally { db.close(); }
+      // A cancelled run is settled. Simulate the interrupted run's own UI trace alongside its journal.
+      const traceKey = 'rphub_import_trace_v1';
+      const trace = JSON.parse(localStorage.getItem(traceKey) || '[]');
+      trace.push({ tag: 'phase:ready->applying', phase: 'ready', t: Date.now(), why: 'crash-journal' });
+      localStorage.setItem(traceKey, JSON.stringify(trace));
       localStorage.setItem('stream-pref', 'interrupted-new');
       await new Promise(resolve => {
         const req = indexedDB.open('sf_moments_db', 1);
@@ -353,7 +380,7 @@ const fixture = () => ({
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `overflow ${width}/${skin}/${theme}`);
         const box = await page.locator('.stream-import-dialog').boundingBox();
         assert.ok(box.y >= 0 && box.y + box.height <= height, '弹窗适应短屏并独立滚动');
-        await page.getByRole('button', { name: '确认导入', exact: true }).scrollIntoViewIfNeeded();
+        await page.getByRole('button', { name: '确认恢复', exact: true }).scrollIntoViewIfNeeded();
         await page.keyboard.press('Escape');
         assert.equal(await page.evaluate(() => __qa.currentView), 'backup', 'Escape 不打断等待确认');
       }
@@ -376,7 +403,8 @@ const fixture = () => ({
         return originalSetTimeout(callback, delay, ...args);
       };
     });
-    await page.getByRole('button', { name: '确认导入', exact: true }).click();
+    await page.getByLabel(/同时覆盖名场面手记/).check();
+    await page.getByRole('button', { name: '确认恢复', exact: true }).click();
     await page.waitForFunction(() => __qa.streamImportPanel?.state.phase === 'success');
     const success = await page.evaluate(() => ({
       message: __qa.streamImportPanel.state.message,

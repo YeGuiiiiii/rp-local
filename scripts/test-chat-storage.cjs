@@ -80,6 +80,50 @@ const source = file => fs.readFileSync(path.join(root, 'web/assets/js', file), '
         assert.deepEqual(result, { committed: 'committed', stale: 'conflict', failed: 'error', batch: 'committed', reimportExact: true,
             count: 79, last: '原始正文78', exact: true, failedRetained: true, backupKeys: ['rp_hub_chat_large'],
             exportedExact: true, chunked: true, afterDelete: [] });
+        // 使用超过四块的样本，在实际 IDB 验证分块中断、旧快照及缓存淘汰。
+        const isolation = await page.evaluate(async () => {
+            const s = RPHubStorage;
+            const list = Array.from({ length: 30 }, (_, index) => ({
+                id: 'row-' + index, content: '长'.repeat(290000), state: { value: index }
+            }));
+            const original = IDBObjectStore.prototype.put;
+            let count = 0, valid = true, mode = '';
+            IDBObjectStore.prototype.put = function (value, key) {
+                if (String(key).startsWith('__rp_chat__:')) {
+                    count++;
+                    if (mode === 'quota' && count === 3) throw new DOMException('Test failure', 'QuotaExceededError');
+                    if (mode === 'stale' && count === 2) valid = false;
+                }
+                return original.call(this, value, key);
+            };
+            try {
+                const save = () => s.setStoredValue('chat_window', list, { guard: () => valid });
+                const read = () => s.getStoredValue('chat_window');
+                const pending = save();
+                list.forEach(row => { row.state.value = 42; });
+                await pending;
+                const output = [];
+                for (mode of ['quota', 'stale']) {
+                    count = 0;
+                    try { await save(); } catch (error) { output.push(error.name); }
+                    output.push((await read()).every((row, index) => row.state.value === index));
+                }
+                mode = ''; valid = true;
+                await save();
+                count = 0;
+                list[1].state.value = 80;
+                await save();
+                output.push(count);
+                for (let i = 0; i < 9; i++) await s.setStoredValue('chat_evict_' + i, list.slice(0, 8));
+                list[2].state.value = 777;
+                list.push({ id: 'added', content: '追加' });
+                await save();
+                const saved = await read();
+                output.push(saved[1].state.value, saved[2].state.value, saved.length);
+                return output;
+            } finally { IDBObjectStore.prototype.put = original; }
+        });
+        assert.deepEqual(isolation, ['QuotaExceededError', true, 'StorageConflictError', true, 1, 80, 777, 31]);
         console.log('PASS: bounded chat records, exact history/export, stale rejection, rollback and chunk cleanup');
     } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

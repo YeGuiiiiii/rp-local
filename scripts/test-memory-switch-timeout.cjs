@@ -22,14 +22,15 @@ fs.mkdirSync(output, { recursive: true });
                 const file = path.resolve(web, url.pathname.slice('/RP-Hub/'.length) || 'index.html');
                 if (!file.startsWith(web + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile())
                     return route.fulfill({ status: 404, body: '' });
-                if (scenario === 'boot-timeout' && file === path.join(web, 'assets/js/app.js')) {
+                if (file === path.join(web, 'assets/js/app.js')) {
                     return route.fulfill({ contentType: 'application/javascript', body: `
                         if (localStorage.getItem('__qaBootTimeout') === '1') {
                             const storage = RPHubStorage;
                             window.RPHubStorage = { ...storage, readMemoryState: (scope, ...args) =>
                                 scope === 'timeout-a' ? new Promise(() => {}) : storage.readMemoryState(scope, ...args) };
                         }
-                    ` + fs.readFileSync(file, 'utf8') });
+                    ` + fs.readFileSync(file, 'utf8').replace('const displayedClassicMemories = computed(',
+                        'window.__qaMemorySource = classicMemories; const displayedClassicMemories = computed(') });
                 }
                 return route.fulfill({ path: file, contentType: ({ '.js': 'application/javascript', '.html': 'text/html',
                     '.css': 'text/css', '.webp': 'image/webp' })[path.extname(file)] || 'application/octet-stream' });
@@ -58,7 +59,7 @@ fs.mkdirSync(output, { recursive: true });
                     }
                     await RPHubStorage.setStoredValue('last_active_char', 0);
                     await RPHubStorage.setStoredValue('last_active_char_id', cards[0].uuid);
-                    if (scenario === 'boot-skipped') localStorage.setItem('rphub.memoryBootSkip', '1');
+                    if (scenario === 'boot-skipped') localStorage.setItem('rphub.memoryBootSkip', JSON.stringify({ at: Date.now(), times: 1 }));
                     if (scenario === 'boot-timeout') localStorage.setItem('__qaBootTimeout', '1');
                 }, scenario);
                 await page.reload();
@@ -137,15 +138,27 @@ fs.mkdirSync(output, { recursive: true });
                         { id: 'external-change', classicMemory: true, turn: 1, summary: 'External memory' }
                     ]);
                 });
+                // Clean view: keep the committed external revision and reload it on return.
+                await page.evaluate(() => __qa.selectCharacter(0));
+                assert.equal(await page.evaluate(() => __qa.currentCharacter.uuid), 'timeout-a');
+                await page.evaluate(() => __qa.selectCharacter(2));
+                assert.equal(await page.evaluate(() => __qaMemorySource.value[0].summary), 'External memory');
+                await page.evaluate(async () => {
+                    __qaMemorySource.value[0].summary = 'Unsaved draft';
+                    await RPHubStorage.replaceMemoryScopeList('timeout-c', [
+                        { id: 'second', classicMemory: true, turn: 1, summary: 'Second external memory' }
+                    ]);
+                });
                 for (let attempt = 0; attempt < 2; attempt++) {
                     const blocked = await page.evaluate(async () => {
                         try { await __qa.selectCharacter(0); } catch (_) {}
                         return __qa.currentCharacter.uuid;
                     });
+                    assert.equal(await page.evaluate(() => __qaMemorySource.value[0].summary), 'Unsaved draft');
                     assert.equal(blocked, 'timeout-c', 'A real memory conflict must still prevent leaving stale changes');
                 }
                 assert.equal(await page.evaluate(async () => (await RPHubStorage.readMemoryState('timeout-c')).list[0].summary),
-                    'External memory', 'Conflict handling must not overwrite a committed external change');
+                    'Second external memory', 'Conflict handling must not overwrite a committed external change');
                 console.log('PASS ' + scenario + ': switch finishes, chats save, original memories preserved, late reads ignored');
             } finally { await context.close(); }
         }

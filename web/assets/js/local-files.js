@@ -279,7 +279,14 @@
             const previous = { ...inventory };
             const revision = crypto.randomUUID().replace(/-/g, '');
             try {
+                let sliceStart = performance.now();
                 for (const [key, value] of entries) {
+                    // 原生桥同步写文件；热缓存命中时连续 await 只有微任务，界面仍无法刷新。
+                    if (entries.length >= 4 && key.startsWith('__rp_chat__:') && performance.now() - sliceStart >= 24 && !document.hidden) {
+                        // scheduler.yield 的高优先级续体会连续抢在普通定时器之前。
+                        await new Promise(resolve => setTimeout(resolve, 0));
+                        sliceStart = performance.now();
+                    }
                     if (value === undefined) delete inventory[key];
                     else await saveEntry(key, value, revision);
                 }

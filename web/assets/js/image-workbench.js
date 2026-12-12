@@ -18,6 +18,7 @@
     let host = null;
     let busy = false;
     let previews = [];
+    let inserting = false;
     let observer = null;
     let runController = null;
     let cancelled = false;
@@ -739,7 +740,18 @@
     }
 
     /* 空位提示并进组数行（phase2 §10.4）：独立一行会让 360×640 首屏超预算。 */
+    function renderInsert() {
+        const button = $('[data-rpwb-insert]');
+        if (!button || !previews.length) return;
+        const left = previews.filter(item => !item.inserted).length;
+        const n = Math.min(slots(), left);
+        button.disabled = inserting || !left;
+        button.textContent = inserting ? '正在插入…' : !left ? '已全部插入'
+            : !n ? '聊天已满' : '插入聊天（' + n + ' 张）';
+    }
+
     function renderSlots() {
+        renderInsert();
         const el = $('[data-rpwb-slots]');
         if (!el) return;
         const free = slots();
@@ -876,6 +888,7 @@
     /* 每张完成立即进网格（phase2 §2.2 S6）：原来 4 张全跑完才一次性显示，串行 40–56 秒全程空白。 */
     function appendPreview(item, total) {
         previews.push(item);
+        renderInsert();
         const wrap = $('[data-rpwb-preview]');
         const shots = $('[data-rpwb-shots]');
         if (!wrap || !shots) return;
@@ -931,26 +944,47 @@
     }
 
     /* 裸 fetch 没有超时：站点排队时请求会一直 pending，界面永远停在「正在生成」。 */
-    const fetchWithTimeout = async (url, options = {}, timeoutMs = 30000, outerSignal = null) => {
+    // 计时器和外部取消信号一直保留到响应正文完成。即使桥接 fetch 未理会 abort，也不发布迟到结果。
+    async function requestBody(url, options, timeoutMs, signal, deadline, label, format = 'json') {
+        const remaining = deadline - Date.now();
+        if (signal.aborted) throw new Error('已取消');
+        if (remaining <= 0) throw new Error('本次任务已超时');
         const controller = new AbortController();
-        let timedOut = false;
-        const timer = setTimeout(() => { timedOut = true; try { controller.abort(); } catch (_) {} }, timeoutMs);
-        const onOuter = () => { try { controller.abort(); } catch (_) {} };
-        if (outerSignal) {
-            if (outerSignal.aborted) onOuter();
-            else outerSignal.addEventListener('abort', onOuter, { once: true });
-        }
+        let onAbort, timer;
+        const stop = new Promise((_, reject) => {
+            const cancel = message => { reject(new Error(message)); controller.abort(); };
+            onAbort = () => cancel('已取消');
+            signal.addEventListener('abort', onAbort, { once: true });
+            timer = setTimeout(() => cancel(label + '超时'), Math.min(remaining, timeoutMs));
+        });
+        const read = async () => {
+            const response = await fetch(url, { ...options, signal: controller.signal });
+            if (controller.signal.aborted) throw new Error('请求已停止');
+            if (!response.ok) {
+                const detail = await readErrorText(response);
+                throw new Error(label + '失败（HTTP ' + response.status + '）' + (detail ? '：' + detail : ''));
+            }
+            return format === 'blob' ? response.blob() : response.json();
+        };
         try {
-            return await fetch(url, { ...options, signal: controller.signal });
-        } catch (error) {
-            if (outerSignal && outerSignal.aborted) throw new Error('已取消');
-            if (timedOut) throw new Error('请求超时（' + Math.round(timeoutMs / 1000) + ' 秒无响应）');
-            throw error;
+            const value = await Promise.race([read(), stop]);
+            if (signal.aborted) throw new Error('已取消');
+            if (Date.now() >= deadline) throw new Error(label + '超时');
+            return value;
         } finally {
             clearTimeout(timer);
-            if (outerSignal) outerSignal.removeEventListener('abort', onOuter);
+            signal.removeEventListener('abort', onAbort);
         }
-    };
+    }
+
+    function waitForPoll(ms, signal) {
+        return new Promise((resolve, reject) => {
+            if (signal.aborted) return reject(new Error('已取消'));
+            const abort = () => { clearTimeout(timer); reject(new Error('已取消')); };
+            const timer = setTimeout(() => { signal.removeEventListener('abort', abort); resolve(); }, ms);
+            signal.addEventListener('abort', abort, { once: true });
+        });
+    }
 
     /* 站点报错都放在 JSON 正文里（如 401「密钥无效或已被禁用。」），只看 HTTP 码等于什么都没说。 */
     const readErrorText = async response => {
@@ -969,43 +1003,30 @@
         // 提交必须带密钥：实测默认站 body 不带 token 直接 401「密钥无效或已被禁用。」
         const headers = { 'content-type': 'application/json' };
         if (cfg.key) { headers['x-user-token'] = cfg.key; headers.Authorization = 'Bearer ' + cfg.key; }
-        const submit = await fetchWithTimeout(cfg.url + '/api/jobs', {
+        const deadline = Date.now() + JOB_TIMEOUT_MS;
+        let job = await requestBody(cfg.url + '/api/jobs', {
             method: 'POST',
             headers,
             body: JSON.stringify({ ...params, token: cfg.key })
-        }, 30000, signal);
-        if (!submit.ok) {
-            const detail = await readErrorText(submit);
-            throw new Error('提交任务失败（HTTP ' + submit.status + '）' + (detail ? '：' + detail : ''));
-        }
-        let job = await submit.json();
+        }, 30000, signal, deadline, '提交任务');
         if (!job || !job.id) throw new Error('接口没有返回任务号');
         let failures = 0;
         // 单次请求有超时，但整条任务原来没有：站点一直回 queued 时 while 永远不退出。
-        const startedAt = Date.now();
-        let queuedAt = job.status === 'queued' ? startedAt : 0;
+        let queuedAt = job.status === 'queued' ? Date.now() : 0;
         while (job.status !== 'done' && job.status !== 'failed') {
-            const now = Date.now();
-            if (queuedAt && now - queuedAt > QUEUE_TIMEOUT_MS) throw new Error('排队超过 2 分钟还没轮到，站点可能太忙。稍后再试。');
-            if (now - startedAt > JOB_TIMEOUT_MS) throw new Error('这次生成超过 5 分钟，已放弃。站点可能卡住了，稍后再试。');
-            // 排队时站点自己也是 1 秒一查，生成中 450 毫秒；跟着站点节奏走，别空转。
-            await new Promise(resolve => setTimeout(resolve, job.status === 'queued' ? 1000 : 450));
+            const limit = queuedAt ? Math.min(deadline, queuedAt + QUEUE_TIMEOUT_MS) : deadline;
+            await waitForPoll(Math.max(0, Math.min(queuedAt ? 1000 : 450, limit - Date.now())), signal);
+            if (Date.now() >= limit) throw new Error(limit < deadline ? '排队超过 2 分钟，请稍后再试。' : '生成超过 5 分钟，已停止。');
             try {
-                const poll = await fetchWithTimeout(cfg.url + '/api/jobs/' + encodeURIComponent(job.id)
-                    + '?token=' + encodeURIComponent(cfg.key), {}, 15000, signal);
-                if (!poll.ok) {
-                    if (++failures >= 5) {
-                        const detail = await readErrorText(poll);
-                        throw new Error('轮询失败（HTTP ' + poll.status + '）' + (detail ? '：' + detail : ''));
-                    }
-                    continue;
-                }
-                job = await poll.json();
+                const next = await requestBody(cfg.url + '/api/jobs/' + encodeURIComponent(job.id)
+                    + '?token=' + encodeURIComponent(cfg.key), {}, 15000, signal, limit, '轮询');
+                if (!next?.status) throw new Error('轮询未返回任务状态');
+                job = { ...next, id: next.id || job.id };
                 failures = 0;
                 queuedAt = job.status === 'queued' ? (queuedAt || Date.now()) : 0;
                 if (onProgress) onProgress(job);
             } catch (error) {
-                if (signal && signal.aborted) throw error;
+                if (signal.aborted || Date.now() >= limit) throw error;
                 if (++failures >= 5) throw error;
             }
         }
@@ -1015,21 +1036,17 @@
             ? new URL(job.imageUrl, cfg.url).href
             : cfg.url + '/api/jobs/' + encodeURIComponent(job.id) + '/content?token=' + encodeURIComponent(cfg.key);
         if (onProgress) onProgress({ status: 'downloading', generationProgress: { percent: 100 } });
-        const image = await fetchWithTimeout(imageUrl, {}, 60000, signal);
-        if (!image.ok) {
-            const detail = await readErrorText(image);
-            throw new Error('取图失败（HTTP ' + image.status + '）' + (detail ? '：' + detail : ''));
-        }
-        // 公开地址只给「复制嵌入代码」用：/api/images/{id}/content 不带 token 也是 200，
-        // 而兜底那条 /api/jobs/{id}/content 不带 token 是 403 —— 复制出去等于把密钥贴给别人。
+        const blob = await requestBody(imageUrl, {}, 60000, signal, deadline, '取图', 'blob');
+        if (!blob.size) throw new Error('站点返回空图片');
+        // 分享只使用公开地址，不暴露内部取图链接。
         const publicUrl = job.imageUrl
             ? new URL(job.imageUrl, cfg.url).href
             : job.imageId ? cfg.url + '/api/images/' + encodeURIComponent(job.imageId) + '/content' : '';
-        return { blob: await image.blob(), requestUrl: imageUrl, publicUrl };
+        return { blob, requestUrl: imageUrl, publicUrl };
     }
 
     async function generate() {
-        if (busy) return;
+        if (busy || inserting) return;
         const b = bridge();
         if (!b) return;
         const prompt = String(($('#rpwb-prompt') && $('#rpwb-prompt').value) || '').trim();
@@ -1069,6 +1086,7 @@
                         setStatus(head + '生成中 ' + progress.percent + '%', 'run', { progress: progress.percent });
                     }
                 }, signal);
+                if (signal.aborted) throw new Error('已取消');
                 appendPreview({ blob: item.blob, url: URL.createObjectURL(item.blob), requestUrl: item.requestUrl, publicUrl: item.publicUrl }, total);
                 done += 1;
                 setStatus(head + '已出图 ' + done + ' / ' + total, 'ok', { progress: Math.round(done / total * 100) });
@@ -1096,33 +1114,41 @@
     }
 
     async function insertToChat() {
-        if (!previews.length) return;
+        if (!previews.length || inserting) return;
         const b = bridge();
         if (!b) return;
-        const free = slots();
-        const max = b.state().maxChatImages || 3;
-        if (free <= 0) {
-            setStatus('聊天输入框已满（最多 ' + max + ' 张），先发出去或删掉几张再插。', 'err');
+        const pending = previews.filter(item => !item.inserted).sort((a, b) => (a.attempts || 0) - (b.attempts || 0));
+        if (!pending.length) return;
+        const batch = pending.slice(0, slots());
+        if (!batch.length) {
+            setStatus('输入框已满。先发送或移除附件，再回来插入剩余 ' + pending.length + ' 张。', 'warn');
             return;
         }
-        if (free < previews.length) {
-            setStatus('输入框只剩 ' + free + ' 个空位，这次出了 ' + previews.length + ' 张。先下载或分批插。', 'err');
-            return;
-        }
-        const btn = $('[data-rpwb-insert]');
-        if (btn) btn.setAttribute('aria-disabled', 'true');
+        inserting = true;
+        renderInsert();
         try {
-            const files = previews.map((item, i) => {
+            const files = batch.map(item => {
                 const type = item.blob.type || 'image/png';
                 const ext = type.includes('jpeg') ? 'jpg' : type.includes('webp') ? 'webp' : 'png';
-                return new File([item.blob], '生图台-' + Date.now() + '-' + (i + 1) + '.' + ext, { type });
+                return new File([item.blob], '生图台-' + Date.now() + '-' + (previews.indexOf(item) + 1) + '.' + ext, { type });
             });
-            await b.attachChatImage({ target: { files, value: '' } });
-            setStatus('已加入聊天输入框（' + files.length + ' 张，未发送）。', 'ok');
+            const result = await b.attachChatImage({ target: { files, value: '' } });
+            if (!Array.isArray(result?.acceptedIndexes)) throw new Error('无法确认插入结果，请检查聊天附件。');
+            const accepted = new Set(result.acceptedIndexes.filter(i => Number.isInteger(i) && i >= 0 && i < batch.length));
+            batch.forEach(item => { item.attempts = (item.attempts || 0) + 1; });
+            accepted.forEach(i => { batch[i].inserted = true; });
+            const left = previews.filter(item => !item.inserted).length;
+            if (!accepted.size) {
+                setStatus(result.reason || '未加入任何图片，请检查附件。', 'err');
+                return;
+            }
+            const note = left ? '，剩 ' + left + ' 张待插入' : '';
+            setStatus('已加入 ' + accepted.size + ' 张（未发送）' + note + (result.reason ? '。' + result.reason : '。'),
+                result.reason ? 'warn' : 'ok');
         } catch (error) {
-            setStatus(error && error.message ? error.message : '插入失败', 'err');
+            setStatus(error?.message || '插入失败', 'err');
         } finally {
-            if (btn) btn.removeAttribute('aria-disabled');
+            inserting = false;
             renderSlots();
         }
     }
@@ -1340,7 +1366,7 @@
         host.innerHTML = HTML();
         bind();
         syncAll();
-        renderFootActions('idle');
+        renderFootActions(busy ? 'busy' : 'idle');
         applyShotAspect();
         // 离开再回来不能丢结果：previews 是模块级变量，能活过 v-if 销毁。
         if (previews.length) {
@@ -1354,7 +1380,10 @@
         const draft = $('#rpwb-prompt');
         if (draft && !draft.value) draft.value = loadDraft();
         syncAll();
-        setStatus('', 'idle');
+        const left = previews.filter(item => !item.inserted).length;
+        if (busy) setStatus('生成中…', 'run', { progress: 'indeterminate' });
+        else if (left && left < previews.length) setStatus('剩 ' + left + ' 张待插入。', 'warn');
+        else setStatus('', 'idle');
     }
 
     function watchHost() {

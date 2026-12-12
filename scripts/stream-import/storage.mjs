@@ -5,6 +5,10 @@ export const stores = {
     restore_web: ['session', 'key'],
     restore_companions: ['session', 'database', 'store', 'part'],
 };
+// 清点、暂存与正式恢复必须选用同一份手记；新库优先于两种旧库。
+export const momentsRank = item => item.database === 'sf_moments_db' && item.store === 'moments' ? 0
+    : item.database === 'SakuraMomentsDB' && item.store === 'moments' ? 1
+        : item.database === 'moments' && item.store === 'list' ? 2 : -1;
 export function upgrade(db) {
     if (!db.objectStoreNames.contains('store')) db.createObjectStore('store');
     for (const [name, keyPath] of Object.entries(stores)) {
@@ -122,7 +126,24 @@ export class StagingSink {
         //   手机上正好卡在「进度 100% 之后」。记录完整性校验也一并挪到这里，零额外 I/O。
         this.tally = new Map();
     }
-    emit(item) { this.queue.push(item); }
+    emit(item, key) {
+        // 仅在当前解析块内聚合已识别的聊天数组。分片编号保留，单条上限仍由解码器检查。
+        if (item.kind === 'unit' && typeof key === 'string' && key.startsWith('rp_hub_chat_')
+            && Number.isSafeInteger(item.bytes) && item.bytes > 0 && item.bytes <= 131072) {
+            const last = this.queue[this.queue.length - 1];
+            if (last?.rows && last.source === item.source && last.entry === item.entry
+                && last.part + last.rows.length === item.part && last.rows.length < 128
+                && last.bytes + item.bytes <= 131072) {
+                last.rows.push({ part: item.part, value: item.value });
+                last.bytes += item.bytes;
+                return;
+            }
+            const { value, ...meta } = item;
+            this.queue.push({ ...meta, rows: [{ part: item.part, value }] });
+            return;
+        }
+        this.queue.push(item);
+    }
     async flush() {
         if (!this.queue.length) return;
         const id = item => JSON.stringify([item.source, item.entry]);
@@ -130,9 +151,12 @@ export class StagingSink {
         for (const { kind, ...item } of this.queue) {
             if (kind === 'unit') {
                 const key = id(item);
-                const tally = this.tally.get(key) || { count: 0, bytes: 0 };
-                tally.count += 1;
+                const tally = this.tally.get(key) || { count: 0, bytes: 0, maxPartBytes: 0 };
+                tally.count += item.rows?.length ?? 1;
                 tally.bytes += Number(item.bytes) || 0;
+                // 任一分片缺少可靠体积，整个集合禁用批读；后续 flush 不能重置这个标记。
+                tally.maxPartBytes = tally.maxPartBytes !== null && Number.isSafeInteger(item.bytes) && item.bytes > 0
+                    ? Math.max(tally.maxPartBytes, item.bytes) : null;
                 this.tally.set(key, tally);
             } else if (kind === 'record') {
                 // 空数组条目一个分片都没有，累加表里本来就不会有它。
@@ -141,6 +165,7 @@ export class StagingSink {
                 if (tally.count !== item.count)
                     throw new Error('暂存记录不完整：' + item.key);
                 item.bytes = tally.bytes;
+                item.maxPartBytes = tally.maxPartBytes ?? null;
             }
             prepared.push([kind, item]);
         }
@@ -187,7 +212,7 @@ export async function validate(db, session, source, wait, maxCollectionBytes = 1
             let count = 0;
             await each(db, 'restore_units', rangeOf(session, source, record.entry), unit => {
                 bytes += Number(unit.bytes) || 0;
-                count++;
+                count += unit.rows?.length ?? 1;
             });
             if (count !== record.count) throw new Error('暂存记录不完整：' + key);
         }

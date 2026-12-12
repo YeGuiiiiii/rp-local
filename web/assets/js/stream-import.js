@@ -7,6 +7,7 @@
     restore_web: ["session", "key"],
     restore_companions: ["session", "database", "store", "part"]
   };
+  var momentsRank = (item) => item.database === "sf_moments_db" && item.store === "moments" ? 0 : item.database === "SakuraMomentsDB" && item.store === "moments" ? 1 : item.database === "moments" && item.store === "list" ? 2 : -1;
   function upgrade(db) {
     if (!db.objectStoreNames.contains("store")) db.createObjectStore("store");
     for (const [name, keyPath] of Object.entries(stores)) {
@@ -137,7 +138,18 @@
       Object.assign(this, { db, session, queue: [] });
       this.tally = /* @__PURE__ */ new Map();
     }
-    emit(item) {
+    emit(item, key) {
+      if (item.kind === "unit" && typeof key === "string" && key.startsWith("rp_hub_chat_") && Number.isSafeInteger(item.bytes) && item.bytes > 0 && item.bytes <= 131072) {
+        const last = this.queue[this.queue.length - 1];
+        if (last?.rows && last.source === item.source && last.entry === item.entry && last.part + last.rows.length === item.part && last.rows.length < 128 && last.bytes + item.bytes <= 131072) {
+          last.rows.push({ part: item.part, value: item.value });
+          last.bytes += item.bytes;
+          return;
+        }
+        const { value, ...meta } = item;
+        this.queue.push({ ...meta, rows: [{ part: item.part, value }] });
+        return;
+      }
       this.queue.push(item);
     }
     async flush() {
@@ -147,9 +159,10 @@
       for (const { kind, ...item } of this.queue) {
         if (kind === "unit") {
           const key = id(item);
-          const tally = this.tally.get(key) || { count: 0, bytes: 0 };
-          tally.count += 1;
+          const tally = this.tally.get(key) || { count: 0, bytes: 0, maxPartBytes: 0 };
+          tally.count += item.rows?.length ?? 1;
           tally.bytes += Number(item.bytes) || 0;
+          tally.maxPartBytes = tally.maxPartBytes !== null && Number.isSafeInteger(item.bytes) && item.bytes > 0 ? Math.max(tally.maxPartBytes, item.bytes) : null;
           this.tally.set(key, tally);
         } else if (kind === "record") {
           const tally = this.tally.get(id(item)) || { count: 0, bytes: 0 };
@@ -157,6 +170,7 @@
           if (tally.count !== item.count)
             throw new Error("\u6682\u5B58\u8BB0\u5F55\u4E0D\u5B8C\u6574\uFF1A" + item.key);
           item.bytes = tally.bytes;
+          item.maxPartBytes = tally.maxPartBytes ?? null;
         }
         prepared.push([kind, item]);
       }
@@ -198,7 +212,7 @@
         let count = 0;
         await each(db, "restore_units", rangeOf(session, source, record.entry), (unit) => {
           bytes += Number(unit.bytes) || 0;
-          count++;
+          count += unit.rows?.length ?? 1;
         });
         if (count !== record.count) throw new Error("\u6682\u5B58\u8BB0\u5F55\u4E0D\u5B8C\u6574\uFF1A" + key);
       }
@@ -1717,7 +1731,6 @@
   ];
   var isSpaceByte = (c) => c === 32 || c === 9 || c === 10 || c === 13;
   var NULL_BYTES = Uint8Array.from([110, 117, 108, 108]);
-  var nextStructuralCodes = [123, 125, 91, 93];
   var trailingBackslashes = (bytes) => {
     let count = 0;
     for (let k = bytes.length - 1; k >= 0 && bytes[k] === BACKSLASH; k--) count++;
@@ -1781,6 +1794,8 @@
       };
       this.pick = options && Array.isArray(options.pick) && options.pick.length ? new Set(options.pick) : null;
       this.survey = !!(options && options.survey);
+      this.allowMomentsOnly = options?.allowMomentsOnly === true;
+      this.sawDatabaseRecord = false;
       this.stringSkip = null;
       this.maxUnitBytes = maxUnitBytes;
       this.frames = [];
@@ -1806,7 +1821,15 @@
       this.tokenizer = new Tokenizer({ stringBufferSize: 64 * 1024, numberBufferSize: 128 });
       this.textDecoder = new TextDecoder("utf-8", { fatal: true });
       this.validator = new TokenParser({ paths: [], keepStack: false });
-      this.tokenizer.onToken = (info) => this.token(info);
+      this.tokenizer.onToken = (info) => {
+        this.sawColon = info.token === tokenType_default.COLON;
+        if (this.fastString !== void 0) {
+          if (info.token !== tokenType_default.STRING) throw this.failure("\u5907\u4EFD\u5B57\u7B26\u4E32\u89E3\u6790\u72B6\u6001\u5F02\u5E38");
+          info.value = this.fastString;
+          this.fastString = void 0;
+        }
+        this.token(info);
+      };
       this.tokenizer.onEnd = () => {
         if (!this.validator.isEnded) this.validator.end();
       };
@@ -1907,6 +1930,12 @@
           record.hasValue = true;
           record.array = token === tokenType_default.LEFT_BRACKET;
           if (this.shouldSkipKey(record.key)) {
+            if (location.source.startsWith("database:") && record.key) this.sawDatabaseRecord = true;
+            if (location.mapKey && !record.array) {
+              this.records.delete(JSON.stringify([location.source, location.id]));
+              this.mute(info, record.key);
+              return;
+            }
             record.skipped = true;
             record.count = 0;
             record.skipStart = typeof info.offset === "number" ? info.offset + this.offsetAdjust : this.bytes;
@@ -1924,7 +1953,7 @@
         if (relative.length === 2 && ["value", "v"].includes(relative[0]) && typeof relative[1] === "number" && record.array) {
           if (record.skipped) return;
           this.capture(path, info, (value, bytes) => {
-            this.emit({ kind: "unit", source: record.source, entry: record.entry, part: relative[1], value, bytes });
+            this.emit({ kind: "unit", source: record.source, entry: record.entry, part: relative[1], value, bytes }, record.key);
             record.count++;
           });
           return;
@@ -2022,7 +2051,38 @@
     feedSlice(bytes, start, end) {
       if (end <= start) return;
       const text = this.textDecoder.decode(bytes.subarray(start, end), { stream: true });
-      if (text) this.tokenizer.write(text);
+      if (!text) return;
+      if (this.survey || text.length < 260) {
+        this.tokenizer.write(text);
+        return;
+      }
+      let from = 0;
+      for (let at = text.indexOf(':"'); at >= 0; at = text.indexOf(':"', at + 2)) {
+        const start2 = at + 2;
+        let stop = start2;
+        const limit = Math.min(text.length, start2 + 32768);
+        for (; stop < limit; stop++) {
+          const code = text.charCodeAt(stop);
+          if (code === 34 || code < 32 || code === 65279) break;
+          if (code === 92) {
+            if (!'"\\/bfnrt'.includes(text[stop + 1])) break;
+            stop++;
+          }
+        }
+        if (stop >= limit || text[stop] !== '"' || stop - start2 < 256) continue;
+        if (at > from) this.tokenizer.write(text.slice(from, at));
+        this.sawColon = false;
+        this.tokenizer.write(":");
+        from = at + 1;
+        if (!this.sawColon) continue;
+        const literal = text.slice(from, stop + 1);
+        this.fastString = JSON.parse(literal);
+        this.tokenizer.write('""');
+        this.offsetAdjust += utf8.encode(literal).length - 2;
+        from = stop + 1;
+        at = stop - 1;
+      }
+      if (from < text.length) this.tokenizer.write(text.slice(from));
     }
     atEntriesElement() {
       const frames = this.frames;
@@ -2036,16 +2096,13 @@
       if (end < 0) return "";
       return decodeKeyBytes(bytes, start, end);
     }
-    // 从条目对象的 '{' 起按字节找配对的 '}'，全程不构造字符串。
-    // 下一个结构字节：引号 / 花括号 / 方括号，取最早的一个。全部走原生 indexOf。
+    // 仅在字符串外调用。逐字节走到最近结构符，避免为缺席的括号反复搜到块尾。
     nextStructural(bytes, from) {
-      let next = bytes.indexOf(QUOTE, from);
-      if (next < 0) next = bytes.length;
-      for (const code of nextStructuralCodes) {
-        const at = bytes.indexOf(code, from);
-        if (at >= 0 && at < next) next = at;
+      for (let i = from; i < bytes.length; i++) {
+        const c = bytes[i];
+        if (c === QUOTE || c === 123 || c === 125 || c === 91 || c === 93) return i;
       }
-      return next;
+      return bytes.length;
     }
     // [rphub 2.9.039] 导出端把整份 localStorage 原样写进 webStorage.localStorage，旧快照就是那里的
     //   一个「值是一整份旧包」的字符串成员。这条分支原先只有 mute（不构造值），可 tokenizer 会把
@@ -2111,7 +2168,8 @@
       while (i < total) {
         const q = bytes.indexOf(QUOTE, i);
         if (q < 0) {
-          state.tail = trailingBackslashes(bytes);
+          const run = trailingBackslashes(bytes);
+          state.tail = run === total ? state.tail + run : run;
           return total;
         }
         let backslashes = 0;
@@ -2138,7 +2196,8 @@
         if (state.inStr) {
           const q = bytes.indexOf(QUOTE, i);
           if (q < 0) {
-            state.tail = trailingBackslashes(bytes);
+            const run = trailingBackslashes(bytes);
+            state.tail = run === total ? state.tail + run : run;
             return total;
           }
           let backslashes = 0;
@@ -2189,8 +2248,16 @@
     }
     write(bytes) {
       try {
+        if (this.entryTail) {
+          const joined = new Uint8Array(this.entryTail.length + bytes.length);
+          joined.set(this.entryTail);
+          joined.set(bytes, this.entryTail.length);
+          this.entryTail = null;
+          bytes = joined;
+        }
         const total = bytes.byteLength;
         let from = 0;
+        let local;
         while (from < total) {
           if (this.skipState) {
             from = this.skipLegacyEntry(bytes, from);
@@ -2208,12 +2275,24 @@
               hit = indexOfBytes(bytes, legacyEntryPrefix, hit + 1);
             }
           }
-          const local = this.findLocalStorageSkip(bytes, from);
+          if (local === void 0 || local && local.hit < from) local = this.findLocalStorageSkip(bytes, from);
           if (local && (hit < 0 || local.hit < hit)) {
             this.feedSlice(bytes, from, local.valueStart);
             this.stringSkip = { key: local.key, start: this.bytes + local.valueStart, tail: 0, started: false };
             from = this.skipLegacyString(bytes, local.valueStart);
             continue;
+          }
+          if (hit < 0 && this.survey) {
+            const tail = bytes.lastIndexOf(123);
+            if (tail >= from && total - tail < legacyEntryPrefix.length && equalsAt(legacyEntryPrefix, 0, bytes.subarray(tail))) {
+              this.feedSlice(bytes, from, tail);
+              if (this.atEntriesElement()) {
+                this.entryTail = Uint8Array.from(bytes.subarray(tail));
+                this.bytes += tail;
+                return;
+              }
+              from = tail;
+            }
           }
           if (hit < 0) {
             this.feedSlice(bytes, from, total);
@@ -2224,6 +2303,12 @@
             this.feedSlice(bytes, hit, hit + 1);
             from = hit + 1;
             continue;
+          }
+          const keyStart = hit + legacyEntryPrefix.length;
+          if (this.survey && total - keyStart < 512 && scanStringEnd(bytes, keyStart) < 0) {
+            this.entryTail = Uint8Array.from(bytes.subarray(hit));
+            this.bytes += hit;
+            return;
           }
           const entryKey = this.legacyKeyAt(bytes, hit);
           if (!entryKey || !this.shouldSkipKey(entryKey)) {
@@ -2249,6 +2334,7 @@
       }
     }
     end() {
+      if (this.entryTail) throw this.failure("\u6587\u4EF6\u7ED3\u5C3E\u4E0D\u5B8C\u6574\uFF0C\u539F\u6570\u636E\u672A\u6539\u52A8");
       this.settleSkip();
       try {
         const tail = this.textDecoder.decode();
@@ -2259,11 +2345,11 @@
       }
       if (!this.rootClosed || this.active || this.records.size || this.skipState || this.muted || this.stringSkip)
         throw this.failure("\u5907\u4EFD\u4E0D\u5B8C\u6574\uFF0C\u4E0D\u80FD\u542F\u7528");
-      if (this.metadata.type !== "rp-hub-complete-backup" && !this.metadata.__rphub_backup__ && !Object.keys(this.entryCounts).some((key) => key.startsWith("database:"))) {
+      if (this.metadata.type !== "rp-hub-complete-backup" && !this.metadata.__rphub_backup__ && !this.sawDatabaseRecord && !Object.keys(this.entryCounts).some((key) => key.startsWith("database:"))) {
         throw this.failure("\u672A\u8BC6\u522B\u4E3A RP-Hub \u5168\u91CF\u5907\u4EFD");
       }
       const source = this.sawEntries ? "entries" : ["database:RPHubDB", "database:main", "database:SillyTavernDB"].find((key) => this.entryCounts[key] > 0);
-      if ((!source || !this.entryCounts[source]) && !this.survey && !this.pick)
+      if ((!source || !this.entryCounts[source]) && !this.survey && !this.pick && !this.allowMomentsOnly)
         throw this.failure("\u5907\u4EFD\u6CA1\u6709\u53EF\u7528\u7684\u4E3B\u5E93\u6761\u76EE");
       const grouped = /* @__PURE__ */ new Map();
       for (const item of this.skippedEntries) {
@@ -2563,20 +2649,24 @@
       if (markImageFreeze(key)) continue;
       const unit = await resultOf(db.transaction("restore_units").objectStore("restore_units").get([session.id, session.source, record.entry, 0]));
       if (record.array) throw new Error("\u504F\u597D\u8BBE\u7F6E\u683C\u5F0F\u9519\u8BEF\uFF1A" + record.key);
-      web.set(key, webText(unit?.value));
+      if (!unit) throw new Error("\u6682\u5B58\u8BB0\u5F55\u4E0D\u5B8C\u6574\uFF1A" + record.key);
+      web.set(key, webText(unit.value));
     }
     if ([...web].reduce((total, [key, value]) => total + (key.length + (value === null ? 0 : value.length)) * 2, 0) > 16 * 1048576)
       throw new Error("\u504F\u597D\u8BBE\u7F6E\u4F53\u79EF\u8D85\u8FC7 16 MB");
-    let priority = Infinity, bytes = 0, moments;
+    let priority = Infinity, bytes = 0, parts = 0, moments;
     const maxMomentsBytes = Math.max(32 * 1048576, Number(session.unitBytes) || 0);
-    await each(db, "restore_companions", rangeOf(session.id), (item) => {
-      const rank = item.database === "sf_moments_db" && item.store === "moments" ? 0 : item.database === "SakuraMomentsDB" && item.store === "moments" ? 1 : item.database === "moments" && item.store === "list" ? 2 : -1;
+    const guarded = session.mode === "quick" || session.selective;
+    if (!guarded || session.includeMoments === true) await each(db, "restore_companions", rangeOf(session.id), (item) => {
+      const rank = momentsRank(item);
       if (rank < 0 || rank > priority) return;
       if (rank < priority) {
         priority = rank;
         bytes = 0;
+        parts = 0;
         moments = [];
       }
+      parts++;
       bytes += item.bytes;
       if (bytes > maxMomentsBytes) return;
       const record = item.value;
@@ -2585,6 +2675,8 @@
         for (const moment of value) moments.push(moment);
       } else moments.push(value);
     });
+    if (guarded && session.includeMoments === true && (session.selective || session.moments || moments || session.summary?.hasMoments) && (!moments || priority !== session.moments?.rank || bytes !== session.moments.bytes || parts !== session.moments.parts))
+      throw new Error("\u540D\u573A\u9762\u624B\u8BB0\u6682\u5B58\u4E0D\u5B8C\u6574\uFF0C\u8BF7\u91CD\u65B0\u5BFC\u5165");
     if (bytes > maxMomentsBytes)
       throw new Error("\u540D\u573A\u9762\u6570\u636E\u8D85\u8FC7 " + maxMomentsBytes / 1048576 + " MB\uFF0C\u8BF7\u5207\u6362\u8BFB\u53D6\u6863\u4F4D\u6216\u62C6\u5206\u5907\u4EFD");
     return {
@@ -2631,13 +2723,14 @@
     }
     return { rphubCardLibrary: 1, cards };
   }
-  async function apply(id, { beforeApply, restoreValue, signal, progress }) {
+  async function apply(id, options) {
     const main = await window.RPHubStorage.initDB(), stage = await database();
     let retain = false;
     try {
-      return await applySession(main, stage, id, { beforeApply, restoreValue, signal, progress });
+      return await applySession(main, stage, id, options);
     } catch (error) {
-      retain = !!error.recoveryRequired;
+      retain = !!error?.recoveryRequired;
+      if (retain && (error.committed || !error.importDiagnostics)) throw error;
       if (error && error.name !== "AbortError") {
         const friendly = error.importDiagnostics ? await formatApplyError(error) : formatStorageError(error);
         if (friendly && friendly !== error.message) {
@@ -2671,14 +2764,55 @@
       }
     }
   }
-  async function applySession(main, stage, id, { beforeApply, restoreValue, signal, progress }) {
+  function retainLocalConnections(key, incoming, local) {
+    if (!incoming || !local || typeof incoming !== "object" || typeof local !== "object" || Array.isArray(incoming) || Array.isArray(local)) return;
+    const keep = (fields, target = incoming, source = local) => {
+      for (const field of fields) {
+        if (Object.prototype.hasOwnProperty.call(source, field)) target[field] = source[field];
+        else delete target[field];
+      }
+    };
+    if (key === "rp_hub_memory_settings") {
+      if (!incoming.memoryApiKey && local.memoryApiKey) {
+        keep(["memoryApiKey", "memoryApiUrl", "memoryApiProviderId", "classicModel", "embeddingModel"]);
+      }
+      return;
+    }
+    const hasMain = (obj) => obj.apiKey || Object.values(obj.apiProviderKeys || {}).some(Boolean);
+    const retainMain = !hasMain(incoming) && hasMain(local);
+    if (retainMain) {
+      keep([
+        "apiUrl",
+        "apiKey",
+        "apiProviderId",
+        "apiProviderKeys",
+        "customApiUrl",
+        "customApiProviders",
+        "apiProviderModels",
+        "model"
+      ]);
+    }
+    if (!incoming.uiTemplateApiKey && (retainMain || local.uiTemplateApiKey)) {
+      keep(["uiTemplateApiKey", "uiTemplateApiUrl", "uiTemplateProviderId", "uiTemplateModel"]);
+    }
+    const work = local.workbenchImage;
+    if ((work?.sta1nKey || work?.customKey) && !incoming.workbenchImage?.sta1nKey && !incoming.workbenchImage?.customKey) {
+      incoming.workbenchImage = { ...incoming.workbenchImage };
+      keep(["sta1nKey", "customKey", "customUrl", "station"], incoming.workbenchImage, work);
+    }
+  }
+  async function applySession(main, stage, id, { beforeApply, restoreValue, signal, progress, onCommitted, mode, includeMoments }) {
     const session = await readSession(stage, id);
     if (session?.state !== "complete") throw new Error("\u6682\u5B58\u6570\u636E\u4E0D\u53EF\u7528\uFF0C\u8BF7\u91CD\u65B0\u9009\u62E9\u6587\u4EF6");
+    const quick = session.mode === "quick";
+    if ("mode" in session && !quick || mode !== void 0 && mode !== session.mode || includeMoments !== void 0 && includeMoments !== session.includeMoments || quick && (session.selective !== false || typeof session.includeMoments !== "boolean") || (quick || session.selective) && session.includeMoments !== true && (session.moments || session.summary?.hasMoments))
+      throw new Error("\u5BFC\u5165\u6388\u6743\u4E0E\u6682\u5B58\u6E05\u5355\u4E0D\u4E00\u81F4\uFF0C\u8BF7\u91CD\u65B0\u9009\u62E9\u6587\u4EF6");
     const deleted = new Set(session.deleted);
     const records = session.plan.filter((item) => !item.key.startsWith("__ls__:") && item.key !== "__rp_local_mirror_revision" && !item.key.startsWith("__rp_restore_commit__:") && !item.key.startsWith("rp_hub_b1_memory_state_") && !deleted.has(item.key));
     const cardCount = session.plan.find((item) => item.key === "rp_hub_characters")?.count || 0;
     const totalWork = cardCount + records.length + 1;
     const extras = await prepareExtras(stage, session);
+    if (quick && !session.plan.length && extras.moments === void 0) throw new Error("\u5907\u4EFD\u6CA1\u6709\u53EF\u7528\u7684\u4E3B\u5E93\u6761\u76EE");
     cancelled(signal);
     await beforeApply();
     await window.RPLocalStore?.flush();
@@ -2686,29 +2820,61 @@
     window.RPLocalStore?.setWebWritesPaused(true);
     let journal, committed = false, recoveryRequired = false;
     const readRecordValue = async (record) => {
+      cancelled(signal);
+      const prefix = [session.id, session.source, record.entry];
+      const incomplete = () => new Error("\u6682\u5B58\u8BB0\u5F55\u4E0D\u5B8C\u6574\uFF1A" + record.key);
       if (!record.array) {
-        const unit = await resultOf(stage.transaction("restore_units").objectStore("restore_units").get([session.id, session.source, record.entry, 0]));
-        return restoreValue(unit?.value);
+        const unit = await resultOf(stage.transaction("restore_units").objectStore("restore_units").get([...prefix, 0]));
+        cancelled(signal);
+        if (!unit) throw incomplete();
+        return restoreValue(unit.value);
       }
       const value = [];
-      const tx = stage.transaction("restore_units");
-      const request = tx.objectStore("restore_units").openCursor(rangeOf(session.id, session.source, record.entry));
-      await new Promise((resolve, reject) => {
-        request.onsuccess = () => {
-          const cursor = request.result;
-          if (!cursor) {
-            resolve();
-            return;
-          }
-          try {
-            value.push(restoreValue(cursor.value.value));
-            cursor.continue();
-          } catch (error) {
-            reject(error);
-          }
+      const appendOne = (unit) => {
+        cancelled(signal);
+        if (!Object.prototype.hasOwnProperty.call(unit, "value")) throw incomplete();
+        if (unit.part !== value.length || value.length >= record.count) throw incomplete();
+        value.push(restoreValue(unit.value));
+        cancelled(signal);
+      };
+      const append = (unit) => {
+        if (!Object.prototype.hasOwnProperty.call(unit, "rows")) return appendOne(unit);
+        if (!record.key.startsWith("rp_hub_chat_") || unit.part !== value.length || !Array.isArray(unit.rows) || !unit.rows.length || unit.rows.length > 128) throw incomplete();
+        for (const row of unit.rows) appendOne(row);
+      };
+      const range = rangeOf(...prefix);
+      const size = record.maxPartBytes;
+      const pageSize = Number.isSafeInteger(size) && size > 0 ? Math.min(128, Math.floor(2 * 1048576 / size)) : 0;
+      if (!pageSize) {
+        await each(stage, "restore_units", range, append);
+      } else {
+        const tx = stage.transaction("restore_units");
+        const store = tx.objectStore("restore_units");
+        let failure;
+        const readPage = (bounds) => {
+          const request = store.getAll(bounds, pageSize);
+          request.onsuccess = () => {
+            try {
+              const page = request.result;
+              for (const unit of page) append(unit);
+              if (page.length === pageSize) {
+                readPage(IDBKeyRange.bound([...prefix, page[page.length - 1].part], range.upper, true));
+              }
+            } catch (error) {
+              failure = error;
+              tx.abort();
+            }
+          };
         };
-        request.onerror = () => reject(request.error);
-      });
+        readPage(range);
+        try {
+          await completed(tx);
+        } catch (error) {
+          throw failure || error;
+        }
+      }
+      cancelled(signal);
+      if (value.length !== record.count) throw incomplete();
       return value;
     };
     try {
@@ -2807,7 +2973,9 @@
             ready = true;
           });
           const pump = () => {
-            store.get(marker).onsuccess = () => {
+            const protect = !imageProviders && (record === settingsRecord || record.key === "rp_hub_memory_settings");
+            const request = store.get(protect ? record.key : marker);
+            request.onsuccess = () => {
               try {
                 cancelled(signal);
                 if (!ready) {
@@ -2815,6 +2983,7 @@
                   return;
                 }
                 if (error) throw error;
+                if (protect) retainLocalConnections(record.key, value, request.result);
                 for (const entry of window.RPHubStorage.prepareRestoredMemoryEntries([{ key: record.key, value }])) {
                   activeWriteKey = entry.key;
                   try {
@@ -2851,6 +3020,7 @@
         }
       });
       committed = true;
+      onCommitted?.();
       progress?.(totalWork - 1, totalWork, "\u6B63\u5728\u5199\u5165\u672C\u673A\u5B58\u6863\uFF08\u53EA\u9700\u4E00\u6B21\uFF0C\u4E4B\u540E\u542F\u52A8\u66F4\u5FEB\uFF09");
       await (window.RPHubStorage.syncLocalFiles?.() ?? null);
       await recoverSession(main, journal);
@@ -2859,20 +3029,23 @@
     } catch (error) {
       if (committed) {
         recoveryRequired = true;
-        error.recoveryRequired = true;
-        error.message = "\u672C\u673A\u5B58\u6863\u4FDD\u5B58\u672A\u5B8C\u6210\uFF0C\u8BF7\u91CD\u65B0\u6253\u5F00\u8F6F\u4EF6\u7EE7\u7EED\u6062\u590D\uFF1A" + error.message;
+        const failure = new Error("\u672C\u673A\u5B58\u6863\u4FDD\u5B58\u672A\u5B8C\u6210\uFF0C\u8BF7\u91CD\u65B0\u6253\u5F00\u8F6F\u4EF6\u7EE7\u7EED\u6062\u590D\uFF1A" + (error?.message || String(error)));
+        failure.cause = error;
+        failure.recoveryRequired = true;
+        failure.committed = true;
+        failure.importDiagnostics = error?.importDiagnostics;
+        throw failure;
       }
-      if (!committed) {
-        try {
-          if (journal) await recoverSession(main, journal);
-          else await discardPreparedCards(main, session);
-        } catch (rollbackError) {
-          recoveryRequired = true;
-          const failure = new Error("\u6062\u590D\u539F\u6570\u636E\u672A\u5B8C\u6210\uFF0C\u8BF7\u91CD\u65B0\u6253\u5F00\u8F6F\u4EF6\u81EA\u52A8\u6062\u590D\uFF1A" + rollbackError.message);
-          failure.recoveryRequired = true;
-          failure.importDiagnostics = rollbackError.importDiagnostics;
-          throw failure;
-        }
+      try {
+        if (journal) await recoverSession(main, journal);
+        else await discardPreparedCards(main, session);
+      } catch (rollbackError) {
+        recoveryRequired = true;
+        const failure = new Error("\u6062\u590D\u539F\u6570\u636E\u672A\u5B8C\u6210\uFF0C\u8BF7\u91CD\u65B0\u6253\u5F00\u8F6F\u4EF6\u81EA\u52A8\u6062\u590D\uFF1A" + (rollbackError?.message || String(rollbackError)));
+        failure.cause = rollbackError;
+        failure.recoveryRequired = true;
+        failure.importDiagnostics = rollbackError?.importDiagnostics;
+        throw failure;
       }
       throw error;
     } finally {

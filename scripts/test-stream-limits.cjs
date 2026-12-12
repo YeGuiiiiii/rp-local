@@ -42,12 +42,18 @@ const root = path.resolve(__dirname, '..'), web = path.join(root, 'web');
     assert.equal(await page.evaluate(() => RPHubStorage.getStoredValue('stream_limit_probe')), 'old');
     return page.evaluate(() => __qa.streamImportPanel.state.error);
   }
-  async function selectContents() {
-    await page.waitForFunction(() => ['select', 'ready', 'failed'].includes(__qa.streamImportPanel.state.phase),
-      null, { timeout: 120000 });
-    if (await page.evaluate(() => __qa.streamImportPanel.state.phase === 'select')) {
-      await page.getByRole('button', { name: '导入选中项', exact: true }).click();
-    }
+  async function selectContents(hold = false) {
+    if (hold) await page.evaluate(() => {
+      const Native = window.Worker;
+      window.Worker = class extends Native {
+        constructor(...args) {
+          super(...args); window.Worker = Native;
+          this.addEventListener('message', e => { if (e.data.type === 'complete') __qa.streamImportPanel.pause(); });
+        }
+      };
+    });
+    await page.getByRole('button', { name: '确认恢复', exact: true }).click();
+    if (hold) await page.waitForFunction(() => __qa.streamImportPanel.state.paused && __qa.streamImportPanel.state.summary, null, { timeout: 120000 });
   }
   try {
     await page.goto('https://sta1n156.github.io/RP-Hub/'); await init();
@@ -71,7 +77,7 @@ const root = path.resolve(__dirname, '..'), web = path.join(root, 'web');
         'x'.repeat(33 * 1048576), '"}]}]}'], 'fast-33mb.json', { type: 'application/json' }));
       input.files = transfer.files; input.dispatchEvent(new Event('change'));
     });
-    await page.waitForFunction(() => __qa.streamImportPanel.state.phase === 'ready', null, { timeout: 120000 });
+    await selectContents(true);
     assert.equal(await page.evaluate(() => __qa.streamImportPanel.state.summary.cards), 1);
     await page.getByRole('dialog', { name: '导入备份', exact: true }).getByRole('button', { name: '取消', exact: true }).click();
     await page.getByRole('button', { name: '关闭导入弹窗', exact: true }).click();
@@ -79,8 +85,7 @@ const root = path.resolve(__dirname, '..'), web = path.join(root, 'web');
     const largeFile = path.resolve(root, '../RP-流式导入实验/test-data/large-340mb.json');
     await page.getByLabel('选择流式导入文件').setInputFiles(largeFile);
     report.largeFileBytes = fs.statSync(largeFile).size;
-    await selectContents();
-    await page.waitForFunction(() => __qa.streamImportPanel.state.phase === 'ready', null, { timeout: 120000 });
+    await selectContents(true);
     report.largeLibraryReady = await page.evaluate(() => __qa.streamImportPanel.state.summary.cards > 0);
     assert.equal(report.largeLibraryReady, true, 'A large library of individually bounded cards must be accepted');
     assert.equal(await page.evaluate(() => RPHubStorage.getStoredValue('stream_limit_probe')), 'old');
@@ -96,20 +101,8 @@ const root = path.resolve(__dirname, '..'), web = path.join(root, 'web');
       ] })], 'valid-32mb.json', { type: 'application/json' }));
       input.files = transfer.files; input.dispatchEvent(new Event('change'));
     });
-    await page.waitForFunction(() => __qa.streamImportPanel.state.phase === 'ready', null, { timeout: 120000 });
-    await page.evaluate(async () => {
-      const db = await RPStreamImport.database();
-      const sessions = await new Promise((resolve, reject) => {
-        const tx = db.transaction('restore_sessions');
-        const req = tx.objectStore('restore_sessions').getAll();
-        tx.oncomplete = () => { db.close(); resolve(req.result); };
-        tx.onabort = () => { db.close(); reject(tx.error); };
-      });
-      await RPStreamImport.apply(sessions.find(s => s.state === 'complete').id, {
-        beforeApply: __qa.prepareStreamImport, restoreValue: value => __qa.restoreRphubBinaryDeep(value),
-      });
-    });
-    await page.reload(); await init();
+    const reloaded = page.waitForEvent('load', { timeout: 120000 });
+    await selectContents(); await reloaded; await init();
     report.restored = await page.evaluate(async () => ({
       count: (await RPHubStorage.getStoredValue('characters')).length,
       descriptionBytes: (await RPHubStorage.getStoredValue('characters'))[15].description.length,

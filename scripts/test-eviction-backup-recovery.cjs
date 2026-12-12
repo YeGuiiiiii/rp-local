@@ -397,6 +397,8 @@ async function testImportStorageDiagnosticsAndRecovery(browser) {
             mimeType: 'application/json',
             buffer: Buffer.from(sampleBackup)
         });
+        await page.waitForFunction(() => qa.streamImportPanel.state.phase === 'confirm' && !!qa.streamImportPanel.state.storageWarning, null, { timeout: 10000 });
+        await page.getByRole('button', { name: '确认恢复', exact: true }).click();
         await page.waitForFunction(() => qa.streamImportPanel.state.phase === 'failed', { timeout: 10000 });
         await page.waitForFunction(() => !!qa.streamImportPanel.state.storageWarning, { timeout: 5000 });
         const result = await page.evaluate(() => ({

@@ -7,7 +7,7 @@ fs.mkdirSync(output, { recursive: true });
 (async () => {
     const browser = await chromium.launch({ channel: 'msedge', headless: true });
     const scenarios = process.argv[2] ? [process.argv[2]]
-        : ['skipped-view', 'skipped-manual', 'failed-read', 'target-timeout', 'late-switch', 'failed-write', 'secondary'];
+        : ['background-retry', 'skipped-view', 'skipped-manual', 'failed-read', 'target-timeout', 'late-switch', 'failed-write', 'secondary'];
     try {
         for (const scenario of scenarios) {
             const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
@@ -85,12 +85,16 @@ fs.mkdirSync(output, { recursive: true });
                     });
                     await RPHubStorage.setStoredValue('last_active_char', 0);
                     await RPHubStorage.setStoredValue('last_active_char_id', 'load-a');
-                    localStorage.setItem('rphub.memoryBootSkip', '1');
+                    localStorage.setItem('rphub.memoryBootSkip', JSON.stringify({ at: Date.now(), times: 1 }));
                 }, scenario);
                 await page.reload();
                 await ready();
                 assert.equal(await page.evaluate(() => __qa.memoryStats.activeTotal), 0);
-                if (scenario === 'skipped-view') {
+                if (scenario === 'background-retry') {
+                    await page.waitForFunction(() => __qa.memoryStats.activeTotal === 1, null, { timeout: 15000 });
+                    assert.equal(requests, 0);
+                    assert.equal(await page.evaluate(() => localStorage.getItem('rphub.memoryBootSkip')), null);
+                } else if (scenario === 'skipped-view') {
                     await page.evaluate(() => __qa.navigateWorkspace('memory'));
                     await page.waitForFunction(() => __qa.memoryStats.activeTotal === 1, null, { timeout: 3000 });
                     await page.getByText('Stored memory Card a', { exact: true }).waitFor();

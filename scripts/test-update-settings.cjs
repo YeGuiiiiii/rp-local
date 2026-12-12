@@ -27,7 +27,7 @@ fs.mkdirSync(output, { recursive: true });
             if (url.hostname === '121.40.147.125') {
                 requests++;
                 return route.fulfill({ status: failure ? 503 : 200, json: {
-                    schema: 1, channel: 'stable', packageName: 'com.rphub.local',
+                    schema: 1, channel: 'stable', packageName: 'com.rphub.local2',
                     versionCode: 999, versionName: '2.9.599', size: 1234, sha256: 'a'.repeat(64),
                     url: 'https://121.40.147.125/updates/stable/RP-local-2.9.599.apk', notes: '供本地验证的更新内容'
                 } });
@@ -56,6 +56,8 @@ fs.mkdirSync(output, { recursive: true });
             await page.evaluate(skin => RPThemePacks.set(skin), skin);
             for (const width of [390, 1280]) {
                 await page.setViewportSize({ width, height: 900 });
+                await page.evaluate(() => __qa.navigateWorkspace('settings'));
+                if (skin === 'classic') await page.getByText('数据与高级', { exact: true }).click();
                 const panel = page.locator('.app-update-controls:visible');
                 await panel.waitFor();
                 await panel.scrollIntoViewIfNeeded();
@@ -73,8 +75,7 @@ fs.mkdirSync(output, { recursive: true });
                         return !!element.previousElementSibling?.textContent.includes('关于与鸣谢')
                             && element.nextElementSibling?.classList.contains('shell-compat');
                     }
-                    return element.previousElementSibling?.textContent.includes('文风过滤')
-                        && element.nextElementSibling?.getAttribute('aria-label') === '外观与皮肤';
+                    return window.__qa.settingsSection === 'advanced' && !!element.closest('.settings-stack');
                 });
                 assert.equal(placement, true, 'Update controls must use the screenshot placement: ' + skin);
                 assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));

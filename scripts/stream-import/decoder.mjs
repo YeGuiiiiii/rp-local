@@ -26,7 +26,6 @@ const localStorageNeedles = [
 ];
 const isSpaceByte = c => c === 0x20 || c === 0x09 || c === 0x0a || c === 0x0d;
 const NULL_BYTES = Uint8Array.from([0x6e, 0x75, 0x6c, 0x6c]);
-const nextStructuralCodes = [0x7b, 0x7d, 0x5b, 0x5d];
 const trailingBackslashes = bytes => {
     let count = 0;
     for (let k = bytes.length - 1; k >= 0 && bytes[k] === BACKSLASH; k--) count++;
@@ -96,6 +95,8 @@ export class BackupStreamDecoder {
         //   survey 模式一个都不暂存，只把每项的字节数统计出来，给用户一份「导入内容清单」。
         this.pick = options && Array.isArray(options.pick) && options.pick.length ? new Set(options.pick) : null;
         this.survey = !!(options && options.survey);
+        this.allowMomentsOnly = options?.allowMomentsOnly === true;
+        this.sawDatabaseRecord = false;
         this.stringSkip = null;
         this.maxUnitBytes = maxUnitBytes;
         this.frames = [];
@@ -127,7 +128,15 @@ export class BackupStreamDecoder {
         this.tokenizer = new Tokenizer({ stringBufferSize: 64 * 1024, numberBufferSize: 128 });
         this.textDecoder = new TextDecoder('utf-8', { fatal: true });
         this.validator = new TokenParser({ paths: [], keepStack: false });
-        this.tokenizer.onToken = info => this.token(info);
+        this.tokenizer.onToken = info => {
+            this.sawColon = info.token === TokenType.COLON;
+            if (this.fastString !== undefined) {
+                if (info.token !== TokenType.STRING) throw this.failure('备份字符串解析状态异常');
+                info.value = this.fastString;
+                this.fastString = undefined;
+            }
+            this.token(info);
+        };
         this.tokenizer.onEnd = () => { if (!this.validator.isEnded) this.validator.end(); };
     }
 
@@ -240,6 +249,14 @@ export class BackupStreamDecoder {
                 record.hasValue = true;
                 record.array = token === TokenType.LEFT_BRACKET;
                 if (this.shouldSkipKey(record.key)) {
+                    // 旧库可以没有顶层类型标记。清点不产生 record，仍须记住确实见过主库键和值。
+                    if (location.source.startsWith('database:') && record.key) this.sawDatabaseRecord = true;
+                    if (location.mapKey && !record.array) {
+                        // map 标量、对象不像数组有专门的收尾事件；跳过时由 mute 结算体积。
+                        this.records.delete(JSON.stringify([location.source, location.id]));
+                        this.mute(info, record.key);
+                        return;
+                    }
                     record.skipped = true;
                     record.count = 0;
                     record.skipStart = typeof info.offset === 'number' ? info.offset + this.offsetAdjust : this.bytes;
@@ -257,7 +274,7 @@ export class BackupStreamDecoder {
             if (relative.length === 2 && ['value', 'v'].includes(relative[0]) && typeof relative[1] === 'number' && record.array) {
                 if (record.skipped) return;
                 this.capture(path, info, (value, bytes) => {
-                    this.emit({ kind: 'unit', source: record.source, entry: record.entry, part: relative[1], value, bytes });
+                    this.emit({ kind: 'unit', source: record.source, entry: record.entry, part: relative[1], value, bytes }, record.key);
                     record.count++;
                 });
                 return;
@@ -362,7 +379,39 @@ export class BackupStreamDecoder {
     feedSlice(bytes, start, end) {
         if (end <= start) return;
         const text = this.textDecoder.decode(bytes.subarray(start, end), { stream: true });
-        if (text) this.tokenizer.write(text);
+        if (!text) return;
+        if (this.survey || text.length < 260) { this.tokenizer.write(text); return; }
+        // 只批量处理同片内、紧跟冒号的完整字符串值。其它内容仍由原分词器处理。
+        // 先验证真实冒号，避免把字符串内部的标点当成字段。限制单次临时分配。
+        let from = 0;
+        for (let at = text.indexOf(':"'); at >= 0; at = text.indexOf(':"', at + 2)) {
+            const start = at + 2;
+            let stop = start;
+            const limit = Math.min(text.length, start + 32768);
+            for (; stop < limit; stop++) {
+                const code = text.charCodeAt(stop);
+                if (code === 34 || code < 32 || code === 0xfeff) break;
+                // Unicode 转义（含代理对）、不合法转义按原分词器的偏移和报错处理。
+                if (code === 92) {
+                    if (!'"\\/bfnrt'.includes(text[stop + 1])) break;
+                    stop++;
+                }
+            }
+            if (stop >= limit || text[stop] !== '"' || stop - start < 256) continue;
+            if (at > from) this.tokenizer.write(text.slice(from, at));
+            this.sawColon = false;
+            this.tokenizer.write(':');
+            from = at + 1;
+            if (!this.sawColon) continue;
+            const literal = text.slice(from, stop + 1);
+            // 保留原 STRING 事件及起点，后续偏移补上省略的原文 UTF-8 字节数。
+            this.fastString = JSON.parse(literal);
+            this.tokenizer.write('""');
+            this.offsetAdjust += utf8.encode(literal).length - 2;
+            from = stop + 1;
+            at = stop - 1;
+        }
+        if (from < text.length) this.tokenizer.write(text.slice(from));
     }
 
     atEntriesElement() {
@@ -381,16 +430,13 @@ export class BackupStreamDecoder {
         return decodeKeyBytes(bytes, start, end);
     }
 
-    // 从条目对象的 '{' 起按字节找配对的 '}'，全程不构造字符串。
-    // 下一个结构字节：引号 / 花括号 / 方括号，取最早的一个。全部走原生 indexOf。
+    // 仅在字符串外调用。逐字节走到最近结构符，避免为缺席的括号反复搜到块尾。
     nextStructural(bytes, from) {
-        let next = bytes.indexOf(QUOTE, from);
-        if (next < 0) next = bytes.length;
-        for (const code of (nextStructuralCodes)) {
-            const at = bytes.indexOf(code, from);
-            if (at >= 0 && at < next) next = at;
+        for (let i = from; i < bytes.length; i++) {
+            const c = bytes[i];
+            if (c === QUOTE || c === 0x7b || c === 0x7d || c === 0x5b || c === 0x5d) return i;
         }
-        return next;
+        return bytes.length;
     }
 
     // [rphub 2.9.039] 导出端把整份 localStorage 原样写进 webStorage.localStorage，旧快照就是那里的
@@ -452,7 +498,8 @@ export class BackupStreamDecoder {
         while (i < total) {
             const q = bytes.indexOf(QUOTE, i);
             if (q < 0) {
-                state.tail = trailingBackslashes(bytes);
+                const run = trailingBackslashes(bytes);
+                state.tail = run === total ? state.tail + run : run;
                 return total;
             }
             let backslashes = 0;
@@ -480,7 +527,8 @@ export class BackupStreamDecoder {
             if (state.inStr) {
                 const q = bytes.indexOf(QUOTE, i);
                 if (q < 0) {
-                    state.tail = trailingBackslashes(bytes);
+                    const run = trailingBackslashes(bytes);
+                    state.tail = run === total ? state.tail + run : run;
                     return total;
                 }
                 let backslashes = 0;
@@ -525,8 +573,17 @@ export class BackupStreamDecoder {
 
     write(bytes) {
         try {
+            if (this.entryTail) {
+                const joined = new Uint8Array(this.entryTail.length + bytes.length);
+                joined.set(this.entryTail);
+                joined.set(bytes, this.entryTail.length);
+                this.entryTail = null;
+                bytes = joined;
+            }
             const total = bytes.byteLength;
             let from = 0;
+            // 同一块内偏移只前进，选项不变；越过命中才重搜，换块自动失效。
+            let local;
             while (from < total) {
                 if (this.skipState) { from = this.skipLegacyEntry(bytes, from); continue; }
                 if (this.stringSkip) { from = this.skipLegacyString(bytes, from); continue; }
@@ -547,7 +604,7 @@ export class BackupStreamDecoder {
                 //   时还看不到，判定会把整块喂过去、白白把大字符串建出来。键位判定（前面是 { 或 ,
                 //   后面紧跟冒号与字符串）已经足够窄，且 entries 那种 {"key":...} 形态前一个字节是
                 //   冒号，不会被这里误吃。
-                const local = this.findLocalStorageSkip(bytes, from);
+                if (local === undefined || (local && local.hit < from)) local = this.findLocalStorageSkip(bytes, from);
                 if (local && (hit < 0 || local.hit < hit)) {
                     // 键名与冒号必须照常喂进去，只把「值」换成 null 占位。
                     this.feedSlice(bytes, from, local.valueStart);
@@ -555,11 +612,32 @@ export class BackupStreamDecoder {
                     from = this.skipLegacyString(bytes, local.valueStart);
                     continue;
                 }
+                // 只在清点 entries 的真实元素起点暂存未读完的规范头。保留原始字节，
+                // 不能对半个 UTF-8 字符解码，也不能把已喂过的前缀计入下一块。
+                if (hit < 0 && this.survey) {
+                    const tail = bytes.lastIndexOf(0x7b);
+                    if (tail >= from && total - tail < legacyEntryPrefix.length
+                        && equalsAt(legacyEntryPrefix, 0, bytes.subarray(tail))) {
+                        this.feedSlice(bytes, from, tail);
+                        if (this.atEntriesElement()) {
+                            this.entryTail = Uint8Array.from(bytes.subarray(tail));
+                            this.bytes += tail;
+                            return;
+                        }
+                        from = tail;
+                    }
+                }
                 if (hit < 0) { this.feedSlice(bytes, from, total); break; }
                 this.feedSlice(bytes, from, hit);
                 if (!this.atEntriesElement()) { this.feedSlice(bytes, hit, hit + 1); from = hit + 1; continue; }
                 // 键名被切在块尾时 legacyKeyAt 只能给出空串 —— 这种情况绝不跳过，宁可让
                 //   这一条正常导进去，也不能因为认不出键名就把它吞了（那是丢数据）。
+                const keyStart = hit + legacyEntryPrefix.length;
+                if (this.survey && total - keyStart < 512 && scanStringEnd(bytes, keyStart) < 0) {
+                    this.entryTail = Uint8Array.from(bytes.subarray(hit));
+                    this.bytes += hit;
+                    return;
+                }
                 const entryKey = this.legacyKeyAt(bytes, hit);
                 if (!entryKey || !this.shouldSkipKey(entryKey)) {
                     // 要留的条目：只把开头那个 { 喂进去，值交给正常的 token 流程。
@@ -588,6 +666,7 @@ export class BackupStreamDecoder {
     }
 
     end() {
+        if (this.entryTail) throw this.failure('文件结尾不完整，原数据未改动');
         this.settleSkip();
         try {
             const tail = this.textDecoder.decode();
@@ -597,13 +676,13 @@ export class BackupStreamDecoder {
         if (!this.rootClosed || this.active || this.records.size || this.skipState || this.muted || this.stringSkip)
             throw this.failure('备份不完整，不能启用');
         if (this.metadata.type !== 'rp-hub-complete-backup' && !this.metadata.__rphub_backup__
-            && !Object.keys(this.entryCounts).some(key => key.startsWith('database:'))) {
+            && !this.sawDatabaseRecord && !Object.keys(this.entryCounts).some(key => key.startsWith('database:'))) {
             throw this.failure('未识别为 RP-Hub 全量备份');
         }
         const source = this.sawEntries ? 'entries' : ['database:RPHubDB', 'database:main', 'database:SillyTavernDB']
             .find(key => this.entryCounts[key] > 0);
         // 清单模式下一条都没暂存是正常结果，不是错误。
-        if ((!source || !this.entryCounts[source]) && !this.survey && !this.pick)
+        if ((!source || !this.entryCounts[source]) && !this.survey && !this.pick && !this.allowMomentsOnly)
             throw this.failure('备份没有可用的主库条目');
         // [rphub 2.9.040] 按存储键把跳过的字节数汇总成清单，交给界面做勾选列表。
         const grouped = new Map();

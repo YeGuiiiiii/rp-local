@@ -1,6 +1,7 @@
 (function () {
-    function* jsonParts(value, ancestors = new Set()) {
+    function* jsonParts(value, ancestors = new Set(), strictDates = false) {
         if (typeof value === 'string') {
+            if (value.length <= 16384) { yield JSON.stringify(value); return; }
             yield '"';
             for (let offset = 0; offset < value.length; offset += 16384) yield JSON.stringify(value.slice(offset, offset + 16384)).slice(1, -1);
             yield '"';
@@ -9,10 +10,12 @@
         } else {
             if (ancestors.has(value) || ancestors.size > 96) throw new Error('备份数据结构异常，未生成不完整备份');
             ancestors.add(value);
-            if (typeof value.toJSON === 'function') yield* jsonParts(value.toJSON(), ancestors);
+            // 分组导出绕过编辑缓存，不能让无效日期被 Date.toJSON 静默写成 null。
+            if (strictDates && value instanceof Date && !Number.isFinite(value.getTime())) throw new Error('备份中含无效日期，已停止导出');
+            if (typeof value.toJSON === 'function') yield* jsonParts(value.toJSON(), ancestors, strictDates);
             else if (Array.isArray(value)) {
                 yield '[';
-                for (let i = 0; i < value.length; i++) { if (i) yield ','; yield* jsonParts(value[i], ancestors); }
+                for (let i = 0; i < value.length; i++) { if (i) yield ','; yield* jsonParts(value[i], ancestors, strictDates); }
                 yield ']';
             } else {
                 yield '{';
@@ -22,7 +25,7 @@
                     if (!first) yield ',';
                     first = false;
                     yield JSON.stringify(key) + ':';
-                    yield* jsonParts(value[key], ancestors);
+                    yield* jsonParts(value[key], ancestors, strictDates);
                 }
                 yield '}';
             }
@@ -34,13 +37,22 @@
         const encoder = new TextEncoder();
         const chunkSize = ({ light: 65536, balanced: 262144, fast: 1048576 })[profile] || 262144;
         let buffer = '', written = 0, done = 0, count = 0, yieldedAt = Date.now();
-        const report = () => progress({ percent: total ? Math.min(99, done / total * 99) : 0,
-            done, total, bytes: written, message: '正在导出备份' });
+        let lastReport = 0;
+        const report = () => {
+            const now = Date.now();
+            if (now >= lastReport && now - lastReport < 80 && done !== total) return;
+            lastReport = now;
+            progress({ percent: total ? Math.min(99, done / total * 99) : 0,
+                done, total, bytes: written, message: '正在导出备份' });
+        };
         const flush = async () => {
             if (!buffer) return;
             const text = buffer; buffer = '';
-            await write(text);
-            written += encoder.encode(text).byteLength;
+            const receipt = await write(text);
+            // 旧回调可能返回数组长度；只复用显式的单块 UTF-8 字节回执。
+            const bytes = receipt?.bytes;
+            written += Number.isSafeInteger(bytes) && bytes >= text.length && bytes <= 3 * text.length
+                ? bytes : encoder.encode(text).byteLength;
             report();
             if (Date.now() - yieldedAt >= 12) {
                 await new Promise(resolve => setTimeout(resolve, 0));
@@ -76,7 +88,32 @@
         for await (const entry of entries) {
             if (count++) await append(',');
             await append('{"key":'); await value(entry.key); await append(',"value":');
-            if (entry.value?.rphubCardLibrary === 1) {
+            if (entry.backupParts) {
+                // 只有存储层生成的导出分组才走这里。仍写一个普通 v8 数组，不把分组信息写进文件。
+                await append('[');
+                let first = true;
+                // 与整数组路径一致：任一分组含二进制，整项都使用同一编码规则。
+                const binary = entry.backupParts.some(group => window.RPBackupFormat.hasBinary(group));
+                for (let i = 0; i < entry.backupParts.length; i++) {
+                    const group = entry.backupParts[i];
+                    entry.backupParts[i] = null;
+                    const encoded = binary ? await window.RPBackupFormat.encodeBinary(group) : group;
+                    const rows = transform({ key: entry.key, value: encoded }).value;
+                    if (!Array.isArray(rows) || rows.length !== group.length) throw new Error('备份分组转换不完整');
+                    let batch = '';
+                    const ancestors = new Set([rows]);
+                    for (const row of rows) {
+                        if (!first) batch += ',';
+                        first = false;
+                        for (const part of jsonParts(row, ancestors, true)) {
+                            batch += part;
+                            if (batch.length >= chunkSize) { await append(batch); batch = ''; }
+                        }
+                    }
+                    if (batch) await append(batch);
+                }
+                await append(']');
+            } else if (entry.value?.rphubCardLibrary === 1) {
                 await append('[');
                 for (const [index, card] of entry.value.cards.entries()) {
                     if (index) await append(',');

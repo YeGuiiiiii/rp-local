@@ -1,4 +1,4 @@
-import { upgrade, database, deleteStagingDatabase, resultOf, completed, rangeOf, saveSession, removeSession, each, StagingSink, validate, formatStorageError } from './storage.mjs';
+import { upgrade, database, deleteStagingDatabase, resultOf, completed, rangeOf, saveSession, removeSession, each, StagingSink, validate, formatStorageError, momentsRank } from './storage.mjs';
 import { profile, profiles } from './profiles.mjs';
 import { verifyChunks, decodeChat } from './cloud.mjs';
 
@@ -231,18 +231,20 @@ async function prepareExtras(db, session) {
         const unit = await resultOf(db.transaction('restore_units').objectStore('restore_units')
             .get([session.id, session.source, record.entry, 0]));
         if (record.array) throw new Error('偏好设置格式错误：' + record.key);
-        web.set(key, webText(unit?.value));
+        if (!unit) throw new Error('暂存记录不完整：' + record.key);
+        web.set(key, webText(unit.value));
     }
     if ([...web].reduce((total, [key, value]) => total + (key.length + (value === null ? 0 : value.length)) * 2, 0) > 16 * 1048576)
         throw new Error('偏好设置体积超过 16 MB');
-    let priority = Infinity, bytes = 0, moments;
+    let priority = Infinity, bytes = 0, parts = 0, moments;
     const maxMomentsBytes = Math.max(32 * 1048576, Number(session.unitBytes) || 0);
-    await each(db, 'restore_companions', rangeOf(session.id), item => {
-        const rank = item.database === 'sf_moments_db' && item.store === 'moments' ? 0
-            : item.database === 'SakuraMomentsDB' && item.store === 'moments' ? 1
-                : item.database === 'moments' && item.store === 'list' ? 2 : -1;
+    // 快速模式和自定义选导都须明确授权；保留旧暂存及云恢复的兼容路径。
+    const guarded = session.mode === 'quick' || session.selective;
+    if (!guarded || session.includeMoments === true) await each(db, 'restore_companions', rangeOf(session.id), item => {
+        const rank = momentsRank(item);
         if (rank < 0 || rank > priority) return;
-        if (rank < priority) { priority = rank; bytes = 0; moments = []; }
+        if (rank < priority) { priority = rank; bytes = 0; parts = 0; moments = []; }
+        parts++;
         bytes += item.bytes;
         if (bytes > maxMomentsBytes) return;
         const record = item.value;
@@ -251,6 +253,9 @@ async function prepareExtras(db, session) {
             for (const moment of value) moments.push(moment);
         } else moments.push(value);
     });
+    if (guarded && session.includeMoments === true && (session.selective || session.moments || moments || session.summary?.hasMoments)
+        && (!moments || priority !== session.moments?.rank || bytes !== session.moments.bytes || parts !== session.moments.parts))
+        throw new Error('名场面手记暂存不完整，请重新导入');
     if (bytes > maxMomentsBytes)
         throw new Error('名场面数据超过 ' + maxMomentsBytes / 1048576 + ' MB，请切换读取档位或拆分备份');
     return {
@@ -296,13 +301,15 @@ async function prepareCharacters(main, stage, session, restoreValue, signal, pro
     }
     return { rphubCardLibrary: 1, cards };
 }
-export async function apply(id, { beforeApply, restoreValue, signal, progress }) {
+export async function apply(id, options) {
     const main = await window.RPHubStorage.initDB(), stage = await database();
     let retain = false;
     try {
-        return await applySession(main, stage, id, { beforeApply, restoreValue, signal, progress });
+        return await applySession(main, stage, id, options);
     } catch (error) {
-        retain = !!error.recoveryRequired;
+        retain = !!error?.recoveryRequired;
+        // 恢复未完成时绝不能套用「原数据未改动」或「已取消」的普通错误提示。
+        if (retain && (error.committed || !error.importDiagnostics)) throw error;
         if (error && error.name !== 'AbortError') {
             const friendly = error.importDiagnostics ? await formatApplyError(error) : formatStorageError(error);
             if (friendly && friendly !== error.message) {
@@ -332,9 +339,48 @@ export async function apply(id, { beforeApply, restoreValue, signal, progress })
     }
 }
 
-async function applySession(main, stage, id, { beforeApply, restoreValue, signal, progress }) {
+// 默认备份的空字段是脱敏占位。保留本机整组连接，禁止把本机密钥拼到导入地址上。
+function retainLocalConnections(key, incoming, local) {
+    if (!incoming || !local || typeof incoming !== 'object' || typeof local !== 'object'
+        || Array.isArray(incoming) || Array.isArray(local)) return;
+    const keep = (fields, target = incoming, source = local) => {
+        for (const field of fields) {
+            if (Object.prototype.hasOwnProperty.call(source, field)) target[field] = source[field];
+            else delete target[field];
+        }
+    };
+    if (key === 'rp_hub_memory_settings') {
+        if (!incoming.memoryApiKey && local.memoryApiKey) {
+            keep(['memoryApiKey', 'memoryApiUrl', 'memoryApiProviderId', 'classicModel', 'embeddingModel']);
+        }
+        return;
+    }
+    const hasMain = obj => obj.apiKey || Object.values(obj.apiProviderKeys || {}).some(Boolean);
+    const retainMain = !hasMain(incoming) && hasMain(local);
+    if (retainMain) {
+        keep(['apiUrl', 'apiKey', 'apiProviderId', 'apiProviderKeys', 'customApiUrl', 'customApiProviders',
+            'apiProviderModels', 'model']);
+    }
+    // 模板允许回退到主接口密钥，主接口保留时同时保留模板路由。
+    if (!incoming.uiTemplateApiKey && (retainMain || local.uiTemplateApiKey)) {
+        keep(['uiTemplateApiKey', 'uiTemplateApiUrl', 'uiTemplateProviderId', 'uiTemplateModel']);
+    }
+    const work = local.workbenchImage;
+    if ((work?.sta1nKey || work?.customKey) && !incoming.workbenchImage?.sta1nKey && !incoming.workbenchImage?.customKey) {
+        incoming.workbenchImage = { ...incoming.workbenchImage };
+        keep(['sta1nKey', 'customKey', 'customUrl', 'station'], incoming.workbenchImage, work);
+    }
+}
+
+async function applySession(main, stage, id, { beforeApply, restoreValue, signal, progress, onCommitted, mode, includeMoments }) {
     const session = await readSession(stage, id);
     if (session?.state !== 'complete') throw new Error('暂存数据不可用，请重新选择文件');
+    const quick = session.mode === 'quick';
+    if (('mode' in session && !quick) || (mode !== undefined && mode !== session.mode)
+        || (includeMoments !== undefined && includeMoments !== session.includeMoments)
+        || (quick && (session.selective !== false || typeof session.includeMoments !== 'boolean'))
+        || ((quick || session.selective) && session.includeMoments !== true && (session.moments || session.summary?.hasMoments)))
+        throw new Error('导入授权与暂存清单不一致，请重新选择文件');
     const deleted = new Set(session.deleted);
     const records = session.plan.filter(item => !item.key.startsWith('__ls__:')
         && item.key !== '__rp_local_mirror_revision'
@@ -343,6 +389,7 @@ async function applySession(main, stage, id, { beforeApply, restoreValue, signal
     const cardCount = session.plan.find(item => item.key === 'rp_hub_characters')?.count || 0;
     const totalWork = cardCount + records.length + 1;
     const extras = await prepareExtras(stage, session);
+    if (quick && !session.plan.length && extras.moments === undefined) throw new Error('备份没有可用的主库条目');
     cancelled(signal);
     await beforeApply();
     await window.RPLocalStore?.flush();
@@ -351,23 +398,58 @@ async function applySession(main, stage, id, { beforeApply, restoreValue, signal
     let journal, committed = false, recoveryRequired = false;
 
     const readRecordValue = async record => {
+        cancelled(signal);
+        const prefix = [session.id, session.source, record.entry];
+        const incomplete = () => new Error('暂存记录不完整：' + record.key);
         if (!record.array) {
             const unit = await resultOf(stage.transaction('restore_units').objectStore('restore_units')
-                .get([session.id, session.source, record.entry, 0]));
-            return restoreValue(unit?.value);
+                .get([...prefix, 0]));
+            cancelled(signal);
+            if (!unit) throw incomplete();
+            return restoreValue(unit.value);
         }
         const value = [];
-        const tx = stage.transaction('restore_units');
-        const request = tx.objectStore('restore_units').openCursor(rangeOf(session.id, session.source, record.entry));
-        await new Promise((resolve, reject) => {
-            request.onsuccess = () => {
-                const cursor = request.result;
-                if (!cursor) { resolve(); return; }
-                try { value.push(restoreValue(cursor.value.value)); cursor.continue(); }
-                catch (error) { reject(error); }
+        const appendOne = unit => {
+            cancelled(signal);
+            if (!Object.prototype.hasOwnProperty.call(unit, 'value')) throw incomplete();
+            if (unit.part !== value.length || value.length >= record.count) throw incomplete();
+            value.push(restoreValue(unit.value));
+            cancelled(signal);
+        };
+        const append = unit => {
+            if (!Object.prototype.hasOwnProperty.call(unit, 'rows')) return appendOne(unit);
+            if (!record.key.startsWith('rp_hub_chat_') || unit.part !== value.length
+                || !Array.isArray(unit.rows) || !unit.rows.length || unit.rows.length > 128) throw incomplete();
+            for (const row of unit.rows) appendOne(row);
+        };
+        const range = rangeOf(...prefix);
+        const size = record.maxPartBytes;
+        const pageSize = Number.isSafeInteger(size) && size > 0 ? Math.min(128, Math.floor(2 * 1048576 / size)) : 0;
+        // 旧暂存、空数组和超预算分片走游标；即使 count 为零，也要检查是否有多余分片。
+        if (!pageSize) {
+            await each(stage, 'restore_units', range, append);
+        } else {
+            const tx = stage.transaction('restore_units');
+            const store = tx.objectStore('restore_units');
+            let failure;
+            const readPage = bounds => {
+                const request = store.getAll(bounds, pageSize);
+                request.onsuccess = () => {
+                    try {
+                        const page = request.result;
+                        for (const unit of page) append(unit);
+                        // 满页时继续查到范围末尾，不以声明的 count 截断，防止漏检多余片。
+                        if (page.length === pageSize) {
+                            readPage(IDBKeyRange.bound([...prefix, page[page.length - 1].part], range.upper, true));
+                        }
+                    } catch (error) { failure = error; tx.abort(); }
+                };
             };
-            request.onerror = () => reject(request.error);
-        });
+            readPage(range);
+            try { await completed(tx); } catch (error) { throw failure || error; }
+        }
+        cancelled(signal);
+        if (value.length !== record.count) throw incomplete();
         return value;
     };
 
@@ -448,11 +530,14 @@ async function applySession(main, stage, id, { beforeApply, restoreValue, signal
                 load.then(result => { value = result; ready = true; }, failure => { error = failure; ready = true; });
                 // Keep the transaction active while reading one record from the separate staging database.
                 const pump = () => {
-                    store.get(marker).onsuccess = () => {
+                    const protect = !imageProviders && (record === settingsRecord || record.key === 'rp_hub_memory_settings');
+                    const request = store.get(protect ? record.key : marker);
+                    request.onsuccess = () => {
                         try {
                             cancelled(signal);
                             if (!ready) { pump(); return; }
                             if (error) throw error;
+                            if (protect) retainLocalConnections(record.key, value, request.result);
                             for (const entry of window.RPHubStorage.prepareRestoredMemoryEntries([{ key: record.key, value }])) {
                                 activeWriteKey = entry.key;
                                 try { window.RPHubStorage.putStoredRecord(store, entry.value, entry.key); }
@@ -482,6 +567,7 @@ async function applySession(main, stage, id, { beforeApply, restoreValue, signal
             } catch (error) { fail(error); }
         });
         committed = true;
+        onCommitted?.();
         // [rphub 2.9.043] 收尾两件事：写本机文件副本、回收暂存库。文案说明「只需一次」。
         progress?.(totalWork - 1, totalWork, '正在写入本机存档（只需一次，之后启动更快）');
         await (window.RPHubStorage.syncLocalFiles?.() ?? null);
@@ -491,21 +577,24 @@ async function applySession(main, stage, id, { beforeApply, restoreValue, signal
     } catch (error) {
         if (committed) {
             recoveryRequired = true;
-            error.recoveryRequired = true;
-            error.message = '本机存档保存未完成，请重新打开软件继续恢复：' + error.message;
+            // DOMException.message 只读；直接赋值可能抛出 TypeError，进而误删恢复日志与提交标记。
+            const failure = new Error('本机存档保存未完成，请重新打开软件继续恢复：' + (error?.message || String(error)));
+            failure.cause = error;
+            failure.recoveryRequired = true;
+            failure.committed = true;
+            failure.importDiagnostics = error?.importDiagnostics;
+            throw failure;
         }
-        if (!committed) {
-            try {
-                if (journal) await recoverSession(main, journal);
-                else await discardPreparedCards(main, session);
-            }
-            catch (rollbackError) {
-                recoveryRequired = true;
-                const failure = new Error('恢复原数据未完成，请重新打开软件自动恢复：' + rollbackError.message);
-                failure.recoveryRequired = true;
-                failure.importDiagnostics = rollbackError.importDiagnostics;
-                throw failure;
-            }
+        try {
+            if (journal) await recoverSession(main, journal);
+            else await discardPreparedCards(main, session);
+        } catch (rollbackError) {
+            recoveryRequired = true;
+            const failure = new Error('恢复原数据未完成，请重新打开软件自动恢复：' + (rollbackError?.message || String(rollbackError)));
+            failure.cause = rollbackError;
+            failure.recoveryRequired = true;
+            failure.importDiagnostics = rollbackError?.importDiagnostics;
+            throw failure;
         }
         throw error;
     } finally {

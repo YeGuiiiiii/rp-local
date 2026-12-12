@@ -96,8 +96,31 @@ fs.mkdirSync(evidence, { recursive: true });
         assert.equal(await page.evaluate(() => document.getElementById('app').inert), true);
         await page.evaluate(() => { __qa.shellGoBack(); __qa.navigateWorkspace('settings'); });
         assert.equal(await page.evaluate(() => __qa.currentView), 'characters');
-        const reload = page.waitForEvent('load');
         releaseDownload();
+        await page.waitForFunction(()=>__qa.backupTask.confirm || __qa.backupTask.error);
+        assert.match(await page.evaluate(() => __qa.backupTask.message), /记忆将重置/);
+        await page.locator('.transfer-actions button:visible').filter({hasText:'取消'}).click();
+        await page.waitForFunction(()=>!__qa.cloudBackup.busy && __qa.showConfirmModal);
+        assert.equal(await page.evaluate(async () => (await RPHubStorage.readMemoryState('cloud-a')).list[0].summary),'原记忆');
+        assert.equal(await page.evaluate(async () => (await RPHubStorage.getScopedStoredValue('chat','cloud-a'))[0].content),'原聊天');
+        await page.evaluate(() => {
+            Object.assign(__qa.backupScope, { chat: false, summary: false, secrets: true });
+            window.parts = [];
+            window.showSaveFilePicker = async opts => {
+                window.suggested = opts.suggestedName;
+                return { createWritable: async () => ({ write: x => parts.push(x), close() {}, abort() {} }) };
+            };
+            __qa.handleConfirm();
+        });
+        await page.waitForFunction(() => __qa.backupTask.percent === 100 || __qa.backupTask.error);
+        const copy = await page.evaluate(() => [window.suggested, parts.join('').includes('原聊天'),
+            parts.join('').includes('原记忆'), __qa.backupScope.chat, __qa.backupTask.error]);
+        assert.match(copy[0], /恢复前快照/);
+        assert.deepEqual(copy.slice(1), [true, true, false, '']);
+        await page.getByRole('button', { name: '关闭备份弹窗', exact: true }).click();
+        await page.evaluate(() => { __qa.openCloudBackup('download'); window.__restoreJob = __qa.startCloudRestore(); });
+        const reload = page.waitForEvent('load');
+        await page.getByRole('button',{name:'确认导入',exact:true}).click();
         await reload;
         await page.waitForFunction(() => window.__rpDataReady && !document.querySelector('.entry-transition'));
         await page.evaluate(() => {

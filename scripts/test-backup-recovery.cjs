@@ -37,27 +37,37 @@ async function ready(page) {
     await page.waitForFunction(() => qa.imageApi.ready);
 }
 
-async function exportPack(page) {
-    return page.evaluate(async () => {
+async function exportPack(page, secrets = false) {
+    return page.evaluate(async secrets => {
+        qa.backupScope.secrets = secrets;
         const parts = [];
         window.showSaveFilePicker = async () => ({
             createWritable: async () => ({ write: part => parts.push(part), close() {}, async abort() {} })
         });
-        await qa.exportAllData();
+        const exporting = qa.exportAllData();
+        let timer;
+        try {
+            await Promise.race([exporting, new Promise((_, reject) => {
+                timer = setTimeout(() => reject(new Error(qa.backupTask.error || qa.backupTask.message || "Export timeout")), 15000);
+            })]);
+        } finally { clearTimeout(timer); }
         if (qa.backupTask.error) throw new Error(qa.backupTask.error);
         return parts.join('');
-    });
+    }, secrets);
 }
 
-async function restorePack(page, text) {
+async function restorePack(page, text, { includeMoments = false } = {}) {
     await page.evaluate(() => qa.navigateWorkspace('backup'));
     await page.locator('.backup-page:visible input[type=file]').first().setInputFiles({
         name: 'roundtrip.json', mimeType: 'application/json', buffer: Buffer.from(text)
     });
-    await page.waitForFunction(() => ['ready', 'failed'].includes(qa.streamImportPanel.state.phase));
+    await page.waitForFunction(() => ['confirm', 'failed'].includes(qa.streamImportPanel.state.phase));
     const phase = await page.evaluate(() => qa.streamImportPanel.state.phase);
-    if (phase === 'ready') {
-        await page.evaluate(() => { qa.streamImportPanel.apply(); });
+    if (phase === 'confirm') {
+        const box = page.getByLabel(/同时覆盖名场面手记/);
+        assert.equal(await box.isChecked(), false);
+        if (includeMoments) await box.check();
+        await page.getByRole('button', { name: '确认恢复', exact: true }).click();
         await page.waitForFunction(() => !window.qa || ['success', 'failed', 'recovery'].includes(qa.streamImportPanel.state.phase));
     }
     const error = await page.evaluate(() => window.qa?.streamImportPanel.state.error);
@@ -136,15 +146,29 @@ async function moments(browser) {
             };
         }));
         assert.equal(await target.evaluate(() => RPStreamImportLimits(RPStreamImport.profile()).unitBytes), 32 * 1048576);
-        await restorePack(target, await exportPack(source));
+        await restorePack(target, await exportPack(source), { includeMoments: true });
         assert.equal(await target.evaluate(() => new Promise((resolve, reject) => {
+            let db;
+            const timer = setTimeout(() => finish(new Error('Reading moments timed out')), 15000);
+            function finish(error, length) {
+                clearTimeout(timer);
+                db?.close();
+                if (error) reject(error); else resolve(length);
+            }
             const open = indexedDB.open('sf_moments_db');
-            open.onerror = () => reject(open.error);
+            open.onerror = () => finish(open.error);
             open.onsuccess = () => {
-                const db = open.result;
-                const get = db.transaction('moments').objectStore('moments').get('list');
-                get.onsuccess = () => { db.close(); resolve(get.result[0].content.length); };
-                get.onerror = () => { db.close(); reject(get.error); };
+                db = open.result;
+                try {
+                    if (!db.objectStoreNames.contains('moments')) throw new Error('Missing moments store');
+                    const get = db.transaction('moments').objectStore('moments').get('list');
+                    get.onerror = () => finish(get.error);
+                    get.onsuccess = () => {
+                        const scene = get.result?.[0];
+                        if (scene?.id !== 'scene' || typeof scene.content !== 'string' || /[^x]/.test(scene.content)) return finish(new Error('Missing or corrupt scene'));
+                        finish(null, scene.content.length);
+                    };
+                } catch (error) { finish(error); }
             };
         })), 17 * 1048576);
     } finally { await target.context().close(); await source.context().close(); }
@@ -226,6 +250,37 @@ async function restartRecovery(browser, mode) {
     } finally { await page.context().close(); }
 }
 
+async function redactedRestore(browser) {
+    const source = await open(browser, {}), target = await open(browser, {});
+    try {
+        for (const [page, id] of [[source, 'src'], [target, 'dst']]) await page.evaluate(async id => {
+            const key = 'fixture-' + id, url = 'https://' + id + '.invalid';
+            const a = qa.settings;
+            Object.assign(a.workbenchImage, { customUrl: url, sta1nKey: key, customKey: key });
+            Object.assign(a, { uiTemplateApiUrl: url, uiTemplateApiKey: key, apiKey: key });
+            a.apiProviderKeys[a.apiProviderId] = key;
+            await qa.imageApi.update('key', key);
+            // Keep the live settings and stored fixture in sync across pending saves.
+            Object.assign(qa.memorySettings, { memoryApiKey: key, memoryApiUrl: url, marker: id });
+            await RPHubStorage.setStoredValue('memory_settings', qa.memorySettings);
+            await RPHubStorage.setStoredValue('settings', a);
+        }, id);
+        const backup = await exportPack(source);
+        assert.ok(!backup.includes('fixture-src'));
+        assert.equal(JSON.parse(backup).entries.find(item => item.key === 'rp_hub_memory_settings').value.marker, 'src');
+        await restorePack(target, backup);
+        await target.reload(); await ready(target);
+        const actual = await target.evaluate(async () => {
+            const a = await RPHubStorage.getStoredValue('settings');
+            const m = await RPHubStorage.getStoredValue('memory_settings');
+            return [a.apiKey, a.apiProviderKeys[a.apiProviderId], a.uiTemplateApiKey, a.workbenchImage.sta1nKey,
+                a.workbenchImage.customKey, m.memoryApiKey, qa.imageApi.current.key, m.marker,
+                a.workbenchImage.customUrl, a.uiTemplateApiUrl, m.memoryApiUrl];
+        });
+        assert.deepEqual(actual, [...Array(7).fill('fixture-dst'), 'src', ...Array(3).fill('https://dst.invalid')]);
+    } finally { await target.context().close(); await source.context().close(); }
+}
+
 async function imageBackup(browser, native) {
     const source = await open(browser, { native });
     const target = await open(browser, { native });
@@ -240,7 +295,7 @@ async function imageBackup(browser, native) {
                 model: 'fixture-model', size: '768x1152', key: 'fixture-custom-key'
             })) await api.update(field, value);
         });
-        const backup = await exportPack(source);
+        const backup = await exportPack(source, true);
         const settings = JSON.parse(backup).entries.find(item => item.key === 'rp_hub_settings').value;
         assert.equal(settings.imageGenKey, 'fixture-default-key', 'Immediate export must preserve the current default-site key');
         await restorePack(target, backup);
@@ -341,6 +396,7 @@ async function gallery(browser, mode) {
         'restart-before-commit': () => restartRecovery(browser, 'before'),
         'restart-after-commit': () => restartRecovery(browser, 'after'),
         moments: () => moments(browser),
+        'redacted-restore': () => redactedRestore(browser),
         'image-browser': () => imageBackup(browser, false),
         'image-local-files': () => imageBackup(browser, true),
         'image-save-failure': () => imageSaveFailure(browser),

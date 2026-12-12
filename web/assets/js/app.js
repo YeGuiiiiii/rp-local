@@ -5247,6 +5247,8 @@ const app = createApp({
             toast: (...args) => showToast(...args),
             transfer: {
                 start: beginBackupTask,
+                confirmRestore: message => confirmBackupTask('确认云恢复影响', message),
+                offerSnapshot: () => confirmAction('云恢复已取消。现在导出本机快照吗？包含聊天、记忆、界面变量和本地状态，不含已知接口密钥。导出后需重新发起恢复。', () => exportAllData(true, true)),
                 progress: value => Object.assign(backupTask, { percent: value.percent, message: value.label, detail: value.detail }),
                 finish: () => { backupTask.active = false; },
                 fail: error => Object.assign(backupTask, { locked: !!error.recoveryRequired, recovery: !!error.recoveryRequired,
@@ -5470,7 +5472,37 @@ const app = createApp({
         }, { deep: true });
 
         // 刷新当前备份目录路径与物理文件历史列表
+        const manualBackupDay = ref('');
+        let historyScan = 0;
+        // 只读标准手动包的短头，不把整个大文件拉进 WebView，也不把手动包交给轮换。
+        const readManualDay = async (item, bridge) => {
+            const source = window.RPLocalFiles?.prepareBackupFileRead ? window.RPLocalFiles : bridge;
+            if (!source.prepareBackupFileRead || !item.id || !(Number(item.size) > 128)) return '';
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), 1800);
+            let stream;
+            try {
+                const token = String(source.prepareBackupFileRead(item.id, !!item.isTreeDoc) || '');
+                if (!token || token.startsWith('ERR:')) return '';
+                const response = await fetch('__rphub_backup_read__?t=' + encodeURIComponent(token), { cache: 'no-store', signal: controller.signal });
+                if (!response.ok || !(stream = response.body?.getReader?.())) return '';
+                let head = '';
+                const decoder = new TextDecoder();
+                while (head.length < 512 && !head.includes('"entries":[')) {
+                    const part = await stream.read();
+                    if (part.done) break;
+                    head += decoder.decode(part.value.subarray(0, 512 - head.length));
+                }
+                const match = head.match(/^\{"type":"rp-hub-complete-backup","__rphub_backup__":1,"version":8,"exportedAt":"([^"]+)","entries":\[/);
+                if (!match) return '';
+                const when = new Date(match[1]);
+                return when.toISOString() === match[1] && when.getTime() <= Date.now() ? getLocalDateStr(when) : '';
+            } catch (_) { return ''; }
+            finally { clearTimeout(timer); stream?.cancel().catch(() => {}); controller.abort(); }
+        };
         const loadAutoBackupHistory = async () => {
+            const scan = ++historyScan;
+            manualBackupDay.value = '';
             const bridge = window.AndroidBridge;
             if (bridge?.isNativeApp?.()) {
                 const customFolder = String(bridge.getBackupFolder?.() || '').trim();
@@ -5480,7 +5512,7 @@ const app = createApp({
                     const rawJson = String(bridge.listBackupFiles?.() || '[]');
                     const list = JSON.parse(rawJson);
                     // 仅筛选自动备份文件：rp-hub-autobackup-*.json
-                    const autobackups = list.filter(item => item && typeof item.name === 'string' && item.name.startsWith('rp-hub-autobackup-'));
+                    const autobackups = list.filter(item => item && typeof item.name === 'string' && isDailyBackupFile(item.name));
                     autobackups.sort((a, b) => (b.time || 0) - (a.time || 0));
                     autoBackupHistory.value = autobackups.map(item => {
                         // 解析日期与展示名
@@ -5504,6 +5536,14 @@ const app = createApp({
                             isTreeDoc: Boolean(item.isTreeDoc)
                         };
                     });
+                    const candidates = list.filter(item => /^RP本地版-数据备份-\d{4}-\d{2}-\d{2}(?: ?\(\d+\))?\.json$/i.test(item?.name))
+                        .sort((a, b) => b.name.localeCompare(a.name));
+                    for (const item of candidates.slice(0, 3)) {
+                        const day = await readManualDay(item, bridge);
+                        if (scan !== historyScan) return;
+                        if (day > manualBackupDay.value) manualBackupDay.value = day;
+                        if (day === getLocalDateStr()) break;
+                    }
                 } catch (e) {
                     console.warn('[AutoBackup] 加载本地备份文件列表失败:', e);
                     autoBackupHistory.value = [];
@@ -5542,16 +5582,17 @@ const app = createApp({
         };
 
         // Keep the character directory in its compact form. The writer reads each full card only as it writes it.
-        async function* iterateBackupEntries(sources, local = backupScope.value.localData ? collectLocalStorageEntries() : []) {
+        async function* iterateBackupEntries(sources, local, scope) {
             const seen = new Set();
             for (const db of sources) {
                 for await (const entry of window.RPHubStorage.iterateStoredEntries(db, false,
-                    key => !seen.has(getStorageLogicalKey(key)) && shouldIncludeBackupEntry({ key }))) {
+                    key => !seen.has(getStorageLogicalKey(key)) && shouldIncludeBackupEntry({ key }, scope), { backupParts: true })) {
                     const logical = getStorageLogicalKey(entry.key);
                     if (seen.has(logical)) continue;
                     seen.add(logical);
                     const item = { key: 'rp_hub_' + logical, value: entry.value };
-                    if (shouldIncludeBackupEntry(item)) yield item;
+                    if (entry.backupParts) item.backupParts = entry.backupParts;
+                    if (shouldIncludeBackupEntry(item, scope)) yield item;
                 }
             }
             yield* local;
@@ -5561,8 +5602,7 @@ const app = createApp({
         // [rphub 2.8.102] 每天提醒。
         //   触发点只有两个：loadData 里的 6 秒定时器、回到前台的 visibilitychange。
         //   两者都调这一个函数，条件全在里面判，谁先到谁生效，天然不会重复弹。
-        const getLocalDateStr = () => {
-            const d = new Date();
+        const getLocalDateStr = (d = new Date()) => {
             return d.getFullYear() + '-'
                 + String(d.getMonth() + 1).padStart(2, '0') + '-'
                 + String(d.getDate()).padStart(2, '0');
@@ -5571,7 +5611,7 @@ const app = createApp({
         // [2.9.222] 备份目录里真实存在的备份也要算数：改了文件夹或挪走近乎必然让 lastBackupDate 落后，
         // 只看内部记录就会一直提醒"没备份"。文件名里的日期优先，取不到再看文件时间。
         const lastBackupDayOnDisk = computed(() => {
-            let newest = '';
+            let newest = manualBackupDay.value;
             const items = Array.isArray(autoBackupHistory.value) ? autoBackupHistory.value : [];
             for (const item of items) {
                 const day = /^\d{4}-\d{2}-\d{2}$/.test(String(item?.date || '')) ? String(item.date) : '';
@@ -5734,7 +5774,10 @@ const app = createApp({
                 if (!getMainDb()) await initDB();
                 const readiness = await inspectBackupReadiness();
                 if (!readiness.ok) throw new Error(readiness.reason);
-                const backupSettings = await snapshotBackupSettings();
+                // 同次导出固定范围；两种兼容格式共用一次本地存储快照。
+                const scope = normalizeBackupScope(backupScope.value);
+                const backupSettings = await snapshotBackupSettings(scope);
+                const local = scope.localData ? collectLocalStorageEntries() : [];
 
                 const fileName = 'rp-hub-autobackup-' + todayStr + '-' + timeCode + '.json';
                 const bridge = window.AndroidBridge;
@@ -5742,15 +5785,14 @@ const app = createApp({
                 if (!bridge?.isNativeApp?.()) {
                     // 网页环境兜底（保持旧行为：全量收集后一次性下载）
                     const allEntries = await readMainDbEntries(getMainDb());
-                    let entries = allEntries.filter(shouldIncludeBackupEntry).map(slimBackupEntry);
-                    if (backupScope.value.localData) {
-                        entries = entries.concat(collectLocalStorageEntries());
-                    }
-                    const legacyEntries = await collectLegacyBackupEntries(entries);
+                    let entries = allEntries.filter(entry => shouldIncludeBackupEntry(entry, scope))
+                        .map(entry => slimBackupEntry(entry, false, scope));
+                    entries = entries.concat(local);
+                    const legacyEntries = await collectLegacyBackupEntries(entries, scope);
                     if (legacyEntries.length) {
                         entries = entries.concat(legacyEntries);
                     }
-                    entries = entries.map(entry => withBackupSettings(entry, backupSettings));
+                    entries = entries.map(entry => withBackupSettings(entry, backupSettings, scope));
                     // [rphub 互通] 外壳必须与桌面版 App 逐字段一致。桌面端 exportAllData 写的是
                     //   type + __rphub_backup__ + version:8 + entries + databases + webStorage。
                     //   旧实现只写 type / version:1 / entries：桌面端仍能读到 entries（分支 A 只认 type），
@@ -5763,7 +5805,7 @@ const app = createApp({
                         exportedAt: new Date().toISOString(),
                         entries: entries.map(entry => ({ key: entry.key, value: unwrapForStorage(entry.value) })),
                         databases: await collectCompanionDatabasesDump(),
-                        webStorage: { localStorage: collectLocalStorageDump() }
+                        webStorage: { localStorage: collectLocalStorageDump(local) }
                     };
                     await downloadJsonFile(backupPayload, fileName);
                     autoBackupConfig.value.lastBackupDate = todayStr;
@@ -5781,14 +5823,16 @@ const app = createApp({
                 let bytes = 0;
                 const { count } = await window.RPBackupTransfer.writeBackup({
                     profile: 'light',
-                    entries: iterateBackupEntries([getMainDb(), getLegacyDb()].filter(Boolean)),
+                    entries: iterateBackupEntries([getMainDb(), getLegacyDb()].filter(Boolean), local, scope),
                     readCharacter: card => window.RPHubStorage.readCharacter(card, { allowMissingCover: true }),
-                    transform: entry => withBackupSettings(slimBackupEntry(entry, true), backupSettings),
+                    transform: entry => withBackupSettings(slimBackupEntry(entry, true, scope), backupSettings, scope),
                     companions: collectCompanionDatabasesDump,
-                    webStorage: collectLocalStorageDump,
+                    webStorage: () => collectLocalStorageDump(local),
                     write: chunk => {
-                        bytes += writeBackupText(session, chunk);
+                        const written = writeBackupText(session, chunk);
+                        bytes += written;
                         if (bytes > sizeLimit) throw sizeLimitReached;
+                        return { bytes: written };
                     }
                 });
                 const finished = String(bridge.finishBackupWrite(session.token) || '');
@@ -6257,7 +6301,7 @@ const app = createApp({
         // [rphub 2.9.044] 备份页要能看见「占了多大」和「一键降下来」。
         //   用户反馈存储占用 2.37GB 还在涨，而他自己的导出只有 400MB —— 差的那 2GB 全在这个
         //   文件夹里：每日备份默认留 5 份，一份≈整库。这里把清单按「每日 / 手动」拆开统计。
-        const isDailyBackupFile = (name) => /^rp-hub-autobackup-.*\.json$/i.test(String(name || ''));
+        const isDailyBackupFile = (name) => /^rp-hub-autobackup-\d{4}-\d{2}-\d{2}(?:[-_]?(?:[01]\d|2[0-3])[0-5]\d)?\.json$/i.test(String(name || ''));
         const formatBackupSize = (bytes) => {
             const size = Math.max(0, Number(bytes) || 0);
             return size >= 1073741824 ? (size / 1073741824).toFixed(2) + ' GB' : formatDataHealthSize(size);
@@ -6462,7 +6506,7 @@ const app = createApp({
             { key: 'summary', label: '总结记忆' },
             { key: 'uiRuntime', label: 'UI变量' },
             { key: 'tokenUsage', label: '用量记录' },
-            { key: 'localData', label: '本地状态与偏好' },
+            { key: 'localData', label: '本地状态与偏好（含托管卡存档，不含自建数据库）' },
             { key: 'secrets', label: 'API 密钥（默认不导出）' }
         ];
         const resetBackupScope = () => {
@@ -6508,16 +6552,9 @@ const app = createApp({
         };
         // [rphub 互通] webStorage.localStorage 通道：原键名、原字符串值，不套 __ls__: 前缀。
         // 临时键与生图固定缓存同样不进入这条通道，避免绕过 entries 通道的过滤。
-        const collectLocalStorageDump = () => {
-            const dump = {};
-            try {
-                for (let i = 0; i < localStorage.length; i++) {
-                    const k = localStorage.key(i);
-                    if (k && !LOCAL_BACKUP_EPHEMERAL_SKIP.has(k) && !isImageFreezeBackupKey(k)) dump[k] = localStorage.getItem(k);
-                }
-            } catch (_) {}
-            return dump;
-        };
+        const collectLocalStorageDump = local => Object.fromEntries(
+            local.map(({ key, value }) => [key.slice(LOCAL_BACKUP_PREFIX.length), value])
+        );
         // ---- 旧版遗留数据（legacy 库 SillyTavernDB）----
         // 官方对改名前的旧数据走「读时惰性迁移」：主库读不到才去 legacy 库取，取到再写回主库
         // （data-services.js dbGetWithLegacy）。因此「从未被读过」的旧键会一直留在 legacy 库里，
@@ -6527,7 +6564,7 @@ const app = createApp({
         //       ⚠️ 不能原样保留 silly_tavern_ 前缀：导入只写主库，那样写回去官方永远读不到。
         const LEGACY_BACKUP_PREFIX = 'silly_tavern_';
         const LEGACY_BACKUP_MODERN_PREFIX = 'rp_hub_';
-        const collectLegacyBackupEntries = async (currentEntries = []) => {
+        const collectLegacyBackupEntries = async (currentEntries, scope) => {
             const legacyDb = getLegacyDb();
             if (!legacyDb) return [];
             // 2.8.19：允许直接传逻辑键 Set —— 自动备份改流式后不再保留全量条目数组，
@@ -6550,31 +6587,42 @@ const app = createApp({
                 if (!logicalKey) return;
                 if (existingLogicalKeys.has(logicalKey)) return;
                 const modernEntry = { key: LEGACY_BACKUP_MODERN_PREFIX + logicalKey, value: entry.value };
-                if (!shouldIncludeBackupEntry(modernEntry)) return;
-                result.push(slimBackupEntry(modernEntry));
+                if (!shouldIncludeBackupEntry(modernEntry, scope)) return;
+                result.push(slimBackupEntry(modernEntry, false, scope));
             });
             return result;
         };
         const slimUiTemplatesForBackup = (templates, includeRuntime) => Array.isArray(templates) ? templates.map(template => {
-            const item = cloneForStorage(template);
-            if (!includeRuntime) {
-                delete item.runtimeByCharacter;
-                delete item.changeLog;
-            }
+            if (!template || typeof template !== 'object') return template;
+            if (includeRuntime) return cloneForStorage(template);
+            const item = { ...template };
+            // 旧模板 variables 是初始定义的兼容字段，不能拿当前 variableState 充当初值。
+            const initial = item.initialVariableState ?? item.variables;
+            item.variableState = initial && typeof initial === 'object' ? cloneForStorage(initial) : {};
+            if ('variables' in item) item.variables = cloneForStorage(item.variableState);
+            delete item.runtimeByCharacter;
+            delete item.changeLog;
             return item;
         }) : templates;
-        const slimBackupEntry = (entry, raw = false) => {
+        const slimBackupEntry = (entry, raw = false, scope = backupScope.value) => {
             const logicalKey = getStorageLogicalKey(entry.key);
             const value = raw === true ? entry.value : unwrapForStorage(entry.value);
+            if (!scope.uiRuntime && logicalKey.startsWith('chat_') && Array.isArray(value)) {
+                return { key: entry.key, value: value.map(message => {
+                    if (!message?.uiTemplateBlocks) return message;
+                    const { uiTemplateBlocks, ...rest } = message;
+                    return rest;
+                }) };
+            }
             if (logicalKey === 'global_ui_templates') {
-                return { key: entry.key, value: slimUiTemplatesForBackup(value, backupScope.value.uiRuntime) };
+                return { key: entry.key, value: slimUiTemplatesForBackup(value, scope.uiRuntime) };
             }
             if (logicalKey === 'characters' && Array.isArray(value)) {
                 return {
                     key: entry.key,
                     value: value.map(character => ({
                         ...character,
-                        uiTemplates: slimUiTemplatesForBackup(character?.uiTemplates, backupScope.value.uiRuntime)
+                        uiTemplates: slimUiTemplatesForBackup(character?.uiTemplates, scope.uiRuntime)
                     }))
                 };
             }
@@ -6585,7 +6633,7 @@ const app = createApp({
             'global_ui_templates', 'global_worldinfo', 'last_active_char', 'memory_settings',
             'presets', 'preset_groups', 'regex', 'settings', 'user', 'user_profiles', 'worldinfo', 'worldinfo_settings'
         ].includes(logicalKey);
-        const snapshotBackupSettings = async () => {
+        const snapshotBackupSettings = async (scope) => {
             const imageProviderBackup = await imageApi.backupSnapshot();
             const value = { ...retainedSettingsExtras, ...settings,
                 imageGenKey: imageProviderBackup.profiles.find(item => item.id === 'builtin').key };
@@ -6599,18 +6647,25 @@ const app = createApp({
             // [2.9.165] 备份文件默认不带 API 密钥。备份经常被直接发出去排查问题，
             // 明文 apiKey / imageGenKey 等于把账号一起发出去（2.9.164 实测一份备份含 6 个 sk- key）。
             // 注意：上面 commitStoredValueBatch 落库的是完整 value，这里只处理导出副本。
-            if (backupScope.value.secrets) return merged;
+            if (scope.secrets) return merged;
             const safe = { ...merged, apiKey: '', imageGenKey: '', uiTemplateApiKey: '' };
             if (safe.apiProviderKeys && typeof safe.apiProviderKeys === 'object') {
                 safe.apiProviderKeys = Object.fromEntries(Object.keys(safe.apiProviderKeys).map(id => [id, '']));
+            }
+            if (safe.workbenchImage && typeof safe.workbenchImage === 'object') {
+                safe.workbenchImage = { ...safe.workbenchImage, sta1nKey: '', customKey: '' };
             }
             delete safe.imageProviderBackup;
             return safe;
         };
         // active_tools 里还躺着 tavilyApiKey，和 settings 一起剥。
-        const stripBackupToolSecrets = (entry) => {
-            if (backupScope.value.secrets) return entry;
-            if (getStorageLogicalKey(entry.key) !== 'active_tools') return entry;
+        const stripBackupEntrySecrets = (entry, scope) => {
+            if (scope.secrets) return entry;
+            const logicalKey = getStorageLogicalKey(entry.key);
+            if (logicalKey === 'memory_settings' && entry.value && typeof entry.value === 'object') {
+                return { ...entry, value: { ...entry.value, memoryApiKey: '' } };
+            }
+            if (logicalKey !== 'active_tools') return entry;
             const scrub = tool => {
                 if (!tool || typeof tool !== 'object') return tool;
                 const next = { ...tool };
@@ -6627,24 +6682,25 @@ const app = createApp({
             }
             return entry;
         };
-        const withBackupSettings = (entry, value) => stripBackupToolSecrets(getStorageLogicalKey(entry.key) === 'settings'
-            ? { ...entry, value } : entry);
-        const shouldIncludeBackupEntry = (entry) => {
+        const withBackupSettings = (entry, value, scope) => stripBackupEntrySecrets(getStorageLogicalKey(entry.key) === 'settings'
+            ? { ...entry, value } : entry, scope);
+        const shouldIncludeBackupEntry = (entry, scope = backupScope.value) => {
             const logicalKey = getStorageLogicalKey(entry.key);
             // [rphub 2.9.034] 旧版自动备份快照（auto_backup_<日期>_<ts>）不再进新备份。
             //   它是整份旧包的副本，当前版本既不读取也不参与还原，但会让备份体积翻倍：
             //   实测一份 307MB 的手动备份里有 164MB 就是这一条，且它是单一巨型字符串，
             //   导入时必然撞「单条记录超上限」。
             if (logicalKey.indexOf('auto_backup_') === 0 && logicalKey !== 'auto_backup_config') return false;
-            if (logicalKey.startsWith('b1_memory_state_')) return backupScope.value.summary;
+            if (logicalKey.startsWith('card_state_v1:')) return scope.localData;
+            if (logicalKey.startsWith('b1_memory_state_')) return scope.summary;
             if (isCoreBackupKey(logicalKey)) return true;
-            if (logicalKey.startsWith('chat_')) return backupScope.value.chat;
+            if (logicalKey.startsWith('chat_')) return scope.chat;
             // 旧正文分片向量库（memories_）官方已停用，且 isOrphanedEntry 无条件判为孤儿数据；
             // 无恢复价值 ⇒ 硬排除，永不进备份（要释放空间请用官方「空间管理 → 清理无用残留」）。
             if (logicalKey.startsWith('memories_')) return false;
-            if (logicalKey.startsWith('classic_memories_')) return backupScope.value.summary;
-            if (logicalKey.startsWith('rphub_mem_tools_') && logicalKey !== MEM_TOOLS_EXTRACT_PROMPT_KEY) return backupScope.value.summary;
-            if (logicalKey === 'token_usage_history') return backupScope.value.tokenUsage;
+            if (logicalKey.startsWith('classic_memories_')) return scope.summary;
+            if (logicalKey.startsWith('rphub_mem_tools_') && logicalKey !== MEM_TOOLS_EXTRACT_PROMPT_KEY) return scope.summary;
+            if (logicalKey === 'token_usage_history') return scope.tokenUsage;
             return true;
         };
 
@@ -6655,14 +6711,15 @@ const app = createApp({
         const isExportingAllData = ref(false);
         const backupFileName = ref('');
         const buildBackupFileName = () => {
-            const date = new Date().toISOString().slice(0, 10);
+            const date = getLocalDateStr();
             const rawName = String(backupFileName.value || '').trim() || ('RP本地版-数据备份-' + date);
             const safeName = rawName
                 .replace(new RegExp('[' + String.fromCharCode(92) + '/:*?"<>|]', 'g'), '_')
                 .replace(new RegExp(String.fromCharCode(92) + 's+', 'g'), '_')
                 .replace(/^_+|_+$/g, '')
                 .slice(0, 100) || ('RP本地版-数据备份-' + date);
-            return /[.]json$/i.test(safeName) ? safeName : safeName + '.json';
+            const manual = /^rp-hub-autobackup-/i.test(safeName) ? '手动-' + safeName : safeName;
+            return /[.]json$/i.test(manual) ? manual : manual + '.json';
         };
         const backupFileNamePreview = computed(() => buildBackupFileName());
         const syncAppBackupFolderBridge = () => {
@@ -6700,6 +6757,7 @@ const app = createApp({
         };
         const encodeBackupChunk = (text) => {
             const bytes = new TextEncoder().encode(text);
+            if (typeof bytes.toBase64 === 'function') return bytes.toBase64();
             let binary = '';
             const sliceSize = 0x8000;
             for (let index = 0; index < bytes.length; index += sliceSize) {
@@ -6756,11 +6814,13 @@ const app = createApp({
                 }
                 // 2.8.78：按落点给不同提示。下载目录那份不在 App 的备份历史列表里
                 // （历史只扫自定义文件夹与应用专属目录），所以必须说清楚去哪儿找。
-                showToast(session.target === 'downloads'
+                showToast(session.target === 'picker'
+                    ? `已保存到系统选择的位置（${entryCount} 项）`
+                    : session.target === 'downloads'
                     ? (finished.startsWith('OK:')
                         ? `已保存到 ${finished.slice(3)}（${entryCount} 项）`
-                        : `备份已保存（${entryCount} 项），请查看系统文件记录`)
-                    : `已保存到默认备份文件夹（${entryCount} 项）`, 'success', 3000);
+                        : `备份已保存（${entryCount} 项），请查看下载记录`)
+                    : `已保存到当前备份文件夹（${entryCount} 项）`, 'success', 3000);
             } catch (error) {
                 abortChunkedBackup(session);
                 throw error;
@@ -7424,9 +7484,9 @@ const app = createApp({
                 }
             });
             if (!pickedToken) throw new Error('已取消保存，原数据未改动');
-            return { bridge, token: pickedToken };
+            return { bridge, token: pickedToken, target: 'picker' };
         };
-        const exportAllData = async (pickLocation = false) => {
+        const exportAllData = async (pickLocation = false, safetyCopy = false) => {
             if (isExportingAllData.value) {
                 showToast('正在导出，请稍候', 'info');
                 return;
@@ -7435,14 +7495,18 @@ const app = createApp({
             beginBackupTask('导出备份');
             let session = null;
             let browserWriter;
+            const missingCovers = new Set();
             try {
                 if (isConversationBusy.value || isClassicBatchExtracting.value) throw new Error('请先停止当前生成或记忆补录，再进行备份');
                 await flushPendingChatHistorySave();
                 if (!getMainDb()) await initDB();
                 const readiness = await inspectBackupReadiness();
                 if (!readiness.ok) throw new Error(readiness.reason);
-                const backupSettings = await snapshotBackupSettings();
-                const fileName = buildBackupFileName();
+                // 同次导出固定范围；两种兼容格式共用一次本地存储快照。
+                const scope = safetyCopy === true ? { ...BACKUP_SCOPE_DEFAULTS } : normalizeBackupScope(backupScope.value);
+                const backupSettings = await snapshotBackupSettings(scope);
+                const local = scope.localData ? collectLocalStorageEntries() : [];
+                const fileName = safetyCopy === true ? 'RP本地版-恢复前快照-' + new Date().toISOString().replace(/[:.]/g, '-') + '.json' : buildBackupFileName();
                 const nativeBridge = window.AndroidBridge;
                 // [rphub 2.9.103] 备份固定走「下载」通道（RP本地版 根目录），不再受用户选择影响
                 const nativeExportTarget = nativeBridge?.isNativeApp?.()
@@ -7459,21 +7523,20 @@ const app = createApp({
                 }
                 const sources = [getMainDb(), getLegacyDb()].filter(Boolean);
                 const keys = await Promise.all(sources.map(db => window.RPHubStorage.readStorageKeys(db)));
-                const local = backupScope.value.localData ? collectLocalStorageEntries() : [];
                 const parts = [];
                 let fallbackBytes = 0;
                 const result = await window.RPBackupTransfer.writeBackup({
                     profile: backupProfile.value,
-                    entries: iterateBackupEntries(sources, local), total: new Set(keys.flat().filter(key => !key.startsWith('__rp_')
-                        && shouldIncludeBackupEntry({ key })).map(getStorageLogicalKey)).size + local.length,
-                    readCharacter: card => window.RPHubStorage.readCharacter(card, { allowMissingCover: true }),
-                    transform: entry => withBackupSettings(slimBackupEntry(entry, true), backupSettings),
+                    entries: iterateBackupEntries(sources, local, scope), total: new Set(keys.flat().filter(key => !key.startsWith('__rp_')
+                        && shouldIncludeBackupEntry({ key }, scope)).map(getStorageLogicalKey)).size + local.length,
+                    readCharacter: card => window.RPHubStorage.readCharacter(card, { allowMissingCover: true, onMissingCover: id => missingCovers.add(id) }),
+                    transform: entry => withBackupSettings(slimBackupEntry(entry, true, scope), backupSettings, scope),
                     companions: collectCompanionDatabasesDump,
-                    webStorage: collectLocalStorageDump,
+                    webStorage: () => collectLocalStorageDump(local),
                     progress: value => Object.assign(backupTask, { percent: value.percent, message: value.message,
                         detail: value.done + ' / ' + value.total + ' 项 · 已写 ' + fmtMB(value.bytes) }),
                     write: async text => {
-                        if (session) writeBackupText(session, text);
+                        if (session) return { bytes: writeBackupText(session, text) };
                         else if (browserWriter) await browserWriter.write(text);
                         else {
                             fallbackBytes += text.length * 2;
@@ -7502,7 +7565,7 @@ const app = createApp({
                 autoBackupConfig.value.lastBackupDate = getLocalDateStr();
                 await saveAutoBackupConfig();
                 try { await loadAutoBackupHistory(); } catch (_) { }
-                const missingCover = window.RPHubStorage.readMissingCoverCount?.() || 0;
+                const missingCover = missingCovers.size;
                 // [2.9.223] 手动备份不参与轮换（轮换只认每日备份文件名），文件夹会一直涨。
                 // 不擅自删用户亲手留的包，只在明显变大时提醒一次，清理动作交给用户。
                 try { await loadBackupManagerFiles(); } catch (_) { }
@@ -9226,6 +9289,37 @@ const app = createApp({
             buildStoryBranchScopeId(characterId, branchId)
         );
         const getCurrentStoryBranchScopeId = () => getStoryBranchScopeId(currentCharacter.value?.uuid);
+        // 同源卡片显式绑定当前角色与分支。保留句柄，切卡后旧回调不能写入新卡。
+        window.RPCardStore = Object.freeze({
+            open(namespace) {
+                if (typeof namespace !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(namespace)) throw new Error('存档名须为 1–64 位字母、数字、横线或下划线');
+                const id = getCurrentStoryBranchScopeId(), epoch = _b1ScopeEpoch;
+                const key = 'card_state_v1:' + encodeURIComponent(id) + ':' + namespace;
+                const check = () => {
+                    if (!id || !currentCharacter.value?.uuid || storyBranchSwitching.value || switchingCharacterIndex.value !== -1
+                        || epoch !== _b1ScopeEpoch || getCurrentStoryBranchScopeId() !== id) throw new Error('对话已切换或尚未就绪，请重新打开卡存档');
+                };
+                check();
+                return Object.freeze({
+                    async read() {
+                        check();
+                        const raw = await getStoredValue(key);
+                        check();
+                        return raw == null ? null : JSON.parse(raw);
+                    },
+                    async write(value) {
+                        check();
+                        const raw = JSON.stringify(value, (_, v) => {
+                            if (typeof v === 'function' || typeof v === 'symbol' || v === undefined || (typeof v === 'number' && !Number.isFinite(v)) || (v && typeof v === 'object' && !Array.isArray(v) && Object.prototype.toString.call(v) !== '[object Object]')) throw new Error('卡存档只支持 JSON 数据');
+                            return v;
+                        });
+                        if (new Blob([raw]).size > 1024 * 1024) throw new Error('单份卡存档超过 1 MiB');
+                        check();
+                        await setStoredValue(key, raw);
+                    }
+                });
+            }
+        });
         const readerSession = window.RPLocalWorkspace.createReaderSession({
             getScope: getCurrentStoryBranchScopeId,
             getContainer: () => chatContainer.value,
@@ -9279,7 +9373,9 @@ const app = createApp({
         //   初始的空数组，写进库就是「用空覆盖 N 条」。2.8.109 只挡住了 startupConfigOnly 那一支，
         //   挡不住启动窗口里的全量 saveData（debouncedSave / 各处显式调用）。
         let _chatHydrated = false;
-        const saveChatHistoryNow = (storyScopeId = getCurrentStoryBranchScopeId(), history = chatHistory.value, extraGuard = () => true) => {
+        const saveChatHistoryNow = (storyScopeId = getCurrentStoryBranchScopeId(), history = chatHistory.value, extraGuard = () => true, explicitChange = false) => {
+            // 乐观删除中的临时数组不得被其他自动保存路径提前写入。
+            if (_chatOptimisticPending && !explicitChange) return Promise.resolve(false);
             if (chatHistorySaveTimer) {
                 clearTimeout(chatHistorySaveTimer);
                 chatHistorySaveTimer = null;
@@ -9289,7 +9385,7 @@ const app = createApp({
             // [rphub 2.8.93] 写入闸门：本 scope 这一轮读到的是「空」，而历史仍是开场白原形 ⇒ 不回写。
             //   不拦的话，一次读取异常会被随后的自动保存固化成「本来就没有」，且全程无日志。
             //   返回 true 而非 false：跳过不是失败，切卡 / 切分支 / flush 都不能被它阻断。
-            if (_chatScopePristineRead.has(storyScopeId) && Array.isArray(history) && (
+            if (!explicitChange && _chatScopePristineRead.has(storyScopeId) && Array.isArray(history) && (
                 history.length === 0
                 || (history.length === 1 && history[0] && history[0].role === 'assistant'
                     && typeof history[0].content === 'string')
@@ -9322,14 +9418,16 @@ const app = createApp({
                         //   空数组本身是合法初始态（角色卡没有 first_mes 时 createInitialChatHistory 就返回 []），
                         //   只判空会把没有开场白的卡永久锁死写不进去。
                         if (Array.isArray(historyToSave) && historyToSave.length === 0) {
-                            let keptCount = 0;
-                            try {
-                                const existingChat = await getScopedStoredValue('chat', storyScopeId);
-                                if (Array.isArray(existingChat)) keptCount = existingChat.length;
-                            } catch (probeError) {
-                                // 读不到旧值按「不拦」处理：宁可放过一次，也不能把正常保存变成假报错
-                                console.warn('[ChatScope] 探测旧记录失败，本次不拦 | scope=' + storyScopeId, probeError);
+                            // 主库只读目录；缺键时检查旧库，不在探测阶段迁移或写入。
+                            const key = 'rp_hub_chat_' + storyScopeId;
+                            const baseline = await storage.readChatBaseline(key);
+                            const existing = baseline.value === undefined
+                                ? await getScopedStoredValue('chat', storyScopeId, { migrate: false })
+                                : baseline.value;
+                            if (!baseline.directory && existing !== undefined && !Array.isArray(existing)) {
+                                throw new Error('无法确认原聊天记录，已停止空写入');
                             }
+                            const keptCount = baseline.directory ? baseline.length : (existing?.length || 0);
                             if (keptCount > 0) {
                                 console.warn('[ChatScope] 拒绝用空数组覆盖 ' + keptCount + ' 条记录 | scope=' + storyScopeId);
                                 // 节流状态挂在函数对象上：补丁只能改一段文本，另开顶层变量得再加一条补丁
@@ -9338,8 +9436,16 @@ const app = createApp({
                                     saveChatHistoryNow.__lastEmptyRefuseAt = Date.now();
                                     showToast('当前对话为空，已保留原有 ' + keptCount + ' 条记录未覆盖', 'warning', 6000);
                                 }
-                                return true;
+                                return false;
                             }
+                            // 探测和提交之间若有新消息，事务内基线比较会拒绝覆盖。
+                            const result = await storage.compareAndWriteStoredValues({
+                                expected: [{ key, value: baseline.value }],
+                                changes: [{ key, operation: 'set', value: historyToSave, plain: true }],
+                                writeEpoch: writeState.epoch, guard
+                            });
+                            if (result.status !== 'committed') throw result.error || new Error('空聊天保存未完成');
+                            return true;
                         }
                         await setScopedStoredValue('chat', storyScopeId, historyToSave, { clone: false, writeEpoch: writeState.epoch, guard });
                         return true;
@@ -9439,6 +9545,7 @@ const app = createApp({
         };
 
         const scheduleChatHistorySave = () => {
+            if (_chatOptimisticPending) return;
             if (chatHistorySaveTimer) clearTimeout(chatHistorySaveTimer);
             const delay = isGenerating.value ? 1500 : 300;
             chatHistorySaveTimer = setTimeout(() => {
@@ -9448,6 +9555,7 @@ const app = createApp({
         };
 
         const flushPendingChatHistorySave = async () => {
+            if (_chatOptimisticPending) throw new Error('删除尚未完成，请稍后重试');
             let saved = chatHistorySaveTimer ? await saveChatHistoryNow() : await chatHistorySaveQueue;
             if (saved !== true) saved = await saveChatHistoryNow();
             if (saved !== true) throw Object.assign(new Error('聊天记录未保存，已停止后续操作'), { name: 'ChatSaveError' });
@@ -9785,13 +9893,37 @@ const app = createApp({
             }
         };
         // 聊天与记忆放进同一个事务：任一侧基线被别的写者改过，就整体不提交，不留半套数据。
-        const commitConversationState = async ({ storyScopeId, history, intent, memories, saveTemplateRuntime = false }) => {
+        const commitConversationState = async ({ storyScopeId, history, intent, memories, uiDrafts }) => {
+            if (_chatOptimisticPending && Vue.toRaw(chatHistory.value) !== history) {
+                return { ok: false, published: false, error: new Error('请等待删除完成') };
+            }
+            const epoch = _b1ScopeEpoch;
+            const current = () => epoch === _b1ScopeEpoch && storyScopeId === getCurrentStoryBranchScopeId();
+            // 聊天已提交后，模板补写失败不能冒充聊天失败并复活旧记录。
+            const publish = async () => {
+                if (!current()) return { ok: false, published: false, committed: true };
+                if (uiDrafts) {
+                    try {
+                        for (const { template, changeLog, variableState } of uiDrafts) {
+                            template.variableState = variableState;
+                            template.changeLog = changeLog;
+                        }
+                        saveGlobalUiTemplateRuntimeForCharacter();
+                        await saveCharactersNow();
+                        if (!current()) return { ok: false, published: false, committed: true };
+                        await setStoredValue('global_ui_templates', globalUiTemplates.value);
+                    } catch (error) {
+                        return { ok: false, committed: true, published: current(), error };
+                    }
+                }
+                return { ok: current(), published: current(), committed: true };
+            };
+            if (!current()) return { ok: false, published: false };
             if (!intent) {
-                const ok = await saveChatHistoryNow(storyScopeId, history);
-                return { ok, published: true };
+                const ok = await saveChatHistoryNow(storyScopeId, history, current, true);
+                return ok ? publish() : { ok: false, published: false };
             }
             try {
-                if (saveTemplateRuntime) saveGlobalUiTemplateRuntimeForCharacter(currentCharacter.value, activeStoryBranchId.value);
                 if (!getMainDb()) await initDB();
                 // 先让排在队列里的旧聊天写失效，否则它稍后仍会按自己的 guard 把旧文本盖回来
                 chatWriteIntents.set(storyScopeId, (chatWriteIntents.get(storyScopeId) || 0) + 1);
@@ -9820,15 +9952,11 @@ const app = createApp({
                     // plain:true：chatPayload 是本模块刚 unwrap 出来的纯数组，提交层不必再深拷一遍
                     changes: [{ key: chatKey, operation: 'set', value: chatPayload, plain: true }]
                 });
-                if (!result.published) return { ok: false, published: false };
-                if (saveTemplateRuntime) {
-                    await saveCharactersNow();
-                    await setStoredValue('global_ui_templates', globalUiTemplates.value);
-                }
-                return { ok: true, published: true };
+                if (!result.published) return { ok: false, published: false, committed: result.committed };
+                return publish();
             } catch (error) {
                 console.error('Commit conversation state failed:', error);
-                return { ok: false, published: false, error };
+                return { ok: false, published: false, committed: error?.committed === true, error };
             }
         };
 
@@ -12047,42 +12175,32 @@ const app = createApp({
             template.variableState = rebuilt;
         };
 
-        const pruneUiTemplateChangesFromTurn = (turn) => {
-            if (!Number.isFinite(turn) || turn < 1) return { logs: 0, blocks: 0 };
-            let removedLogs = 0;
-            currentUiTemplates.value.forEach(template => {
-                const allLogs = Array.isArray(template.changeLog) ? template.changeLog : [];
-                const remainingLogs = allLogs.filter(log => (log.turn || 0) < turn);
-                removedLogs += allLogs.length - remainingLogs.length;
-                if (allLogs.length !== remainingLogs.length) {
-                    rebuildUiTemplateStateFromLogs(template, remainingLogs);
-                    template.changeLog = remainingLogs;
-                }
-            });
-
-            let removedBlocks = 0;
-            const snapshot = chatTurnIndex();
-            const blockMessageIndexes = new Set();
-            snapshot.turns.forEach(turnInfo => {
-                if ((turnInfo.turn || 0) < turn) return;
-                turnInfo.indexes.forEach(sourceIndex => blockMessageIndexes.add(sourceIndex));
-            });
-            blockMessageIndexes.forEach(msgIndex => {
-                const msg = chatHistory.value[msgIndex];
-                if (msg?.role === 'assistant' && msg.uiTemplateBlocks) {
-                    delete msg.uiTemplateBlocks;
-                    removedBlocks++;
-                }
-            });
-
-            if (uiTemplateUpdateStatus.targetMessageId) {
-                const targetStillExists = chatHistory.value.some(msg => msg.id === uiTemplateUpdateStatus.targetMessageId);
-                if (!targetStillExists) {
-                    abortUiTemplateUpdate(uiTemplateUpdateStatus.targetMessageId);
+        // 只为受影响的消息和模板构造草稿；不修改原消息、日志或分支快照。
+        const prepareUiCleanup = (turn, history) => {
+            if (!Number.isFinite(turn) || turn < 1) return null;
+            const drafts = [];
+            for (const template of currentUiTemplates.value) {
+                if (!Array.isArray(template.changeLog)) continue;
+                const changeLog = template.changeLog.filter(log => (log.turn || 0) < turn);
+                if (changeLog.length === template.changeLog.length) continue;
+                const draft = { ...template };
+                rebuildUiTemplateStateFromLogs(draft, changeLog);
+                drafts.push({ template, changeLog, variableState: draft.variableState });
+            }
+            const affected = new Set();
+            for (const info of chatTurnIndex().turns) {
+                if (info.turn < turn) continue;
+                for (const index of info.indexes) {
+                    const msg = chatHistory.value[index];
+                    if (msg?.role === 'assistant' && msg.uiTemplateBlocks) affected.add(msg);
                 }
             }
-
-            return { logs: removedLogs, blocks: removedBlocks };
+            if (affected.size) history.forEach((msg, index) => {
+                if (!affected.has(msg)) return;
+                const { uiTemplateBlocks, ...retained } = msg;
+                history[index] = retained;
+            });
+            return drafts.length ? drafts : null;
         };
 
         const resetUiTemplateRuntimeState = () => {
@@ -13635,12 +13753,6 @@ const app = createApp({
         const removePendingChatImage = (id) => {
             pendingChatImages.value = pendingChatImages.value.filter(image => image.id !== id);
         };
-        const readFileAsDataUrl = (file) => new Promise((resolve, reject) => {
-            const reader = new FileReader();
-            reader.onload = () => resolve(reader.result);
-            reader.onerror = () => reject(new Error('图片读取失败'));
-            reader.readAsDataURL(file);
-        });
         const requestChatImageSelection = (input) => {
             if (pendingChatImages.value.length + pendingChatImageReadCount.value >= MAX_CHAT_IMAGES) {
                 showToast(`单次最多上传 ${MAX_CHAT_IMAGES} 张图片`, 'warning');
@@ -13651,30 +13763,40 @@ const app = createApp({
         const handleChatImageSelection = async (event) => {
             const input = event.target;
             const availableSlots = MAX_CHAT_IMAGES - pendingChatImages.value.length - pendingChatImageReadCount.value;
-            const selectedFiles = Array.from(input.files || []);
+            const selected = Array.from(input.files || []);
             input.value = '';
-            if (selectedFiles.length === 0 || availableSlots <= 0) return;
-
-            const imageFiles = selectedFiles.filter(file => file.type.startsWith('image/') && file.size <= 20 * 1024 * 1024);
-            const files = imageFiles.slice(0, availableSlots);
-            if (files.length < selectedFiles.length) {
-                showToast(`单次最多发送 ${MAX_CHAT_IMAGES} 张图片，且每张不能超过 20 MB`, 'warning');
+            const none = reason => ({ accepted: 0, acceptedIndexes: [], reason });
+            if (!selected.length) return none('没有可插入的图片');
+            if (availableSlots <= 0) return none('聊天输入框已满');
+            const files = selected.map((file, index) => ({ file, index }))
+                .filter(({ file }) => file.type.startsWith('image/') && file.size <= 20 * 1024 * 1024)
+                .slice(0, availableSlots);
+            let reason = '';
+            if (files.length < selected.length) {
+                reason = `仅支持图片，最多 ${MAX_CHAT_IMAGES} 张，每张不超过 20 MB`;
+                showToast(reason, 'warning');
             }
-            if (files.length === 0) return;
-
+            if (!files.length) return none(reason);
             const selectionEpoch = chatImageSelectionEpoch;
+            const scope = getCurrentStoryBranchScopeId();
             pendingChatImageReadCount.value += files.length;
             try {
-                const images = await Promise.all(files.map(async file => ({
-                    id: generateUUID(),
-                    name: file.name,
-                    dataUrl: await compressImage(await readFileAsDataUrl(file), 1600, 0.86)
+                // 保持原选择顺序；单张解码失败不丢弃同批其他有效图片。
+                const results = await Promise.allSettled(files.map(async ({ file }) => ({
+                    id: generateUUID(), name: file.name, dataUrl: await compressImage(file, 1600, 0.86)
                 })));
-                if (selectionEpoch !== chatImageSelectionEpoch) return;
-                pendingChatImages.value.push(...images);
-            } catch (error) {
-                console.error('Image selection failed:', error);
-                showToast(error.message || '图片读取失败', 'error');
+                if (selectionEpoch !== chatImageSelectionEpoch || scope !== getCurrentStoryBranchScopeId()) {
+                    return none('对话已切换或附件已清空');
+                }
+                const acceptedIndexes = [];
+                results.forEach((result, i) => {
+                    if (result.status === 'fulfilled') {
+                        pendingChatImages.value.push(result.value);
+                        acceptedIndexes.push(files[i].index);
+                    } else reason = result.reason?.message || '图片读取失败';
+                });
+                if (acceptedIndexes.length < files.length) showToast(reason, 'error');
+                return { accepted: acceptedIndexes.length, acceptedIndexes, reason };
             } finally {
                 pendingChatImageReadCount.value -= files.length;
             }
@@ -13703,6 +13825,7 @@ const app = createApp({
         };
 
         const sendMessage = async () => {
+            if (_chatOptimisticPending) { showToast('请等待删除完成', 'warning'); return; }
             flushChatInput();
             if ((!userInput.value.trim() && pendingChatImages.value.length === 0 && !pendingCardInteraction.value) || isConversationBusy.value || pendingChatImageReadCount.value > 0) return;
 
@@ -13938,6 +14061,7 @@ const app = createApp({
         };
 
         const saveEditMessage = async (index) => {
+            if (_chatOptimisticPending) { showToast('请等待删除完成', 'warning'); return; }
             const msg = chatHistory.value[index];
             if (msg) {
                 const contentChanged = String(msg.editMessageContent || '') !== String(msg.originalEditMessageContent || '');
@@ -14295,6 +14419,7 @@ const app = createApp({
             trimClassicMemoriesToTurn(source, firstRemovedTurn - 1);
 
         const deleteMessage = (index) => {
+            if (_chatOptimisticPending) return;
             const targetMessage = chatHistory.value[index];
             if (!targetMessage || !canDeleteMessage(index)) return;
             const deletesUserTurn = targetMessage.role === 'user';
@@ -14302,8 +14427,13 @@ const app = createApp({
                 ? '确定要删除该轮次吗？该轮的相关项也将一并删除。'
                 : '确定要删除这条 AI 消息吗？该轮的相关项也将一并删除。';
             confirmAction(message, async () => {
+                if (_chatOptimisticPending || chatHistory.value[index] !== targetMessage || !canDeleteMessage(index)) return;
+                const scopeId = getCurrentStoryBranchScopeId();
+                const epoch = _b1ScopeEpoch;
+                const current = () => scopeId === getCurrentStoryBranchScopeId() && epoch === _b1ScopeEpoch;
                 abortConversationBackgroundWork();
                 const snapshot = await ensureConversationMessageIds();
+                if (!current() || _chatOptimisticPending || chatHistory.value[index] !== targetMessage || !canDeleteMessage(index)) return;
                 const removedIndexes = new Set([index]);
                 if (deletesUserTurn) {
                     for (let nextIndex = index + 1; nextIndex < chatHistory.value.length; nextIndex++) {
@@ -14319,44 +14449,29 @@ const app = createApp({
                 const removedMessageIds = new Set([...removedIndexes]
                     .map(messageIndex => chatHistory.value[messageIndex]?.id)
                     .filter(Boolean));
-                const previousRecentGenerationTimes = recentGenerationTimes.value;
-                const previousChatRenderLimit = chatRenderLimit.value;
-                recentGenerationTimes.value = recentGenerationTimes.value.filter(t => !removedMessageIds.has(t.id || t));
-                const nextHistory = chatHistory.value.filter((_, messageIndex) => !removedIndexes.has(messageIndex));
-                const uiCleanup = pruneUiTemplateChangesFromTurn(affectedTurn);
-                // [rphub 2.9.058] 让渲染窗口的起点保持不变。
-                //   列表渲染的是「最后 N 条」，删一条后 length 少 1、起点随之前移一位，
-                //   顶部就多渲染进一条更早的消息。而那条消息的 UI 面板在窗口外时是懒加载
-                //   占位符（几十像素），一旦被填成真实面板（几百像素），它下面的所有内容
-                //   整体被顶下去 —— 用户看到的就是「上移两次对话」。删几条就把渲染条数减几条。
-                if (chatRenderLimit.value > 1) {
-                    chatRenderLimit.value = Math.max(1, chatRenderLimit.value - removedIndexes.size);
-                }
-                // [rphub 2.9.055] 先把界面改掉，再落库。
-                //   原来要等「整份快照 3 次 + 记忆重绑定 + 记忆写库 + 聊天写库」全跑完
-                //   才赋值 chatHistory，所以删一条要愣一两秒才看到变化；删 user 消息还要
-                //   连带删整轮与相关记忆，等得更久。
-                //   现在立刻换数组、让出一帧，失败再整体回滚并提示。
-                // [rphub 2.9.057] 按「距底部的距离」保持视口，而不是按 scrollTop。
-                //   聊天列表渲染的是「最后 N 条」，删掉一条后 length 少 1，窗口起点随之前移
-                //   ⇒ 顶部会多渲染进一条更早的消息，把下面的内容整体往下顶。用户看到的
-                //   「界面整个上移、要往下滑」就是这个：不是滚动位置变了，是上面多了一条。
-                //   （2.9.056 只处理了「本来就在底部」那一种，窗口位移这条路没盖到。）
-                //   距底距离是不变量：内容在底部之上增删多少，按它反算 scrollTop 都能回到同一屏；
-                //   本来就在底部时 distFromBottom ≈ clientHeight，反算结果正好到底。
-                const chatScroller = chatContainer.value;
-                const distFromBottom = chatScroller
-                    ? (chatScroller.scrollHeight - chatScroller.scrollTop)
-                    : 0;
                 const previousHistory = chatHistory.value;
-                _chatOptimisticPending = true;
-                chatHistory.value = nextHistory;
-                await nextTick();
-                if (chatScroller) {
-                    chatScroller.scrollTop = Math.max(0, chatScroller.scrollHeight - distFromBottom);
+                const nextHistory = previousHistory.filter((_, i) => !removedIndexes.has(i));
+                if (!nextHistory.length) {
+                    showToast('删除后对话将变空，已保留原记录。要重新开始请新建分支。', 'warning');
+                    return;
                 }
+                const uiDrafts = prepareUiCleanup(affectedTurn, nextHistory);
+                const oldLimit = chatRenderLimit.value;
+                const scroller = chatContainer.value;
+                const distance = scroller ? scroller.scrollHeight - scroller.scrollTop : 0;
+                const restoreScroll = () => {
+                    if (scroller && current()) scroller.scrollTop = Math.max(0, scroller.scrollHeight - distance);
+                };
+                const hadTimer = !!chatHistorySaveTimer;
+                if (hadTimer) { clearTimeout(chatHistorySaveTimer); chatHistorySaveTimer = null; }
+                _chatOptimisticPending = true;
                 let committed;
                 try {
+                    chatRenderLimit.value = Math.max(1, oldLimit - removedIndexes.size);
+                    chatHistory.value = nextHistory;
+                    await nextTick();
+                    restoreScroll();
+                    if (!current()) return;
                     const intent = await tryBeginMemoryIntent('删除对话轮次');
                     let nextMemories = intent ? syncMemoryConversationBindings(snapshot, { backfill: true }, intent.source) : [];
                     if (intent && affectedTurn) {
@@ -14364,36 +14479,38 @@ const app = createApp({
                     }
                     if (intent) {
                         nextMemories = restoreSecondaryClassicMemoriesForTurnCount(
-                            buildChatTurnIndex(nextHistory).turns.length,
-                            nextMemories
+                            buildChatTurnIndex(nextHistory).turns.length, nextMemories
                         );
                     }
-                    committed = await commitConversationState({
-                        storyScopeId: intent ? intent.scopeId : getCurrentStoryBranchScopeId(),
-                        history: nextHistory,
-                        intent,
-                        memories: nextMemories,
-                        saveTemplateRuntime: uiCleanup.logs > 0 || uiCleanup.blocks > 0
-                    });
+                    if (!current()) return;
+                    committed = await commitConversationState({ storyScopeId: scopeId, history: nextHistory, intent, memories: nextMemories, uiDrafts });
+                    if (!current()) return;
+                    if (!committed.committed) throw committed.error || new Error('聊天未写入，请重试');
+                    recentGenerationTimes.value = recentGenerationTimes.value.filter(t => !removedMessageIds.has(t.id || t));
+                    if (!committed.ok) {
+                        showToast(committed.published ? '聊天已删除，但模板保存失败，请重试保存' : '聊天已提交但未完成核对，请重新载入', 'warning', 6000);
+                        return;
+                    }
+                    await saveMemorySettingsNow();
+                    showToast(`${deletesUserTurn ? '该轮次' : 'AI 消息'}已删除，相关项已一并清除`, 'success');
                 } catch (error) {
-                    console.error('Delete message commit failed:', error);
-                    committed = { ok: false, error };
+                    if (!current()) return;
+                    if (!committed?.committed) {
+                        chatHistory.value = previousHistory;
+                        chatRenderLimit.value = oldLimit;
+                        await nextTick();
+                        restoreScroll();
+                    }
+                    showToast((committed?.committed ? '聊天已删除，附加设置未保存：' : '删除失败：') + error.message, 'error');
+                } finally {
+                    _chatOptimisticPending = false;
+                    if (hadTimer && !committed?.committed && current()) scheduleChatHistorySave();
                 }
-                _chatOptimisticPending = false;
-                if (!committed.ok) {
-                    chatHistory.value = previousHistory;
-                    recentGenerationTimes.value = previousRecentGenerationTimes;
-                    chatRenderLimit.value = previousChatRenderLimit;
-                    showToast(`删除失败：${committed.error?.message || '对话变更尚未完整保存，请重试'}`, 'error');
-                    return;
-                }
-                await saveMemorySettingsNow();
-                const deletedLabel = deletesUserTurn ? '该轮次' : 'AI 消息';
-                showToast(`${deletedLabel}已删除，相关项已一并清除`, 'success');
             });
         };
 
         const regenerateMessage = async (index) => {
+            if (_chatOptimisticPending) { showToast('请等待删除完成', 'warning'); return; }
             if (isGenerating.value) return;
 
             const startTime = Date.now(); // Record click time
@@ -14451,13 +14568,12 @@ const app = createApp({
                         // 计算被删除区间的 assistant 轮次，只删除 >= 该轮次的记忆
                         const snapshot = await ensureConversationMessageIds();
                         const turnAtIndex = getConversationTurnAtIndexFromSnapshot(snapshot, index);
-                        const uiTurnAtIndex = turnAtIndex;
-                        const uiCleanup = pruneUiTemplateChangesFromTurn(uiTurnAtIndex);
-                        // Remove timing record for the message being regenerated
-                        if (msg.id) {
-                            recentGenerationTimes.value = recentGenerationTimes.value.filter(t => (t.id || t) !== msg.id);
-                        }
                         const nextHistory = chatHistory.value.slice(0, index);
+                        if (!nextHistory.length) {
+                            showToast('第 1 条消息前没有内容，已取消重建，请新建分支。', 'warning');
+                            return;
+                        }
+                        const uiDrafts = prepareUiCleanup(turnAtIndex, nextHistory);
                         let committed;
                         try {
                             const intent = await tryBeginMemoryIntent('重新生成消息');
@@ -14472,14 +14588,17 @@ const app = createApp({
                                 history: nextHistory,
                                 intent,
                                 memories: nextMemories,
-                                saveTemplateRuntime: uiCleanup.logs > 0 || uiCleanup.blocks > 0
+                                uiDrafts
                             });
                         } catch (error) {
                             console.error('Regenerate commit failed:', error);
                             committed = { ok: false, error };
                         }
+                        if (committed.published && committed.committed) {
+                            chatHistory.value = nextHistory;
+                            if (msg.id) recentGenerationTimes.value = recentGenerationTimes.value.filter(t => (t.id || t) !== msg.id);
+                        }
                         if (!committed.ok) { showToast('对话变更尚未完整保存，已停止后续操作', 'error'); return; }
-                        chatHistory.value = nextHistory;
                         removeOrphanedUiTemplateCorrections();
                         await saveMemorySettingsNow();
                         handedOff = true;
@@ -15414,22 +15533,14 @@ const app = createApp({
             };
         };
 
-        const hasClassicSummaryTurnContent = (snapshot, targetIndex) => {
-            const targetTurn = snapshot?.turns?.[targetIndex];
-            if (!targetTurn || !currentCharacter.value?.uuid) return false;
-            const userContent = getMemoryMessageText(resolveClassicTurnMessage(targetTurn, 'user'));
-            const assistantContent = getMemoryMessageText(resolveClassicTurnMessage(targetTurn, 'assistant'));
-            return Boolean(userContent && assistantContent);
-        };
-
         const buildClassicSummaryJob = (snapshot, targetIndex, includeText = true) => {
             const turns = snapshot.turns;
             const targetTurn = turns[targetIndex];
             if (!targetTurn || !currentCharacter.value?.uuid) return null;
-            const sourceUserIds = getClassicTurnSourceIds(targetTurn, 'user');
             const sourceAssistantIds = getClassicTurnSourceIds(targetTurn, 'assistant');
             const key = getClassicMemoryKey(sourceAssistantIds, targetTurn.turn);
             if (!includeText) return { index: targetIndex, turn: targetTurn.turn, sourceAssistantIds, key };
+            const sourceUserIds = getClassicTurnSourceIds(targetTurn, 'user');
 
             const contextTurns = turns.slice(Math.max(0, targetIndex - 3), targetIndex + 1).map(turnInfo => ({
                 turn: turnInfo.turn,
@@ -15554,7 +15665,7 @@ const app = createApp({
         const getEligibleClassicSecondaryGroups = (totalTurns, memories = classicMemories.value) => {
             const compressionLimit = Math.max(0, Number(totalTurns) - CLASSIC_SECONDARY_KEEP_TURNS);
             if (compressionLimit < CLASSIC_SECONDARY_GROUP_SIZE) return [];
-            const { turns } = buildConversationTurnSnapshot(chatHistory.value, { includeSystem: false });
+            let turns;
             const byTurn = new Map();
             memories.forEach(memory => {
                 const turn = Number(memory?.turn);
@@ -15571,8 +15682,10 @@ const app = createApp({
                 const group = Array.from({ length: CLASSIC_SECONDARY_GROUP_SIZE }, (_, offset) => byTurn.get(start + offset));
                 // 仅跳过确认没有正文的空轮；有正文却缺总结的轮次必须先补录。
                 const complete = group.every((memory, offset) => {
+                    if (memory) return true;
+                    if (!turns) turns = buildConversationTurnSnapshot(chatHistory.value, { includeSystem: false }).turns;
                     const turnInfo = turns[start + offset - 1];
-                    return memory || (turnInfo && !getMemoryMessageText(turnInfo.assistant).trim());
+                    return turnInfo && !getMemoryMessageText(turnInfo.assistant).trim();
                 });
                 const summaries = group.filter(Boolean);
                 if (complete && summaries.length > 1) groups.push(summaries);
@@ -16983,7 +17096,6 @@ const app = createApp({
                 while (_classicBatchExtractAbort === batchController && !batchController.signal.aborted) {
                     if (!_classicMemoriesLoaded) throw memoryOperationError('MemoryNotLoadedError', '记忆保存状态已变化，已停止补录');
                     _classicBatchRescanRequested = false;
-                    skippedEmptyTurns = 0;
                     const snapshot = await ensureConversationMessageIds();
                     if (_classicBatchExtractAbort !== batchController || batchController.signal.aborted) return;
                     const safeTurnCount = isConversationBusy.value
@@ -16996,13 +17108,8 @@ const app = createApp({
                         const job = buildClassicSummaryJob(snapshot, index, false);
                         const alreadyCovered = !job || emptyTargets.has(job.key) || (job.sourceAssistantIds.length
                             ? job.sourceAssistantIds.some(id => coveredIds.has(id)) : coveredTurns.has(job.turn));
-                        if (!alreadyCovered) {
-                            if (hasClassicSummaryTurnContent(snapshot, index)) {
-                                jobs.push(job);
-                            } else {
-                                skippedEmptyTurns += 1;
-                            }
-                        }
+                        // 这里只排索引。正文与空轮判定交给并发窗口内的 buildClassicSummaryJob。
+                        if (!alreadyCovered) jobs.push(job);
                         if (index % 128 === 0) {
                             await new Promise(resolve => setTimeout(resolve, 0));
                             if (_classicBatchExtractAbort !== batchController || batchController.signal.aborted) return;
@@ -17017,13 +17124,20 @@ const app = createApp({
                     progress.stages.forEach(stage => { stage.total = stage.current + remaining[stage.key]; });
                     const reportSummary = stageProgress('summary');
                     let summarized = 0;
-                    reportSummary(0, jobs.length);
+                    reportSummary(0, remaining.summary);
 
                     const requestJobDraft = async target => {
                         const job = buildClassicSummaryJob(snapshot, target.index);
                         if (!job) {
                             emptyTargets.add(target.key);
-                            reportSummary(++summarized, jobs.length);
+                            skippedEmptyTurns = emptyTargets.size;
+                            // 空轮只扣减本轮预估量，不计入已完成摘要或向量。
+                            remaining.summary--;
+                            for (const stage of progress.stages) {
+                                if (stage.key === 'summary' || stage.key === 'vector') {
+                                    stage.total = Math.max(stage.current, stage.total - 1);
+                                }
+                            }
                             return { job: target, draft: null, skipped: true };
                         }
                         if (job.epoch !== _classicExtractionEpoch) return { job, draft: null };
@@ -17031,7 +17145,7 @@ const app = createApp({
                             return { job: { ...job, index: target.index }, error: memoryOperationError('MemoryNotLoadedError', '记忆尚未读取成功，已停止补录') };
                         }
                         if (currentCharacter.value?.uuid !== job.characterId || getCurrentStoryBranchScopeId() !== job.storyScopeId || hasClassicMemoryForJob(job)) {
-                            if (hasClassicMemoryForJob(job)) reportSummary(++summarized, jobs.length);
+                            if (hasClassicMemoryForJob(job)) reportSummary(++summarized, remaining.summary);
                             return { job, draft: null };
                         }
                         const inFlightKey = `${job.epoch}:${job.key}`;
@@ -17089,6 +17203,11 @@ const app = createApp({
                     const concurrency = normalizeClassicMemoryConcurrency(memorySettings.classicConcurrency);
                     for (let offset = 0; offset < jobs.length; offset += concurrency) {
                         if (_classicBatchExtractAbort !== batchController || batchController.signal.aborted) break;
+                        // 连续空轮没有网络等待，定期让出主线程以响应停止。
+                        if (offset && offset % 32 < concurrency) {
+                            await new Promise(resolve => setTimeout(resolve, 0));
+                            if (_classicBatchExtractAbort !== batchController || batchController.signal.aborted) return;
+                        }
                         const group = jobs.slice(offset, offset + concurrency);
                         const results = await Promise.all(group.map(requestJobDraft));
                         if (_classicBatchExtractAbort !== batchController || batchController.signal.aborted) break;
@@ -17098,7 +17217,7 @@ const app = createApp({
                             const doneCount = await commitSummaryDrafts(readyDrafts);
                             if (doneCount > 0) {
                                 summarized += doneCount;
-                                reportSummary(summarized, jobs.length);
+                                reportSummary(summarized, remaining.summary);
                             }
                         }
                         for (const failed of results.filter(result => result.error)) {
@@ -17118,7 +17237,7 @@ const app = createApp({
                                 if (!retryResult.error) {
                                     if (retryResult.draft) {
                                         const doneCount = await commitSummaryDrafts([retryResult]);
-                                        if (doneCount > 0) reportSummary(++summarized, jobs.length);
+                                        if (doneCount > 0) reportSummary(++summarized, remaining.summary);
                                     }
                                     break;
                                 }
@@ -17135,8 +17254,10 @@ const app = createApp({
                         progress.message = '';
                         continue;
                     }
-                    const currentTurnCount = buildConversationTurnSnapshot(chatHistory.value, { includeSystem: false }).turns.length;
-                    if (jobs.length > 0 || _classicBatchRescanRequested || currentTurnCount !== safeTurnCount) continue;
+                    if (_classicBatchExtractAbort !== batchController || batchController.signal.aborted) return;
+                    if (jobs.length > 0 || _classicBatchRescanRequested) continue;
+                    const currentTurnCount = chatTurnIndex().turns.length;
+                    if (currentTurnCount !== safeTurnCount) continue;
                     if (memorySettings.mode === MEMORY_MODE_ENHANCED) {
                         const indexed = await indexSummaryMemories(snapshot, batchController.signal, undefined,
                             stageProgress('vector'));
@@ -17162,10 +17283,7 @@ const app = createApp({
                         progress.message = '';
                         continue;
                     }
-                    const finalTurnCount = buildConversationTurnSnapshot(
-                        chatHistory.value,
-                        { includeSystem: false }
-                    ).turns.length;
+                    const finalTurnCount = chatTurnIndex().turns.length;
                     if (_classicBatchRescanRequested || finalTurnCount !== currentTurnCount) continue;
                     break;
                 }
@@ -17931,6 +18049,7 @@ const app = createApp({
         };
 
         const saveCurrentStoryBranchState = async (switchEpoch = null) => {
+            if (_chatOptimisticPending) { showToast('请等待删除完成', 'warning'); return false; }
             readerSession.capture();
             const char = currentCharacter.value;
             const storyScopeId = getCurrentStoryBranchScopeId();
@@ -17954,7 +18073,6 @@ const app = createApp({
             if (!isCurrentRequest()) return false;
             updateCurrentStoryBranchSummary();
             const historySource = chatHistory.value;
-            const classicMemorySource = classicMemories.value;
             const branchState = {
                 activeBranchId: activeStoryBranchId.value,
                 branches: cloneForStorage(storyBranches.value)
@@ -17964,15 +18082,27 @@ const app = createApp({
                 showToast('聊天记录未保存，已取消这次切换，请重试', 'error', 5000);
                 return false;
             }
-            // 没有读到基线就保留库内记忆；已有基线失效时仍按原保护拒绝保存。
-            // 记忆基线可能已经被别的路径改过（清理工具、恢复、导入、另一个窗口），
-            // 这时回写必然撞 StorageConflictError。记忆不该成为切卡闸门：
-            // 库内那份是别处刚写的新值，丢掉内存副本即可，切卡继续。
-            if (_b1MemoryState) {
+            // 只放行可核实的外部新版本；配额、连接、协议错误均保留当前卡供重试。
+            const baseline = _b1MemoryState;
+            if (baseline) {
                 try {
-                    await saveClassicMemoriesNow(storyScopeId, classicMemorySource);
+                    await saveClassicMemoriesNow(storyScopeId, classicMemories.value);
                 } catch (memoryError) {
-                    console.warn('[切卡] 旧卡记忆未回写（库内记忆优先）:', memoryError);
+                    if (!isCurrentRequest()) return false;
+                    let newer = null;
+                    if (['StorageConflictError', 'MemoryNotLoadedError'].includes(memoryError?.name)
+                        && !memoryError.committed && baseline.scopeId === storyScopeId) {
+                        try { newer = await window.RPHubStorage.readMemoryState(storyScopeId); }
+                        catch (readError) { console.warn('[切卡] 记忆版本核对失败', readError); }
+                    }
+                    if (!isCurrentRequest()) return false;
+                    if (!newer || newer.scopeId !== storyScopeId || newer.revision === baseline.revision
+                        || memoryContentKey(classicMemories.value) !== _b1MemoryViewKey) {
+                        console.warn('[切卡] 记忆保存失败，取消切换', memoryError);
+                        showToast(memoryError?.committed ? '记忆已提交但未完成核对，请重新载入' : '记忆未保存，已取消切换，请检查存储后重试', 'error', 6000);
+                        return false;
+                    }
+                    console.warn('[切卡] 已确认库内记忆版本变化，保留库内记录');
                 }
             }
             if (!isCurrentRequest()) return false;
@@ -18401,6 +18531,7 @@ const app = createApp({
         });
 
         const selectCharacter = async (index, isNewImport = false, { silent = false } = {}) => {
+            if (_chatOptimisticPending) { showToast('请等待删除完成', 'warning'); return; }
             let char = characters.value[index];
             if (!char) {
                 showToast('角色不存在，无法读取聊天记录', 'error');
@@ -18450,11 +18581,9 @@ const app = createApp({
                 try {
                     previousSaved = await saveCurrentStoryBranchState(switchEpoch);
                 } catch (previousError) {
-                    // 旧卡的分支/角色库写入失败不该把用户锁在旧卡里：提示后照常切走，
-                    // 库里保留上一次成功保存的状态。
-                    console.warn('[切卡] 旧卡状态保存异常，继续切换:', previousError);
-                    showToast('旧卡本次状态未写入，已继续切换', 'warning', 4000);
-                    previousSaved = true;
+                    console.warn('[切卡] 旧卡状态保存失败，取消切换:', previousError);
+                    if (isLatestSwitch()) showToast('旧卡状态未保存，已取消切换，请重试', 'error', 5000);
+                    return;
                 }
                 if (!previousSaved) return;
             }
@@ -18462,7 +18591,9 @@ const app = createApp({
                 try {
                     await window.RPHubStorage.saveCharacterLibrary(characters.value.filter(card => card.uuid !== char.uuid));
                 } catch (barrierError) {
-                    console.warn('[切卡] 角色库补写失败，继续切换:', barrierError);
+                    console.warn('[切卡] 角色库补写失败:', barrierError);
+                    showToast('角色库未保存，已取消切换，请重试', 'error');
+                    return;
                 }
             }
             if (!isLatestSwitch()) return;

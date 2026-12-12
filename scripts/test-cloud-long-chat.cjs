@@ -95,7 +95,7 @@ function prepare(count, bytes) {
             }
             window.__cloudTest = RPHubCloudBackup.useCloudBackup({
                 saveAll: async () => ({ ok: true }), decode: value => value, toast() {},
-                transfer: { start() {}, progress(value) { window.__progress = value; }, finish() {},
+                transfer: { start() {}, confirmRestore(message) { window.__notice = message; return true; }, progress(value) { window.__progress = value; }, finish() {},
                     fail(error) { window.__failure = error.message; } }
             });
         });
@@ -139,6 +139,7 @@ function prepare(count, bytes) {
         prepare(516, 256 * 1024);
         assert.ok(chatPiece.size > 128 * MB);
         await start('balanced');
+        assert.match(await page.evaluate(() => window.__notice), /记忆将重置/);
         assert.equal(await page.evaluate(() => window.__failure), '', 'A valid chat over 128 MiB must restore in balanced mode');
         const result = await page.evaluate(async scope => {
             const chat = await RPHubStorage.getScopedStoredValue('chat', scope);

@@ -296,17 +296,21 @@
             for (const card of local) yield incoming.has(card.uuid) ? await download(incoming.get(card.uuid)) : await readCharacter(card);
             for (const item of added) yield await download(item);
         };
+        let changedChats = 0, removedChats = 0;
         const records = async function* () {
             yield { key: 'rp_hub_characters', value: cards() };
             for (const entry of entries) {
                 const previous = await getScopedStoredValue(entry.name, entry.id);
                 if (previous !== undefined && await sha256(await encode(previous)) === entry.hash) { finish(entry); continue; }
                 yield { key: scopedStorageKeyFor(entry.name, entry.id), value: await download(entry) };
-                if (entry.name === 'chat') yield { key: scopedStorageKeyFor('classic_memories', entry.id), value: [] };
+                if (entry.name === 'chat') {
+                    if (previous !== undefined || (await storage().readMemoryState(entry.id)).list?.length) changedChats++;
+                    yield { key: scopedStorageKeyFor('classic_memories', entry.id), value: [] };
+                }
             }
             for (const entry of removed) {
                 yield { key: scopedStorageKeyFor(entry.name, entry.id), value: entry.name === 'chat' ? [] : null };
-                if (entry.name === 'chat') yield deletedMemory(entry.id);
+                if (entry.name === 'chat') { removedChats++; yield deletedMemory(entry.id); }
             }
         };
         const session = await window.RPStreamImport.stageEntries(records(), {
@@ -314,6 +318,10 @@
         });
         await window.RPStreamImport.apply(session, {
             beforeApply: async () => {
+                if (replaced.length || changedChats || removedChats) {
+                    const message = `替换 ${replaced.length} 张卡，更新 ${changedChats} 份已有对话或记忆，移除 ${removedChats} 份仅本机有的对话。上述对话的记忆将重置，相同聊天保留记忆。取消可先导出本机快照。`;
+                    if (!await options.confirmRestore?.(message)) throw Object.assign(new Error('已取消云恢复'), { name: 'AbortError', cancelledByUser: true });
+                }
                 const saved = await options.saveAll();
                 if (saved?.ok === false) throw saved.error || new Error('保存当前数据失败');
             }, restoreValue: options.decode,
@@ -387,7 +395,15 @@
                 toast('备份里的角色卡、聊天和分支本机都有且完全相同，无需恢复', 'info');
                 return;
             }
-            await applyBackup(plan, setProgress, { saveAll, decode });
+            try {
+                await applyBackup(plan, setProgress, { saveAll, decode, confirmRestore: transfer?.confirmRestore });
+            } catch (error) {
+                if (!error.cancelledByUser || error.recoveryRequired) throw error;
+                cloudBackup.mode = '';
+                toast('已取消云恢复，未应用云端数据', 'info');
+                transfer?.offerSnapshot?.();
+                return;
+            }
             const counts = [`新增 ${plan.added.length} 个`, `替换 ${plan.replaced.length} 个`, `跳过 ${plan.skipped.length} 个`]
                 .filter(text => !text.includes(' 0 个'));
             setProgress({ label: '恢复完成，正在刷新页面', percent: 100, detail: counts.join('，') });

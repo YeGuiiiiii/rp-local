@@ -1,0 +1,31 @@
+RP-local-2.9.227.apk 8865157 fea9c5463464dff14e9ded91d059fa5529d3dd8038abdbdbb7710be0ae697306
+package: name='com.rphub.local2' versionCode='540' versionName='2.9.226' platformBuildVersionName='13'
+['Verified using v1 scheme (JAR signing): true', 'Verified using v2 scheme (APK Signature Scheme v2): true', 'Verified using v3 scheme (APK Signature Scheme v3): true']
+package: name='com.rphub.local2' versionCode='542' versionName='2.9.227' platformBuildVersionName='13'
+['Verified using v1 scheme (JAR signing): true', 'Verified using v2 scheme (APK Signature Scheme v2): true', 'Verified using v3 scheme (APK Signature Scheme v3): true']
+same certificate 5c60d5df0a803e825a7dab9477942c23415d7daea14854d94e4de8bc8c24b57b
+zipalign OK
+review []
+delta ['AndroidManifest.xml', 'assets/local-site/assets/js/main-render.js', 'assets/local-site/assets/js/stream-import-ui.js', 'assets/local-site/assets/js/stream-import-worker.js', 'assets/local-site/assets/js/stream-import.js', 'assets/local-site/index.html']
+matched web files 198
+PASS cancel
+PASS quota
+PASS restart-before-commit
+PASS restart-after-commit
+PASS moments
+PASS redacted-restore
+PASS image-browser
+PASS image-local-files
+PASS image-save-failure
+PASS long-press
+PASS delete-failure
+
+PASS: bounded chat records, exact history/export, stale rejection, rollback and chunk cleanup
+
+{"floors":13000,"calls":6,"chars":12318,"firstBatchMs":452,"heapDelta":25177466,"status":"running"}
+
+Streaming import, rollback, recovery, navigation and responsive checks passed.
+
+Streaming JSON preserves Unicode, cards, binary and progress; bounded writes and disk failure pass.
+
+Android device not tested; local build only.
