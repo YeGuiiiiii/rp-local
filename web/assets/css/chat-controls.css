@@ -1,0 +1,44 @@
+.cb-root,.cf-mask,.cf-nav,.ct-settings {color:var(--c-text);font-size:14px;--ct-accent:rgb(var(--primary-700));--ct-wash:rgb(var(--primary-600) / .12)}
+.cb-root {position:absolute;z-index:34;width:44px;height:44px;transition:left .19s ease,top .19s ease,opacity .24s,transform .24s;touch-action:none;user-select:none}
+.cb-root.cb-drag{transition:none}.cb-dim:not(:focus-visible){opacity:.54;transform:translateX(12px)}.cb-dim.cb-left{transform:translateX(-12px)}
+.cb-handle,.cb-menu,.cf-nav,.cf-sheet{background:var(--c-surface);border:1px solid var(--c-border);box-shadow:0 5px 24px rgb(0 0 0 / .14)}
+.cb-root .cb-handle{width:44px;height:44px;display:grid;place-items:center;border-radius:50%;color:var(--ct-accent);background:var(--c-surface);touch-action:none}
+.cb-handle svg{pointer-events:none}.cb-menu{position:absolute;right:50px;bottom:0;border-radius:16px;padding:5px;width:128px}.cb-left .cb-menu{left:50px;right:auto}.cb-menu.cb-below{bottom:auto;top:0}
+.cb-menu button,.cf-sheet button,.cf-nav button,.ct-settings button{color:inherit;border-radius:10px;min-height:36px;padding:5px 9px;font-size:13px;line-height:1.4}
+.cb-menu button{display:flex;gap:10px;align-items:center;width:100%;min-height:42px}.cb-menu svg,.ct-preview svg{width:18px;height:18px;stroke:currentColor;stroke-width:1.8;fill:none;stroke-linecap:round;stroke-linejoin:round;color:var(--ct-accent)}
+.cb-menu button:active,.cf-sheet button[aria-pressed=true],.cf-result:active,.ct-moving,.ct-settings button:active{background:var(--ct-wash);color:var(--ct-accent)}
+.cf-mask{position:absolute;inset:0;display:flex;justify-content:center;align-items:flex-start;padding:clamp(8px,7vh,64px) 10px 12px;z-index:45;background:rgb(0 0 0 / .22)}
+.cf-sheet{width:min(100%,480px);border-radius:20px;max-height:100%;display:flex;flex-direction:column;gap:8px;padding:12px 14px;overflow:auto}
+.cf-sheet .cf-input{width:100%;font-size:16px;padding:10px 12px;border-radius:12px;background:var(--c-raised);color:inherit;border:1px solid var(--c-border);outline-color:var(--ct-accent)}
+.cf-list{overflow:auto;overscroll-behavior:contain}.cf-list .cf-result{display:block;width:100%;padding:10px 6px;text-align:left;border-top:1px solid var(--c-border);line-height:1.6;overflow-wrap:anywhere}
+.cf-sheet small,.ct-settings small{display:block;color:var(--c-text-2);font-size:12px;font-weight:400}.cf-sheet mark{color:inherit;background:rgb(var(--primary-600) / .24);border-radius:3px;font-weight:700}
+.cf-nav{position:absolute;top:54px;left:50%;transform:translateX(-50%);display:flex;justify-content:space-around;border-radius:16px;width:min(94%,370px);z-index:36;padding:3px}.cf-nav button{white-space:nowrap}.cf-nav .cf-bottom{color:var(--ct-accent);font-weight:600}
+.cf-highlight{background:rgb(var(--primary-600) / .12);outline:2px solid rgb(var(--primary-600) / .55);outline-offset:-2px;border-radius:14px}
+.ct-settings{display:grid;gap:10px;min-width:0}.ct-settings summary{padding:12px 4px;cursor:pointer;font-weight:600}.ct-settings details{border-top:1px solid var(--c-border);min-width:0}.ct-settings .ct-row,.ct-line,.ct-preview{display:flex;align-items:center;gap:3px}.ct-line>:last-child,.ct-preview span{margin-left:auto}.ct-row{min-height:44px;border-bottom:1px solid var(--c-border);border-radius:7px;font-size:13px}.ct-row>span{flex:1;min-width:0}.ct-row button{padding:5px;min-width:30px}.ct-settings button:disabled{opacity:.3}.ct-settings button:last-child,.ct-preview span{color:var(--ct-accent);font-weight:600}.ct-settings .ct-grip{touch-action:none;user-select:none;cursor:grab;font-size:20px}.ct-preview{background:var(--c-raised);padding:10px 8px;border-radius:12px;gap:clamp(4px,2vw,12px);margin-bottom:8px}.ct-preview span{font-size:12px;white-space:nowrap}
+/* 236: keep the sticky header inside the scrollport, not below its padding. */
+:root .app-main .management-view.settings-view {padding-top:0!important}
+:root .app-main .settings-view > .settings-page-header {margin-top:0;padding-block:5px}
+:root .app-main .settings-view > .settings-page-header.has-chat-return {top:0;background:var(--shell-bg,var(--c-surface))!important}
+/* Only the seven configurable buttons are siblings of type button. The send/stop slot counts as one more. */
+:root .chat-view-root .island-toolbar {gap:2px;justify-content:flex-end;flex-wrap:nowrap}
+:root .chat-view-root .island-toolbar .ct-actions {display:contents}
+:root .chat-view-root .island-toolbar .ct-fixed {display:flex;align-items:center;flex:none;margin:0}
+:root .chat-view-root .island-toolbar .ct-actions > button.island-button,
+:root .chat-view-root .island-toolbar .ct-fixed > .island-send {width:min(38px,calc(12.5vw - 9px));min-width:0;flex:0 0 auto;margin:0;padding-inline:0;box-sizing:border-box}
+.ct-settings .ct-preview {justify-content:flex-end;gap:clamp(2px,1.5vw,9px)}
+.ct-settings .ct-preview > span {margin-left:0;flex:none}
+:root .chat-view-root .island-toolbar .ct-actions > button.island-button:nth-of-type(1):nth-last-of-type(1),
+.ct-settings .ct-preview > svg:nth-of-type(1):nth-last-of-type(1),
+:root .chat-view-root .island-toolbar .ct-actions > button.island-button:nth-of-type(2):nth-last-of-type(1),
+.ct-settings .ct-preview > svg:nth-of-type(2):nth-last-of-type(1),
+:root .chat-view-root .island-toolbar .ct-actions > button.island-button:nth-of-type(2):nth-last-of-type(2),
+.ct-settings .ct-preview > svg:nth-of-type(2):nth-last-of-type(2),
+:root .chat-view-root .island-toolbar .ct-actions > button.island-button:nth-of-type(3):nth-last-of-type(2),
+.ct-settings .ct-preview > svg:nth-of-type(3):nth-last-of-type(2),
+:root .chat-view-root .island-toolbar .ct-actions > button.island-button:nth-of-type(3):nth-last-of-type(3),
+.ct-settings .ct-preview > svg:nth-of-type(3):nth-last-of-type(3),
+:root .chat-view-root .island-toolbar .ct-actions > button.island-button:nth-of-type(4):nth-last-of-type(3),
+.ct-settings .ct-preview > svg:nth-of-type(4):nth-last-of-type(3),
+:root .chat-view-root .island-toolbar .ct-actions > button.island-button:nth-of-type(4):nth-last-of-type(4),
+.ct-settings .ct-preview > svg:nth-of-type(4):nth-last-of-type(4) {margin-right:auto}
+@media(prefers-reduced-motion:reduce){.cb-root{transition:none}}

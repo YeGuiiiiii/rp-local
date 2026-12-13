@@ -1,5 +1,5 @@
 <!-- Generated from the user-provided RP-Hub 2.8.118 APK by scripts/prepare-classic.cjs. Shared data and local dialogs are retained. -->
-<app-navigation :current-view="currentView" :open="isNavigationOpen" :character-name="currentCharacter?.name || ''" :memory-processing="isActiveBatchExtracting" :ui-template-running="uiTemplateUpdateStatus.state === 'running'" :user="user" @update:current-view="navigateWorkspace($event)" @close="closeNavigation"></app-navigation>
+<app-navigation :nav-art="isNavigationOpen && currentCharacter?.avatar ? currentCharacterAvatar : ''" :nav-id="currentCharacter?.uuid || ''" :current-view="currentView" :open="isNavigationOpen" :character-name="currentCharacter?.name || ''" :memory-processing="isActiveBatchExtracting" :ui-template-running="uiTemplateUpdateStatus.state === 'running'" :user="user" @update:current-view="navigateWorkspace($event)" @close="closeNavigation"></app-navigation>
         <component is="style" v-if="settings.fontSize">
             .markdown-body :not(h1):not(h2):not(h3):not(h4):not(h5):not(h6):not(small):not(sub):not(sup):not(code):not(.memory-cite) {
             font-size: inherit !important;
@@ -110,7 +110,29 @@
                 </transition>
 
                 <!-- Chat Header -->
-                <button v-if="!chatAtBottom && (isInputBarHidden || isAnyMessageEditing)" type="button"
+                <div v-if="settings.chatBallEnabled && !chatFind.mode" class="cb-root" :class="{'cb-left':chatBall.left,'cb-drag':chatBall.dragging,'cb-dim':chatBall.dim && !chatBall.expanded}" :style="{left:chatBall.x+'px',top:chatBall.y+'px'}" @keydown.esc="chatBall.close">
+  <button type="button" class="cb-handle" aria-label="聊天工具" :aria-expanded="chatBall.expanded" @pointerdown="chatBall.down" @pointermove="chatBall.move" @pointerup="chatBall.up" @pointercancel="chatBall.up" @lostpointercapture="chatBall.up" @click.stop="chatBall.toggle">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path v-if="chatBall.expanded" d="M6 6l12 12M18 6L6 18"/><g v-else><circle cx="12" cy="12" r="3"/><path d="M3 12a9 9 0 0 1 9-9m9 9a9 9 0 0 1-9 9M5 18h.1M19 6h.1"/></g></svg>
+  </button>
+  <div v-if="chatBall.expanded" class="cb-menu" :class="{'cb-below':chatBall.below}">
+    <button type="button" @click.stop="chatBall.close();jumpChatToBottom()"><svg viewBox="0 0 24 24"><path d="M12 3v13m-6-6 6 6 6-6M5 21h14"/></svg>回到底部</button>
+    <button type="button" @click.stop="chatBall.close();chatFind.open()"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>搜索聊天</button>
+  </div>
+</div>
+<div v-if="chatFind.mode==='list'" class="cf-mask" @click.self="chatFind.close" @keydown.esc.stop="chatFind.close">
+  <section class="cf-sheet" role="dialog" aria-label="搜索聊天">
+    <div class="ct-line"><strong>搜索聊天</strong><button type="button" @click="chatFind.close">关闭</button></div>
+    <input type="search" class="cf-input" v-model="chatFind.query" maxlength="120" placeholder="搜索当前分支的聊天正文" aria-label="搜索内容" @keydown.enter.prevent.stop="!$event.isComposing && chatFind.locate(0)">
+    <div class="ct-line"><button v-for="(label,key) in {all:'全部',user:'用户',assistant:'AI'}" type="button" :key="key" :aria-pressed="chatFind.role===key" @click="chatFind.role=key">{{label}}</button><small aria-live="polite">{{chatFind.busy?'搜索中…':chatFind.query.trim()?chatFind.hits.length+' 条':'从新到旧'}}</small></div>
+    <div class="cf-list" :key="chatFind.query+chatFind.role">
+      <p v-if="!chatFind.busy && chatFind.query.trim() && !chatFind.hits.length">没有找到匹配的消息</p>
+      <button class="cf-result" type="button" v-for="(h,i) in chatFind.hits.slice(0,chatFind.limit)" :key="h.index" @click="chatFind.locate(i)"><small>{{h.who}} · 第 {{h.index+1}} 楼</small>{{h.before}}<mark>{{h.word}}</mark>{{h.after}}</button>
+      <button type="button" v-if="chatFind.limit<chatFind.hits.length" @click="chatFind.limit+=30">更多结果</button>
+    </div>
+  </section>
+</div>
+<div v-if="chatFind.mode==='reader'" class="cf-nav"><button type="button" @click="chatFind.open">结果 {{chatFind.pos+1}}/{{chatFind.hits.length}}</button><button type="button" aria-label="上一个" @click="chatFind.locate(chatFind.pos-1)">↑</button><button type="button" aria-label="下一个" @click="chatFind.locate(chatFind.pos+1)">↓</button><button class="cf-bottom" type="button" @click="chatFind.close">回到底部</button></div>
+<button v-if="!settings.chatBallEnabled && !chatAtBottom && (isInputBarHidden || isAnyMessageEditing)" type="button"
                     @click="jumpChatToBottom()" class="chat-jump-bottom chat-jump-bottom--pinned"
                     aria-label="回到最新一条">
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -442,7 +464,7 @@
 
                 <!-- Input Area (Floating Island) -->
                 <div v-show="!isInputBarHidden &amp;&amp; !isAnyMessageEditing" class="input-area-mobile absolute bottom-0 left-0 right-0 w-full p-2 md:p-3 z-30 pointer-events-none flex justify-center flex-shrink-0">
-                    <button v-if="!chatAtBottom" type="button" @click="jumpChatToBottom()"
+                    <button v-if="!settings.chatBallEnabled && !chatAtBottom" type="button" @click="jumpChatToBottom()"
                         class="chat-jump-bottom pointer-events-auto" aria-label="回到最新一条">
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
@@ -581,43 +603,41 @@
                         </transition>
                         <textarea v-model="userInput" @input="autoResizeInput" @focus="handleChatInputFocus" @blur="handleChatInputBlur" enterkeyhint="enter" @keydown="handleChatInputEnter" :placeholder="'输入消息...'" class="island-input chat-input-scrollbar" rows="1" ref="inputBox"></textarea>
                         <div class="island-toolbar">
-                            <div class="flex items-center gap-0.5">
-                                <!-- Send Image Button -->
-                                <button type="button" @click="requestChatImageSelection($refs.chatImageInput)" :disabled="isConversationBusy" class="island-button" :title="`发送图片（${pendingChatImages.length + pendingChatImageReadCount}/3）`">
+<div class="ct-actions"><input ref="chatImageInput" type="file" accept="image/*" multiple="" class="hidden" @change="handleChatImageSelection">
+<template v-for="id in chatTools.order" :key="id">
+<button v-if="id==='image'" data-tool="image" type="button" @click="requestChatImageSelection($refs.chatImageInput)" :disabled="isConversationBusy" class="island-button" :title="`发送图片（${pendingChatImages.length + pendingChatImageReadCount}/3）`">
                                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.375 12.739l-7.693 7.693a4.5 4.5 0 01-6.364-6.364l10.94-10.94a3 3 0 114.243 4.243L8.552 18.32a1.5 1.5 0 01-2.121-2.121l7.693-7.693">
                                         </path>
                                     </svg>
                                 </button>
-                                <input ref="chatImageInput" type="file" accept="image/*" multiple="" class="hidden" @change="handleChatImageSelection">
-                                <!-- Auto Image Button -->
-                                <button @click="toggleAutoImageGen" class="island-button" :class="{ 'is-active': isAutoImageGenEnabled }" :aria-pressed="isAutoImageGenEnabled" title="自动生图开关">
+<button v-if="id==='auto'" data-tool="auto" @click="toggleAutoImageGen" class="island-button" :class="{ 'is-active': isAutoImageGenEnabled }" :aria-pressed="isAutoImageGenEnabled" title="自动生图开关">
                                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z">
                                         </path>
                                     </svg>
                                 </button>
-                                <!-- Context Viewer Button -->
-                                <button @click="showContextViewerModal = true" class="island-button" title="上下文查看器">
+<button v-if="id==='context'" data-tool="context" @click="showContextViewerModal = true" class="island-button" title="上下文查看器">
                                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z">
                                         </path>
                                     </svg>
                                 </button>
-                                <button @click="openStoryBranchModal" class="island-button" :title="'剧情分支：' + (currentStoryBranch?.name || '主线')">
+<button v-if="id==='branch'" data-tool="branch" @click="openStoryBranchModal" class="island-button" :title="'剧情分支：' + (currentStoryBranch?.name || '主线')">
                                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <use href="#icon-story-branch"></use>
                                     </svg>
                                 </button>
-                            </div>
-                            <div class="flex items-center gap-1.5">
-                                <button @click.stop="showChatModelSelector = !showChatModelSelector" class="island-button" :class="{ 'is-active': showChatModelSelector }" title="快捷面板" aria-label="快捷面板" aria-controls="chat-quick-panel" :aria-expanded="showChatModelSelector">
+<button v-if="id==='enter'" data-tool="enter" type="button" id="sf-enter-toggle" class="island-button" :class="{'is-active':rphubEnterNewline}" :aria-pressed="rphubEnterNewline" :title="rphubEnterNewline?'当前：Enter 换行（点击改为 Enter 发送）':'当前：Enter 发送（点击改为 Enter 换行）'" @click="toggleRphubEnterNewline"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 10l-5 5 5 5M4 15h11a4 4 0 004-4V4"/></svg></button>
+<button v-if="id==='moments'" data-tool="moments" type="button" id="sf-moments-trigger" class="island-button" title="名场面手记" @click="chatTools.moments"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M19 21l-7-5-7 5V5a2 2 0 012-2h10a2 2 0 012 2z"/></svg></button>
+<button v-if="id==='quick'" data-tool="quick" @click.stop="showChatModelSelector = !showChatModelSelector" class="island-button" :class="{ 'is-active': showChatModelSelector }" title="快捷面板" aria-label="快捷面板" aria-controls="chat-quick-panel" :aria-expanded="showChatModelSelector">
                                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h5m4 0h7M9 4v4M4 12h10m4 0h2m-6-2v4M4 18h3m4 0h9m-13-2v4">
                                         </path>
                                     </svg>
                                 </button>
-                                <button v-if="!isConversationBusy" @click="sendMessage" :disabled="(!userInput.trim() &amp;&amp; pendingChatImages.length === 0 &amp;&amp; !pendingCardInteraction) || pendingChatImageReadCount > 0" class="island-send" title="发送">
+</template></div><div class="ct-fixed">
+<button v-if="!isConversationBusy" @click="sendMessage" :disabled="(!userInput.trim() &amp;&amp; pendingChatImages.length === 0 &amp;&amp; !pendingCardInteraction) || pendingChatImageReadCount > 0" class="island-send" title="发送">
                                     <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.268 21a2 2 0 0 0 3.464 0"></path>
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"></path>
@@ -802,6 +822,11 @@
                         <h3 class="font-bold text-gray-800">补丁清单</h3>
                         <span class="text-[11px] font-bold text-primary-600 bg-primary-50 border border-primary-100 rounded-full px-2 py-1">动态注入</span>
                     </div>
+                    <section class="rpl-credits text-sm text-gray-700 mb-4" aria-label="项目来源与维护">
+                        <p>原作　<a class="underline" href="https://github.com/STA1N156/RP-Hub">RP-Hub</a> · STA1N156</p>
+                        <p>本地版共同维护　<strong>红花玲</strong> 与 <strong>⚡️</strong></p>
+                        <p class="text-xs text-gray-600 mt-2">RP Local 是基于 Roleplay Hub 及其增强版修改的非官方本地版，增加了离线资源、备份恢复和界面定制。源码沿用 CC BY-NC 4.0 许可。</p>
+                    </section>
                     <ol class="space-y-2 text-sm text-gray-600 list-decimal list-inside">
                         <li>页面与补丁随安装包内置，按 RP-Hub 2.8.118 对照维护。</li>
                         <li>入场页：应用就绪前显示加载页，超时提供重新加载。</li>
@@ -1717,7 +1742,30 @@
                         </div>
 
                         <div class="settings-card__body space-y-6">
-                            <!-- Settings Toggles Grid -->
+                            <section class="ct-settings" v-if="showSection('appearance')"><strong>聊天界面</strong>
+<label class="settings-toggle-row group"><span>聊天悬浮球<small>拖动贴边 · 搜索聊天与回到底部</small></span><span class="relative inline-flex flex-none"><input type="checkbox" class="settings-toggle-input sr-only" v-model="settings.chatBallEnabled"><span class="settings-toggle"></span></span></label>
+<details><summary>输入栏自定义 · {{chatTools.order.length}} / 7</summary>
+<div class="ct-preview" aria-label="工具栏预览"><svg v-for="id in chatTools.order" :key="id" viewBox="0 0 24 24"><title>{{chatTools.labels[id]}}</title><g v-if="id==='image'">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.375 12.739l-7.693 7.693a4.5 4.5 0 01-6.364-6.364l10.94-10.94a3 3 0 114.243 4.243L8.552 18.32a1.5 1.5 0 01-2.121-2.121l7.693-7.693">
+                                        </path>
+                                    </g><g v-if="id==='auto'">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z">
+                                        </path>
+                                    </g><g v-if="id==='context'">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z">
+                                        </path>
+                                    </g><g v-if="id==='branch'">
+                                        <use href="#icon-story-branch"></use>
+                                    </g><g v-if="id==='enter'"><path d="M9 10l-5 5 5 5M4 15h11a4 4 0 004-4V4"/></g><g v-if="id==='moments'"><path d="M19 21l-7-5-7 5V5a2 2 0 012-2h10a2 2 0 012 2z"/></g><g v-if="id==='quick'">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h5m4 0h7M9 4v4M4 12h10m4 0h2m-6-2v4M4 18h3m4 0h9m-13-2v4">
+                                        </path>
+                                    </g></svg><span>发送</span></div>
+<div class="ct-line"><strong>已显示</strong><button type="button" @click="chatTools.reset">恢复默认</button></div>
+<small>长按左侧手柄拖动排序，或点击箭头。移除只隐藏入口。</small>
+<div @pointermove="chatTools.slide" @pointercancel="chatTools.stop" @pointerup="chatTools.stop" @lostpointercapture="chatTools.stop"><div v-for="(id,i) in chatTools.order" :key="id" class="ct-row" :data-item="id"><button class="ct-grip" type="button" aria-label="拖动排序" @pointerdown="chatTools.start($event,i)" @contextmenu.prevent>⠿</button><span>{{chatTools.labels[id]}}</span><button type="button" :disabled="!i" aria-label="上移" @click="chatTools.move(i,i-1)">↑</button><button type="button" :disabled="i===chatTools.order.length-1" aria-label="下移" @click="chatTools.move(i,i+1)">↓</button><button type="button" @click="chatTools.hide(id)">移除</button></div></div>
+<div v-if="chatTools.hidden.length"><strong>未显示</strong><div v-for="id in chatTools.hidden" :key="id" class="ct-row"><span>{{chatTools.labels[id]}}</span><button type="button" @click="chatTools.add(id)">＋ 添加</button></div></div>
+</details></section>
+<!-- Settings Toggles Grid -->
                             <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
                                 <label v-if="showSection('appearance')" class="settings-toggle-row group">
                                     <span class="text-sm font-medium text-gray-600 group-hover:text-gray-900 transition-colors">使用封面背景</span>
@@ -3202,7 +3250,30 @@
                     <!-- Advanced Settings -->
                     <div class="settings-card" v-if="settingsSection==='reading'">
                         <div class="settings-card__body space-y-6">
-                            <!-- Settings Toggles Grid -->
+                            <section class="ct-settings" ><strong>聊天界面</strong>
+<label class="settings-toggle-row group"><span>聊天悬浮球<small>拖动贴边 · 搜索聊天与回到底部</small></span><span class="relative inline-flex flex-none"><input type="checkbox" class="settings-toggle-input sr-only" v-model="settings.chatBallEnabled"><span class="settings-toggle"></span></span></label>
+<details><summary>输入栏自定义 · {{chatTools.order.length}} / 7</summary>
+<div class="ct-preview" aria-label="工具栏预览"><svg v-for="id in chatTools.order" :key="id" viewBox="0 0 24 24"><title>{{chatTools.labels[id]}}</title><g v-if="id==='image'">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.375 12.739l-7.693 7.693a4.5 4.5 0 01-6.364-6.364l10.94-10.94a3 3 0 114.243 4.243L8.552 18.32a1.5 1.5 0 01-2.121-2.121l7.693-7.693">
+                                        </path>
+                                    </g><g v-if="id==='auto'">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z">
+                                        </path>
+                                    </g><g v-if="id==='context'">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z">
+                                        </path>
+                                    </g><g v-if="id==='branch'">
+                                        <use href="#icon-story-branch"></use>
+                                    </g><g v-if="id==='enter'"><path d="M9 10l-5 5 5 5M4 15h11a4 4 0 004-4V4"/></g><g v-if="id==='moments'"><path d="M19 21l-7-5-7 5V5a2 2 0 012-2h10a2 2 0 012 2z"/></g><g v-if="id==='quick'">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h5m4 0h7M9 4v4M4 12h10m4 0h2m-6-2v4M4 18h3m4 0h9m-13-2v4">
+                                        </path>
+                                    </g></svg><span>发送</span></div>
+<div class="ct-line"><strong>已显示</strong><button type="button" @click="chatTools.reset">恢复默认</button></div>
+<small>长按左侧手柄拖动排序，或点击箭头。移除只隐藏入口。</small>
+<div @pointermove="chatTools.slide" @pointercancel="chatTools.stop" @pointerup="chatTools.stop" @lostpointercapture="chatTools.stop"><div v-for="(id,i) in chatTools.order" :key="id" class="ct-row" :data-item="id"><button class="ct-grip" type="button" aria-label="拖动排序" @pointerdown="chatTools.start($event,i)" @contextmenu.prevent>⠿</button><span>{{chatTools.labels[id]}}</span><button type="button" :disabled="!i" aria-label="上移" @click="chatTools.move(i,i-1)">↑</button><button type="button" :disabled="i===chatTools.order.length-1" aria-label="下移" @click="chatTools.move(i,i+1)">↓</button><button type="button" @click="chatTools.hide(id)">移除</button></div></div>
+<div v-if="chatTools.hidden.length"><strong>未显示</strong><div v-for="id in chatTools.hidden" :key="id" class="ct-row"><span>{{chatTools.labels[id]}}</span><button type="button" @click="chatTools.add(id)">＋ 添加</button></div></div>
+</details></section>
+<!-- Settings Toggles Grid -->
                             <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
                                 <label class="settings-toggle-row group">
                                     <span class="text-sm font-medium text-gray-600 group-hover:text-gray-900 transition-colors">使用封面背景</span>

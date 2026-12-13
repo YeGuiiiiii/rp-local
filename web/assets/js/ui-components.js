@@ -288,6 +288,8 @@
 
     const AppNavigation = {
         props: {
+            navArt: { type: String, default: '' },
+            navId: { type: String, default: '' },
             currentView: { type: String, required: true },
             open: Boolean,
             memoryProcessing: Boolean,
@@ -306,6 +308,21 @@
             const panel = ref(null);
             const position = ref({});
             const centered = ref(false);
+            const localBrand = ref(false);
+            const artReady = ref(false), artKey = ref(0);
+            const artSource = Vue.computed(() => localBrand.value && props.open ? props.navArt : '');
+            Vue.watch([artSource, () => props.navId], () => { artReady.value = false; artKey.value++; }, {flush:'sync'});
+            const artResult = event => {
+                if (event.target.dataset.generation === String(artKey.value)) artReady.value = event.type === 'load' && event.target.naturalWidth > 0;
+            };
+            const syncBrand = () => { localBrand.value = document.documentElement.dataset.uiPack === 'classic' && !window.RPLVisual.original; };
+            syncBrand();
+            window.addEventListener('rpl-visual-change', syncBrand);
+            window.addEventListener('rp-ui-theme-change', syncBrand);
+            Vue.onBeforeUnmount(() => {
+                window.removeEventListener('rpl-visual-change', syncBrand);
+                window.removeEventListener('rp-ui-theme-change', syncBrand);
+            });
             let returnFocus = null;
             const sections = [
                 { label: '常用', items: [...primaryItems, { view: 'settings', label: '设置' }] },
@@ -378,19 +395,27 @@
                     first?.focus();
                 }
             };
-            return { panel, position, centered, sections, footerOrder, selectView, restoreFocus, trapFocus, isDark, toggleTheme };
+            return { panel, position, centered, localBrand, artReady, artKey, artSource, artResult, sections, footerOrder, selectView, restoreFocus, trapFocus, isDark, toggleTheme };
         },
         template: `
             <div class="app-navigation-layer" :class="{ 'is-open': open, 'app-navigation-layer--centered': centered }"
                 :aria-hidden="open ? null : 'true'"
                 @click.self="open && $emit('close')"
                 @keydown.esc.stop.prevent="open && $emit('close')" @keydown="open && trapFocus">
-                <section ref="panel" id="app-navigation-panel" class="app-navigation-panel"
+                <section ref="panel" id="app-navigation-panel" class="app-navigation-panel" :class="{ 'rpl-ac':localBrand, 'has-art':artReady && artSource }"
                     :style="position" role="dialog" aria-modal="true" aria-label="应用导航" tabindex="-1">
+                    <div v-if="localBrand" class="rpl-art" aria-hidden="true">
+                        <img v-if="artSource" :key="artKey" :data-generation="artKey" :src="artSource" decoding="async" referrerpolicy="no-referrer" alt="" @load="artResult" @error="artResult">
+                        <svg v-if="!artReady" viewBox="0 0 88 88" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M14 65V24Q14 16 22 16H39A17 17 0 0 1 39 50H28L49 73H68Q75 73 75 65V47M26 36V27H39A6 6 0 0 1 39 39H26V72M68 12V38M56 25H80"/></svg>
+                    </div>
                     <header class="app-navigation-header">
                         <div class="app-logo app-navigation-brand">
-                            <span>RP <em>HUB</em></span>
-                            <span class="sidebar-watermark-seq pointer-events-none inline-flex items-baseline ml-2 font-bold tracking-[0.12em] whitespace-nowrap" style="font-size:11px;color:rgba(244,63,94,.75)" aria-hidden="true"></span>
+                            <svg class="rpl-mark" viewBox="0 0 88 88" fill="none" aria-hidden="true" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14 65V24Q14 16 22 16H39A17 17 0 0 1 39 50H28L49 73H68Q75 73 75 65V47"/>
+            <path d="M26 36V27H39A6 6 0 0 1 39 39H26V72"/>
+            <path stroke="none" fill="currentColor" d="M68 9Q69 23 82 25Q69 27 68 41Q66 27 54 25Q66 23 68 9Z"/>
+        </svg><span class="rpl-wordmark">RP <em>{{ localBrand ? 'Local' : 'HUB' }}</em><span v-if="localBrand && open" class="rpl-signature" aria-hidden="true">红花玲 · ⚡️</span><small v-if="localBrand" lang="en">Based on RP-Hub</small></span>
+                            <span v-if="!localBrand" class="sidebar-watermark-seq pointer-events-none inline-flex items-baseline ml-2 font-bold tracking-[0.12em] whitespace-nowrap" style="font-size:11px;color:rgba(244,63,94,.75)" aria-hidden="true"></span>
                         </div>
                         <button type="button" class="app-navigation-close" @click="$emit('close')" aria-label="关闭导航">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">

@@ -525,6 +525,8 @@ const app = createApp({
                 showPresetBatchMoveModal, showPresetGroupForm]) {
                 if (modal.value) { modal.value = false; return true; }
             }
+            if (currentView.value === 'chat' && chatFind.mode) { chatFind.close(); return true; }
+            if (currentView.value === 'chat' && chatBall.expanded) { chatBall.close(); return true; }
             if (currentView.value === 'album' && galleryPage.value?.back()) return true;
             if (resourceBatch.active) { resourceBatch.reset(); return true; }
             if (currentView.value === 'backup') {
@@ -1057,6 +1059,8 @@ const app = createApp({
             slot5Model: '',
             tokenUsageRetentionLimit: 1000,
             chatRenderMessageLimit: 100,
+            chatBallEnabled: true, chatBallSide: 'right', chatBallY: 0.68,
+            chatToolOrder: 'image,auto,context,branch,enter,moments,quick',
             uiTemplateKeepFloors: 3,
             // 两个滑块都容易被误拖：锁住后要改必须先解锁，和记忆设置同一套交互。
             renderLimitLocked: false,
@@ -1905,6 +1909,7 @@ const app = createApp({
             '</div>'
         );
         const CHAT_RENDER_BATCH_SIZE = 10;
+        const findIndex = ref(-1);
         const chatRenderLimit = ref(CHAT_RENDER_INITIAL_LIMIT);
         let isLoadingEarlierChatMessages = false;
         let isChatTopUnlockArmed = true;
@@ -12706,7 +12711,9 @@ const app = createApp({
 
         const displayedChatMessages = computed(() => {
             const history = chatHistory.value;
-            const startIndex = Math.max(0, history.length - chatRenderLimit.value);
+            const target = findIndex.value;
+            const startIndex = target < 0 ? Math.max(0, history.length - chatRenderLimit.value) : Math.max(0,target-8);
+            const endIndex = target < 0 ? history.length : Math.min(history.length,target+10);
             const uiTemplateRetention = getMobileUiTemplateRetention(history);
             // [rphub 2.9.053] 模板里原来对每条消息各做一次 chatHistory.slice(...).some(...)：
             //   渲染 100 条就要新建 100 个数组、拷几十万个引用，还把整份 chatHistory 拖进依赖。
@@ -12723,7 +12730,7 @@ const app = createApp({
                 hasSelfAfter[index] = selfSeen ? 1 : 0;
                 if (history[index]?.isSelf) selfSeen = true;
             }
-            const items = new Array(history.length - startIndex);
+            const items = new Array(Math.max(0,endIndex - startIndex));
             for (let offset = 0; offset < items.length; offset++) {
                 const index = startIndex + offset;
                 items[offset] = {
@@ -12811,6 +12818,7 @@ const app = createApp({
         };
 
         const handleChatScroll = () => {
+            if (findIndex.value >= 0) return;
             const container = chatContainer.value;
             if (!container) {
                 return;
@@ -13892,6 +13900,160 @@ const app = createApp({
             container.scrollTop = target;
         };
 
+                // Message tools share stable IDs across both shells. Layout never changes their enabled states.
+        const chatTools = (() => {
+            const labels = {image:'发送图片',auto:'自动生图',context:'上下文查看器',branch:'剧情分支',enter:'回车发送 / 换行',moments:'名场面手记',quick:'快捷面板'};
+            const all = Object.keys(labels);
+            const order = computed(() => {
+                const raw = settings.chatToolOrder;
+                if (typeof raw !== 'string') return all;
+                const ids = [...new Set(raw.split(',').filter(id => all.includes(id)))];
+                return raw && !ids.length ? all : ids;
+            });
+            const put = list => { settings.chatToolOrder = list.join(','); };
+            const move = (from,to) => {
+                if (from === to || from < 0 || to < 0 || to >= order.value.length) return;
+                const a = order.value.slice(); a.splice(to,0,a.splice(from,1)[0]); put(a);
+            };
+            let drag;
+            function stop() {
+                if (!drag) return;
+                clearTimeout(drag.timer); drag.row.classList.remove('ct-moving'); drag = null;
+            }
+            function start(e,i) {
+                if (!e.isPrimary || e.button !== 0) return;
+                stop(); const row = e.currentTarget.closest('.ct-row');
+                const host=row.parentElement;
+                host.setPointerCapture(e.pointerId);
+                drag = {id:e.pointerId, i, row, timer:setTimeout(() => { drag.active = true; row.classList.add('ct-moving'); },250)};
+            }
+            function slide(e) {
+                if (!drag?.active || drag.id !== e.pointerId) return;
+                const rows = [...drag.row.parentElement.querySelectorAll('.ct-row')];
+                const i = rows.findIndex(row => e.clientY <= row.getBoundingClientRect().bottom);
+                if (i >= 0 && i !== drag.i) { move(drag.i,i); drag.i=i; }
+            }
+            watch(order, ids => { if (!ids.includes('quick')) showChatModelSelector.value = false; });
+            Vue.onBeforeUnmount(stop);
+            return Vue.reactive({labels,order,hidden:computed(()=>all.filter(id=>!order.value.includes(id))),move,start,slide,stop,
+                reset:()=>put(all),hide:id=>put(order.value.filter(x=>x!==id)),add:id=>put([...order.value,id]),
+                moments:()=>document.dispatchEvent(new CustomEvent('rp-open-moments'))});
+        })();
+
+        const chatBall = (() => {
+            const b = Vue.reactive({x:0,y:0,expanded:false,dragging:false,dim:false,left:false,below:false});
+            let drag, timer, observer, frame, suppress = false;
+            function bounds() {
+                const root = chatContainer.value?.closest('.chat-view-root');
+                if (!root || !root.clientWidth) return null;
+                const r=root.getBoundingClientRect(), vv=window.visualViewport;
+                const input=root.querySelector('.input-area-mobile')?.getBoundingClientRect();
+                const bottom=Math.min(r.bottom, vv ? vv.offsetTop+vv.height : innerHeight, input?.height ? input.top : Infinity);
+                const top=Math.max(0,(vv?.offsetTop||0)-r.top)+60;
+                return {r,top,low:Math.max(top,bottom-r.top-52),right:Math.max(4,r.width-48)};
+            }
+            function place() {
+                if (!settings.chatBallEnabled || drag) return;
+                const box=bounds(); if (!box) return;
+                b.left=settings.chatBallSide==='left'; b.x=b.left?4:box.right;
+                b.y=box.top+Math.min(1,Math.max(0,Number(settings.chatBallY)||0))*(box.low-box.top);
+                b.below=b.y<(box.top+box.low)/2;
+            }
+            function resize() { cancelAnimationFrame(frame); frame=requestAnimationFrame(place); }
+            function idle() { clearTimeout(timer); b.dim=false; timer=setTimeout(()=>{ if (!drag && !b.expanded) b.dim=true; },2600); }
+            function close(){ b.expanded=false; idle(); }
+            function down(e){
+                if (!e.isPrimary || e.button!==0) return;
+                const box=bounds(); if (!box) return;
+                suppress=false; idle(); drag={box,id:e.pointerId,x:e.clientX,y:e.clientY,ox:b.x,oy:b.y};
+                e.currentTarget.setPointerCapture(e.pointerId);
+            }
+            function move(e){
+                if (!drag || drag.id!==e.pointerId) return;
+                const dx=e.clientX-drag.x,dy=e.clientY-drag.y,{right,top,low}=drag.box;
+                if (!b.dragging && Math.hypot(dx,dy)<6) return;
+                b.dragging=true; b.expanded=false;
+                b.x=Math.max(4,Math.min(right,drag.ox+dx)); b.y=Math.max(top,Math.min(low,drag.oy+dy));
+            }
+            function up(e){
+                if (!drag || drag.id!==e.pointerId) return;
+                const {top,low,right}=drag.box;
+                suppress=b.dragging;
+                if (b.dragging && e.type==='pointerup') {
+                    settings.chatBallSide=b.x<(right+4)/2?'left':'right';
+                    if (low>top) settings.chatBallY=+( (b.y-top)/(low-top) ).toFixed(4);
+                }
+                drag=null;b.dragging=false;place();idle();
+            }
+            function outside(e) { if (b.expanded && !e.target.closest?.('.cb-root')) close(); }
+            function attach(){
+                observer?.disconnect(); close(); drag=null;b.dragging=false;
+                if (currentView.value!=='chat' || !settings.chatBallEnabled) return;
+                const root=chatContainer.value?.closest('.chat-view-root');
+                if (root && window.ResizeObserver) {
+                    observer=new ResizeObserver(resize); observer.observe(root);
+                    const input=root.querySelector('.input-area-mobile'); if(input) observer.observe(input);
+                }
+                place();resize();
+            }
+            watch([currentView,chatContainer,()=>settings.chatBallEnabled,isInputBarHidden,isAnyMessageEditing],attach,{flush:'post'});
+            Vue.onMounted(()=>{ attach(); document.addEventListener('pointerdown',outside,true); window.addEventListener('resize',resize);window.visualViewport?.addEventListener('resize',resize); });
+            Vue.onBeforeUnmount(()=>{ observer?.disconnect();clearTimeout(timer);cancelAnimationFrame(frame);document.removeEventListener('pointerdown',outside,true);window.removeEventListener('resize',resize);window.visualViewport?.removeEventListener('resize',resize); });
+            return Object.assign(b,{down,move,up,close,toggle(e){if (!suppress || e.detail===0) {b.expanded=!b.expanded;idle();} suppress=false;}});
+        })();
+
+        // Search plain message bodies in cancellable slices. A jump renders only the local neighborhood.
+        const chatFind = (() => {
+            const f=Vue.reactive({mode:'',query:'',role:'all',hits:[],limit:30,pos:-1,busy:false});
+            let timer, epoch=0, flash;
+            function cancel(){++epoch;clearTimeout(timer);f.busy=false;}
+            function reset(){ cancel();f.mode='';f.query='';f.hits=[];f.role='all';f.pos=-1;findIndex.value=-1; }
+            function close(){const wasReading=findIndex.value>=0;reset();if (wasReading) jumpChatToBottom();}
+            function open(){
+                if (isAnyMessageEditing.value) return showToast('请先结束消息编辑','warning');
+                f.mode='list'; nextTick(()=>document.querySelector('.cf-input')?.focus());
+            }
+            function search(){
+                cancel();f.hits=[];f.limit=30;f.pos=-1;
+                const q=f.query.trim();if (!q || !f.mode) return;
+                const key=epoch,history=Vue.toRaw(chatHistory.value),results=[];
+                const pattern=new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'iu');
+                let i=history.length-1;f.busy=true;
+                function batch(){
+                    if(key!==epoch) return;
+                    const until=performance.now()+6;
+                    while(i>=0 && performance.now()<until){
+                        const index=i--,m=history[index];
+                        if (!m || !['user','assistant'].includes(m.role) || (f.role!=='all' && m.role!==f.role) || typeof m.content!=='string') continue;
+                        const text=String(parseCot(m.content).main||'').replace(/<(script|style|iframe)\b[^>]*>[\s\S]*?<\/\1>/gi,' ').replace(/<[^>]+>/g,' ').replace(/\s+/g,' ');
+                        const hit=pattern.exec(text);if(!hit)continue;
+                        const a=hit.index,b=a+hit[0].length;
+                        results.push({index,id:m.id,who:m.role==='user'?'用户':'AI',before:(a>24?'…':'')+text.slice(Math.max(0,a-24),a),word:hit[0],after:text.slice(b,b+42)+(b+42<text.length?'…':'')});
+                    }
+                    if(i>=0) timer=setTimeout(batch,0);else { f.hits=Vue.markRaw(results);f.busy=false; }
+                }
+                timer=setTimeout(batch,160);
+            }
+            async function locate(pos){
+                if(!f.hits.length || isAnyMessageEditing.value) return;
+                const n=f.hits.length;pos=(pos+n)%n;
+                const hit=f.hits[pos], m=chatHistory.value[hit.index];
+                if (!m || m.id!==hit.id) {open();search();return;}
+                document.activeElement?.blur();f.pos=pos;f.mode='reader';findIndex.value=hit.index;
+                await nextTick();requestAnimationFrame(()=>{
+                    if(findIndex.value!==hit.index) return;
+                    const box=chatContainer.value, el=box?.querySelector(`[data-chat-index="${hit.index}"]`);
+                    if(!el) return;
+                    box.scrollTop+=el.getBoundingClientRect().top-box.getBoundingClientRect().top-105;
+                    clearTimeout(flash);box.querySelector('.cf-highlight')?.classList.remove('cf-highlight');
+                    el.classList.add('cf-highlight','reveal-active');flash=setTimeout(()=>el.classList.remove('cf-highlight'),2000);
+                });
+            }
+            watch([()=>f.query,()=>f.role],search);
+            watch([currentView,currentCharacter,()=>currentStoryBranch.value?.id,()=>settings.chatBallEnabled,chatHistory,()=>chatHistory.value.length],()=>{if(f.mode)reset();});
+            Vue.onBeforeUnmount(()=>{cancel();clearTimeout(flash);});
+            return Object.assign(f,{open,close,locate,reset});
+        })();
         const clearChat = () => {
             confirmAction('确定要清空聊天记录吗？记忆也将一并清空，此操作无法撤销。', async () => {
                 clearPendingChatImages();
@@ -20227,7 +20389,7 @@ const app = createApp({
             plazaLogin, plazaLogout, downloadPlazaCard,
             showConfirmModal, confirmMessage, modelMode, isGeminiModel, isTruncationEnabled, isPresetEnabled, chatModelSlots, selectChatModelSlot, slotTemperature, reasoningEffortSlider, reasoningEffortLabel, // Export for template
             isGenerating, isReceiving, isThinking, hasActiveToolInlineWork, isConversationBusy, activeToolContinuationMessageId, activeToolContinuationHasResponse, userInput, pendingCardInteraction, clearPendingCardInteraction, pendingChatImages, pendingChatImageReadCount, requestChatImageSelection, handleChatImageSelection, removePendingChatImage, modelSearchQuery, activeModelTag, modelTags, characterSearchQuery, filteredModels, filteredCharacters,
-            user, settings, apiProviderOptions, selectedApiProvider, isCustomApiProvider, customApiProviderOptions, showApiProviderSelector, selectApiProvider, createCustomApiProvider, onCustomApiEntryClick, requestRemoveCustomApiProvider, removeCustomApiProvider, updateCustomApiProvider, updateCustomApiKey, showCustomArtistEditor, showCustomApiSites, activeCustomArtist, selectCustomArtist, removeCustomArtist, showArtistPreview, previewArtistEntry, openArtistPreview, closeArtistPreview, setArtistPreviewImage, removeArtistPreviewImage, toggleFreezeGeneratedImages, characters, currentCharacter, currentCharacterAvatar, currentCharacterIndex, switchingCharacterIndex, chatHistory, displayedChatMessages, runtimeEnv, refreshRuntimeEnv, copyRuntimeEnv, handleChatScroll, chatAtBottom, jumpChatToBottom, fontFamilyOptions: FONT_FAMILY_OPTIONS, uiFontSizeOptions, fontFaceCss, independentImageConfigured, independentImageBusyIndex, independentImageHasPrompts, independentImageAvailableModels, isFetchingIndependentImageModels, openIndependentImageModelSelector, requestIndependentImage, autoIndependentImageFor, channelProviderOptions, resolveChannelApi, independentImageProviderOptions, independentImageDefaultInstruction: INDEPENDENT_IMAGE_INSTRUCTION, presets, presetRoleOptions, fontSizeOptions, availableImageStyleOptions, imageModelOptions, imageModelOptionList, imageModelFetchState, fetchImageGenModels, imageSizeOptions, imageGenCountOptions, imageGenParams, setImageGenParam, resetImageGenParams, imageGenSamplerOptions: IMAGE_GEN_SAMPLER_OPTIONS, imageGenNoiseOptions: IMAGE_GEN_NOISE_OPTIONS, scopeOptions, uiTemplatePlacementOptions, worldInfoPositionOptions, getPresetRoleLabel, getPresetRoleDisplayLabel, getPresetRoleBadgeClass, getSortableItemKey, regexScripts, worldInfo,
+            user, settings, apiProviderOptions, selectedApiProvider, isCustomApiProvider, customApiProviderOptions, showApiProviderSelector, selectApiProvider, createCustomApiProvider, onCustomApiEntryClick, requestRemoveCustomApiProvider, removeCustomApiProvider, updateCustomApiProvider, updateCustomApiKey, showCustomArtistEditor, showCustomApiSites, activeCustomArtist, selectCustomArtist, removeCustomArtist, showArtistPreview, previewArtistEntry, openArtistPreview, closeArtistPreview, setArtistPreviewImage, removeArtistPreviewImage, toggleFreezeGeneratedImages, characters, currentCharacter, currentCharacterAvatar, currentCharacterIndex, switchingCharacterIndex, chatHistory, displayedChatMessages, runtimeEnv, refreshRuntimeEnv, copyRuntimeEnv, handleChatScroll, chatAtBottom, jumpChatToBottom, chatTools, chatBall, chatFind, fontFamilyOptions: FONT_FAMILY_OPTIONS, uiFontSizeOptions, fontFaceCss, independentImageConfigured, independentImageBusyIndex, independentImageHasPrompts, independentImageAvailableModels, isFetchingIndependentImageModels, openIndependentImageModelSelector, requestIndependentImage, autoIndependentImageFor, channelProviderOptions, resolveChannelApi, independentImageProviderOptions, independentImageDefaultInstruction: INDEPENDENT_IMAGE_INSTRUCTION, presets, presetRoleOptions, fontSizeOptions, availableImageStyleOptions, imageModelOptions, imageModelOptionList, imageModelFetchState, fetchImageGenModels, imageSizeOptions, imageGenCountOptions, imageGenParams, setImageGenParam, resetImageGenParams, imageGenSamplerOptions: IMAGE_GEN_SAMPLER_OPTIONS, imageGenNoiseOptions: IMAGE_GEN_NOISE_OPTIONS, scopeOptions, uiTemplatePlacementOptions, worldInfoPositionOptions, getPresetRoleLabel, getPresetRoleDisplayLabel, getPresetRoleBadgeClass, getSortableItemKey, regexScripts, worldInfo,
             activeTools, activeToolAggressivenessOptions: ACTIVE_TOOL_AGGRESSIVENESS_OPTIONS, editingActiveTool, normalizeActiveTools, isWebActiveTool, getActiveToolDisplayDescription, getActiveToolResultCountMin, getActiveToolResultCountMax,
             getToolCallModeText, hasThinkingOrTools, isMessageThinkingOrRunning, isThinkingSummaryOpen, toggleThinkingSummary, markThinkingSummaryDetailOpened, getTimelineSteps,
             isStyleFilterDetailsOpen, toggleStyleFilterDetails, getStyleFilterHitSegments,

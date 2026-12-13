@@ -1,0 +1,4 @@
+RP-local-2.9.236.apk 8738362 345160f4e579c383261f9d5b2790a38c0249ceb82f8fc9e04a94867dff797fdc
+com.rphub.local2 560 2.9.236
+v1/v2/v3 verified; zipalign OK
+same certificate 5c60d5df0a803e825a7dab9477942c23415d7daea14854d94e4de8bc8c24b57b

@@ -322,4 +322,109 @@
     }
   } catch (e) {
   }
+
+  // The main WebView cannot save a blob URL through DownloadManager. Read it
+  // from its own message frame, then reuse the existing Android save bridge.
+  if (window.AndroidBridge && typeof window.AndroidBridge.saveFile === 'function') {
+    var frameDocs = new WeakMap();
+    var frameBusy = false;
+    var frameLimit = 8 * 1024 * 1024;
+    var frameNoticeTimer;
+
+    function frameDownloadError(message) {
+      log('message frame download: ' + message);
+      var notice = document.getElementById('rp-frame-download-error');
+      if (!notice) {
+        notice = document.createElement('div');
+        notice.id = 'rp-frame-download-error';
+        notice.setAttribute('role', 'alert');
+        notice.style.cssText = 'position:fixed;z-index:2147483647;left:50%;bottom:64px;transform:translateX(-50%);width:max-content;max-width:90vw;padding:8px 12px;border:1px solid var(--c-border);border-radius:8px;background:var(--c-raised,Canvas);color:var(--c-text,CanvasText);pointer-events:none';
+        document.body.appendChild(notice);
+      }
+      notice.textContent = '卡内导出失败：' + message;
+      clearTimeout(frameNoticeTimer);
+      frameNoticeTimer = setTimeout(function () { notice.remove(); }, 4500);
+    }
+
+    function allowedMessageFrame(frame, parentDoc) {
+      return frame && frame.tagName === 'IFRAME' && frame.isConnected && frame.hasAttribute('srcdoc') &&
+        (parentDoc !== document || frame.closest('.message-content-wrapper')) &&
+        (!frame.hasAttribute('sandbox') || frame.sandbox.contains('allow-downloads'));
+    }
+
+    function bindMessageFrame(frame, parentDoc) {
+      if (!allowedMessageFrame(frame, parentDoc)) return;
+      var doc = frame.contentDocument;
+      if (!doc || doc.URL !== 'about:srcdoc') return;
+      var state = frameDocs.get(doc);
+      if (!state) {
+        var view = doc.defaultView;
+        function take(node) {
+          if (!allowedMessageFrame(frame, parentDoc) || frame.contentDocument !== doc ||
+              !node || node.ownerDocument !== doc || node.tagName !== 'A' ||
+              !node.hasAttribute('download') || !/^blob:/i.test(node.href) ||
+              !view.navigator.userActivation || !view.navigator.userActivation.isActive) return false;
+          if (frameBusy) {
+            frameDownloadError('另一个文件正在保存，请稍后再试。');
+            return true;
+          }
+          frameBusy = true;
+          var name = node.getAttribute('download');
+          function fail(message) {
+            frameBusy = false;
+            frameDownloadError(message);
+          }
+          // Start the read before handing control back to the card: it may
+          // remove the anchor and revoke the URL immediately after click().
+          try {
+            view.fetch(node.href).then(function (response) {
+              if (!response.ok) throw new Error('Blob unavailable');
+              return response.blob();
+            }).then(function (blob) {
+              if (blob.size > frameLimit) return fail('文件超过 8 MiB。');
+              var finalName = name || ('rphub-download' + extFor(blob.type));
+              toBase64(blob, function (base64) {
+                try {
+                  window.AndroidBridge.saveFile(base64, finalName, guessMime(finalName, blob.type));
+                  frameBusy = false;
+                } catch (e) {
+                  fail('未能交给系统保存。');
+                }
+              }, function () { fail('无法读取文件内容。'); });
+            }).catch(function () { fail('无法读取下载内容。'); });
+          } catch (e) {
+            fail('无法读取下载内容。');
+          }
+          return true;
+        }
+        state = {
+          click: function (event) {
+            var node = event.target;
+            var link = node && node.closest ? node.closest('a[download]') : null;
+            if (!event.defaultPrevented && take(link)) event.preventDefault();
+          },
+          load: function (event) { bindMessageFrame(event.target, doc); }
+        };
+        frameDocs.set(doc, state);
+        var proto = view.HTMLAnchorElement.prototype;
+        var click = proto.click;
+        proto.click = function () {
+          if (!this.isConnected && take(this)) return;
+          return click.apply(this, arguments);
+        };
+      }
+      // document.open()/write() can clear the listeners without replacing
+      // the document object (the simulator rewrites its own srcdoc this way).
+      doc.removeEventListener('click', state.click, true);
+      doc.addEventListener('click', state.click, true);
+      doc.removeEventListener('load', state.load, true);
+      doc.addEventListener('load', state.load, true);
+      doc.querySelectorAll('iframe[srcdoc]').forEach(function (child) { bindMessageFrame(child, doc); });
+    }
+
+    document.addEventListener('load', function (event) { bindMessageFrame(event.target, document); }, true);
+    document.querySelectorAll('.message-content-wrapper iframe[srcdoc]').forEach(function (frame) {
+      bindMessageFrame(frame, document);
+    });
+  }
 })();

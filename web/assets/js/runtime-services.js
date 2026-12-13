@@ -3,6 +3,107 @@
 // --- Message renderer ---
 (function () {
     const MAX_CACHE_SIZE = 2000;
+    let nextInlineCssScope = 0;
+
+    // CSSOM parses rules; only split the top-level commas in its selector lists.
+    const splitCssList = (text) => {
+        const parts = [];
+        let start = 0, depth = 0, quote = '';
+        for (let i = 0; i < text.length; i += 1) {
+            const ch = text[i];
+            if (ch === '\\') { i += 1; continue; }
+            if (quote) { if (ch === quote) quote = ''; continue; }
+            if (ch === '"' || ch === "'") { quote = ch; continue; }
+            if (ch === '(' || ch === '[') depth += 1;
+            if (ch === ')' || ch === ']') depth -= 1;
+            if (ch === ',' && depth === 0) { parts.push(text.slice(start, i).trim()); start = i + 1; }
+        }
+        parts.push(text.slice(start).trim());
+        return parts;
+    };
+
+    const isolateInlineMessageCss = (html) => {
+        if (!/<style\b/i.test(html)) return html;
+        const parsed = document.createElement('template');
+        parsed.innerHTML = html;
+        const styles = [...parsed.content.querySelectorAll('style')];
+        if (!styles.length) return html;
+        const scope = `rphub-inline-style-${++nextInlineCssScope}`;
+        const root = `[data-rphub-css-scope="${scope}"]`;
+        const localRoot = '.rphub-inline-css-root';
+        const keyframes = new Map();
+        const isGroup = rule => rule.type === CSSRule.MEDIA_RULE || rule.type === CSSRule.SUPPORTS_RULE;
+        const sheets = styles.map(style => {
+            const text = style.textContent;
+            const media = style.getAttribute('media');
+            style.remove();
+            try {
+                const sheet = new CSSStyleSheet();
+                sheet.replaceSync(text);
+                return { rules: sheet.cssRules, media };
+            } catch (_) { return null; }
+        }).filter(Boolean);
+        const collectNames = rules => {
+            for (const rule of rules) {
+                if (rule.type === CSSRule.KEYFRAMES_RULE) {
+                    if (!keyframes.has(rule.name)) keyframes.set(rule.name, `${scope}-animation-${keyframes.size}`);
+                } else if (isGroup(rule)) collectNames(rule.cssRules);
+            }
+        };
+        sheets.forEach(sheet => collectNames(sheet.rules));
+        const renameAnimations = declarations => {
+            const raw = declarations.getPropertyValue('animation-name');
+            if (!raw || !keyframes.size) return;
+            const names = splitCssList(raw);
+            const renamed = names.map(name => keyframes.get(name.replace(/^(['"])(.*)\1$/, '$2')) || name);
+            if (renamed.some((name, i) => name !== names[i])) {
+                declarations.setProperty('animation-name', renamed.join(', '), declarations.getPropertyPriority('animation-name'));
+            }
+        };
+        const scopeSelector = selector => {
+            // Keep document-root styles useful by giving them a local root. All targets still descend from the outer wrapper.
+            const leadingRoot = /^(?:(?:html\s+)?body|html|:root|:scope)(?=$|[\s.#:[>+~])/i;
+            const local = selector.replace(leadingRoot, localRoot);
+            return `${root} ${local}`;
+        };
+        const rewrite = rules => Array.from(rules, rule => {
+            if (rule.type === CSSRule.STYLE_RULE) {
+                renameAnimations(rule.style);
+                return `${splitCssList(rule.selectorText).map(scopeSelector).join(', ')} { ${rule.style.cssText} }`;
+            }
+            if (rule.type === CSSRule.KEYFRAMES_RULE) {
+                return `@keyframes ${keyframes.get(rule.name)} { ${Array.from(rule.cssRules, step => step.cssText).join(' ')} }`;
+            }
+            if (isGroup(rule)) {
+                const prefix = rule.type === CSSRule.MEDIA_RULE ? '@media' : '@supports';
+                return `${prefix} ${rule.conditionText} { ${rewrite(rule.cssRules)} }`;
+            }
+            // Inline messages do not register document-wide at-rules; full HTML frames keep their own stylesheet.
+            return '';
+        }).join('\n');
+        parsed.content.querySelectorAll('[style]').forEach(el => { if (el.style) renameAnimations(el.style); });
+        const css = sheets.map(sheet => {
+            const text = rewrite(sheet.rules);
+            if (!sheet.media) return text;
+            // Read the media condition through CSSOM rather than embedding an attribute verbatim.
+            try {
+                const media = new CSSStyleSheet();
+                media.media.mediaText = sheet.media;
+                return media.media.length ? `@media ${media.media.mediaText} { ${text} }` : '';
+            } catch (_) { return ''; }
+        }).join('\n').trim();
+        if (!css) return parsed.innerHTML;
+        const wrapper = document.createElement('div');
+        wrapper.setAttribute('data-rphub-css-scope', scope);
+        wrapper.style.display = 'contents';
+        const inner = document.createElement('div');
+        inner.className = localRoot.slice(1);
+        const style = document.createElement('style');
+        style.textContent = css.replace(/<\/style/gi, '\\3c /style');
+        inner.append(parsed.content);
+        wrapper.append(style, inner);
+        return wrapper.outerHTML;
+    };
 
     const createMessageRenderer = ({
         processRegex, replaceUserPlaceholder, createExecutableHtmlIframe, marked, DOMPurify,
@@ -238,16 +339,17 @@
                 container.style.marginBottom = '-1px';
                 container.appendChild(createIframe(htmlContent));
                 const result = [
-                    preText.trim() ? decorateHtml(sanitizeMarkdown(preText), role) : '',
+                    preText.trim() ? isolateInlineMessageCss(decorateHtml(sanitizeMarkdown(preText), role)) : '',
                     container.outerHTML,
-                    postText.trim() ? decorateHtml(sanitizeMarkdown(postText), role) : ''
+                    postText.trim() ? isolateInlineMessageCss(decorateHtml(sanitizeMarkdown(postText), role)) : ''
                 ].join('');
                 return cacheValue(renderedCache, cacheKey, result);
             }
 
             if (/^\s*<(div|table|section|article|aside|header|footer|style|script)/i.test(trimmed)
                 && !trimmed.includes('```')) {
-                return cacheValue(renderedCache, cacheKey, decorateHtml(DOMPurify.sanitize(processed, cleanConfig), role));
+                const html = decorateHtml(DOMPurify.sanitize(processed, cleanConfig), role);
+                return cacheValue(renderedCache, cacheKey, isolateInlineMessageCss(html));
             }
 
             const lowerTrimmed = trimmed.toLowerCase();
@@ -267,11 +369,14 @@
                 const panelsChanged = replaceScriptedPanels(documentNode);
                 const citationsChanged = role === 'assistant' && decorateMemoryCitations(documentNode);
                 const modified = codeBlocksChanged || paragraphsChanged || panelsChanged || citationsChanged;
-                if (modified) return cacheValue(renderedCache, cacheKey, documentNode.body.innerHTML);
+                if (modified) {
+                    const headStyles = [...documentNode.head.querySelectorAll('style')].map(node => node.outerHTML).join('');
+                    return cacheValue(renderedCache, cacheKey, isolateInlineMessageCss(headStyles + documentNode.body.innerHTML));
+                }
             } catch (error) {
                 console.error('Error rendering HTML preview:', error);
             }
-            return cacheValue(renderedCache, cacheKey, html);
+            return cacheValue(renderedCache, cacheKey, isolateInlineMessageCss(html));
         };
 
         return { clearCaches, contentUsesHtmlFrame, decorateMemoryCitations, renderMarkdown };

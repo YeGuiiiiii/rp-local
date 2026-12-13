@@ -827,6 +827,11 @@
             const setAccentColor = value => { window.RPHubThemeKit?.setAccent(value); syncAccent(); };
             window.addEventListener('rphub-theme-change', syncAccent);
             onBeforeUnmount(() => window.removeEventListener('rphub-theme-change', syncAccent));
+            const originalVisual = ref(window.RPLVisual.original);
+            const setOriginalVisual = event => {
+                originalVisual.value = event.target.checked;
+                window.RPLVisual.setOriginal(originalVisual.value);
+            };
             const tiltEnabled = ref(window.RPGalleryMotion.enabled);
             const syncTilt = () => { tiltEnabled.value = window.RPGalleryMotion.enabled; };
             window.addEventListener('rp-gallery-motion-change', syncTilt);
@@ -858,7 +863,7 @@
                 }
             });
             return {
-                info, error, loading, load, clear, tiltEnabled,
+                info, error, loading, load, clear, tiltEnabled, originalVisual, setOriginalVisual,
                 accent, accentPresets, setAccentColor,
                 ...themePack, ...useCardNight(),
                 setTilt: event => window.RPGalleryMotion.set(event.target.checked),
@@ -901,6 +906,13 @@
                   </label>
                 </div>
               </section>
+              <label class="shell-form-row" v-if="selected==='classic'">
+                <span>使用原版启动页和菜单</span>
+                <span class="relative inline-flex items-center cursor-pointer">
+                  <input type="checkbox" role="switch" aria-label="使用原版启动页和菜单" class="settings-toggle-input sr-only" :checked="originalVisual" @change="setOriginalVisual">
+                  <span class="settings-toggle"></span>
+                </span>
+              </label>
               <label class="shell-form-row"><span>倾斜反光</span>
                 <span class="relative inline-flex items-center cursor-pointer">
                   <input type="checkbox" role="switch" aria-label="倾斜反光" class="settings-toggle-input sr-only" :checked="tiltEnabled" @change="setTilt">

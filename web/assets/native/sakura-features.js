@@ -173,121 +173,8 @@
     + ':root[data-app-theme="dark"] .sakura-es-item mark,:root[data-sakura-night="1"] .sakura-es-item mark{background:rgba(59,130,246,.35)!important;color:#93c5fd!important}\n'
     + '</style>';
 
-    /* ================================================================
-    // 模块一：工具栏按钮注入（Enter ↔ 换行 切换 + 名场面手记）
-    // 2.8.21：留声机（按钮 / 面板 / CSS / 数据读写）已彻底删除，此槽位改为回车行为切换按钮。
-    //   起因：官方输入行里原来的切换按钮（index.html #17）因官网删掉 .relative.mr-2 容器
-    //   而锚点失配、被列入豁免 ⇒ 按钮消失；逻辑仍在 app.js（rphubEnterNewline /
-    //   toggleRphubEnterNewline，持久化在 localStorage 'rphub-enter-newline'）。
-    //   本模块只负责画按钮与同步外观，点击交给 window.RPHubEnterToggle（与 Vue 同一份状态）。
-    //   沉浸时长统计已移到设置页（见模块二 renderPresence）。
-    // ================================================================ */
-    function sfFindToolbar() {
-        if (!document.querySelector('.chat-view-root')) return null;
-        // 找 ⚙ 快捷面板按钮，确保其父容器是 flex 行。
-        // 选择器按「稳定性」排序兜底 —— 只认 title 的话，官方改个文案这里就全挂：
-        //   aria-controls 是语义属性（指向弹层 id），比 title 稳；
-        //   aria-label 次之；title 最后。
-        var quickBtn = document.querySelector('button[aria-controls="chat-quick-panel"]')
-            || document.querySelector('button[aria-label="快捷面板"]')
-            || document.querySelector('button[title="快捷面板"]');
-        if (quickBtn) {
-            var parent = quickBtn.parentElement;
-            if (parent) {
-                // 如果父容器不是 flex，就把它变成 flex（同一排水平排列）
-                var style = window.getComputedStyle(parent);
-                if (style.display.indexOf('flex') < 0 && style.display.indexOf('inline-flex') < 0) {
-                    parent.style.display = 'flex';
-                    parent.style.alignItems = 'center';
-                    parent.style.gap = '8px';
-                    parent.style.flexWrap = 'nowrap';
-                }
-                return parent;
-            }
-        }
-        // 退化：找 .flex.items-center 含 ≥2 button
-        var candidates = document.querySelectorAll('.flex.items-center');
-        for (var j = candidates.length - 1; j >= 0; j--) {
-            if (candidates[j].querySelectorAll('button').length >= 2) return candidates[j];
-        }
-        return null;
-    }
-    /* ---------- 回车行为切换按钮（2.8.21） ---------- */
-    var SF_ENTER_BTN_ID = 'sf-enter-toggle';
-    var sfEnterTimer = null;
-    // 状态真身在官方 Vue 层（app.js 的 rphubEnterNewline），经 window.RPHubEnterToggle 读写；
-    // 钩子未就绪时退回直接读 localStorage，保证按钮外观不会闪错。
-    function sfEnterIsNewline() {
-        try {
-            if (window.RPHubEnterToggle && typeof window.RPHubEnterToggle.get === 'function') {
-                return window.RPHubEnterToggle.get() === true;
-            }
-        } catch (e) { /* 忽略，退回 localStorage */ }
-        try { return localStorage.getItem('rphub-enter-newline') === '1'; } catch (e) { return false; }
-    }
-    function sfRenderEnterButton() {
-        var btn = document.getElementById(SF_ENTER_BTN_ID);
-        if (!btn) return;
-        var on = sfEnterIsNewline();
-        btn.classList.toggle('is-on', on);
-        btn.title = on ? '当前：Enter 换行（点击改为 Enter 发送）' : '当前：Enter 发送（点击改为 Enter 换行）';
-        btn.setAttribute('aria-label', '切换回车行为');
-    }
-    function sfToggleEnter() {
-        try {
-            if (window.RPHubEnterToggle && typeof window.RPHubEnterToggle.toggle === 'function') {
-                window.RPHubEnterToggle.toggle();
-            } else {
-                // 兜底：Vue 钩子尚未就绪时直接落盘，下次启动生效
-                var next = !sfEnterIsNewline();
-                try { localStorage.setItem('rphub-enter-newline', next ? '1' : '0'); } catch (e) {}
-            }
-        } catch (e) { console.warn('[SF] 切换回车行为失败:', e); }
-        sfRenderEnterButton();
-    }
-    function sfMountToolbar() {
-        var existingEnter = document.getElementById(SF_ENTER_BTN_ID);
-        var existingMoments = document.getElementById('sf-moments-trigger');
-        if (existingEnter && existingMoments && existingEnter.isConnected && existingMoments.isConnected) {
-            sfRenderEnterButton();
-            if (!sfEnterTimer) sfEnterTimer = setInterval(function () { try { sfMountToolbar(); } catch (e) {} }, 2500);
-            return;
-        }
-        var toolbar = sfFindToolbar();
-        if (toolbar && !existingEnter) {
-            // 插到 ⚙ 按钮前面（不是 appendChild 到末尾，确保排序正确）—— 原留声机按钮的槽位
-            var btn = document.createElement('button');
-            btn.id = SF_ENTER_BTN_ID;
-            btn.className = 'island-button';
-            btn.type = 'button';
-            btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path stroke-linecap="round" stroke-linejoin="round" d="M9 10l-5 5 5 5"/><path stroke-linecap="round" stroke-linejoin="round" d="M4 15h11a4 4 0 004-4V4"/></svg>';
-            btn.addEventListener('click', sfToggleEnter);
-            var quickBtn = toolbar.querySelector('button[title="快捷面板"]');
-            if (quickBtn) {
-                toolbar.insertBefore(btn, quickBtn);
-            } else {
-                toolbar.appendChild(btn);
-            }
-        }
-        // 名场面手记按钮：紧跟回车切换按钮（同一排，间距 8px）。与上面一起维护，
-        // 这样官方 Vue 重渲染把节点吞掉后，下一轮补挂会一并恢复两个按钮。
-        try {
-            var enterBtn = document.getElementById(SF_ENTER_BTN_ID);
-            if (enterBtn && !document.getElementById('sf-moments-trigger')) {
-                var mBtn = document.createElement('button');
-                mBtn.id = 'sf-moments-trigger';
-                mBtn.className = 'island-button';
-                mBtn.title = '名场面手记';
-                mBtn.type = 'button';
-                mBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M19 21l-7-5-7 5V5a2 2 0 012-2h10a2 2 0 012 2z"/></svg>';
-                mBtn.addEventListener('click', function () { momentsPanel(); });
-                enterBtn.parentElement.insertBefore(mBtn, enterBtn.nextSibling);
-            }
-        } catch (e) { console.warn('[SF] 名场面按钮挂载失败:', e); }
-        sfRenderEnterButton();
-        // 官方工具栏由 Vue 渲染，重渲染可能吞掉我们加的 class 甚至节点 ⇒ 低频补挂与补样式
-        if (!sfEnterTimer) sfEnterTimer = setInterval(function () { try { sfMountToolbar(); } catch (e) {} }, 2500);
-    }
+    // The Vue toolbar owns the two independent controls.
+    document.addEventListener('rp-open-moments', function () { momentsPanel(); });
 
     /* ================================================================
     // 模块二：沉浸时长记录
@@ -931,12 +818,7 @@
         var styleEl = document.createElement('div');
         styleEl.innerHTML = SF_CSS;
         document.head.appendChild(styleEl.firstChild);
-        try { sfMountToolbar(); } catch (e) { console.warn('[SF] 工具栏按钮挂载失败:', e); }
         try { initPresence(); } catch (e) { console.warn('[SF] 沉浸时长初始化失败:', e); }
-        // 名场面触发按钮由 sfMountToolbar() 一并维护（紧跟回车切换按钮，同一排，间距 8px）。
-        // 回车转换行按钮：2.8.21 起改回 DOM 注入 —— 原来那条 index.html 规则（锚 .relative.mr-2
-        // 容器）因官网删除该容器而锚点失配、一直处于豁免状态，按钮就此消失。现注入官方工具栏，
-        // 点击走 window.RPHubEnterToggle，与 Vue 层共用同一份状态（持久化仍在 localStorage）。
         // 预设分组快捷选择：已改回 HTML 补丁（preset-editor-modal 的 presetGroups prop +
         // 输入框下方一排分组按钮），不再用 DOM 方案 —— 弹窗是 v-if，DOM 监听会在重开后失效。
 
