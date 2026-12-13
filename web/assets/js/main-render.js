@@ -371,7 +371,7 @@ const _hoisted_194 = {
 const _hoisted_195 = { class: "relative inline-flex flex-none items-center" }
 const _hoisted_196 = ["onUpdate:modelValue"]
 const _hoisted_197 = ["onUpdate:modelValue", "onInput", "onFocus", "onBlur", "onKeydown", "placeholder"]
-const _hoisted_198 = { class: "island-toolbar" }
+const _hoisted_198 = ["onPointerdown", "onPointermove", "onPointerup", "onPointercancel", "onLostpointercapture", "onClickCapture"]
 const _hoisted_199 = { class: "ct-actions" }
 const _hoisted_200 = ["onChange"]
 const _hoisted_201 = ["onClick", "disabled", "title"]
@@ -3375,7 +3375,15 @@ return function render(_ctx, _cache) {
                   }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_197), [
                     [_vModelText, userInput]
                   ]),
-                  _createElementVNode("div", _hoisted_198, [
+                  _createElementVNode("div", {
+                    class: "island-toolbar",
+                    onPointerdown: chatTools.sortDown,
+                    onPointermove: chatTools.sortSlide,
+                    onPointerup: chatTools.sortEnd,
+                    onPointercancel: chatTools.sortEnd,
+                    onLostpointercapture: chatTools.sortEnd,
+                    onClickCapture: chatTools.sortClick
+                  }, [
                     _createElementVNode("div", _hoisted_199, [
                       _createElementVNode("input", {
                         ref: "chatImageInput",
@@ -3600,7 +3608,7 @@ return function render(_ctx, _cache) {
                             ], -1 /* CACHED */)
                           ]))], 8 /* PROPS */, _hoisted_210))
                     ])
-                  ])
+                  ], 40 /* PROPS, NEED_HYDRATION */, _hoisted_198)
                 ])
               ], 512 /* NEED_PATCH */), [
                 [_vShow, !isInputBarHidden && !isAnyMessageEditing]
@@ -5638,7 +5646,7 @@ return function render(_ctx, _cache) {
                                 onClick: chatTools.reset
                               }, "恢复默认", 8 /* PROPS */, _hoisted_490)
                             ]),
-                            _cache[178] || (_cache[178] = _createElementVNode("small", null, "长按左侧手柄拖动排序，或点击箭头。移除只隐藏入口。", -1 /* CACHED */)),
+                            _cache[178] || (_cache[178] = _createElementVNode("small", null, "长按左侧手柄拖动排序，或点击箭头。也可在聊天栏长按图标拖动。移除只隐藏入口。", -1 /* CACHED */)),
                             _createElementVNode("div", {
                               onPointermove: chatTools.slide,
                               onPointercancel: chatTools.stop,
@@ -9484,7 +9492,7 @@ const _hoisted_193 = {
 const _hoisted_194 = { class: "relative inline-flex flex-none items-center" }
 const _hoisted_195 = ["onUpdate:modelValue"]
 const _hoisted_196 = ["onUpdate:modelValue", "onInput", "onFocus", "onBlur", "onKeydown", "placeholder"]
-const _hoisted_197 = { class: "island-toolbar" }
+const _hoisted_197 = ["onPointerdown", "onPointermove", "onPointerup", "onPointercancel", "onLostpointercapture", "onClickCapture"]
 const _hoisted_198 = { class: "ct-actions" }
 const _hoisted_199 = ["onChange"]
 const _hoisted_200 = ["onClick", "disabled", "title"]
@@ -12931,7 +12939,15 @@ return function render(_ctx, _cache) {
                   }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_196), [
                     [_vModelText, userInput]
                   ]),
-                  _createElementVNode("div", _hoisted_197, [
+                  _createElementVNode("div", {
+                    class: "island-toolbar",
+                    onPointerdown: chatTools.sortDown,
+                    onPointermove: chatTools.sortSlide,
+                    onPointerup: chatTools.sortEnd,
+                    onPointercancel: chatTools.sortEnd,
+                    onLostpointercapture: chatTools.sortEnd,
+                    onClickCapture: chatTools.sortClick
+                  }, [
                     _createElementVNode("div", _hoisted_198, [
                       _createElementVNode("input", {
                         ref: "chatImageInput",
@@ -13156,7 +13172,7 @@ return function render(_ctx, _cache) {
                             ], -1 /* CACHED */)
                           ]))], 8 /* PROPS */, _hoisted_209))
                     ])
-                  ])
+                  ], 40 /* PROPS, NEED_HYDRATION */, _hoisted_197)
                 ])
               ], 512 /* NEED_PATCH */), [
                 [_vShow, !isInputBarHidden && !isAnyMessageEditing]
@@ -15302,7 +15318,7 @@ return function render(_ctx, _cache) {
                                     onClick: chatTools.reset
                                   }, "恢复默认", 8 /* PROPS */, _hoisted_517)
                                 ]),
-                                _cache[188] || (_cache[188] = _createElementVNode("small", null, "长按左侧手柄拖动排序，或点击箭头。移除只隐藏入口。", -1 /* CACHED */)),
+                                _cache[188] || (_cache[188] = _createElementVNode("small", null, "长按左侧手柄拖动排序，或点击箭头。也可在聊天栏长按图标拖动。移除只隐藏入口。", -1 /* CACHED */)),
                                 _createElementVNode("div", {
                                   onPointermove: chatTools.slide,
                                   onPointercancel: chatTools.stop,
@@ -18967,7 +18983,7 @@ return function render(_ctx, _cache) {
                                 onClick: chatTools.reset
                               }, "恢复默认", 8 /* PROPS */, _hoisted_1001)
                             ]),
-                            _cache[388] || (_cache[388] = _createElementVNode("small", null, "长按左侧手柄拖动排序，或点击箭头。移除只隐藏入口。", -1 /* CACHED */)),
+                            _cache[388] || (_cache[388] = _createElementVNode("small", null, "长按左侧手柄拖动排序，或点击箭头。也可在聊天栏长按图标拖动。移除只隐藏入口。", -1 /* CACHED */)),
                             _createElementVNode("div", {
                               onPointermove: chatTools.slide,
                               onPointercancel: chatTools.stop,

@@ -274,6 +274,11 @@
 .method public shouldInterceptRequest(Landroid/webkit/WebView;Landroid/webkit/WebResourceRequest;)Landroid/webkit/WebResourceResponse;
     .locals 0
 
+    invoke-static {p2}, Lcom/rphub/app/CardAudio;->intercept(Landroid/webkit/WebResourceRequest;)Landroid/webkit/WebResourceResponse;
+    move-result-object p1
+    if-eqz p1, :rp_audio_passthrough
+    return-object p1
+    :rp_audio_passthrough
     .line 1140
     iget-object p1, p0, Lcom/rphub/app/MainActivity$7;->this$0:Lcom/rphub/app/MainActivity;
 

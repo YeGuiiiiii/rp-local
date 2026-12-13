@@ -42,3 +42,8 @@
 :root .chat-view-root .island-toolbar .ct-actions > button.island-button:nth-of-type(4):nth-last-of-type(4),
 .ct-settings .ct-preview > svg:nth-of-type(4):nth-last-of-type(4) {margin-right:auto}
 @media(prefers-reduced-motion:reduce){.cb-root{transition:none}}
+
+.ct-actions > [data-tool]{touch-action:none;user-select:none;-webkit-touch-callout:none}
+.island-toolbar.ct-sorting [data-tool]{transform:translateX(var(--ct-dx,0px));transition:transform .13s ease;position:relative}
+.island-toolbar.ct-sorting [data-tool].ct-grab{z-index:3;transform:translate(var(--ct-dx,0px),-5px) scale(1.08);transition:none;background:var(--c-surface);box-shadow:0 3px 12px rgb(0 0 0 / .18);color:rgb(var(--primary-700))}
+@media(prefers-reduced-motion:reduce){.island-toolbar.ct-sorting [data-tool]{transition:none}}

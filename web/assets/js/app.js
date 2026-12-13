@@ -13935,7 +13935,48 @@ const app = createApp({
             }
             watch(order, ids => { if (!ids.includes('quick')) showChatModelSelector.value = false; });
             Vue.onBeforeUnmount(stop);
-            return Vue.reactive({labels,order,hidden:computed(()=>all.filter(id=>!order.value.includes(id))),move,start,slide,stop,
+            // Keep the live order untouched until release; capture the stable toolbar, not the moving button.
+let gesture=null, blockClick=null;
+function cleanupSort(commit=false){
+ const g=gesture;if(!g)return;gesture=null;clearTimeout(g.timer);
+ if(g.active){
+  blockClick={bar:g.bar,until:performance.now()+650};
+  g.bar.classList.remove('ct-sorting');
+  g.nodes.forEach(n=>{n.classList.remove('ct-grab');n.style.removeProperty('--ct-dx')});
+  if(commit && settings.chatToolOrder===g.saved && g.to!==g.from)move(g.from,g.to);
+ }
+ if(g.bar.hasPointerCapture(g.id))g.bar.releasePointerCapture(g.id);
+}
+function sortDown(e){
+ if(!e.isPrimary||e.button!==0)return;
+ cleanupSort();blockClick=null;
+ const bar=e.currentTarget,node=e.target.closest('[data-tool]');if(!node||order.value.length<2)return;
+ const nodes=Array.from(bar.querySelectorAll('[data-tool]')),from=nodes.indexOf(node);
+ if(from<0||nodes.length!==order.value.length)return;
+ const g=gesture={bar,node,nodes,from,to:from,x:e.clientX,y:e.clientY,id:e.pointerId,saved:settings.chatToolOrder};
+ g.timer=setTimeout(()=>{
+  if(!bar.isConnected||settings.chatToolOrder!==g.saved)return cleanupSort();
+  try{bar.setPointerCapture(g.id)}catch(_){return cleanupSort()}
+  g.active=true;g.centers=nodes.map(n=>{const r=n.getBoundingClientRect();return r.left+r.width/2});
+  node.classList.add('ct-grab');bar.classList.add('ct-sorting');
+ },400);
+}
+function sortSlide(e){
+ const g=gesture;if(!g||e.pointerId!==g.id)return;
+ const dx=e.clientX-g.x;
+ if(!g.active){if(Math.hypot(dx,e.clientY-g.y)>8)cleanupSort();return}
+ const c=g.centers,x=Math.max(c[0],Math.min(c[c.length-1],c[g.from]+dx));
+ g.to=c.reduce((a,b,i)=>Math.abs(b-x)<Math.abs(c[a]-x)?i:a,0);
+ const list=g.nodes.slice();list.splice(g.to,0,list.splice(g.from,1)[0]);
+ list.forEach((n,i)=>n.style.setProperty('--ct-dx',((n===g.node?x:c[i])-c[g.nodes.indexOf(n)])+'px'));
+}
+function sortEnd(e){if(gesture?.id===e.pointerId && (e.type!=='lostpointercapture'||e.target===gesture.bar))cleanupSort(e.type==='pointerup')}
+function sortClick(e){if(blockClick?.bar===e.currentTarget&&performance.now()<blockClick.until&&e.detail){e.preventDefault();e.stopImmediatePropagation();blockClick=null}}
+const cancelSort=()=>cleanupSort();
+watch([currentView,currentCharacter,isInputBarHidden,order],cancelSort);
+Vue.onMounted(()=>{window.addEventListener('blur',cancelSort);window.addEventListener('resize',cancelSort);document.addEventListener('visibilitychange',cancelSort)});
+Vue.onBeforeUnmount(()=>{cancelSort();window.removeEventListener('blur',cancelSort);window.removeEventListener('resize',cancelSort);document.removeEventListener('visibilitychange',cancelSort)});
+return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:computed(()=>all.filter(id=>!order.value.includes(id))),move,start,slide,stop,
                 reset:()=>put(all),hide:id=>put(order.value.filter(x=>x!==id)),add:id=>put([...order.value,id]),
                 moments:()=>document.dispatchEvent(new CustomEvent('rp-open-moments'))});
         })();

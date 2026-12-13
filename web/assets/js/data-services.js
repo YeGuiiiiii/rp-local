@@ -3198,7 +3198,31 @@
         const jqueryScript = '<script src="https://cdn.jsdelivr.net/npm/jquery@3.7.1/dist/jquery.min.js" defer><\/script>';
         const scriptShim = `
             <script>
-                window.triggerSlash = function(text) {
+                (function(){
+ const proto=HTMLAudioElement.prototype,original=proto.play;
+ const attempted=new WeakMap();
+ function report(a,err){
+  if(!a.isConnected||!a.getAttribute('src')||err.name==='AbortError')return;
+  const reason=err.name==='NotAllowedError'?'请点按播放':a.error?.code===3?'音频解码失败':'音源不可用或网络加载失败';
+  console.warn('[RPCardAudio]',err.name,a.error?.code||0);
+  const el=document.createElement('div');el.textContent='音乐未播放：'+reason;el.setAttribute('role','status');
+  el.style.cssText='position:fixed;top:8px;left:5%;max-width:90%;padding:8px 12px;border-radius:12px;background:Canvas;color:CanvasText;z-index:2147483647;pointer-events:none;font-size:14px';
+  (document.body||document.documentElement).appendChild(el);setTimeout(()=>el.remove(),4000);
+ }
+ proto.play=function(){
+  const a=this,url=a.src;
+  if(!/^https:\\/\\/music\\.163\\.com\\/song\\/media\\/outer\\/url\\?id=\\d{1,16}\\.mp3$/.test(url))return original.call(a);
+  const promise=original.call(a);if(!promise||!promise.catch)return promise;
+  return promise.catch(err=>{
+   if(!a.isConnected||a.src!==url||err.name==='AbortError')throw err;
+   if(err.name==='NotAllowedError'||a.error?.code===3||attempted.get(a)===url){report(a,err);throw err}
+   attempted.set(a,url);console.info('[RPCardAudio] HTTPS retry',err.name,a.error?.code||0);
+   const retry=url+'&rp_audio_retry=1';a.src=retry;
+   return original.call(a).catch(failure=>{if(a.src===retry)report(a,failure);throw failure});
+  });
+ };
+})();
+window.triggerSlash = function(text) {
                     if (window.parent && window.parent.triggerSlash) window.parent.triggerSlash(text);
                 };
 

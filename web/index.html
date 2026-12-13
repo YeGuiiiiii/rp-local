@@ -1322,7 +1322,7 @@
                             :placeholder="'输入消息...'"
                             class="island-input chat-input-scrollbar"
                             rows="1" ref="inputBox"></textarea>
-                        <div class="island-toolbar">
+                        <div class="island-toolbar" @pointerdown="chatTools.sortDown" @pointermove="chatTools.sortSlide" @pointerup="chatTools.sortEnd" @pointercancel="chatTools.sortEnd" @lostpointercapture="chatTools.sortEnd" @click.capture="chatTools.sortClick">
 <div class="ct-actions"><input ref="chatImageInput" type="file" accept="image/*" multiple class="hidden"
                                     @change="handleChatImageSelection">
 <template v-for="id in chatTools.order" :key="id">
@@ -2646,7 +2646,7 @@
                                         </path>
                                     </g></svg><span>发送</span></div>
 <div class="ct-line"><strong>已显示</strong><button type="button" @click="chatTools.reset">恢复默认</button></div>
-<small>长按左侧手柄拖动排序，或点击箭头。移除只隐藏入口。</small>
+<small>长按左侧手柄拖动排序，或点击箭头。也可在聊天栏长按图标拖动。移除只隐藏入口。</small>
 <div @pointermove="chatTools.slide" @pointercancel="chatTools.stop" @pointerup="chatTools.stop" @lostpointercapture="chatTools.stop"><div v-for="(id,i) in chatTools.order" :key="id" class="ct-row" :data-item="id"><button class="ct-grip" type="button" aria-label="拖动排序" @pointerdown="chatTools.start($event,i)" @contextmenu.prevent>⠿</button><span>{{chatTools.labels[id]}}</span><button type="button" :disabled="!i" aria-label="上移" @click="chatTools.move(i,i-1)">↑</button><button type="button" :disabled="i===chatTools.order.length-1" aria-label="下移" @click="chatTools.move(i,i+1)">↓</button><button type="button" @click="chatTools.hide(id)">移除</button></div></div>
 <div v-if="chatTools.hidden.length"><strong>未显示</strong><div v-for="id in chatTools.hidden" :key="id" class="ct-row"><span>{{chatTools.labels[id]}}</span><button type="button" @click="chatTools.add(id)">＋ 添加</button></div></div>
 </details></section>
