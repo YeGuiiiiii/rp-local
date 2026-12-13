@@ -1,0 +1,11 @@
+RP-local-2.9.228.apk 8754565 86f17d674d45e91d8369014bea2b078495cd979dba772d081614134ae5c905c5
+package: name='com.rphub.local2' versionCode='542' versionName='2.9.227' platformBuildVersionName='13'
+['Verified using v1 scheme (JAR signing): true', 'Verified using v2 scheme (APK Signature Scheme v2): true', 'Verified using v3 scheme (APK Signature Scheme v3): true']
+package: name='com.rphub.local2' versionCode='544' versionName='2.9.228' platformBuildVersionName='13'
+['Verified using v1 scheme (JAR signing): true', 'Verified using v2 scheme (APK Signature Scheme v2): true', 'Verified using v3 scheme (APK Signature Scheme v3): true']
+same certificate 5c60d5df0a803e825a7dab9477942c23415d7daea14854d94e4de8bc8c24b57b
+zipalign OK
+review []
+delta ['AndroidManifest.xml', 'assets/local-site/index.html', 'res/mipmap-hdpi-v4/ic_launcher.png', 'res/mipmap-hdpi-v4/ic_launcher_foreground.png', 'res/mipmap-mdpi-v4/ic_launcher.png', 'res/mipmap-mdpi-v4/ic_launcher_foreground.png', 'res/mipmap-xhdpi-v4/ic_launcher.png', 'res/mipmap-xhdpi-v4/ic_launcher_foreground.png', 'res/mipmap-xxhdpi-v4/ic_launcher.png', 'res/mipmap-xxhdpi-v4/ic_launcher_foreground.png', 'res/mipmap-xxxhdpi-v4/ic_launcher.png', 'res/mipmap-xxxhdpi-v4/ic_launcher_foreground.png', 'resources.arsc']
+launcher pixel checks 10 OK
+Local APK only; no device test.
