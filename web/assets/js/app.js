@@ -12702,6 +12702,8 @@ const app = createApp({
         const deferredBodySourceMap = new WeakMap();
         const lazyDisplayMessageCache = new WeakMap();
         const buildMobileUiTemplateDisplayMessage = (message, index, retention, deferBody = false) => {
+            // 编辑框和底部输入栏都要读写同一条响应式消息，不能使用懒渲染副本。
+            if (message?.isEditing_Message) return message;
             const lazyUi = !hasLargeChatUi(message) && !retention?.keptIndexes?.has(index)
                 && hasMobileUiTemplateBlocks(message) && activeUiTemplates.value.length > 0;
             if (!lazyUi && !deferBody) return message;
@@ -14853,6 +14855,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             delete message.originalCot;
             delete message.originalUiTemplateUpdate;
             delete message.originalEditMessageContent;
+            nextTick(scheduleMobileLazyUiTemplates);
         };
 
         const saveEditMessage = async (index) => {
@@ -14874,6 +14877,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                     finalContent = msg.originalCot + '\n\n' + finalContent;
                 }
                 msg.content = finalContent;
+                lazyDisplayMessageCache.delete(Vue.toRaw(msg));
                 delete msg.styleFilterHits;
                 openStyleFilterMessageKey.value = '';
                 clearMessageEditState(msg);
