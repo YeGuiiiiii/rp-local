@@ -7,7 +7,12 @@
 :root[data-ui-pack="classic"][data-rpl-visual="local"] {
     --rpl-accent:var(--rpl-choice,#e05a76);
     --rpl-paper:#faf7f8; --rpl-card:#fff; --rpl-ink:#302a2d;
-    --rpl-paper:color-mix(in srgb,var(--rpl-accent) 3%,#fbfbfb);
+}
+/* Older WebViews accept unknown functions in custom properties but cannot paint them as colors. */
+@supports (color: color-mix(in srgb, red, blue)) {
+    :root[data-ui-pack="classic"][data-rpl-visual="local"] {
+        --rpl-paper:color-mix(in srgb,var(--rpl-accent) 3%,#fbfbfb);
+    }
 }
 :root[data-app-theme="dark"][data-ui-pack="classic"][data-rpl-visual="local"] {
     --rpl-accent:var(--rpl-choice,#f07991); --rpl-paper:#151417; --rpl-card:#211e23; --rpl-ink:#f2ebee;
@@ -44,7 +49,11 @@
 #app-navigation-panel.rpl-ac{--ac-line:rgba(100,111,142,.13);--ac-bg:rgba(255,255,255,.78);--ac-soft:rgba(120,135,178,.1);--ac-tone:var(--rpl-ink);--ac-active:#fff;--ac-sel:var(--rpl-accent);--navigation-blur:12px;background:var(--rpl-paper,#f6f7fb);isolation:isolate;border-radius:24px}
 :root[data-app-theme=dark] #app-navigation-panel.rpl-ac{--ac-bg:rgba(194,204,245,.065);--ac-line:rgba(190,201,240,.12)}
 @supports(background:color-mix(in srgb,red,blue)){
-#app-navigation-panel.rpl-ac{--ac-soft:color-mix(in srgb,var(--rpl-accent) 10%,transparent);--ac-tone:color-mix(in srgb,var(--rpl-accent) 68%,var(--rpl-ink));background:linear-gradient(140deg,var(--ac-soft),transparent 55%,var(--ac-soft)),color-mix(in srgb,var(--rpl-paper) 99%,transparent)}
+    #app-navigation-panel.rpl-ac {
+        --ac-soft: color-mix(in srgb, var(--rpl-accent) 10%, transparent);
+        --ac-tone: color-mix(in srgb, var(--rpl-accent) 68%, var(--rpl-ink));
+        background-image: linear-gradient(140deg, var(--ac-soft), transparent 55%, var(--ac-soft));
+    }
 }
 #app-navigation-panel.rpl-ac .rpl-art{position:absolute;inset:0 0 auto auto;width:62%;height:142px;overflow:hidden;pointer-events:none;z-index:-1;color:var(--rpl-accent)}
 .rpl-art svg{position:absolute;right:42px;top:-20px;width:105px;height:105px;transform:rotate(-14deg);opacity:.1}

@@ -199,7 +199,9 @@
             FORCE_BODY: true
         };
 
-        const sanitizeMarkdown = (text) => DOMPurify.sanitize(marked.parse(text), cleanConfig);
+        const { normalizeNetEasePlayerFrames } = window.RPHubUiTemplateUtils;
+        const sanitizeCardHtml = html => DOMPurify.sanitize(normalizeNetEasePlayerFrames(html), cleanConfig);
+        const sanitizeMarkdown = text => sanitizeCardHtml(marked.parse(text));
         const markdownOnlyRenderer = new marked.Renderer();
         markdownOnlyRenderer.html = token => String(typeof token === 'string' ? token : token.text)
             .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -388,7 +390,7 @@
 
             if (/^\s*<(div|table|section|article|aside|header|footer|style|script)/i.test(trimmed)
                 && !trimmed.includes('```')) {
-                const html = decorateHtml(DOMPurify.sanitize(processed, cleanConfig), role);
+                const html = decorateHtml(sanitizeCardHtml(processed), role);
                 return cacheValue(renderedCache, cacheKey, isolateInlineMessageCss(html));
             }
 

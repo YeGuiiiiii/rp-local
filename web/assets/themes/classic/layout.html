@@ -1768,7 +1768,7 @@
                     </div>
 
                     <!-- Advanced Settings -->
-                    <div class="settings-card" v-if="showSection('appearance') || showSection('advanced') || showSection('advanced')">
+                    <div class="settings-card" v-if="showSection('appearance') || showSection('advanced')">
                         <div class="settings-card__header">
                             <div class="settings-card__title">
                                 <svg class="w-6 h-6 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#icon-settings"></use></svg>
@@ -1777,6 +1777,7 @@
                         </div>
 
                         <div class="settings-card__body space-y-6">
+                            <update-panel v-if="showSection('advanced')" class="md:col-span-2"></update-panel>
                             <section class="ct-settings" v-if="showSection('appearance')"><strong>聊天界面</strong>
 <label class="settings-toggle-row group"><span>聊天悬浮球<small>拖动贴边 · 自动阅读、定位楼层与搜索</small></span><span class="relative inline-flex flex-none"><input type="checkbox" class="settings-toggle-input sr-only" v-model="settings.chatBallEnabled"><span class="settings-toggle"></span></span></label>
 <div v-if="settings.chatBallEnabled" class="cb-shape-block">
@@ -1841,7 +1842,6 @@
                                         <div class="settings-toggle"></div>
                                     </div>
                                 </label>
-                                <update-panel v-if="showSection('advanced')" class="md:col-span-2"></update-panel>
                                 <button v-if="showSection('appearance')" type="button" class="settings-toggle-row group md:col-span-2 text-left" aria-label="外观与皮肤" @click="openSettingsSection('appearance')">
                                     <span class="text-sm font-medium text-gray-600 group-hover:text-gray-900 transition-colors">外观</span>
                                     <span class="inline-flex items-center gap-2 text-sm text-gray-500">皮肤<shell-icon name="ChevronRight" class="w-4 h-4"></shell-icon></span>

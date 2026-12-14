@@ -10485,7 +10485,7 @@ const _hoisted_533 = { class: "settings-card__header" }
 const _hoisted_534 = { class: "settings-card__title" }
 const _hoisted_535 = { class: "settings-card__body space-y-6" }
 const _hoisted_536 = {
-  key: 0,
+  key: 1,
   class: "ct-settings"
 }
 const _hoisted_537 = { class: "settings-toggle-row group" }
@@ -15950,7 +15950,7 @@ return function render(_ctx, _cache) {
                     ]))
                   : _createCommentVNode("v-if", true),
                 _createCommentVNode(" Advanced Settings "),
-                (showSection('appearance') || showSection('advanced') || showSection('advanced'))
+                (showSection('appearance') || showSection('advanced'))
                   ? (_openBlock(), _createElementBlock("div", _hoisted_532, [
                       _createElementVNode("div", _hoisted_533, [
                         _createElementVNode("div", _hoisted_534, [
@@ -15966,6 +15966,12 @@ return function render(_ctx, _cache) {
                         ])
                       ]),
                       _createElementVNode("div", _hoisted_535, [
+                        (showSection('advanced'))
+                          ? (_openBlock(), _createBlock(_component_update_panel, {
+                              key: 0,
+                              class: "md:col-span-2"
+                            }))
+                          : _createCommentVNode("v-if", true),
                         (showSection('appearance'))
                           ? (_openBlock(), _createElementBlock("section", _hoisted_536, [
                               _cache[203] || (_cache[203] = _createElementVNode("strong", null, "聊天界面", -1 /* CACHED */)),
@@ -16300,15 +16306,9 @@ return function render(_ctx, _cache) {
                                 ])
                               ]))
                             : _createCommentVNode("v-if", true),
-                          (showSection('advanced'))
-                            ? (_openBlock(), _createBlock(_component_update_panel, {
-                                key: 4,
-                                class: "md:col-span-2"
-                              }))
-                            : _createCommentVNode("v-if", true),
                           (showSection('appearance'))
                             ? (_openBlock(), _createElementBlock("button", {
-                                key: 5,
+                                key: 4,
                                 type: "button",
                                 class: "settings-toggle-row group md:col-span-2 text-left",
                                 "aria-label": "外观与皮肤",

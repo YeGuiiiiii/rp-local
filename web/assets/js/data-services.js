@@ -3385,6 +3385,48 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
         return output;
     };
 
+    const normalizeNetEasePlayerFrames = (html) => {
+        if (!/music\.163\.com\/outchain\/player/i.test(html)) return html;
+        // The old widget redirects mobile browsers through HTTP. Change the iframe source
+        // before mounting, while leaving the card document and the widget parameters intact.
+        const tags = /<!--[\s\S]*?(?:--!?>|$)|<!\[CDATA\[[\s\S]*?(?:\]\]>|$)|<[!?][^>]*(?:>|$)|<\/?([a-z][^\t\n\f\r "'<>/]*)(?=[\t\n\f\r />])(?:[^"'>]|"[^"]*"|'[^']*')*(?:>|$)/gi;
+        const rawText = /^(?:iframe|noembed|noframes|noscript|script|style|textarea|title|xmp)$/;
+        const legacyUrl = /^([\t\n\f\r ]*)(?:https?:)?\/\/music\.163\.com(\/outchain\/player)(?=[?#]|[\t\n\f\r ]*$)/i;
+        const httpsPlayer = 'https://music.163.com/m/outchain/player';
+        const parts = [];
+        let cursor = 0;
+        for (let token; (token = tags.exec(html)); ) {
+            const [tag, name] = token;
+            if (!name || tag.startsWith('</') || !tag.endsWith('>')) continue;
+            const element = name.toLowerCase();
+            if (element === 'iframe') {
+                const attributes = /([^\t\n\f\r "'<>/=]+)(?:[\t\n\f\r ]*=[\t\n\f\r ]*(?:"([^"]*)"|'([^']*)'|([^\t\n\f\r >]+)))?/g;
+                attributes.lastIndex = '<iframe'.length;
+                for (let attr; (attr = attributes.exec(tag)); ) {
+                    if (attr[1].toLowerCase() !== 'src') continue;
+                    const value = attr[2] ?? attr[3] ?? attr[4] ?? '';
+                    const match = legacyUrl.exec(value);
+                    if (match && match[2] === '/outchain/player') {
+                        const updated = match[1] + httpsPlayer + value.slice(match[0].length);
+                        const offset = token.index + attr.index;
+                        parts.push(html.slice(cursor, offset), attr[0].replace(value, () => updated));
+                        cursor = offset + attr[0].length;
+                    }
+                    break; // HTML uses the first src attribute when it occurs more than once.
+                }
+            }
+            if (element === 'plaintext') break;
+            if (rawText.test(element)) {
+                const close = new RegExp(`</${element}(?=[\\t\\n\\f\\r />])`, 'gi');
+                close.lastIndex = tags.lastIndex;
+                const end = close.exec(html);
+                if (!end) break;
+                tags.lastIndex = end.index;
+            }
+        }
+        return parts.length ? parts.join('') + html.slice(cursor) : html;
+    };
+
     const htmlIframeSandbox = 'allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-same-origin allow-downloads allow-pointer-lock allow-presentation allow-top-navigation-by-user-activation';
 
     const buildExecutableHtmlDocument = (rawHtml) => {
@@ -3519,7 +3561,7 @@ window.triggerSlash = function(text) {
             <\/script>
         `;
 
-        const content = rawHtml || '';
+        const content = normalizeNetEasePlayerFrames(rawHtml || '');
         const trimmed = content.trim();
         if (/^\s*(<!doctype|<html)/i.test(trimmed)) {
             const headRegex = /<head(\s[^>]*)?>/i;
@@ -3760,6 +3802,7 @@ ${content}
         createExecutableHtmlIframe,
         findUiTemplateUpdateBlock,
         inferInitialUiTemplateState,
+        normalizeNetEasePlayerFrames,
         normalizeUiTemplate,
         normalizeUiTemplateUpdateList,
         parseUiTemplateUpdates,

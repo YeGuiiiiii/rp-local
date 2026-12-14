@@ -417,9 +417,9 @@ const app = createApp({
         // [2.9.212] 设置页按节展示：一屏一节，顶部 chip 切换；「全部设置」保留旧的一页式兜底。
         const settingTitles = {
             persona: '个人设定', api: 'API 与模型', image: '生图',
-            appearance: '对话与外观', performance: '性能', advanced: '数据与高级'
+            appearance: '对话与外观', advanced: '数据与高级'
         };
-        const settingsSectionKeys = Object.freeze(['persona', 'api', 'image', 'appearance', 'performance', 'advanced']);
+        const settingsSectionKeys = Object.freeze(['persona', 'api', 'image', 'appearance', 'advanced']);
         const showAllSettings = ref(false);
         const showSection = (...names) => showAllSettings.value || names.includes(settingsSection.value);
         // [2.9.218] 在线时长 / 向量缓存由原生脚本 append 到 .settings-stack（不在模板里），
@@ -441,7 +441,6 @@ const app = createApp({
         };
         const advancedCardTitle = computed(() => {
             if (showAllSettings.value) return '外观 · 性能 · 更新';
-            if (settingsSection.value === 'performance') return '性能';
             if (settingsSection.value === 'advanced') return '更新与诊断';
             return '对话与外观';
         });
