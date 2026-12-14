@@ -1031,7 +1031,7 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
     const characterPreviews = new WeakMap();
     const characterPreviewUpgrades = new Map();
     let characterWriteQueue = Promise.resolve();
-    const characterMetadata = ['uuid', 'name', 'importedName', 'storageFolder', 'createdAt', 'favoriteAt'];
+    const characterMetadata = ['uuid', 'name', 'importedName', 'storageFolder', 'createdAt', 'favoriteAt', 'lastPlayedAt'];
     const CHARACTER_PREVIEW_MAX_EDGE = 1280;
     const characterPreview = async card => {
         const source = String(card.avatar || '');
@@ -1202,6 +1202,42 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
                 });
             });
             return summaries;
+        };
+        const pending = characterWriteQueue.then(task, task);
+        characterWriteQueue = pending.catch(() => {});
+        return pending;
+    };
+    // [rphub 2.9.242] 轻量更新目录里的最近游玩时间戳，不重写几 MB 完整卡体与封面。
+    const touchCharacterLastPlayed = (uuid, timestamp) => {
+        const cleanUuid = String(uuid || '').trim();
+        const ts = Number(timestamp);
+        if (!cleanUuid || !Number.isFinite(ts) || ts <= 0) return Promise.resolve(false);
+        const task = async () => {
+            const options = { writeEpoch: storageWriteEpoch };
+            assertStorageWriteAllowed(options, options.writeEpoch);
+            if (!mainDb) await initDB();
+            const perform = () => runStorageWriteTransaction(mainDb, (store, transaction, abortWith) => {
+                const request = store.get('rp_hub_characters');
+                request.onsuccess = () => {
+                    try {
+                        assertStorageWriteAllowed(options, options.writeEpoch);
+                        const current = request.result;
+                        if (!isCharacterDirectory(current)) return;
+                        const idx = current.cards.findIndex(card => card?.uuid === cleanUuid);
+                        if (idx < 0 || Number(current.cards[idx].lastPlayedAt) === ts) return;
+                        const nextCards = current.cards.slice();
+                        nextCards[idx] = { ...nextCards[idx], lastPlayedAt: ts };
+                        store.put({ rphubCardLibrary: 1, cards: nextCards }, 'rp_hub_characters');
+                    } catch (error) { abortWith(error); }
+                };
+            }, options);
+            try { await perform(); return true; }
+            catch (error) {
+                if (!isDatabaseClosingError(error)) throw error;
+                await reopenAfterStorageError(error);
+                await perform();
+                return true;
+            }
         };
         const pending = characterWriteQueue.then(task, task);
         characterWriteQueue = pending.catch(() => {});
@@ -2156,6 +2192,7 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
         toCharacterStub,
         characterPreviewUrl: card => characterPreviews.get(Vue.toRaw(card))?.preview ?? card?.avatar ?? '',
         saveCharacterLibrary,
+        touchCharacterLastPlayed,
         eachStoredEntry,
         iterateStoredEntries,
         deleteScopedStoredValue: (name, id, options = {}) => dbDeleteWithLegacy(scopedStorageKey(name, id), legacyScopedStorageKey(name, id), options),

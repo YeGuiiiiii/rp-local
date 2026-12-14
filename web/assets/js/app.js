@@ -525,7 +525,10 @@ const app = createApp({
                 showPresetBatchMoveModal, showPresetGroupForm]) {
                 if (modal.value) { modal.value = false; return true; }
             }
+            if (currentView.value === 'chat' && chatFloor.open) { chatFloor.closePanel(); return true; }
+            if (currentView.value === 'chat' && chatAutoRead.active) { chatAutoRead.stop(true); return true; }
             if (currentView.value === 'chat' && chatFind.mode) { chatFind.close(); return true; }
+            if (currentView.value === 'chat' && chatFloor.windowed) { chatFloor.exitWindow(); return true; }
             if (currentView.value === 'chat' && chatBall.expanded) { chatBall.close(); return true; }
             if (currentView.value === 'album' && galleryPage.value?.back()) return true;
             if (resourceBatch.active) { resourceBatch.reset(); return true; }
@@ -1059,7 +1062,7 @@ const app = createApp({
             slot5Model: '',
             tokenUsageRetentionLimit: 1000,
             chatRenderMessageLimit: 100,
-            chatBallEnabled: true, chatBallSide: 'right', chatBallY: 0.68,
+            chatBallEnabled: true, chatBallSide: 'right', chatBallY: 0.68, chatBallShape: 'orb', chatAutoReadSpeed: 55,
             chatToolOrder: 'image,auto,context,branch,enter,moments,quick',
             uiTemplateKeepFloors: 3,
             // 两个滑块都容易被误拖：锁住后要改必须先解锁，和记忆设置同一套交互。
@@ -12429,14 +12432,28 @@ const app = createApp({
             return url;
         };
 
+        const markCharacterPlayed = (targetChar, { force = false } = {}) => {
+            const uuid = targetChar?.uuid;
+            if (!uuid) return;
+            const idx = characters.value.findIndex(item => item?.uuid === uuid);
+            const live = idx >= 0 ? characters.value[idx] : targetChar;
+            const now = Date.now();
+            const prev = Number(live?.lastPlayedAt) || 0;
+            if (!force && now - prev < 15000) return;
+            const ts = now <= prev ? prev + 1 : now;
+            if (live) live.lastPlayedAt = ts;
+            if (targetChar && targetChar !== live) targetChar.lastPlayedAt = ts;
+            window.RPHubStorage?.touchCharacterLastPlayed?.(uuid, ts).catch(err => console.warn('[游玩排序] 记录游玩时间失败:', err));
+        };
+
         const filteredCharacters = computed(() => {
-            // [rphub 2.8.91] 排序键在这里算一次。原来比较函数里每条都比较一次
-            // getCharacterFavoriteTime()，排序要 O(n log n) 次比较，卡多时纯重复计算。
+            // [rphub 2.9.242] 收藏置顶不变；非收藏默认按最近游玩时间倒序，未玩过的卡按导入时间倒序排在后面。
             let result = characters.value.map((char, originalIndex) => ({
                 char,
                 originalIndex,
                 _favTime: getCharacterFavoriteTime(char),
-                _createdAt: char.createdAt || 0,
+                _playTime: Number(char?.lastPlayedAt) || 0,
+                _createdAt: Number(char?.createdAt) || 0,
                 _uuid: char.uuid || ''
             }));
 
@@ -12448,10 +12465,9 @@ const app = createApp({
                 );
             }
 
-            // Favorites stay on top, with the most recently favorited first.
-            // 与改动前完全等价：先比收藏时间，再比创建时间，最后用 uuid 兜底。
             result.sort((a, b) => {
                 if (b._favTime !== a._favTime) return b._favTime - a._favTime;
+                if (b._playTime !== a._playTime) return b._playTime - a._playTime;
                 if (b._createdAt !== a._createdAt) return b._createdAt - a._createdAt;
                 return b._uuid.localeCompare(a._uuid);
             });
@@ -14094,6 +14110,7 @@ const app = createApp({
                     imageAttachments
                 });
             }
+            markCharacterPlayed(currentCharacter.value);
             await nextTick();
 
             await generateResponse(startTime);
@@ -14107,8 +14124,13 @@ const app = createApp({
             chatAtBottom.value = true;
         };
 
-        // [rphub 2.9.178] 手动回到底部：平滑滚动，不改隐藏楼层，也不动渲染窗口。
+        // [rphub 2.9.178] 手动回到底部：平滑滚动；若处于远楼局部窗口则先退出窗口。
         const jumpChatToBottom = async () => {
+            if (findIndex.value >= 0) {
+                if (typeof chatFind !== 'undefined' && chatFind.mode) chatFind.reset();
+                else findIndex.value = -1;
+                if (typeof chatFloor !== 'undefined' && chatFloor.windowed) chatFloor.clearWindow();
+            }
             await nextTick();
             const container = chatContainer.value;
             if (!container) return;
@@ -14205,7 +14227,19 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
         })();
 
         const chatBall = (() => {
-            const b = Vue.reactive({x:0,y:0,expanded:false,dragging:false,dim:false,left:false,below:false});
+            const shapes = Object.freeze([
+                { id: 'orb', label: '圆球' },
+                { id: 'pill', label: '胶囊' },
+                { id: 'squircle', label: '方砖' },
+                { id: 'diamond', label: '菱形' },
+                { id: 'cat', label: '猫耳' },
+                { id: 'moon', label: '星月' }
+            ]);
+            const shapeIds = new Set(shapes.map(item => item.id));
+            const shape = computed(() => shapeIds.has(settings.chatBallShape) ? settings.chatBallShape : 'orb');
+            const shapeLabel = computed(() => shapes.find(item => item.id === shape.value)?.label || '圆球');
+            const setShape = id => { if (shapeIds.has(id)) settings.chatBallShape = id; };
+            const b = Vue.reactive({x:0,y:0,expanded:false,dragging:false,dim:false,left:false,below:false,shapes,shape,shapeLabel,setShape});
             let drag, timer, observer, frame, suppress = false;
             function bounds() {
                 const root = chatContainer.value?.closest('.chat-view-root');
@@ -14275,6 +14309,9 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             function close(){const wasReading=findIndex.value>=0;reset();if (wasReading) jumpChatToBottom();}
             function open(){
                 if (isAnyMessageEditing.value) return showToast('请先结束消息编辑','warning');
+                chatAutoRead.stop(true);
+                chatFloor.closePanel();
+                chatFloor.clearWindow();
                 f.mode='list'; nextTick(()=>document.querySelector('.cf-input')?.focus());
             }
             function search(){
@@ -14317,6 +14354,338 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             watch([currentView,currentCharacter,()=>currentStoryBranch.value?.id,()=>settings.chatBallEnabled,chatHistory,()=>chatHistory.value.length],()=>{if(f.mode)reset();});
             Vue.onBeforeUnmount(()=>{cancel();clearTimeout(flash);});
             return Object.assign(f,{open,close,locate,reset});
+        })();
+
+        // [rphub 2.9.242] 小说式自动向下阅读：按时间差浮点累加平滑滚屏，手指/滚轮介入暂挂、松手自动继续。
+        const chatAutoRead = (() => {
+            const SPEEDS = Object.freeze([15, 35, 55, 75, 95, 115, 135, 155, 175, 195]);
+            const nearestIdx = raw => {
+                const n = Number(raw);
+                if (!Number.isFinite(n)) return 2;
+                let best = 0;
+                for (let i = 1; i < SPEEDS.length; i++) {
+                    if (Math.abs(SPEEDS[i] - n) < Math.abs(SPEEDS[best] - n)) best = i;
+                }
+                return best;
+            };
+            const levelIdx = computed(() => nearestIdx(settings.chatAutoReadSpeed));
+            const speed = computed(() => SPEEDS[levelIdx.value]);
+            const level = computed(() => levelIdx.value + 1);
+            const canSlower = computed(() => levelIdx.value > 0);
+            const canFaster = computed(() => levelIdx.value < SPEEDS.length - 1);
+            const state = Vue.reactive({ active: false, paused: false, holding: false, speed, level, canSlower, canFaster });
+            let rafId = 0, lastTs = 0, carry = 0, stallMs = 0, resumeTimer = 0;
+            let touchHeld = false, mouseHeld = false, boundEl = null;
+
+            const clearResume = () => { if (resumeTimer) { clearTimeout(resumeTimer); resumeTimer = 0; } };
+            const isAtEnd = el => (el.scrollHeight - el.scrollTop - el.clientHeight) <= 2;
+
+            function scheduleResume(ms) {
+                clearResume();
+                if (!state.active || state.paused || touchHeld || mouseHeld) return;
+                state.holding = true;
+                resumeTimer = setTimeout(() => {
+                    resumeTimer = 0;
+                    if (!state.active || touchHeld || mouseHeld) return;
+                    state.holding = false;
+                    lastTs = 0;
+                    carry = 0;
+                    stallMs = 0;
+                }, ms);
+            }
+
+            function onTouchStart(e) {
+                if (!state.active || state.paused || e.target?.closest?.('.cb-auto-bar')) return;
+                touchHeld = true;
+                state.holding = true;
+                clearResume();
+                lastTs = 0;
+                carry = 0;
+            }
+            function onTouchEnd() {
+                if (!touchHeld) return;
+                touchHeld = false;
+                if (!state.active || state.paused) { state.holding = false; return; }
+                scheduleResume(420);
+            }
+            function onPointerDown(e) {
+                if (!state.active || state.paused || e.pointerType !== 'mouse' || e.target?.closest?.('.cb-auto-bar')) return;
+                mouseHeld = true;
+                state.holding = true;
+                clearResume();
+                lastTs = 0;
+                carry = 0;
+            }
+            function onPointerEnd() {
+                if (!mouseHeld) return;
+                mouseHeld = false;
+                if (!state.active || state.paused) { state.holding = false; return; }
+                scheduleResume(350);
+            }
+            function onWheel(e) {
+                if (!state.active || state.paused || e.target?.closest?.('.cb-auto-bar')) return;
+                lastTs = 0;
+                carry = 0;
+                scheduleResume(480);
+            }
+
+            function unbindListeners() {
+                if (boundEl) {
+                    boundEl.removeEventListener('touchstart', onTouchStart, true);
+                    boundEl.removeEventListener('touchend', onTouchEnd, true);
+                    boundEl.removeEventListener('touchcancel', onTouchEnd, true);
+                    boundEl.removeEventListener('pointerdown', onPointerDown, true);
+                    boundEl.removeEventListener('wheel', onWheel, true);
+                    boundEl = null;
+                }
+                window.removeEventListener('pointerup', onPointerEnd, true);
+                window.removeEventListener('pointercancel', onPointerEnd, true);
+                touchHeld = false;
+                mouseHeld = false;
+            }
+
+            function bindListeners() {
+                unbindListeners();
+                const el = chatContainer.value;
+                if (!el) return;
+                boundEl = el;
+                el.addEventListener('touchstart', onTouchStart, { capture: true, passive: true });
+                el.addEventListener('touchend', onTouchEnd, { capture: true, passive: true });
+                el.addEventListener('touchcancel', onTouchEnd, { capture: true, passive: true });
+                el.addEventListener('pointerdown', onPointerDown, { capture: true, passive: true });
+                el.addEventListener('wheel', onWheel, { capture: true, passive: true });
+                window.addEventListener('pointerup', onPointerEnd, { capture: true, passive: true });
+                window.addEventListener('pointercancel', onPointerEnd, { capture: true, passive: true });
+            }
+
+            function stop(silent = false, reason = '') {
+                if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+                clearResume();
+                unbindListeners();
+                const wasActive = state.active;
+                state.active = false;
+                state.paused = false;
+                state.holding = false;
+                lastTs = 0;
+                carry = 0;
+                stallMs = 0;
+                if (!silent && wasActive && reason) showToast(reason, 'info');
+            }
+
+            function tick(now) {
+                if (!state.active) { rafId = 0; return; }
+                const el = chatContainer.value;
+                if (!el || currentView.value !== 'chat') { stop(true); return; }
+                if (document.hidden || state.paused || state.holding || touchHeld || mouseHeld) {
+                    lastTs = 0;
+                    rafId = requestAnimationFrame(tick);
+                    return;
+                }
+                const dt = lastTs ? Math.min(0.08, Math.max(0, (now - lastTs) / 1000)) : 0;
+                lastTs = now;
+                if (dt > 0) {
+                    if (isAtEnd(el)) {
+                        stallMs += dt * 1000;
+                        if (stallMs >= 280) {
+                            const tailEnd = findIndex.value >= 0 && (findIndex.value + 10) < chatHistory.value.length;
+                            stop(false, tailEnd ? '已到当前分段末尾，点下一段继续' : '已读到底部');
+                            return;
+                        }
+                    } else {
+                        carry += speed.value * dt;
+                        const step = Math.trunc(carry);
+                        if (step >= 1) {
+                            const before = el.scrollTop;
+                            el.scrollTop = before + step;
+                            carry -= step;
+                            if (el.scrollTop > before) {
+                                stallMs = 0;
+                            } else {
+                                stallMs += dt * 1000;
+                                if (stallMs >= 280) {
+                                    const tailEnd = findIndex.value >= 0 && (findIndex.value + 10) < chatHistory.value.length;
+                                    stop(false, tailEnd ? '已到当前分段末尾，点下一段继续' : '已读到底部');
+                                    return;
+                                }
+                            }
+                        }
+                    }
+                }
+                rafId = requestAnimationFrame(tick);
+            }
+
+            function start() {
+                if (isAnyMessageEditing.value) return showToast('请先结束消息编辑', 'warning');
+                const el = chatContainer.value;
+                if (!el) return;
+                if (isAtEnd(el)) return showToast('当前已在底部', 'info');
+                if (chatFloor.open) chatFloor.closePanel();
+                state.active = true;
+                state.paused = false;
+                state.holding = false;
+                lastTs = 0;
+                carry = 0;
+                stallMs = 0;
+                bindListeners();
+                if (!rafId) rafId = requestAnimationFrame(tick);
+            }
+
+            function togglePause() {
+                if (!state.active) return;
+                state.paused = !state.paused;
+                if (!state.paused) {
+                    clearResume();
+                    state.holding = false;
+                    lastTs = 0;
+                    carry = 0;
+                    stallMs = 0;
+                }
+            }
+
+            const setSpeedByIdx = idx => {
+                const clamped = Math.max(0, Math.min(SPEEDS.length - 1, idx));
+                settings.chatAutoReadSpeed = SPEEDS[clamped];
+            };
+            const slower = () => setSpeedByIdx(levelIdx.value - 1);
+            const faster = () => setSpeedByIdx(levelIdx.value + 1);
+
+            const onVisChange = () => { if (document.hidden && state.active) lastTs = 0; };
+            watch([currentView, currentCharacter, () => currentStoryBranch.value?.id, () => settings.chatBallEnabled, isAnyMessageEditing], () => {
+                if (state.active) stop(true);
+            });
+            watch(chatContainer, () => { if (state.active) bindListeners(); });
+            Vue.onMounted(() => document.addEventListener('visibilitychange', onVisChange));
+            Vue.onBeforeUnmount(() => { document.removeEventListener('visibilitychange', onVisChange); stop(true); });
+            return Object.assign(state, { start, stop, togglePause, slower, faster, SPEEDS });
+        })();
+
+        // [rphub 2.9.242] 便捷定位楼层：近楼直接扩渲染窗口无缝阅读，远楼走局部窗口防止撑爆内存。
+        const chatFloor = (() => {
+            const fl = Vue.reactive({ open: false, input: 1, windowed: false, pos: -1 });
+            let flash = 0;
+
+            const clampFloor = raw => {
+                const total = chatHistory.value.length;
+                if (total <= 0) return 1;
+                const n = Math.trunc(Number(raw));
+                if (!Number.isFinite(n)) return total;
+                return Math.max(1, Math.min(total, n));
+            };
+
+            const clamped = computed(() => clampFloor(fl.input));
+            const preview = computed(() => {
+                const history = chatHistory.value;
+                if (!history.length) return null;
+                const floor = clamped.value;
+                const m = history[floor - 1];
+                if (!m) return null;
+                const raw = typeof m.content === 'string' ? String(parseCot(m.content).main || '') : '';
+                const clean = raw.replace(/<(script|style|iframe)\b[^>]*>[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+                const who = m.role === 'user' ? '用户' : (m.role === 'assistant' ? (m.name || 'AI') : '系统');
+                return { floor, who, text: clean ? (clean.length > 72 ? clean.slice(0, 72) + '…' : clean) : '（无纯文本预览）' };
+            });
+
+            function detectCurrentFloor() {
+                const total = chatHistory.value.length;
+                if (total <= 0) return 1;
+                const box = chatContainer.value;
+                if (!box) return total;
+                const topEdge = box.getBoundingClientRect().top + 96;
+                const nodes = box.querySelectorAll('[data-chat-index]');
+                for (let i = 0; i < nodes.length; i++) {
+                    const rect = nodes[i].getBoundingClientRect();
+                    if (rect.bottom > topEdge) {
+                        const idx = Number(nodes[i].dataset.chatIndex);
+                        if (Number.isInteger(idx) && idx >= 0 && idx < total) return idx + 1;
+                    }
+                }
+                return total;
+            }
+
+            function openPanel() {
+                if (isAnyMessageEditing.value) return showToast('请先结束消息编辑', 'warning');
+                if (!chatHistory.value.length) return showToast('当前还没有聊天记录', 'info');
+                chatAutoRead.stop(true);
+                if (chatFind.mode) chatFind.reset();
+                fl.input = fl.windowed && fl.pos >= 0 ? (fl.pos + 1) : detectCurrentFloor();
+                fl.open = true;
+                nextTick(() => {
+                    const el = document.querySelector('.cf-floor-input');
+                    if (el) { el.focus(); el.select?.(); }
+                });
+            }
+
+            function closePanel() { fl.open = false; }
+            function clearWindow() { fl.windowed = false; fl.pos = -1; }
+            function exitWindow() {
+                const wasWindowed = fl.windowed || findIndex.value >= 0;
+                clearWindow();
+                findIndex.value = -1;
+                if (wasWindowed) jumpChatToBottom();
+            }
+            function setInput(val) { fl.input = clampFloor(val); }
+            function step(delta) { fl.input = clampFloor(clamped.value + delta); }
+
+            async function jump(targetFloor) {
+                if (isAnyMessageEditing.value) return showToast('请先结束消息编辑', 'warning');
+                const history = chatHistory.value;
+                const total = history.length;
+                if (!total) return;
+                const floor = clampFloor(targetFloor);
+                const idx = floor - 1;
+                chatAutoRead.stop(true);
+                if (chatFind.mode) chatFind.reset();
+                fl.open = false;
+                fl.input = floor;
+                document.activeElement?.blur();
+
+                const neededFromEnd = total - idx;
+                const maxNormal = Math.max(chatRenderLimit.value, getChatRenderMessageLimit());
+                if (neededFromEnd <= maxNormal) {
+                    fl.windowed = false;
+                    fl.pos = -1;
+                    findIndex.value = -1;
+                    if (neededFromEnd > chatRenderLimit.value) {
+                        const prevStart = Math.max(0, total - chatRenderLimit.value);
+                        for (let i = idx; i < prevStart; i++) {
+                            const msg = history[i];
+                            if (!msg || !['user', 'assistant'].includes(msg.role)) continue;
+                            msg.skipReveal = true;
+                            msg.shouldAnimate = false;
+                        }
+                        chatRenderLimit.value = neededFromEnd;
+                    }
+                } else {
+                    fl.windowed = true;
+                    fl.pos = idx;
+                    findIndex.value = idx;
+                }
+
+                await nextTick();
+                requestAnimationFrame(() => {
+                    const box = chatContainer.value;
+                    const el = box?.querySelector(`[data-chat-index="${idx}"]`);
+                    if (!el || !box) return;
+                    const topOffset = fl.windowed ? 108 : 88;
+                    box.scrollTop += el.getBoundingClientRect().top - box.getBoundingClientRect().top - topOffset;
+                    clearTimeout(flash);
+                    box.querySelector('.cf-highlight')?.classList.remove('cf-highlight');
+                    el.classList.add('cf-highlight', 'reveal-active');
+                    flash = setTimeout(() => el.classList.remove('cf-highlight'), 2000);
+                    if (!fl.windowed) {
+                        chatAtBottom.value = (box.scrollHeight - box.scrollTop - box.clientHeight) < 200;
+                    }
+                    scheduleMobileLazyUiTemplates();
+                });
+            }
+
+            const submit = () => jump(fl.input);
+            watch([currentView, currentCharacter, () => currentStoryBranch.value?.id, () => settings.chatBallEnabled, chatHistory, () => chatHistory.value.length], () => {
+                if (fl.open) fl.open = false;
+                if (fl.windowed) { fl.windowed = false; fl.pos = -1; if (!chatFind.mode) findIndex.value = -1; }
+            });
+            Vue.onBeforeUnmount(() => clearTimeout(flash));
+            return Object.assign(fl, { clamped, preview, openPanel, closePanel, clearWindow, exitWindow, setInput, step, jump, submit });
         })();
         const clearChat = () => {
             confirmAction('确定要清空聊天记录吗？记忆也将一并清空，此操作无法撤销。', async () => {
@@ -14939,6 +15308,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             if (_chatOptimisticPending) { showToast('请等待删除完成', 'warning'); return; }
             if (isGenerating.value) return;
 
+            markCharacterPlayed(currentCharacter.value);
             const startTime = Date.now(); // Record click time
             const startRegenerationStatus = () => {
                 isGenerating.value = true;
@@ -18961,7 +19331,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             if (view === 'memory' && !_classicMemoriesLoaded && !_b1MemoryState) ensureCurrentCharacterMemories();
         });
 
-        const selectCharacter = async (index, isNewImport = false, { silent = false } = {}) => {
+        const selectCharacter = async (index, isNewImport = false, { silent = false, recordPlay = true } = {}) => {
             if (_chatOptimisticPending) { showToast('请等待删除完成', 'warning'); return; }
             let char = characters.value[index];
             if (!char) {
@@ -18970,6 +19340,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             }
             if (!isNewImport && currentCharacterIndex.value === index) {
                 if (!silent) {
+                    if (recordPlay) markCharacterPlayed(char, { force: true });
                     currentView.value = 'chat';
                     if (!await readerSession.restore()) await scrollChatToBottom();
                 }
@@ -19112,6 +19483,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             }
 
             if (!silent) {
+                if (recordPlay) markCharacterPlayed(char, { force: true });
                 currentView.value = 'chat';
                 if (!await readerSession.restore()) await scrollChatToBottom();
                 if (!isLatestSwitch()) return;
@@ -19246,7 +19618,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                             await characterDeck.value?.revealImportedCard(char.uuid);
                         }
                         const newCharacterIndex = characters.value.findIndex(item => item.uuid === char.uuid);
-                        await selectCharacter(newCharacterIndex, askImageGeneration);
+                        await selectCharacter(newCharacterIndex, askImageGeneration, { recordPlay: false });
                     }
                 } catch (error) {
                     // 切卡失败不等于导入失败：只记下来，等落盘之后再抛，不删卡
@@ -20645,7 +21017,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             plazaLogin, plazaLogout, downloadPlazaCard,
             showConfirmModal, confirmMessage, modelMode, isGeminiModel, isTruncationEnabled, isPresetEnabled, chatModelSlots, selectChatModelSlot, slotTemperature, reasoningEffortSlider, reasoningEffortLabel, // Export for template
             isGenerating, isReceiving, isThinking, hasActiveToolInlineWork, isConversationBusy, activeToolContinuationMessageId, activeToolContinuationHasResponse, userInput, pendingCardInteraction, clearPendingCardInteraction, pendingChatImages, pendingChatImageReadCount, requestChatImageSelection, handleChatImageSelection, removePendingChatImage, modelSearchQuery, activeModelTag, modelTags, characterSearchQuery, filteredModels, filteredCharacters,
-            user, settings, apiProviderOptions, selectedApiProvider, isCustomApiProvider, customApiProviderOptions, showApiProviderSelector, selectApiProvider, createCustomApiProvider, onCustomApiEntryClick, requestRemoveCustomApiProvider, removeCustomApiProvider, updateCustomApiProvider, updateCustomApiKey, showCustomArtistEditor, showCustomApiSites, activeCustomArtist, selectCustomArtist, removeCustomArtist, showArtistPreview, previewArtistEntry, openArtistPreview, closeArtistPreview, setArtistPreviewImage, removeArtistPreviewImage, toggleFreezeGeneratedImages, characters, currentCharacter, currentCharacterAvatar, currentCharacterIndex, switchingCharacterIndex, chatHistory, displayedChatMessages, runtimeEnv, refreshRuntimeEnv, copyRuntimeEnv, handleChatScroll, chatAtBottom, jumpChatToBottom, chatTools, chatBall, chatFind, fontFamilyOptions: FONT_FAMILY_OPTIONS, uiFontSizeOptions, fontFaceCss, independentImageConfigured, independentImageBusyIndex, independentImageHasPrompts, independentImageAvailableModels, isFetchingIndependentImageModels, openIndependentImageModelSelector, requestIndependentImage, autoIndependentImageFor, channelProviderOptions, resolveChannelApi, independentImageProviderOptions, independentImageDefaultInstruction: INDEPENDENT_IMAGE_INSTRUCTION, presets, presetRoleOptions, fontSizeOptions, availableImageStyleOptions, imageModelOptions, imageModelOptionList, imageModelFetchState, fetchImageGenModels, imageSizeOptions, imageGenCountOptions, imageGenParams, setImageGenParam, resetImageGenParams, imageGenSamplerOptions: IMAGE_GEN_SAMPLER_OPTIONS, imageGenNoiseOptions: IMAGE_GEN_NOISE_OPTIONS, scopeOptions, uiTemplatePlacementOptions, worldInfoPositionOptions, getPresetRoleLabel, getPresetRoleDisplayLabel, getPresetRoleBadgeClass, getSortableItemKey, regexScripts, worldInfo,
+            user, settings, apiProviderOptions, selectedApiProvider, isCustomApiProvider, customApiProviderOptions, showApiProviderSelector, selectApiProvider, createCustomApiProvider, onCustomApiEntryClick, requestRemoveCustomApiProvider, removeCustomApiProvider, updateCustomApiProvider, updateCustomApiKey, showCustomArtistEditor, showCustomApiSites, activeCustomArtist, selectCustomArtist, removeCustomArtist, showArtistPreview, previewArtistEntry, openArtistPreview, closeArtistPreview, setArtistPreviewImage, removeArtistPreviewImage, toggleFreezeGeneratedImages, characters, currentCharacter, currentCharacterAvatar, currentCharacterIndex, switchingCharacterIndex, chatHistory, displayedChatMessages, runtimeEnv, refreshRuntimeEnv, copyRuntimeEnv, handleChatScroll, chatAtBottom, jumpChatToBottom, chatTools, chatBall, chatFind, chatAutoRead, chatFloor, fontFamilyOptions: FONT_FAMILY_OPTIONS, uiFontSizeOptions, fontFaceCss, independentImageConfigured, independentImageBusyIndex, independentImageHasPrompts, independentImageAvailableModels, isFetchingIndependentImageModels, openIndependentImageModelSelector, requestIndependentImage, autoIndependentImageFor, channelProviderOptions, resolveChannelApi, independentImageProviderOptions, independentImageDefaultInstruction: INDEPENDENT_IMAGE_INSTRUCTION, presets, presetRoleOptions, fontSizeOptions, availableImageStyleOptions, imageModelOptions, imageModelOptionList, imageModelFetchState, fetchImageGenModels, imageSizeOptions, imageGenCountOptions, imageGenParams, setImageGenParam, resetImageGenParams, imageGenSamplerOptions: IMAGE_GEN_SAMPLER_OPTIONS, imageGenNoiseOptions: IMAGE_GEN_NOISE_OPTIONS, scopeOptions, uiTemplatePlacementOptions, worldInfoPositionOptions, getPresetRoleLabel, getPresetRoleDisplayLabel, getPresetRoleBadgeClass, getSortableItemKey, regexScripts, worldInfo,
             activeTools, activeToolAggressivenessOptions: ACTIVE_TOOL_AGGRESSIVENESS_OPTIONS, editingActiveTool, normalizeActiveTools, isWebActiveTool, getActiveToolDisplayDescription, getActiveToolResultCountMin, getActiveToolResultCountMax,
             getToolCallModeText, hasThinkingOrTools, isMessageThinkingOrRunning, isThinkingSummaryOpen, toggleThinkingSummary, markThinkingSummaryDetailOpened, getTimelineSteps,
             isStyleFilterDetailsOpen, toggleStyleFilterDetails, getStyleFilterHitSegments,
