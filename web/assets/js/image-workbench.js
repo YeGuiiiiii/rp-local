@@ -19,9 +19,14 @@
     let busy = false;
     let previews = [];
     let inserting = false;
-    let observer = null;
+    let downloading = false;
     let runController = null;
     let cancelled = false;
+    let runTotal = 0;
+    let lastStatus = null;
+    let negativeText = DEFAULTS.negative;
+    let connDirty = false;
+    let connDraft = null;
 
     const bridge = () => window.RPImageWorkbenchBridge || null;
     const $ = sel => (host ? host.querySelector(sel) : null);
@@ -579,7 +584,7 @@
                   <strong>Sta1n 生图站</strong><small>nai.sta1n.cn</small>
                 </button>
                 <button type="button" class="rpwb-station" data-rpwb-station="custom" aria-pressed="false">
-                  <strong>自定义接口</strong><small>自己填地址</small>
+                  <strong>自定义接口</strong><small>兼容 /api/jobs</small>
                 </button>
               </div>
 
@@ -659,6 +664,7 @@
     /* 状态块三档：idle/neutral 44px；queue/run/warn 65px；ok/err 65px。
        文案最多两行，第三行起省略 —— 撑高会把 360×640 的首屏挤爆。 */
     function setStatus(text, kind, options = {}) {
+        lastStatus = { text: text || '', kind: kind || 'idle', options: { ...options } };
         const box = $('[data-rpwb-status]');
         if (!box) return;
         const k = kind || 'idle';
@@ -720,7 +726,7 @@
         const cur = config();
         const items = [
             { id: 'sta1n', name: 'Sta1n 生图站', hint: 'nai.sta1n.cn' },
-            { id: 'custom', name: '自定义接口', hint: '自己填地址' }
+            { id: 'custom', name: '自定义接口', hint: '兼容 /api/jobs' }
         ];
         box.innerHTML = items.map(item => '<button type="button" class="rpwb-station" data-rpwb-station="' + item.id + '" '
             + 'aria-pressed="' + (item.id === cur.station ? 'true' : 'false') + '">'
@@ -748,6 +754,13 @@
         button.disabled = inserting || !left;
         button.textContent = inserting ? '正在插入…' : !left ? '已全部插入'
             : !n ? '聊天已满' : '插入聊天（' + n + ' 张）';
+    }
+
+    function renderDownload() {
+        const button = $('[data-rpwb-download]');
+        if (!button || !previews.length) return;
+        button.disabled = downloading;
+        button.textContent = downloading ? '正在保存…' : '下载原图';
     }
 
     function renderSlots() {
@@ -789,8 +802,13 @@
 
         const fill = (sel, options) => {
             const el = $(sel);
-            if (el && !el.options.length && options) {
-                el.innerHTML = (options() || []).map(o => '<option value="' + esc(o.value) + '">' + esc(o.label) + '</option>').join('');
+            if (el && options) {
+                const list = options() || [];
+                const same = el.options.length === list.length
+                    && list.every((o, idx) => el.options[idx].value === String(o.value) && el.options[idx].textContent === String(o.label));
+                if (!same) {
+                    el.innerHTML = list.map(o => '<option value="' + esc(o.value) + '">' + esc(o.label) + '</option>').join('');
+                }
             }
             return el;
         };
@@ -799,7 +817,13 @@
         const style = fill('#rpwb-style', b.styleOptions);
         if (model) model.value = String(st.settings.imageModel || '');
         if (size) size.value = String(st.settings.imageSize || '');
-        if (style) style.value = String(st.settings.imageStyle || '');
+        if (style) {
+            style.value = String(st.settings.imageStyle || '');
+            if (!style.value && style.options.length) {
+                style.value = style.options[0].value;
+                try { b.setStyle && b.setStyle(style.value); } catch (_) {}
+            }
+        }
 
         const artist = $('#rpwb-artist');
         if (artist) {
@@ -821,12 +845,19 @@
             if (!box) return;
             const range = box.querySelector('input[type="range"]');
             const num = box.querySelector('[data-rpwb-num="' + name + '"]');
+            const paramSpec = b.imageGenParamSpec && b.imageGenParamSpec[name];
+            if (paramSpec) {
+                if (paramSpec.min !== undefined) range.min = String(paramSpec.min);
+                if (paramSpec.max !== undefined) range.max = String(paramSpec.max);
+                if (paramSpec.step !== undefined) range.step = String(paramSpec.step);
+            }
             const value = params[name] !== undefined && params[name] !== '' ? params[name] : spec(name, range.min);
             range.value = String(value);
             if (num) num.textContent = String(value);
             range.setAttribute('aria-valuetext', name + ' ' + value);
             const min = Number(range.min), max = Number(range.max);
-            range.style.setProperty('--pct', ((Number(value) - min) / (max - min) * 100).toFixed(1) + '%');
+            const span = max - min || 1;
+            range.style.setProperty('--pct', Math.max(0, Math.min(100, (Number(value) - min) / span * 100)).toFixed(1) + '%');
         });
 
         const sampler = fill('#rpwb-sampler', () => b.samplerOptions);
@@ -835,7 +866,7 @@
         if (noise) noise.value = String(params.noise_schedule || 'karras');
 
         const neg = $('#rpwb-negative');
-        if (neg && !neg.value) neg.value = DEFAULTS.negative;
+        if (neg && document.activeElement !== neg) neg.value = negativeText;
         renderNegMeta();
 
         const wb = b.workbenchImage ? b.workbenchImage() : {};
@@ -843,9 +874,10 @@
         const sta1nKey = $('#rpwb-sta1n-key'), customUrl = $('#rpwb-custom-url'), customKey = $('#rpwb-custom-key');
         if (sta1nBox) sta1nBox.hidden = cur.station !== 'sta1n';
         if (customBox) customBox.hidden = cur.station !== 'custom';
-        if (sta1nKey && !sta1nKey.value) sta1nKey.value = String(wb.sta1nKey || '');
-        if (customUrl && !customUrl.value) customUrl.value = String(wb.customUrl || '');
-        if (customKey && !customKey.value) customKey.value = String(wb.customKey || '');
+        const srcConn = connDirty && connDraft ? connDraft : wb;
+        if (sta1nKey && document.activeElement !== sta1nKey) sta1nKey.value = String(srcConn.sta1nKey || '');
+        if (customUrl && document.activeElement !== customUrl) customUrl.value = String(srcConn.customUrl || '');
+        if (customKey && document.activeElement !== customKey) customKey.value = String(srcConn.customKey || '');
 
         const ready = !!(cur.url && cur.key);
         const label = ready ? '已配置' : (cur.station === 'custom' ? '缺地址或密钥' : '缺密钥');
@@ -857,8 +889,19 @@
             if (text) text.textContent = label;
         });
         const conn = $('[data-rpwb-conn-note]');
-        if (conn) conn.textContent = cur.station === 'custom' && cur.url && !/^https?:\/\//i.test(cur.url)
-            ? '地址要写完整的 http(s):// 开头。' : '';
+        if (conn) {
+            const draftUrl = String((customUrl && customUrl.value) || cur.url || '').trim();
+            if (cur.station === 'custom' && draftUrl && !/^https?:\/\//i.test(draftUrl)) {
+                conn.textContent = '地址要写完整的 http(s):// 开头。';
+                conn.classList.add('is-warn');
+            } else if (connDirty) {
+                conn.textContent = '有未保存的改动，点「保存」后生效。';
+                conn.classList.add('is-warn');
+            } else {
+                conn.textContent = '';
+                conn.classList.remove('is-warn');
+            }
+        }
 
         const prompt = $('#rpwb-prompt');
         const counter = $('[data-rpwb-charcount]');
@@ -889,6 +932,7 @@
     function appendPreview(item, total) {
         previews.push(item);
         renderInsert();
+        renderDownload();
         const wrap = $('[data-rpwb-preview]');
         const shots = $('[data-rpwb-shots]');
         if (!wrap || !shots) return;
@@ -932,7 +976,7 @@
             model: String(st.settings.imageModel || 'nai-diffusion-4-5-full'),
             artist: String(b.imageStyleArtists(st.settings.imageStyle, st.settings.customImageArtists) || ''),
             size: String(st.settings.imageSize || '竖图'),
-            negative: String(($('#rpwb-negative') && $('#rpwb-negative').value.trim()) || DEFAULTS.negative),
+            negative: String($('#rpwb-negative') ? $('#rpwb-negative').value.trim() : negativeText.trim()),
             steps: Number(params.steps) || 28,
             scale: Number(params.scale) || 6,
             cfg: Number(params.cfg) || 0,
@@ -998,11 +1042,60 @@
         return String(text || '').trim().slice(0, 200);
     };
 
+    const SENSITIVE_QUERY_KEY = /^(token|key|api[_-]?key|access[_-]?token|secret|auth|signature|sig)$/i;
+    function resolveHttpUrl(raw, base) {
+        try {
+            const parsed = new URL(String(raw || ''), base);
+            if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+            return parsed;
+        } catch (_) {
+            return null;
+        }
+    }
+    function sanitizePublicImageUrl(raw, base, secretKey) {
+        const parsed = resolveHttpUrl(raw, base);
+        if (!parsed || parsed.username || parsed.password) return '';
+        const secret = String(secretKey || '').trim();
+        for (const [k, v] of parsed.searchParams.entries()) {
+            if (SENSITIVE_QUERY_KEY.test(k)) return '';
+            if (secret && v && (v === secret || v.includes(secret))) return '';
+        }
+        if (secret && parsed.href.includes(secret)) return '';
+        return parsed.href;
+    }
+    function detectImageMime(bytes) {
+        if (bytes.length >= 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4E && bytes[3] === 0x47
+            && bytes[4] === 0x0D && bytes[5] === 0x0A && bytes[6] === 0x1A && bytes[7] === 0x0A) return 'image/png';
+        if (bytes.length >= 3 && bytes[0] === 0xFF && bytes[1] === 0xD8 && bytes[2] === 0xFF) return 'image/jpeg';
+        if (bytes.length >= 12 && bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46
+            && bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50) return 'image/webp';
+        if (bytes.length >= 4 && bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x38) return 'image/gif';
+        if (bytes.length >= 2 && bytes[0] === 0x42 && bytes[1] === 0x4D) return 'image/bmp';
+        if (bytes.length >= 12 && bytes[4] === 0x66 && bytes[5] === 0x74 && bytes[6] === 0x79 && bytes[7] === 0x70) return 'image/avif';
+        return '';
+    }
+    async function validateImageBlob(blob) {
+        if (!blob || !blob.size) throw new Error('站点返回空图片');
+        const head = new Uint8Array(await blob.slice(0, 16).arrayBuffer());
+        const detected = detectImageMime(head);
+        if (!detected) {
+            let detail = '';
+            try {
+                const preview = (await blob.slice(0, 256).text()).trim();
+                if (preview && !/[\x00-\x08\x0E-\x1F]/.test(preview)) detail = preview.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120);
+            } catch (_) {}
+            throw new Error('站点返回的不是有效图片' + (detail ? '：' + detail : ''));
+        }
+        if (blob.type && /^image\//i.test(blob.type)) return blob;
+        return new Blob([blob], { type: detected });
+    }
+
     /* 自己走站点原生协议：提交任务 → 轮询 → 取图。不经过宿主的 imageApi，因此与设置彻底隔离。 */
     async function generateOne(cfg, params, onProgress, signal) {
         // 提交必须带密钥：实测默认站 body 不带 token 直接 401「密钥无效或已被禁用。」
-        const headers = { 'content-type': 'application/json' };
-        if (cfg.key) { headers['x-user-token'] = cfg.key; headers.Authorization = 'Bearer ' + cfg.key; }
+        const authHeaders = {};
+        if (cfg.key) { authHeaders['x-user-token'] = cfg.key; authHeaders.Authorization = 'Bearer ' + cfg.key; }
+        const headers = { 'content-type': 'application/json', ...authHeaders };
         const deadline = Date.now() + JOB_TIMEOUT_MS;
         let job = await requestBody(cfg.url + '/api/jobs', {
             method: 'POST',
@@ -1019,7 +1112,7 @@
             if (Date.now() >= limit) throw new Error(limit < deadline ? '排队超过 2 分钟，请稍后再试。' : '生成超过 5 分钟，已停止。');
             try {
                 const next = await requestBody(cfg.url + '/api/jobs/' + encodeURIComponent(job.id)
-                    + '?token=' + encodeURIComponent(cfg.key), {}, 15000, signal, limit, '轮询');
+                    + '?token=' + encodeURIComponent(cfg.key), { headers: authHeaders }, 15000, signal, limit, '轮询');
                 if (!next?.status) throw new Error('轮询未返回任务状态');
                 job = { ...next, id: next.id || job.id };
                 failures = 0;
@@ -1032,16 +1125,18 @@
         }
         if (job.status !== 'done') throw new Error(job.error || job.message || '生成失败');
         // 站点给的 imageUrl 是相对路径（/api/images/xxx/content），直接 fetch 会按当前页面解析到本地页。
-        const imageUrl = job.imageUrl
-            ? new URL(job.imageUrl, cfg.url).href
-            : cfg.url + '/api/jobs/' + encodeURIComponent(job.id) + '/content?token=' + encodeURIComponent(cfg.key);
+        const resolvedFetch = job.imageUrl
+            ? resolveHttpUrl(job.imageUrl, cfg.url)
+            : resolveHttpUrl(cfg.url + '/api/jobs/' + encodeURIComponent(job.id) + '/content?token=' + encodeURIComponent(cfg.key), cfg.url);
+        if (!resolvedFetch) throw new Error('站点返回了无效的图片地址');
+        const imageUrl = resolvedFetch.href;
         if (onProgress) onProgress({ status: 'downloading', generationProgress: { percent: 100 } });
-        const blob = await requestBody(imageUrl, {}, 60000, signal, deadline, '取图', 'blob');
-        if (!blob.size) throw new Error('站点返回空图片');
-        // 分享只使用公开地址，不暴露内部取图链接。
+        const rawBlob = await requestBody(imageUrl, { headers: authHeaders }, 60000, signal, deadline, '取图', 'blob');
+        const blob = await validateImageBlob(rawBlob);
+        // 分享只使用确认不含密钥且为 http(s) 的公开地址。
         const publicUrl = job.imageUrl
-            ? new URL(job.imageUrl, cfg.url).href
-            : job.imageId ? cfg.url + '/api/images/' + encodeURIComponent(job.imageId) + '/content' : '';
+            ? sanitizePublicImageUrl(job.imageUrl, cfg.url, cfg.key)
+            : job.imageId ? sanitizePublicImageUrl(cfg.url + '/api/images/' + encodeURIComponent(job.imageId) + '/content', cfg.url, cfg.key) : '';
         return { blob, requestUrl: imageUrl, publicUrl };
     }
 
@@ -1057,6 +1152,7 @@
         if (!/^https?:\/\//i.test(cfg.url)) { setStatus('接口地址要带 http(s):// 开头。到「连接」页改。', 'err'); switchTab('connection'); return; }
 
         const total = count();
+        runTotal = total;
         busy = true;
         cancelled = false;
         runController = new AbortController();
@@ -1101,6 +1197,7 @@
             }
         } finally {
             busy = false;
+            runTotal = 0;
             runController = null;
             renderFootActions('idle');
             renderSlots();
@@ -1155,30 +1252,41 @@
 
     // [rphub 2.9.186] 不再用 a[download]：WebView 里对 blob / 跨域地址静默失效。
     async function download() {
-        if (!previews.length) return;
+        if (!previews.length || downloading) return;
         const utils = window.RPHubCardUtils;
         const native = !!(window.AndroidBridge && window.AndroidBridge.isNativeApp && window.AndroidBridge.isNativeApp());
-        for (let i = 0; i < previews.length; i++) {
-            const item = previews[i];
-            const type = item.blob.type || 'image/png';
-            const ext = type.includes('jpeg') ? 'jpg' : type.includes('webp') ? 'webp' : 'png';
-            const name = '生图台-' + Date.now() + (previews.length > 1 ? '-' + (i + 1) : '') + '.' + ext;
-            if (utils && utils.downloadBlob) {
-                const receipt = await utils.downloadBlob(item.blob, name);
-                if (receipt && receipt.channel === 'native' && receipt.ok === false) {
-                    setStatus('保存失败：' + (receipt.error || '未知原因'), 'err');
-                    return;
+        const batch = previews.slice();
+        downloading = true;
+        renderDownload();
+        try {
+            const stamp = Date.now();
+            for (let i = 0; i < batch.length; i++) {
+                const item = batch[i];
+                const type = item.blob.type || 'image/png';
+                const ext = type.includes('jpeg') ? 'jpg' : type.includes('webp') ? 'webp' : type.includes('gif') ? 'gif' : 'png';
+                const name = '生图台-' + stamp + (batch.length > 1 ? '-' + (i + 1) : '') + '.' + ext;
+                if (utils && utils.downloadBlob) {
+                    const receipt = await utils.downloadBlob(item.blob, name);
+                    if (receipt && receipt.channel === 'native' && receipt.ok === false) {
+                        setStatus('保存失败：' + (receipt.error || '未知原因'), 'err');
+                        return;
+                    }
+                } else {
+                    const a = document.createElement('a');
+                    a.href = item.url;
+                    a.download = name;
+                    document.body.appendChild(a);
+                    a.click();
+                    a.remove();
                 }
-            } else {
-                const a = document.createElement('a');
-                a.href = item.url;
-                a.download = name;
-                document.body.appendChild(a);
-                a.click();
-                a.remove();
             }
+            setStatus(native ? '已保存，路径见系统提示（下载/RP本地版/导出文件）。' : '已交给浏览器下载。', 'ok');
+        } catch (error) {
+            setStatus('保存失败：' + (error && error.message ? error.message : '未知原因'), 'err');
+        } finally {
+            downloading = false;
+            renderDownload();
         }
-        setStatus(native ? '已保存，路径见系统提示（下载/RP本地版/导出文件）。' : '已交给浏览器下载。', 'ok');
     }
 
     async function copyEmbed() {
@@ -1188,7 +1296,7 @@
             setStatus('站点没给公开图片地址，这张不能生成嵌入代码；请用「下载原图」。', 'err');
             return;
         }
-        const code = previews.map(item => '<img src="' + item.publicUrl + '" alt="gen">').join('\n');
+        const code = previews.map(item => '<img src="' + esc(item.publicUrl) + '" alt="gen">').join('\n');
         const fallback = $('[data-rpwb-copy-fallback]');
         const fallbackText = $('#rpwb-copy-text');
         try {
@@ -1216,6 +1324,15 @@
         }
     }
 
+    function captureConnDraft() {
+        const cur = (bridge() && bridge().workbenchImage ? bridge().workbenchImage() : {}) || {};
+        connDraft = {
+            sta1nKey: $('#rpwb-sta1n-key') ? $('#rpwb-sta1n-key').value : String(cur.sta1nKey || ''),
+            customUrl: $('#rpwb-custom-url') ? $('#rpwb-custom-url').value : String(cur.customUrl || ''),
+            customKey: $('#rpwb-custom-key') ? $('#rpwb-custom-key').value : String(cur.customKey || '')
+        };
+    }
+
     function saveConfig() {
         const b = bridge();
         if (!b || !b.setWorkbenchImage) return;
@@ -1226,6 +1343,8 @@
             customUrl: ($('#rpwb-custom-url') || {}).value || '',
             customKey: ($('#rpwb-custom-key') || {}).value || ''
         });
+        connDirty = false;
+        connDraft = null;
         syncAll();
         setStatus('已保存。生图台与设置里的生图接口互不影响。', 'ok');
     }
@@ -1252,6 +1371,7 @@
             if (tab) { switchTab(tab.getAttribute('data-rpwb-tab')); return; }
             const station = t.closest && t.closest('[data-rpwb-station]');
             if (station) {
+                captureConnDraft();
                 const b = bridge();
                 if (b && b.setWorkbenchImage) { b.setWorkbenchImage({ station: station.getAttribute('data-rpwb-station') }); syncAll(); }
                 return;
@@ -1356,7 +1476,16 @@
             if (counter) counter.textContent = prompt.value.length + ' / ' + (prompt.maxLength || 8000);
         });
         const neg = $('#rpwb-negative');
-        if (neg) neg.addEventListener('input', renderNegMeta);
+        if (neg) neg.addEventListener('input', () => { negativeText = neg.value; renderNegMeta(); });
+        ['#rpwb-sta1n-key', '#rpwb-custom-url', '#rpwb-custom-key'].forEach(sel => {
+            const el = $(sel);
+            if (!el) return;
+            el.addEventListener('input', () => {
+                connDirty = true;
+                captureConnDraft();
+                syncAll();
+            });
+        });
     }
 
     function attach() {
@@ -1370,7 +1499,7 @@
         applyShotAspect();
         // 离开再回来不能丢结果：previews 是模块级变量，能活过 v-if 销毁。
         if (previews.length) {
-            const total = previews.length;
+            const total = busy && runTotal ? runTotal : previews.length;
             const items = previews.slice();
             previews = [];
             items.forEach(item => appendPreview(item, total));
@@ -1380,25 +1509,28 @@
         const draft = $('#rpwb-prompt');
         if (draft && !draft.value) draft.value = loadDraft();
         syncAll();
+        renderDownload();
         const left = previews.filter(item => !item.inserted).length;
-        if (busy) setStatus('生成中…', 'run', { progress: 'indeterminate' });
-        else if (left && left < previews.length) setStatus('剩 ' + left + ' 张待插入。', 'warn');
-        else setStatus('', 'idle');
+        if (busy && lastStatus && (lastStatus.kind === 'run' || lastStatus.kind === 'queue' || lastStatus.kind === 'ok')) {
+            setStatus(lastStatus.text, lastStatus.kind, lastStatus.options);
+        } else if (busy) {
+            setStatus('生成中…', 'run', { progress: 'indeterminate' });
+        } else if (left && left < previews.length) {
+            setStatus('剩 ' + left + ' 张待插入。', 'warn');
+        } else if (lastStatus && lastStatus.text) {
+            setStatus(lastStatus.text, lastStatus.kind, lastStatus.options);
+        } else {
+            setStatus('', 'idle');
+        }
     }
 
-    function watchHost() {
-        if (observer || !document.body) return;
-        observer = new MutationObserver(() => {
-            if (document.querySelector(HOST_SELECTOR)) attach();
-            else if (host && !document.contains(host)) host = null;
-        });
-        observer.observe(document.body, { childList: true, subtree: true });
+    function detach() {
+        if (host && !document.contains(host)) host = null;
     }
 
     function mount() {
         if (!bridge()) return;
         injectStyle();
-        watchHost();
         attach();
     }
 
@@ -1411,7 +1543,7 @@
         }
     }
 
-    window.RPImageWorkbench = { mount, open, attach };
+    window.RPImageWorkbench = { mount, open, attach, detach };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount, { once: true });
     else mount();
 })();

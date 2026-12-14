@@ -93,10 +93,10 @@
                 await append('[');
                 let first = true;
                 // 与整数组路径一致：任一分组含二进制，整项都使用同一编码规则。
-                const binary = entry.backupParts.some(group => window.RPBackupFormat.hasBinary(group));
-                for (let i = 0; i < entry.backupParts.length; i++) {
-                    const group = entry.backupParts[i];
-                    entry.backupParts[i] = null;
+                const groups=typeof entry.backupParts==='function'?entry.backupParts:()=>entry.backupParts;
+                let binary=false;
+                for await (const group of groups()) if(window.RPBackupFormat.hasBinary(group)){binary=true;break;}
+                for await (const group of groups()) {
                     const encoded = binary ? await window.RPBackupFormat.encodeBinary(group) : group;
                     const rows = transform({ key: entry.key, value: encoded }).value;
                     if (!Array.isArray(rows) || rows.length !== group.length) throw new Error('备份分组转换不完整');
@@ -105,7 +105,7 @@
                     for (const row of rows) {
                         if (!first) batch += ',';
                         first = false;
-                        for (const part of jsonParts(row, ancestors, true)) {
+                        for (const part of jsonParts(entry.key.startsWith('rp_hub_chat_') && window.RPLarge ? window.RPLarge.restore(row) : row, ancestors, true)) {
                             batch += part;
                             if (batch.length >= chunkSize) { await append(batch); batch = ''; }
                         }
@@ -121,7 +121,7 @@
                     await value(full, encoded => transform({ key: entry.key, value: [encoded] }).value[0]);
                 }
                 await append(']');
-            } else await value(entry.value, encoded => transform({ key: entry.key, value: encoded }).value);
+            } else await value(entry.key.startsWith('rp_hub_chat_') && Array.isArray(entry.value) && window.RPLarge ? entry.value.map(window.RPLarge.restore) : entry.value, encoded => transform({ key: entry.key, value: encoded }).value);
             await append('}');
             done++; report();
         }

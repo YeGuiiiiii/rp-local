@@ -60,16 +60,56 @@
                 declarations.setProperty('animation-name', renamed.join(', '), declarations.getPropertyPriority('animation-name'));
             }
         };
-        const scopeSelector = selector => {
+        const splitLeadingCompound = selector => {
+            let depth = 0, quote = '';
+            for (let i = 0; i < selector.length; i += 1) {
+                const ch = selector[i];
+                if (ch === '\\') { i += 1; continue; }
+                if (quote) { if (ch === quote) quote = ''; continue; }
+                if (ch === '"' || ch === "'") { quote = ch; continue; }
+                if (ch === '(' || ch === '[') depth += 1;
+                else if (ch === ')' || ch === ']') depth = Math.max(0, depth - 1);
+                else if (depth === 0 && /[\s>+~]/.test(ch)) {
+                    return [selector.slice(0, i), selector.slice(i)];
+                }
+            }
+            return [selector, ''];
+        };
+        const splitPseudoElement = compound => {
+            const match = compound.match(/(::[a-zA-Z0-9_-]+(?:\([^)]*\))?|:before|:after|:first-line|:first-letter)$/i);
+            return match ? [compound.slice(0, match.index), match[0]] : [compound, ''];
+        };
+        // Only single-message host shells may be targeted as ancestors, and always anchored via :has([data-rphub-css-scope=...]).
+        const messageShellLead = /^(?:\.centered-message-shell|\.message-content-wrapper|\.msg-bubble-glass|\[data-role=(?:"(?:assistant|user)"|'(?:assistant|user)')\]|\[data-chat-index(?:=[^\]]*)?\])(?=$|[.#:\[])/i;
+        const markdownBodyLead = /^((?:\.markdown-body)+)(?=$|[.#:\[])/;
+        const scopeSelector = rawSelector => {
+            const selector = rawSelector.trim();
+            if (!selector) return [];
+            const [head, tail] = splitLeadingCompound(selector);
+            const mdMatch = head.match(markdownBodyLead);
+            if (mdMatch) {
+                const restHead = head.slice(mdMatch[1].length);
+                const mappedPrefix = mdMatch[1].replace(/\.markdown-body/g, localRoot);
+                const out = [`${root} > ${mappedPrefix}${restHead}${tail}`];
+                if (!tail) {
+                    const [baseRest, pseudo] = splitPseudoElement(restHead);
+                    if (pseudo) out.push(`${mdMatch[1]}:has(> ${root})${baseRest}${pseudo}`);
+                }
+                return out;
+            }
+            if (messageShellLead.test(head)) {
+                const [headBase, headPseudo] = splitPseudoElement(head);
+                return [`${headBase}:has(${root})${headPseudo}${tail}`];
+            }
             // Keep document-root styles useful by giving them a local root. All targets still descend from the outer wrapper.
             const leadingRoot = /^(?:(?:html\s+)?body|html|:root|:scope)(?=$|[\s.#:[>+~])/i;
             const local = selector.replace(leadingRoot, localRoot);
-            return `${root} ${local}`;
+            return [`${root} ${local}`];
         };
         const rewrite = rules => Array.from(rules, rule => {
             if (rule.type === CSSRule.STYLE_RULE) {
                 renameAnimations(rule.style);
-                return `${splitCssList(rule.selectorText).map(scopeSelector).join(', ')} { ${rule.style.cssText} }`;
+                return `${splitCssList(rule.selectorText).flatMap(scopeSelector).join(', ')} { ${rule.style.cssText} }`;
             }
             if (rule.type === CSSRule.KEYFRAMES_RULE) {
                 return `@keyframes ${keyframes.get(rule.name)} { ${Array.from(rule.cssRules, step => step.cssText).join(' ')} }`;

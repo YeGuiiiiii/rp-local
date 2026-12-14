@@ -32,10 +32,31 @@
                 throw error;
             }
         } else if (typeof bridge?.writeTextIfChanged === 'function') call('writeTextIfChanged', relative, text);
-        else if (call('readText', relative) !== text) call('writeText', relative, text);
+        else if (readRaw(relative) !== text) call('writeText', relative, text);
+    };
+    const readRaw = relative => {
+        if (typeof bridge?.beginTextRead === 'function') {
+            const first = call('beginTextRead', relative);
+            if (first === null) return null;
+            if (first.done) return first.text || '';
+            const parts = [first.text || ''];
+            const token = first.token;
+            try {
+                while (true) {
+                    const next = call('readTextChunk', token);
+                    if (next?.text) parts.push(next.text);
+                    if (!next || next.done) break;
+                }
+            } catch (error) {
+                try { call('abortTextRead', token); } catch (_) {}
+                throw error;
+            }
+            return parts.join('');
+        }
+        return call('readText', relative);
     };
     const read = relative => {
-        const text = call('readText', relative);
+        const text = readRaw(relative);
         return text === null ? null : JSON.parse(text);
     };
     let cards = [];

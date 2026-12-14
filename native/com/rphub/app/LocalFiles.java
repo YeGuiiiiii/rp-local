@@ -27,6 +27,9 @@ public final class LocalFiles {
     private static final ConcurrentHashMap<String, Uri> backupReads = new ConcurrentHashMap<>();
     private static final String BACKUP_READ_URL = "https://sta1n156.github.io/RP-Hub/__rphub_backup_read__";
     private final Map<String, TextWriteSession> textWrites = new HashMap<>();
+    private static final int TEXT_READ_CHUNK_CHARS = 64 * 1024;
+    private static final int MAX_TEXT_READ_SESSIONS = 16;
+    private final java.util.LinkedHashMap<String, Reader> textReads = new java.util.LinkedHashMap<>();
 
     private static final class TextWriteSession {
         final AtomicFile atomic;
@@ -187,6 +190,95 @@ public final class LocalFiles {
             while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
             return new String(output.toByteArray(), StandardCharsets.UTF_8);
         }
+    }
+
+    private static void closeQuietly(Reader reader) {
+        if (reader == null) return;
+        try { reader.close(); } catch (Exception ignored) {}
+    }
+
+    private static String readChars(Reader reader, int maxChars, boolean[] doneOut) throws IOException {
+        char[] buffer = new char[maxChars + 1];
+        int total = 0;
+        while (total < maxChars) {
+            int count = reader.read(buffer, total, maxChars - total);
+            if (count == -1) {
+                doneOut[0] = true;
+                return new String(buffer, 0, total);
+            }
+            total += count;
+        }
+        if (total > 0 && Character.isHighSurrogate(buffer[total - 1])) {
+            int extra = reader.read();
+            if (extra == -1) {
+                doneOut[0] = true;
+            } else {
+                buffer[total++] = (char) extra;
+            }
+        }
+        return new String(buffer, 0, total);
+    }
+
+    @JavascriptInterface
+    public synchronized String beginTextRead(String relative) {
+        Reader reader = null;
+        try {
+            File target = file(relative);
+            if (!target.isFile() && !new File(target + ".bak").isFile()) return response(null, null);
+            reader = new BufferedReader(new InputStreamReader(new AtomicFile(target).openRead(), StandardCharsets.UTF_8), 16384);
+            boolean[] done = new boolean[] { false };
+            String chunk = readChars(reader, TEXT_READ_CHUNK_CHARS, done);
+            JSONObject payload = new JSONObject();
+            payload.put("text", chunk);
+            payload.put("done", done[0]);
+            if (done[0]) {
+                closeQuietly(reader);
+                reader = null;
+            } else {
+                while (textReads.size() >= MAX_TEXT_READ_SESSIONS) {
+                    String oldestKey = textReads.keySet().iterator().next();
+                    closeQuietly(textReads.remove(oldestKey));
+                }
+                String token = UUID.randomUUID().toString();
+                textReads.put(token, reader);
+                reader = null;
+                payload.put("token", token);
+            }
+            return response(payload, null);
+        } catch (Exception error) {
+            closeQuietly(reader);
+            return response(null, error);
+        }
+    }
+
+    @JavascriptInterface
+    public synchronized String readTextChunk(String token) {
+        Reader reader = textReads.get(token);
+        if (reader == null) return response(null, new IOException("Text read session expired"));
+        try {
+            boolean[] done = new boolean[] { false };
+            String chunk = readChars(reader, TEXT_READ_CHUNK_CHARS, done);
+            if (done[0]) {
+                textReads.remove(token);
+                closeQuietly(reader);
+            }
+            JSONObject payload = new JSONObject();
+            payload.put("text", chunk);
+            payload.put("done", done[0]);
+            return response(payload, null);
+        } catch (Exception error) {
+            textReads.remove(token);
+            closeQuietly(reader);
+            return response(null, error);
+        }
+    }
+
+    @JavascriptInterface
+    public synchronized String abortTextRead(String token) {
+        Reader reader = textReads.remove(token);
+        if (reader == null) return response(false, null);
+        closeQuietly(reader);
+        return response(true, null);
     }
 
     @JavascriptInterface

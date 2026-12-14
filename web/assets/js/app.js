@@ -8190,7 +8190,7 @@ const app = createApp({
         // ── [2.9.199] 版本迁移 ────────────────────────────────────────────
         // 痛点：卡从 v1 升到 v2 后 uuid 会重新生成，聊天/记忆按 uuid 存、图库按
         // storageFolder 存，新卡都是空的。这里只做本机搬运，不改卡内容本身。
-        const MIGRATE_VERSION_SUFFIX = /(?:^|[-_\s])(?:v|ver\.?)?\d+(?:\.\d+){1,3}(?:\s*版)?$/i;
+        const MIGRATE_VERSION_SUFFIX = /(?:(?:^|[-_\s])(?:v|ver\.?)?|(?<![a-z0-9])(?:v|ver\.?))\d+(?:\.\d+){0,3}(?:\s*版)?$/i;
 
         const normalizeMigrateName = (value) => {
             let name = String(value || '').normalize('NFC').trim();
@@ -8578,95 +8578,116 @@ const app = createApp({
             const source = migrateSourceCard.value;
             if (!source || migrateCheckState.value.busy) return;
             const baseName = String(source.name || source.importedName || '').trim();
-            if (!baseName) {
+            const importedName = String(source.importedName || '').trim();
+            const manualQuery = String(customQuery || '').trim();
+            if (!baseName && !manualQuery) {
                 showToast('这张卡没有名字，无法搜索', 'warning');
                 return;
             }
             const fallbackQuery = baseName.replace(MIGRATE_NAME_TAIL_VERSION, '').trim() || baseName;
-            let query = String(customQuery || '').trim() || fallbackQuery;
+            const importedQuery = importedName ? (importedName.replace(MIGRATE_NAME_TAIL_VERSION, '').trim() || importedName) : '';
+            let query = manualQuery || fallbackQuery;
             migrateCheckState.value = { busy: true, done: false, error: '', items: [], query, poolSize: 0 };
             try {
                 // 原生取数是同步阻塞，先让这一帧把「正在广场搜索…」画出来。
                 await new Promise(resolve => setTimeout(resolve, 60));
-                // 广场的 q 是全文模糊匹配（名字、简介、备注都算），噪声会吃掉前几十条，
-                // 所以一次拿 40 条，装满就再补一页，再由本地按名字相似度筛。
-                let pool = await searchPlazaCards(query, 0);
-                if (pool.length >= 40) {
-                    try {
-                        const more = await searchPlazaCards(query, 40);
-                        if (more.length) pool = pool.concat(more);
-                    } catch (error) {
-                        console.warn('[迁移] 广场第二页读取失败:', error);
+                const fetchPool = async (term, versionedName = '') => {
+                    // 广场的 q 是全文模糊匹配（名字、简介、备注都算），噪声会吃掉前几十条，
+                    // 所以一次拿 40 条，装满就再补一页，再由本地按名字相似度筛。
+                    let pool = await searchPlazaCards(term, 0);
+                    if (pool.length >= 40) {
+                        try {
+                            const more = await searchPlazaCards(term, 40);
+                            if (more.length) pool = pool.concat(more);
+                        } catch (error) {
+                            console.warn('[迁移] 广场第二页读取失败:', error);
+                        }
                     }
-                }
-                if (!pool.length && query !== fallbackQuery) {
-                    query = fallbackQuery;
-                    pool = await searchPlazaCards(query, 0);
-                }
-                const localVersion = readCardNameVersion(baseName);
-                // 本地卡名带版本号时，再用带版本的原名补搜一遍：广场上按 v3.1 命名的那张，
-                // 用去掉版本号的词不一定排得上来。
-                if (localVersion && baseName !== query) {
-                    try {
-                        const versioned = await searchPlazaCards(baseName, 0);
-                        const known = new Set(pool.map(card => String(card?.id || '')));
-                        versioned.forEach(card => {
-                            const id = String(card?.id || '');
-                            if (id && !known.has(id)) {
-                                known.add(id);
-                                pool.push(card);
-                            }
-                        });
-                    } catch (error) {
-                        console.warn('[迁移] 带版本号补搜失败:', error);
+                    // 本地卡名带版本号时，再用带版本的原名补搜一遍：广场上按 v3.1 命名的那张，
+                    // 用去掉版本号的词不一定排得上来。
+                    if (versionedName && versionedName !== term) {
+                        try {
+                            const versioned = await searchPlazaCards(versionedName, 0);
+                            const known = new Set(pool.map(card => String(card?.id || '')));
+                            versioned.forEach(card => {
+                                const id = String(card?.id || '');
+                                if (id && !known.has(id)) {
+                                    known.add(id);
+                                    pool.push(card);
+                                }
+                            });
+                        } catch (error) {
+                            console.warn('[迁移] 带版本号补搜失败:', error);
+                        }
                     }
-                }
-                const localKey = normalizeMigrateName(baseName);
+                    return pool;
+                };
+                const localVersion = readCardNameVersion(baseName) || readCardNameVersion(importedName);
                 const importedAt = Number(source.createdAt) || 0;
-                const linked = readPlazaLinks()[localKey] || null;
-                const seen = new Set();
-                const counts = new Map();
-                const rows = [];
-                for (const card of pool) {
-                    const id = String(card?.id || '');
-                    if (!id || seen.has(id)) continue;
-                    seen.add(id);
-                    const name = String(card?.name || '未命名角色卡');
-                    const norm = normalizeMigrateName(name);
-                    const score = migrateSimilarity(localKey, norm);
-                    // 名字对不上的直接丢：全文匹配会把简介里提过一句的卡也算进来。
-                    if (score < 0.5) continue;
-                    // 同名计数按「完整卡名」分组：v3.1 与不带版本号的同名卡不是同一张，
-                    // 并成一组就分不出谁是谁了。
-                    const nameKey = name.trim().toLowerCase();
-                    counts.set(nameKey, (counts.get(nameKey) || 0) + 1);
-                    const remoteVersion = readCardNameVersion(name);
-                    const updatedAt = Date.parse(card?.updated_at || card?.created_at || '') || 0;
-                    const byTime = !(localVersion && remoteVersion);
-                    let newer = false;
-                    if (!byTime) newer = compareCardVersion(remoteVersion, localVersion) > 0;
-                    else if (importedAt && updatedAt) newer = updatedAt > importedAt;
-                    rows.push({
-                        id,
-                        name,
-                        norm,
-                        nameKey,
-                        score,
-                        version: remoteVersion,
-                        updatedAt,
-                        byTime,
-                        newer,
-                        author: String(card?.uploader_username || ''),
-                        downloads: Number(card?.downloads_count) || 0,
-                        exact: norm === localKey,
-                        pinned: !!linked && linked.id === id
-                    });
+                const links = readPlazaLinks();
+                const localKey = normalizeMigrateName(baseName);
+                const importedKey = normalizeMigrateName(importedName);
+                const buildRows = (pool, matchKey) => {
+                    const linked = (source.uuid && links[source.uuid]) || links[matchKey] || links[localKey] || links[importedKey] || null;
+                    const seen = new Set();
+                    const counts = new Map();
+                    const rows = [];
+                    for (const card of pool) {
+                        const id = String(card?.id || '');
+                        if (!id || seen.has(id)) continue;
+                        seen.add(id);
+                        const name = String(card?.name || '未命名角色卡');
+                        const norm = normalizeMigrateName(name);
+                        const score = migrateSimilarity(matchKey, norm);
+                        // 名字对不上的直接丢：全文匹配会把简介里提过一句的卡也算进来。
+                        if (score < 0.5) continue;
+                        // 同名计数按「完整卡名」分组：v3.1 与不带版本号的同名卡不是同一张，
+                        // 并成一组就分不出谁是谁了。
+                        const nameKey = name.trim().toLowerCase();
+                        counts.set(nameKey, (counts.get(nameKey) || 0) + 1);
+                        const remoteVersion = readCardNameVersion(name);
+                        const updatedAt = Date.parse(card?.updated_at || card?.created_at || '') || 0;
+                        const byTime = !(localVersion && remoteVersion);
+                        let newer = false;
+                        if (!byTime) newer = compareCardVersion(remoteVersion, localVersion) > 0;
+                        else if (importedAt && updatedAt) newer = updatedAt > importedAt;
+                        rows.push({
+                            id,
+                            name,
+                            norm,
+                            nameKey,
+                            score,
+                            version: remoteVersion,
+                            updatedAt,
+                            byTime,
+                            newer,
+                            author: String(card?.uploader_username || ''),
+                            downloads: Number(card?.downloads_count) || 0,
+                            exact: norm === matchKey,
+                            pinned: !!linked && linked.id === id
+                        });
+                    }
+                    rows.forEach(row => { row.sameName = counts.get(row.nameKey) || 1; });
+                    rows.sort((left, right) => (Number(right.pinned) - Number(left.pinned))
+                        || (Number(right.exact) - Number(left.exact))
+                        || (Number(right.newer) - Number(left.newer))
+                        || (right.updatedAt - left.updatedAt));
+                    return rows;
+                };
+                // [rphub 2.9.241] 手动输入搜索词时按搜索词本身过滤（不再被改名后的现卡名误杀）；
+                // 自动检查若现卡名无结果且卡有不同导入原名，自动回退用导入原名补搜。
+                let pool = await fetchPool(query, !manualQuery && readCardNameVersion(baseName) ? baseName : '');
+                let matchKey = manualQuery ? normalizeMigrateName(manualQuery) : localKey;
+                let rows = buildRows(pool, matchKey);
+                if (!manualQuery && !rows.length && importedQuery && importedQuery !== query) {
+                    const fallbackPool = await fetchPool(importedQuery, readCardNameVersion(importedName) ? importedName : '');
+                    const fallbackRows = buildRows(fallbackPool, importedKey);
+                    if (fallbackRows.length || !pool.length) {
+                        query = importedQuery;
+                        pool = fallbackPool;
+                        rows = fallbackRows;
+                    }
                 }
-                rows.forEach(row => { row.sameName = counts.get(row.nameKey) || 1; });
-                rows.sort((left, right) => (Number(right.pinned) - Number(left.pinned))
-                    || (Number(right.exact) - Number(left.exact))
-                    || (Number(right.newer) - Number(left.newer))
-                    || (right.updatedAt - left.updatedAt));
                 migrateCheckState.value = {
                     busy: false,
                     done: true,
@@ -8712,6 +8733,7 @@ const app = createApp({
 
         const openMigrationUpdate = (item) => {
             if (!item?.id) return;
+            if (migrateSourceCard.value?.uuid) rememberPlazaLink(migrateSourceCard.value.uuid, item);
             rememberPlazaLink(item.norm || normalizeMigrateName(migrateSourceCard.value?.name || ''), item);
             showVersionMigrateModal.value = false;
             try {
@@ -9880,13 +9902,49 @@ const app = createApp({
         };
         // [rphub 2.9.137] 纯配置/预设/人设/世界书编辑只落对应分组，不再顺带克隆并重写数百 MB 聊天与记忆。
         let _cancelDebouncedConfigSave = null;
+        let _cancelDebouncedCharacterSave = null;
         const saveConfigNow = () => {
             if (_cancelDebouncedConfigSave) _cancelDebouncedConfigSave();
             return saveData({ saveMemories: false, saveCharacters: false, saveChat: false });
         };
+        // [rphub 2.9.239] 合并同一同步批次及并发重入的设置+角色卡落库（防止批量切世界书触发上百次并发写库）。
+        let _configAndCardsSaveQueued = false;
+        let _configAndCardsSaveRunning = false;
+        let _configAndCardsSaveDirty = false;
+        let _configAndCardsSavePromise = null;
+        const runConfigAndCardsSave = async () => {
+            _configAndCardsSaveRunning = true;
+            let lastResult = null;
+            try {
+                do {
+                    _configAndCardsSaveDirty = false;
+                    if (_cancelDebouncedConfigSave) _cancelDebouncedConfigSave();
+                    if (_cancelDebouncedCharacterSave) _cancelDebouncedCharacterSave();
+                    lastResult = await saveData({ saveMemories: false, saveCharacters: true, saveChat: false });
+                    if (_cancelDebouncedConfigSave) _cancelDebouncedConfigSave();
+                    if (_cancelDebouncedCharacterSave) _cancelDebouncedCharacterSave();
+                } while (_configAndCardsSaveDirty);
+                return lastResult;
+            } finally {
+                _configAndCardsSaveRunning = false;
+                _configAndCardsSavePromise = null;
+            }
+        };
         const saveConfigAndCardsNow = () => {
             if (_cancelDebouncedConfigSave) _cancelDebouncedConfigSave();
-            return saveData({ saveMemories: false, saveCharacters: true, saveChat: false });
+            if (_cancelDebouncedCharacterSave) _cancelDebouncedCharacterSave();
+            if (_configAndCardsSaveRunning) {
+                _configAndCardsSaveDirty = true;
+                return _configAndCardsSavePromise;
+            }
+            if (!_configAndCardsSaveQueued) {
+                _configAndCardsSaveQueued = true;
+                _configAndCardsSavePromise = nextTick().then(() => {
+                    _configAndCardsSaveQueued = false;
+                    return runConfigAndCardsSave();
+                });
+            }
+            return _configAndCardsSavePromise;
         };
 
         // 记忆尚未加载（例如关掉记忆系统）时，对话变更只写聊天，不凭空造一份记忆。
@@ -11743,6 +11801,7 @@ const app = createApp({
         const debouncedCharacterSave = debounce(() => {
             saveCharactersNow().catch(error => console.error('Save characters failed:', error));
         }, 1000);
+        _cancelDebouncedCharacterSave = () => debouncedCharacterSave.cancel();
         let suspendCharacterAutoSave = false;
 
         // Watch for changes to auto-save
@@ -12098,7 +12157,7 @@ const app = createApp({
                 .filter(Boolean);
             const hasPanel = top.length > 0 || bottom.length > 0;
             if (keep && !hasPanel) return false;
-            targetMessage.uiTemplateBlocks = { top, bottom, updatedAt: Date.now() };
+            targetMessage.uiTemplateBlocks = { top: top.map(RPLarge.pack), bottom: bottom.map(RPLarge.pack), updatedAt: Date.now() };
             if (keep) for (const { message } of olderUiSnapshots(chatHistory.value, keep)) delete message.uiTemplateBlocks;
             return hasPanel;
         };
@@ -12505,7 +12564,7 @@ const app = createApp({
         // Use a cheap code-unit check, not HTML parsing, to decide whether a saved block may mount.
         // A single saved panel can contain megabytes of executable srcdoc; the floor count alone is not a budget.
         const LARGE_CHAT_UI_THRESHOLD = 512 * 1024;
-        const isLargeChatUi = html => typeof html === 'string' && html.length >= LARGE_CHAT_UI_THRESHOLD;
+        const isLargeChatUi = html => typeof html === 'string' && RPLarge.size(html) >= LARGE_CHAT_UI_THRESHOLD;
         const chatUiPlacements = ['top', 'bottom'];
         const hasLargeChatUi = message => hasMobileUiTemplateBlocks(message)
             && chatUiPlacements.some(placement => message.uiTemplateBlocks[placement]?.some?.(isLargeChatUi));
@@ -12558,28 +12617,95 @@ const app = createApp({
         };
 
         const renderChatUiBlock = (message, html, placement, block) => {
-            if (!isLargeChatUi(html)) return replaceUserNamePlaceholder(html);
+            if (!isLargeChatUi(html)) return replaceUserNamePlaceholder(RPLarge.expand(html));
             const open = openLargeChatUi.value;
             const opened = open?.message === Vue.toRaw(message) && open.placement === placement && open.block === block && open.html === html;
             const button = buildLargeChatUiButton(placement, block, opened);
-            return opened ? button + replaceUserNamePlaceholder(html) : button;
+            return opened ? button + replaceUserNamePlaceholder(RPLarge.expand(html)) : button;
         };
+        // [rphub 2.9.239] 正文显示正则产出的 iframe（.executable-html-frame）纳入视口懒挂载与离屏回收。
+        const lazyMsgFrameStore = new Map();
+        let lazyMsgFrameSeq = 0;
+        const LAZY_MSG_FRAME_MAX_ENTRIES = 160;
+        const clearLazyMsgFrameStore = () => { lazyMsgFrameStore.clear(); };
+        const putLazyMsgFrame = (html) => {
+            if (lazyMsgFrameStore.size >= LAZY_MSG_FRAME_MAX_ENTRIES) {
+                const oldest = lazyMsgFrameStore.keys().next().value;
+                if (oldest !== undefined) lazyMsgFrameStore.delete(oldest);
+            }
+            const token = 'mf' + (++lazyMsgFrameSeq);
+            lazyMsgFrameStore.set(token, html);
+            return token;
+        };
+        const buildLazyMsgFrameElement = (doc, token, frameOrder, minHeight = 180) => {
+            const placeholder = doc.createElement('div');
+            placeholder.className = 'rphub-msg-frame-lazy';
+            placeholder.dataset.rphubMsgFrameLazy = token;
+            placeholder.dataset.rphubMsgFrameOrder = String(frameOrder);
+            placeholder.style.minHeight = Math.min(24000, Math.max(120, Math.round(minHeight))) + 'px';
+            placeholder.innerHTML = '<div class="text-[11px] text-gray-400 bg-gray-50 border border-gray-100 rounded-xl px-3 py-6 text-center">交互页面已延迟，滚动到此处加载</div>';
+            return placeholder;
+        };
+        const deferMessageBodyFrames = (html) => {
+            if (typeof html !== 'string' || !html.includes('executable-html-frame')) return html;
+            try {
+                const doc = new DOMParser().parseFromString(html, 'text/html');
+                const frames = doc.body.querySelectorAll('iframe.executable-html-frame');
+                if (!frames.length) return html;
+                let changed = false;
+                let order = 0;
+                frames.forEach(frame => {
+                    if (frame.classList.contains('ui-template-iframe')) return;
+                    const frameOrder = order++;
+                    const token = putLazyMsgFrame(frame.outerHTML);
+                    frame.replaceWith(buildLazyMsgFrameElement(doc, token, frameOrder, 180));
+                    changed = true;
+                });
+                if (!changed) return html;
+                const headStyles = [...doc.head.querySelectorAll('style')].map(node => node.outerHTML).join('');
+                return headStyles + doc.body.innerHTML;
+            } catch (_) {
+                return html;
+            }
+        };
+        const restoreMessageBodyFrameFromSource = (chatIndex, frameOrder) => {
+            const source = chatHistory.value[chatIndex];
+            if (!source) return '';
+            const body = messageBody(source, false);
+            if (!body?.html || !body.html.includes('executable-html-frame')) return '';
+            try {
+                const doc = new DOMParser().parseFromString(body.html, 'text/html');
+                const frames = [...doc.body.querySelectorAll('iframe.executable-html-frame')]
+                    .filter(frame => !frame.classList.contains('ui-template-iframe'));
+                return frames[frameOrder]?.outerHTML || '';
+            } catch (_) {
+                return '';
+            }
+        };
+        const deferredBodyMessages = new WeakSet();
+        const deferredBodySourceMap = new WeakMap();
         const lazyDisplayMessageCache = new WeakMap();
-        const buildMobileUiTemplateDisplayMessage = (message, index, retention) => {
-            if (hasLargeChatUi(message) || retention?.keptIndexes?.has(index)) return message;
-            if (!hasMobileUiTemplateBlocks(message) || activeUiTemplates.value.length === 0) return message;
+        const buildMobileUiTemplateDisplayMessage = (message, index, retention, deferBody = false) => {
+            const lazyUi = !hasLargeChatUi(message) && !retention?.keptIndexes?.has(index)
+                && hasMobileUiTemplateBlocks(message) && activeUiTemplates.value.length > 0;
+            if (!lazyUi && !deferBody) return message;
             const raw = Vue.toRaw(message);
             const cached = lazyDisplayMessageCache.get(raw);
-            if (cached && cached.index === index && cached.source === message) return cached.wrapped;
-            const wrapped = {
+            if (cached && cached.index === index && cached.source === message
+                && cached.lazyUi === lazyUi && cached.deferBody === deferBody) return cached.wrapped;
+            const wrapped = lazyUi ? {
                 ...message,
                 uiTemplateBlocks: {
                     top: [buildMobileUiLazyBlock(index, 'top')],
                     bottom: [buildMobileUiLazyBlock(index, 'bottom')],
                     lazy: true
                 }
-            };
-            lazyDisplayMessageCache.set(raw, { index, source: message, wrapped });
+            } : { ...message };
+            if (deferBody) {
+                deferredBodyMessages.add(wrapped);
+                deferredBodySourceMap.set(wrapped, message);
+            }
+            lazyDisplayMessageCache.set(raw, { index, source: message, lazyUi, deferBody, wrapped });
             return wrapped;
         };
 
@@ -12597,7 +12723,8 @@ const app = createApp({
             const nearMargin = 420;
             const keepMargin = Math.max(viewportHeight * 2, 720);
             const nodes = Array.from(container.querySelectorAll('.ui-template-render'));
-            if (!nodes.length) return;
+            if (!nodes.length
+                && !container.querySelector('.markdown-body .rphub-msg-frame-lazy, .markdown-body iframe.executable-html-frame')) return;
 
             // 一、只读：所有矩形一次取完，避免读写交替触发重排。
             const measured = nodes.map(node => {
@@ -12629,7 +12756,7 @@ const app = createApp({
             }
 
             // 三、只写：先回收离得最远的几个，再补渲染最靠近视口的几个。
-            if (!demoteQueue.length && !renderQueue.length) return;
+            const hasUiWork = demoteQueue.length > 0 || renderQueue.length > 0;
             // [rphub 2.9.058] 占位符换成真实面板时高度会变（几十像素 → 几百像素）。
             //   只要这些节点在视口上方，下面的内容就会被整体顶下去；只按 scrollTop 记忆
             //   是补不回来的。这里以「距底距离」为准，写完立刻把视口钉回原位。
@@ -12639,7 +12766,7 @@ const app = createApp({
                 const target = Math.max(0, container.scrollHeight - distanceFromBottom);
                 if (Math.abs(container.scrollTop - target) > 1) container.scrollTop = target;
             };
-            demoteQueue.slice(0, 6).forEach(item => {
+            if (hasUiWork) demoteQueue.slice(0, 6).forEach(item => {
                 const placement = item.placement
                     || (item.node.classList.contains('ui-template-message-block-top') ? 'top' : 'bottom');
                 item.node.dataset.rphubUiLazy = String(item.index);
@@ -12648,7 +12775,7 @@ const app = createApp({
                 mutated = true;
             });
 
-            renderQueue
+            if (hasUiWork) renderQueue
                 .sort((left, right) => Math.abs(left.top) - Math.abs(right.top))
                 .slice(0, 8)
                 .forEach(entry => {
@@ -12666,7 +12793,7 @@ const app = createApp({
                 const turnInfo = getConversationTurnAtIndex(index);
                 const turn = Number(turnInfo?.turn) || 0;
                 const savedBlocks = source.uiTemplateBlocks?.lazy !== true && source.uiTemplateBlocks?.[placement];
-                const html = Array.isArray(savedBlocks) ? savedBlocks.join('') : activeUiTemplates.value
+                const html = Array.isArray(savedBlocks) ? savedBlocks.map(RPLarge.expand).join('') : activeUiTemplates.value
                     .filter(template => template.placement === placement)
                     .map(template => renderUiTemplateHtml({
                         htmlTemplate: template.htmlTemplate,
@@ -12680,6 +12807,76 @@ const app = createApp({
                 node.removeAttribute('data-rphub-ui-lazy');
                 mutated = true;
             });
+            // 四、[rphub 2.9.239] 正文可执行 iframe（.executable-html-frame）视口懒挂载与两屏离屏回收。
+            const historyList = chatHistory.value;
+            let lastAssistantIndex = -1;
+            for (let idx = historyList.length - 1; idx >= 0; idx--) {
+                if (historyList[idx]?.role === 'assistant') { lastAssistantIndex = idx; break; }
+            }
+            const bodyPlaceholders = Array.from(container.querySelectorAll('.markdown-body .rphub-msg-frame-lazy'));
+            const bodyFrames = Array.from(container.querySelectorAll('.markdown-body iframe.executable-html-frame'))
+                .filter(frame => !frame.classList.contains('ui-template-iframe'));
+            if (bodyPlaceholders.length || bodyFrames.length) {
+                const measuredPlaceholders = bodyPlaceholders.map(node => {
+                    const rect = node.getBoundingClientRect();
+                    return { node, top: rect.top, bottom: rect.bottom };
+                });
+                const measuredFrames = bodyFrames.map(frame => {
+                    const rect = frame.getBoundingClientRect();
+                    const msgNode = frame.closest('[data-chat-index]');
+                    const index = Number(msgNode?.dataset.chatIndex);
+                    return { frame, top: rect.top, bottom: rect.bottom, height: rect.height, index };
+                });
+                const evictFrames = [];
+                for (const item of measuredFrames) {
+                    if (!Number.isFinite(item.index)) continue;
+                    if (item.index === lastAssistantIndex || item.index === historyList.length - 1 || item.index === findIndex.value) continue;
+                    if (item.bottom > -keepMargin && item.top < viewportHeight + keepMargin) continue;
+                    evictFrames.push(item);
+                }
+                const mountPlaceholders = measuredPlaceholders
+                    .filter(item => item.bottom > -nearMargin && item.top < viewportHeight + nearMargin)
+                    .sort((a, b) => Math.abs((a.top + a.bottom) / 2 - viewportHeight / 2) - Math.abs((b.top + b.bottom) / 2 - viewportHeight / 2));
+
+                if (evictFrames.length || mountPlaceholders.length) {
+                    const bodyDistFromBottom = container.scrollHeight - container.scrollTop;
+                    evictFrames.slice(0, 8).forEach(item => {
+                        const existingToken = item.frame.dataset.rphubMsgFrameToken || '';
+                        const token = existingToken && lazyMsgFrameStore.has(existingToken)
+                            ? existingToken
+                            : putLazyMsgFrame(item.frame.outerHTML);
+                        const order = Number(item.frame.dataset.rphubMsgFrameOrder) || 0;
+                        const placeholder = buildLazyMsgFrameElement(document, token, order, item.height || 180);
+                        item.frame.replaceWith(placeholder);
+                        mutated = true;
+                    });
+                    mountPlaceholders.slice(0, 3).forEach(item => {
+                        const token = item.node.dataset.rphubMsgFrameLazy || '';
+                        const order = Number(item.node.dataset.rphubMsgFrameOrder) || 0;
+                        const msgNode = item.node.closest('[data-chat-index]');
+                        const chatIdx = Number(msgNode?.dataset.chatIndex);
+                        let frameHtml = lazyMsgFrameStore.get(token) || '';
+                        if (!frameHtml && Number.isFinite(chatIdx)) {
+                            frameHtml = restoreMessageBodyFrameFromSource(chatIdx, order);
+                            if (frameHtml && token) lazyMsgFrameStore.set(token, frameHtml);
+                        }
+                        if (!frameHtml) return;
+                        const host = document.createElement('div');
+                        host.innerHTML = frameHtml;
+                        const frame = host.querySelector('iframe.executable-html-frame');
+                        if (!frame) return;
+                        if (token) frame.dataset.rphubMsgFrameToken = token;
+                        frame.dataset.rphubMsgFrameOrder = String(order);
+                        item.node.replaceWith(frame);
+                        mutated = true;
+                    });
+                    if (mutated && !demoteQueue.length && !renderQueue.length) {
+                        const target = Math.max(0, container.scrollHeight - bodyDistFromBottom);
+                        if (Math.abs(container.scrollTop - target) > 1) container.scrollTop = target;
+                    }
+                }
+            }
+
             if (mutated) {
                 keepViewport();
                 // 图片/字体在下一帧才落地，会再撑高一次，补一次。
@@ -12730,17 +12927,32 @@ const app = createApp({
                 hasSelfAfter[index] = selfSeen ? 1 : 0;
                 if (history[index]?.isSelf) selfSeen = true;
             }
+            let lastAssistantIndex = -1;
+            for (let idx = history.length - 1; idx >= 0; idx--) {
+                if (history[idx]?.role === 'assistant') { lastAssistantIndex = idx; break; }
+            }
             const items = new Array(Math.max(0,endIndex - startIndex));
             for (let offset = 0; offset < items.length; offset++) {
                 const index = startIndex + offset;
+                const message = history[index];
+                const deferBody = message?.role === 'assistant'
+                    && index !== lastAssistantIndex
+                    && index !== history.length - 1
+                    && index !== target;
                 items[offset] = {
-                    msg: buildMobileUiTemplateDisplayMessage(history[index], index, uiTemplateRetention),
+                    msg: buildMobileUiTemplateDisplayMessage(message, index, uiTemplateRetention, deferBody),
                     index,
                     hasUserBefore: hasUserBefore[index] === 1,
                     hasSelfAfter: hasSelfAfter[index] === 1
                 };
             }
             return items;
+        });
+        watch([currentView, () => chatHistory.value.length, getCurrentStoryBranchScopeId, findIndex], () => {
+            if (currentView.value === 'chat') nextTick(scheduleMobileLazyUiTemplates);
+        });
+        watch([getCurrentStoryBranchScopeId, () => currentCharacter.value?.uuid], () => {
+            clearLazyMsgFrameStore();
         });
 
         const getChatScrollAnchor = () => {
@@ -13361,13 +13573,14 @@ const app = createApp({
         watch(memoryCitationVersion, () => { bumpMessageBodyGeneration(); });
         let messageBodyGeneration = 0;
         const messageBodyCache = new WeakMap();
-        const bumpMessageBodyGeneration = () => { messageBodyGeneration += 1; };
+        const bumpMessageBodyGeneration = () => { messageBodyGeneration += 1; clearLazyMsgFrameStore(); };
         const getMessageBodyEntry = (message) => {
+            const cacheOwner = (message && deferredBodySourceMap.get(message)) || message;
             const content = typeof message?.content === 'string' ? message.content : '';
-            const cached = messageBodyCache.get(message);
+            const cached = cacheOwner ? messageBodyCache.get(cacheOwner) : null;
             if (cached && cached.content === content && cached.generation === messageBodyGeneration) return cached;
-            const entry = { content, generation: messageBodyGeneration, cot: null, settled: null, live: null };
-            messageBodyCache.set(message, entry);
+            const entry = { content, generation: messageBodyGeneration, cot: null, settled: null, settledLazy: null, live: null };
+            if (cacheOwner) messageBodyCache.set(cacheOwner, entry);
             return entry;
         };
         const messageCot = (message) => {
@@ -13387,6 +13600,16 @@ const app = createApp({
                     showSpinner: Boolean(processed.showSpinner),
                     html: processed.text ? renderMarkdown(processed.text, message?.role || 'assistant') : ''
                 };
+            }
+            if (!streaming && message && deferredBodyMessages.has(message)
+                && entry.settled.html && entry.settled.html.includes('executable-html-frame')) {
+                if (!entry.settledLazy) {
+                    const lazyHtml = deferMessageBodyFrames(entry.settled.html);
+                    entry.settledLazy = lazyHtml === entry.settled.html
+                        ? entry.settled
+                        : { ...entry.settled, html: lazyHtml };
+                }
+                return entry.settledLazy;
             }
             return entry[key];
         };
@@ -15662,6 +15885,11 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             noiseOptions: IMAGE_GEN_NOISE_OPTIONS
         };
         window.RPImageWorkbench && window.RPImageWorkbench.mount && window.RPImageWorkbench.mount();
+        // [rphub 2.9.239] 路由切换直接驱动生图台挂载/卸载，替代全文档 document.body MutationObserver。
+        watch(currentView, (view) => {
+            if (view === 'image-workbench') nextTick(() => window.RPImageWorkbench?.attach?.());
+            else window.RPImageWorkbench?.detach?.();
+        }, { immediate: true });
 
         // --- Memory Extraction ---
         let _classicBatchExtractAbort = null;
@@ -19100,6 +19328,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             return removed;
         };
 
+        let importingChat238=false;
         const importCharacter = (event) => {
             const file = event.target.files[0];
             if (!file) return;
@@ -19110,13 +19339,15 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             event.target.value = '';
 
             if (file.name.toLowerCase().endsWith('.jsonl')) {
-                const reader = new FileReader();
-                reader.onload = async (e) => {
+                if(importingChat238){showToast('聊天正在导入，请稍候','warning');return;}
+                const owner=currentCharacter.value?.uuid, scope=getCurrentStoryBranchScopeId();
+                if(!owner){showToast('请先选择一个角色才能导入聊天记录','warning');return;}
+                const valid=()=>currentCharacter.value?.uuid===owner && getCurrentStoryBranchScopeId()===scope;
+                importingChat238=true;
+                (async()=>{
+                    let saved=false;
                     try {
-                        const records = String(e.target.result || '')
-                            .split(/\r?\n/)
-                            .filter(line => line.trim())
-                            .map(line => JSON.parse(line));
+                        const records=await RPLarge.read(file,valid);
                         if (!records.length) throw new Error('文件中没有有效的聊天记录');
                         if (currentCharacterIndex.value < 0) {
                             showToast('请先选择一个角色才能导入聊天记录', 'warning');
@@ -19145,7 +19376,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                                     throw new Error(`分支“${branchId}”包含无效消息`);
                                 }
                                 if (chatByBranch.has(branchId)) throw new Error(`分支“${branchId}”重复`);
-                                chatByBranch.set(branchId, cloneForStorage(record.messages));
+                                chatByBranch.set(branchId, record.messages);
                             });
 
                             const importedBranches = normalizeStoryBranches(char, { branches: manifest.branches });
@@ -19166,8 +19397,14 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
 
                             if (!await stopCurrentCharacterWork()) return;
                             if (!getMainDb()) await initDB();
-                            const imported = await window.RPHubStorage.commitStoredValueBatch({
-                                writes: [
+                            if(!valid())throw Error('角色或分支已切换');
+                            const memories=[];
+                            for(const branch of importedBranches){
+                                const list=manifest.memory?.branches?.[branch.id]?.classicMemories;
+                                if(list!==undefined && !Array.isArray(list))throw Error('分支记忆格式错误');
+                                if(list?.length)memories.push({scope:getStoryBranchScopeId(owner,branch.id),list});
+                            }
+                            const imported = await window.RPHubStorage.importBranchBatch([
                                     ...importedBranches.map(branch => ({
                                         key: window.RPHubStorage.scopedStorageKeyFor('chat', getStoryBranchScopeId(char.uuid, branch.id)),
                                         value: chatByBranch.get(branch.id)
@@ -19176,12 +19413,10 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                                         key: window.RPHubStorage.scopedStorageKeyFor('branches', char.uuid),
                                         value: { version: 1, activeBranchId: importedActiveId, branches: importedBranches }
                                     }
-                                ]
-                            });
-                            if (imported.status !== 'committed') {
-                                throw imported.error || new Error('分支聊天未完整保存，请重试');
-                            }
-
+                                ],memories,valid);
+                            saved=!!imported.committed;
+                            if(imported.status!=='committed')throw imported.error||Error('分支保存失败');
+                            if(!valid())throw Error('角色已切换，请重载核对');
                             _isApplyingCharacterScopedData = true;
                             storyBranches.value = importedBranches;
                             activeStoryBranchId.value = importedActiveId;
@@ -19206,36 +19441,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                                 }
                             }
 
-                            // [RP-Hub 2.8.43] 记忆还原：文件里带了记忆就按分支写回。
-                            // 逐轮总结走 classic_memories（分支级 scope）。
-                            let restoredMemoryBranches = 0;
-                            if (manifest.memory && manifest.memory.branches) {
-                                for (const branch of importedBranches) {
-                                    const savedMemory = manifest.memory.branches[branch.id];
-                                    if (!savedMemory) continue;
-                                    const memoryScopeId = getStoryBranchScopeId(char.uuid, branch.id);
-                                    if (Array.isArray(savedMemory.classicMemories) && savedMemory.classicMemories.length) {
-                                        await window.RPHubStorage.replaceMemoryScopeList(
-                                            memoryScopeId,
-                                            cloneForStorage(savedMemory.classicMemories)
-                                        );
-                                        restoredMemoryBranches++;
-                                    }
-                                }
-                                // 当前分支的记忆在上面已经被 loadCharacterMemories 读过一次，
-                                // 这里改的是库，内存态要重新拉一遍才生效。
-                                if (restoredMemoryBranches) {
-                                    await loadCharacterMemories(
-                                        getStoryBranchScopeId(char.uuid, activeStoryBranchId.value),
-                                        ' after chat export restore'
-                                    );
-                                }
-                                if (restoredMemoryBranches) {
-                                    const restoredParts = [];
-                                    if (restoredMemoryBranches) restoredParts.push(`逐轮总结 ${restoredMemoryBranches} 个分支`);
-                                    setTimeout(() => showToast(`已还原 ${restoredParts.join(' · ')}`, 'success'), 900);
-                                }
-                            }
+                            if(memories.length)setTimeout(()=>showToast('已还原逐轮总结 '+memories.length+' 个分支','success'),900);
                             clearStoryBranchTransientContext();
                             finishApplyingCharacterScopedData();
                             currentView.value = 'chat';
@@ -19251,10 +19457,12 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                         if (records.some(message => !message || typeof message !== 'object' || Array.isArray(message))) {
                             throw new Error('聊天记录包含无效消息');
                         }
-                        const importedChat = cloneForStorage(records);
+                        const importedChat = records;
                         if (!await stopCurrentCharacterWork()) return;
+                        if(!valid())throw Error('角色或分支已切换');
                         _isApplyingCharacterScopedData = true;
-                        await setScopedStoredValue('chat', getCurrentStoryBranchScopeId(), importedChat, { clone: false });
+                        await setScopedStoredValue('chat', scope, importedChat, { clone: false });
+                        saved=true;if(!valid())throw Error('角色或分支已切换');
                         chatHistory.value = prepareLoadedChatHistoryForDisplay(importedChat);
                         updateCurrentStoryBranchSummary();
                         await saveStoryBranchesForCharacter(char);
@@ -19263,10 +19471,10 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                     } catch (err) {
                         _isApplyingCharacterScopedData = false;
                         console.error('Chat import error:', err);
-                        showToast('聊天记录解析失败: ' + err.message, 'error');
-                    }
-                };
-                reader.readAsText(file);
+                        const why=err.name==='QuotaExceededError'?'设备可用存储不足：'+err.message:err.message;
+                        showToast((saved?'聊天已写入，请重载核对：':'聊天记录解析失败: ')+why,'error',5500);
+                    } finally {importingChat238=false;}
+                })();
             } else if (file.type === 'application/json' || file.name.toLowerCase().endsWith('.json')) {
                 const reader = new FileReader();
                 reader.onload = async (e) => {
@@ -19510,8 +19718,15 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 && typeof bridge.writeBackupChunk === 'function'
                 && typeof bridge.finishBackupWrite === 'function';
             if (!canStream) {
-                const text = [manifest, ...branchChats].map(record => JSON.stringify(record)).join('\n');
-                return cardUtils.downloadBlob(new Blob([text], { type: 'application/x-ndjson;charset=utf-8' }), fileName);
+                const pieces=[JSON.stringify(manifest)];
+                for(const record of branchChats){
+                    pieces.push('\n{"branchId":'+JSON.stringify(record.branchId)+',"messages":[');
+                    let first=true,buffer='';
+                    for(const msg of record.messages){buffer+=(first?'':',')+JSON.stringify(RPLarge.restore(msg));first=false;
+                        if(buffer.length>=262144){pieces.push(new Blob([buffer]));buffer='';await new Promise(r=>setTimeout(r,0));}}
+                    pieces.push(buffer+']}');
+                }
+                return cardUtils.downloadBlob(new Blob(pieces,{type:'application/x-ndjson;charset=utf-8'}),fileName);
             }
             const mime = 'application/x-ndjson';
             let session = null;
@@ -19570,7 +19785,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                     push('\n{"branchId":' + JSON.stringify(record.branchId) + ',"messages":[');
                     let first = true;
                     for (const message of messages) {
-                        const line = JSON.stringify(message === undefined ? null : message);
+                        const line = JSON.stringify(message === undefined ? null : RPLarge.restore(message));
                         push(first ? line : ',' + line);
                         first = false;
                         writtenMessages += 1;
