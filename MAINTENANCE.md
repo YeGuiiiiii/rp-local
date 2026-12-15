@@ -2,8 +2,12 @@
 
 ## 2026-12-16 2.9.244 本地双版构建
 
-- **U60 认领：RFLinggg（Codex），分支 `codex/dual-244`，基线 `d0ffc00`，包含正式 243、U58 和 U59。** 构建原签名 2.9.244 / 576 与 2.9.244-S / 577 本地安装包，核对双版实际包内的存储与聊天优化、差异范围和回归。S 版只在本地交付。
-- **U60 待真机验证：** 旧包覆盖、数据回读、低存储备份与恢复、报告站点聊天及 Android 后台恢复。
+- ~~**U60 本地构建认领：RFLinggg（Codex），分支 `codex/dual-244`，基线 `d0ffc00`，包含正式 243、U58 和 U59。** 构建原签名 2.9.244 / 576 与 2.9.244-S / 577 本地安装包，核对双版实际包内的存储与聊天优化、差异范围和回归。S 版只在本地交付。~~
+- 认领 `4eb2b3b`，版本提交 `151b13a`。已本地交付两版 APK、SHA-256、版本说明和验证记录。两包均纳入 U58 `acf7f74`（设置写入失败时仍可备份、分块体检、空间估算和同名保护）与 U59 `18acc69`（兼容响应类型标错的流、主聊优先、分段超时与诊断、避免误补开场白）。
+- `node scripts/build-stream.cjs`、`node scripts/compile-ui.cjs`、`node scripts/check-resources.mjs` 通过（61 组件、202 资源、0 错误）；`python -B -m unittest discover` 分别指定 `-s scripts -p test_release_preflight.py` 和 `-s scripts/update-server -p test_sync.py`，通过 6 项和 7 项。`git diff --cached --check` 通过。
+- 本地 `python -B build-both.py`、`python -B verify-apks.py`、`python -B deliver.py` 通过。两包 `com.rphub.local2` 原证书 v1/v2/v3、版本、对齐、CRC 和交付文件 SHA-256 回读一致。正式 202、S 204 个网页资源与构建源逐字节一致。两版主 DEX 一致，第二 DEX 仅审核窗口两类有差异；包内 8 项差异仅涉版本与审卡功能。核对了原生存储查询和同名保护。
+- `python -B tests/replay.py` 直接回放两包解出的网页。每版 `test-chat-transport.cjs` 24/24、`test-low-storage-reliability.cjs` 12/12、`test-chat-opening.cjs` 8/8；`test-api-scheduling.cjs`、`test-chat-timeout-settings.cjs`、`verify-download-review.cjs` 通过，含两布局设置、诊断、普通下载及 S 审卡入口和本子。使用桌面 Edge、合成数据、本地模拟服务与模拟 Android 桥。
+- **U60 待真机验证：** 用 243 和 243-S 分别覆盖升级并回读旧数据；核对仅余约 2 GB 存储时的备份与恢复、报告站点的首字与超时、Android 切后台后恢复。尚未合并 `main`、发布 APK 或更新服务器。
 
 ## 2026-12-16 聊天请求兼容与超时诊断
 
