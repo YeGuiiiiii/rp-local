@@ -1,0 +1,4 @@
+RP-local-2.9.244.apk 8816369 be04f7083cee2cadf3639d4d4519d719f35fbcea9fb13c014190e6a8d6f32660
+com.rphub.local2 576 2.9.244
+v1/v2/v3 verified; zipalign OK
+same certificate 5c60d5df0a803e825a7dab9477942c23415d7daea14854d94e4de8bc8c24b57b
