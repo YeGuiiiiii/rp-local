@@ -77,7 +77,6 @@
         }
     };
 
-    // 超时按“多久没有响应”计算，持续输出的长回复不会因总时长被中断。
     const createAbortError = () => {
         const error = new Error('Generation cancelled by user');
         error.name = 'AbortError';
@@ -94,8 +93,6 @@
         const CLASSES = ['rphub-model-waiting', 'rphub-model-responding', 'rphub-model-stalled'];
         const TICK_MS = 500;
         const STALL_MS = 30000;
-        // 只在出现「实质增量」时才判定为已响应，避免上游空心跳帧（仅 role / 空 delta）被误报成正在吐字。
-        const SUBSTANTIVE = /"(?:arguments|content|reasoning_content|reasoning|thinking|thinking_content|thought|thoughts|reasoning_text|refusal|text)":\s*"(?!")/;
         let timer = null;
         let current = null;
         const ensureStyles = () => {
@@ -181,19 +178,11 @@
                 render();
                 timer = setInterval(render, TICK_MS);
                 return {
-                    onData(text) {
+                    onOutput(characters) {
                         if (current !== state || state.ended) return;
-                        if (typeof text === 'string') {
-                            // Pure SSE comment keep-alive frames (e.g. ": keep-alive\n\n") must not reset
-                            // stall detection or inflate visible character counts.
-                            if (/^(?::[^\n]*\r?\n)+$/.test(text)) return;
-                            state.lastDataAt = Date.now();
-                            state.chars += text.length;
-                            if (!state.received && SUBSTANTIVE.test(text)) state.received = true;
-                        } else {
-                            state.lastDataAt = Date.now();
-                        }
-                        render();
+                        state.lastDataAt = Date.now();
+                        state.chars += characters;
+                        if (!state.received) { state.received = true; render(); }
                     },
                     end() {
                         if (current !== state || state.ended) return;
@@ -209,122 +198,130 @@
         return { begin };
     })();
 
-    const throwIfChatAborted = (signal, force = false) => {
-        if (signal?.aborted || force === true) throw createAbortError();
+    const throwIfChatAborted = signal => {
+        if (signal?.aborted) throw createAbortError();
     };
 
-    // ===== 2.8.51：SSE 保活 =====
-    // 官方超时是「多久没收到数据」而不是「总时长」——timer 在每次 reader.read() 返回后重置。
-    // 但长思考模型在思考阶段一个 chunk 都不发，超过 120s 就被前端 abort，报「API 响应超时」，
-    // 而服务端往往已经生成完并计费（日志完整、费用照扣）。
-    // 这里往流里补 SSE 注释行（": keep-alive"）：注释行不是 data: 行，readLine 直接忽略，
-    // 对正文/工具调用/用量统计零影响，但能让 read() 定期返回，把官方计时器一直重置下去。
-    const KEEP_ALIVE_INTERVAL_MS = 15000;
-    const KEEP_ALIVE_IDLE_MS = 10000;
-    const KEEP_ALIVE_MAX_TOTAL_MS = 10 * 60 * 1000;
-    const KEEP_ALIVE_MAX_INJECTS = 32;
+    const timeoutSeconds = (value, fallback, min, max) => {
+        const n = Number(value);
+        return Number.isFinite(n) && n > 0 ? Math.max(min, Math.min(max, Math.round(n))) : fallback;
+    };
+    const normalizeChatTimeouts = (values = {}) => ({
+        first: timeoutSeconds(values?.first, 300, 10, 1800),
+        idle: timeoutSeconds(values?.idle, 180, 10, 1800),
+        total: timeoutSeconds(values?.total, 1200, 30, 3600)
+    });
 
-    const keepAliveResponse = (response, options) => {
-        try {
-            if (!options || options.stream !== true) return response;
-            if (!response || !response.body || typeof response.body.getReader !== 'function') return response;
-            const contentType = (response.headers && response.headers.get('content-type')) || '';
-            // ★ 2.8.58：中转站常把 SSE 流标成 text/plain / application/json / octet-stream。
-            //   原来这条早退（必须 text/event-stream）一命中就整条放弃保活 ⇒ 长思考模型照样 120s 超时，
-            //   服务端已经生成完并计费。改成两档：头就是 event-stream 的照旧；
-            //   头可疑的等首块到了再判断（见 pull() 里的探测）。
-            //   探测放在 pull() 里是因为 keepAliveResponse 必须保持同步 —— 调用点是
-            //   `return await read(keepAliveResponse(response, options), touch);`，
-            //   改成 async 会把一个 Promise 塞进 read()。
-            //   绝不用 response.clone()：移动端/代理下 tee 的背压不稳，会丢首块。
-            const declaredSse = /text\/event-stream/i.test(contentType);
-            const probeSse = !declaredSse && (!contentType
-                || /text\/plain|text\/html|application\/(?:json|x-ndjson|octet-stream)|text\/x-ndjson/i.test(contentType));
-            if (!declaredSse && !probeSse) return response;
-            if (typeof ReadableStream !== 'function' || typeof TextEncoder !== 'function') return response;
+    // 白名单内只记录时间、计数与固定枚举；即使 header 或错误正文含有私密信息也不能进入复制内容。
+    const responseType = response => {
+        const mime = String(response.headers?.get?.('content-type') || '').split(';')[0].trim().toLowerCase();
+        if (!mime) return 'missing';
+        return ['text/event-stream', 'text/plain', 'text/html', 'application/json', 'application/x-ndjson',
+            'application/octet-stream', 'text/x-ndjson'].includes(mime) ? mime : 'other';
+    };
 
-            const nativeReader = response.body.getReader();
-            const keepAliveChunk = new TextEncoder().encode(': keep-alive\n\n');
-            const startedAt = Date.now();
-            let lastDataAt = Date.now();
-            let finished = false;
-            let controllerRef = null;
-            let injected = 0;
-            let timer = null;
-            // 边界安全位：只有上一块的最后一个字节是换行时，才允许插注释行。
-            // 否则上游可能正停在一行 data: 的中间（只发了半段 JSON），插进去会被拼进那行
-            // JSON 里，直接污染 payload。初始 true：流刚建立时必然处于事件边界。
-            let tailSafe = true;
-            // 探测通过前不插注释行：普通 JSON/HTML 响应被插进去就是脏数据。
-            let armed = declaredSse;
-            const stop = () => {
-                if (finished) return;
-                finished = true;
-                if (timer) clearInterval(timer);
-                timer = null;
-            };
-            timer = setInterval(() => {
-                if (!armed) return;
-                if (finished || !controllerRef || !tailSafe) return;
-                if (injected >= KEEP_ALIVE_MAX_INJECTS) return;
-                if (Date.now() - startedAt > KEEP_ALIVE_MAX_TOTAL_MS) return;
-                if (Date.now() - lastDataAt < KEEP_ALIVE_IDLE_MS) return;
-                try {
-                    controllerRef.enqueue(keepAliveChunk);
-                    lastDataAt = Date.now();
-                    injected += 1;
-                } catch (_) {
-                    stop();
-                }
-            }, KEEP_ALIVE_INTERVAL_MS);
-            const stream = new ReadableStream({
-                start(controller) { controllerRef = controller; },
-                async pull(controller) {
-                    try {
-                        const chunk = await nativeReader.read();
-                        if (chunk.done) {
-                            stop();
-                            try { controller.close(); } catch (_) { }
-                            return;
-                        }
-                        lastDataAt = Date.now();
-                        if (!armed && probeSse) {
-                            // 首块探测：只看开头 32 字节，不消费、不丢弃 —— 同一块照原样往下发。
-                            let head = '';
-                            try {
-                                const view = chunk.value && chunk.value.subarray
-                                    ? chunk.value.subarray(0, 32)
-                                    : chunk.value;
-                                head = new TextDecoder('utf-8').decode(view);
-                            } catch (_) { head = ''; }
-                            if (/^\s*(?::|data:|event:|id:|retry:)/.test(head)) armed = true;
-                        }
-                        if (chunk.value && chunk.value.length) {
-                            const lastByte = chunk.value[chunk.value.length - 1];
-                            tailSafe = lastByte === 10 || lastByte === 13;
-                        }
-                        controller.enqueue(chunk.value);
-                    } catch (error) {
-                        stop();
-                        try { controller.error(error); } catch (_) { }
-                    }
-                },
-                cancel(reason) {
-                    stop();
-                    try { nativeReader.cancel(reason); } catch (_) { }
-                }
-            });
-            const headers = new Headers(response.headers);
-            // 注入后长度必然变了，留着会误导下游；content-type 必须保留（官方靠它判流式）。
-            headers.delete('content-length');
-            return new Response(stream, {
-                status: response.status,
-                statusText: response.statusText,
-                headers: headers
-            });
-        } catch (_) {
-            return response;
+    // 聊天从发出起等首个真实输出，此后只由模型增量续期。总时限不随任一阶段重置。
+    // 模型列表、嵌入等普通 JSON 请求沿用原有的分段 timeoutMs。
+    const startRequestClock = (options, controller, body) => {
+        const chat = !!(options.chatAttempt && (options.stream || options.chatTimeouts || options.onDiagnostic
+            || options.type === 'chat' || options.type === 'tool_continuation'));
+        const limitsSec = normalizeChatTimeouts(options.chatTimeouts);
+        const override = Number(options.timeoutMs);
+        const fixedMs = Number.isFinite(override) && override > 0 ? override : 0;
+        const firstMs = fixedMs || (chat ? limitsSec.first * 1000 : 120000);
+        const idleMs = fixedMs || limitsSec.idle * 1000;
+        const totalMs = chat ? limitsSec.total * 1000 : Infinity;
+        const diagnostic = chat && typeof options.onDiagnostic === 'function' ? {
+            kind: options.type === 'tool_continuation' ? 'tool_continuation' : 'chat',
+            attempt: options.chatAttempt, stream: !!options.stream,
+            limitsSec: { first: firstMs / 1000, idle: idleMs / 1000, total: totalMs / 1000 },
+            messages: Array.isArray(options.body.messages) ? options.body.messages.length : 0,
+            requestBytes: null, httpStatus: null, contentType: null, format: null,
+            headersMs: null, firstOutputMs: null, lastOutputMs: null
+        } : null;
+        if (diagnostic) {
+            try { diagnostic.requestBytes = new Blob([body]).size; } catch (_) { }
         }
+        const started = performance.now();
+        const elapsed = () => Math.round(performance.now() - started);
+        let phase = 'first';
+        let until = firstMs;
+        let timer;
+        let expired = '';
+        let waitingForNetwork = true;
+        const stop = () => clearTimeout(timer);
+        const checkDeadline = now => {
+            if (controller.signal.aborted || now < Math.min(until, totalMs)) return;
+            expired = totalMs <= until ? 'total' : phase;
+            controller.abort();
+        };
+        const expire = () => {
+            const now = elapsed();
+            checkDeadline(now);
+            if (!controller.signal.aborted) timer = setTimeout(expire, Math.min(until, totalMs) - now);
+        };
+        timer = setTimeout(expire, Math.min(firstMs, totalMs));
+        return {
+            stop,
+            signal: controller.signal,
+            cancelled: () => controller.signal.aborted && !expired,
+            async receive(read) {
+                waitingForNetwork = true;
+                const data = await read();
+                waitingForNetwork = false;
+                // WebView 后台恢复时网络回调可能先于超时定时器，过期数据不能重新续期。
+                if (chat) checkDeadline(elapsed());
+                return data;
+            },
+            headers(response) {
+                waitingForNetwork = false;
+                if (diagnostic) {
+                    diagnostic.headersMs = elapsed();
+                    diagnostic.httpStatus = response.status;
+                    diagnostic.contentType = responseType(response);
+                }
+                if (!response.ok) stop(); // 错误正文有独立的 5 秒上限，不能把 HTTP 504 覆盖成本地超时。
+                else if (!chat) until = elapsed() + firstMs;
+                else checkDeadline(elapsed());
+            },
+            format(value) { if (diagnostic) diagnostic.format = value; },
+            output() {
+                if (!chat) return;
+                const now = elapsed();
+                if (diagnostic) {
+                    if (diagnostic.firstOutputMs === null) diagnostic.firstOutputMs = now;
+                    diagnostic.lastOutputMs = now;
+                }
+                until = now + idleMs;
+                if (phase === 'first') {
+                    phase = 'idle';
+                    stop();
+                    timer = setTimeout(expire, Math.max(0, Math.min(idleMs, totalMs - now)));
+                }
+            },
+            failure(error) {
+                if (options.signal?.aborted || (controller.signal.aborted && !expired && !error?.status)) return createAbortError();
+                if (expired) {
+                    const reason = { first: '等待首次有效输出', idle: '模型输出中断', total: '达到单次请求总时限' }[expired];
+                    const message = chat ? `软件请求超时：${reason}（已等待 ${Math.round(elapsed() / 1000)} 秒）` : 'API 响应超时，请稍后重试';
+                    return Object.assign(new Error(message), { name: 'TimeoutError', stage: expired });
+                }
+                if (chat && waitingForNetwork && error?.name === 'TypeError') {
+                    return Object.assign(new Error('网络连接失败或中断，请检查网络和站点地址'), { name: 'NetworkError' });
+                }
+                if (chat && error?.status === 504) error.message = '站点网关超时（HTTP 504）\n' + error.message;
+                if (chat && error?.status === 429) error.message = '站点限制了请求频率或额度（HTTP 429）\n' + error.message;
+                return error;
+            },
+            report(error) {
+                if (!diagnostic) return;
+                const status = diagnostic.httpStatus;
+                const outcome = !error ? 'success' : error.name === 'AbortError' ? 'cancelled'
+                    : expired ? 'timeout-' + expired : status === 504 ? 'gateway-timeout' : status === 429 ? 'rate-limited'
+                    : status >= 400 ? 'http-error' : waitingForNetwork ? 'network-error' : 'response-error';
+                try { options.onDiagnostic({ ...diagnostic, durationMs: elapsed(), outcome }); } catch (_) { }
+            }
+        };
     };
 
     // ===== 2.8.79：错误响应体的有界读取 =====
@@ -404,6 +401,7 @@
         }
     };
     const withApiResponse = async (options, read) => {
+        const body = options.body === undefined ? undefined : JSON.stringify(options.body);
         const controller = new AbortController();
         // 2.7.84：pool===false 的请求（向量嵌入）不登记进共享池，
         // 否则「中止生成」调RPHubAbortChatRequests() 会连带打断它，
@@ -411,25 +409,18 @@
         window.RPHubChatAbortControllers = window.RPHubChatAbortControllers || new Set();
         if (options.pool !== false) window.RPHubChatAbortControllers.add(controller);
         const abort = () => controller.abort();
-        let timer;
-        let timedOut = false;
-        const timeoutMs = Number.isFinite(Number(options.timeoutMs)) && Number(options.timeoutMs) > 0
-            ? Number(options.timeoutMs) : 120000;
-        const touch = () => {
-            clearTimeout(timer);
-            timer = setTimeout(() => { timedOut = true; controller.abort(); }, timeoutMs);
-        };
-        if (options.signal?.aborted) abort();
-        else options.signal?.addEventListener('abort', abort, { once: true });
-        touch();
+        const clock = startRequestClock(options, controller, body);
+        let failure;
         try {
+            throwIfChatAborted(options.signal);
+            options.signal?.addEventListener('abort', abort, { once: true });
             const response = await fetch(options.url, {
-                method: options.body === undefined ? 'GET' : 'POST',
+                method: body === undefined ? 'GET' : 'POST',
                 headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${options.apiKey}` },
-                ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
+                body,
                 signal: controller.signal
             });
-            touch();
+            clock.headers(response);
             if (!response.ok) {
                 // 2.8.79：改为有界读取，详见 readApiErrorBody 上方注释。
                 // 截断只作用于最终提示文本；onErrorResponse 拿到的是上限内的原文，
@@ -454,18 +445,17 @@
                 failure.responseBodyIncomplete = diagnostic.incomplete;
                 throw failure;
             }
-            return await read(keepAliveResponse(response, options), touch);
+            const result = await read(response, clock);
+            throwIfChatAborted(controller.signal);
+            return result;
         } catch (error) {
-            if (timedOut && !options.signal?.aborted) {
-                const timeout = new Error('API 响应超时，请稍后重试');
-                timeout.name = 'TimeoutError';
-                throw timeout;
-            }
-            throw error;
+            failure = clock.failure(error);
+            throw failure;
         } finally {
-            clearTimeout(timer);
+            clock.stop();
             options.signal?.removeEventListener('abort', abort);
             window.RPHubChatAbortControllers?.delete?.(controller);
+            clock.report(failure);
         }
     };
 
@@ -568,7 +558,13 @@
                 }
                 return result;
             }
-            if (!options.replyInTool) return result;
+            if (!options.replyInTool) {
+                if (!result.content.trim() && !result.reasoning.trim()) {
+                    if (refusal.trim() || result.finishReason === 'content_filter') throw new Error('模型拒绝了本次回复或触发了内容过滤');
+                    throw new Error('站点已结束响应，但没有返回有效的模型输出');
+                }
+                return result;
+            }
             if (result.finishReason === 'content_filter' || refusal.trim()) throw new Error('API 已停止工具输出');
             if (replyCalls.length > 1) throw invalidReply();
             const replyArguments = getReplyCall()?.function.arguments || '';
@@ -599,7 +595,7 @@
             }
             return result;
         };
-        const accept = data => {
+        const accept = (data, clock) => {
             if (streamResponse) {
                 const { choices = [], ...metadata } = data;
                 streamResponse = mergeResponseDelta(streamResponse, metadata);
@@ -615,14 +611,18 @@
                     };
                 });
             }
-            receivedPayload = true;
-            result.usage = getApiUsagePayload(data) || result.usage;
+            const usage = getApiUsagePayload(data);
+            if (data.choices?.length || usage) receivedPayload = true;
+            result.usage = usage || result.usage;
             const choice = data.choices?.[0] || {};
             const message = choice.delta || choice.message || {};
             let content = readTextContent(message.content ?? choice.text);
             const reasoning = extractNativeReasoning(message) || extractNativeReasoning(choice);
             plainContent += content;
-            refusal += readTextContent(message.refusal);
+            const refusalDelta = readTextContent(message.refusal);
+            refusal += refusalDelta;
+            // 纯空白可能是上游保活，不算首字或续期；原始文本仍完整拼接，保留排版。
+            let outputLength = content.trim().length + reasoning.trim().length + refusalDelta.trim().length;
             // 保留转接接口返回的签名和推理字段，原样用于本轮工具结果回传，不混进聊天正文。
             for (const key of ['reasoning_content', 'reasoning', 'reasoning_details', 'extra_content']) {
                 if (message[key] == null) continue;
@@ -644,9 +644,14 @@
                     if (part.function?.[key] == null) continue;
                     if (typeof part.function[key] !== 'string') throw new Error('API 工具参数应为 JSON 字符串');
                     call.function[key] += part.function[key];
+                    outputLength += part.function[key].trim().length;
                 }
                 if (part.extra_content) call.extra_content = { ...call.extra_content, ...part.extra_content };
                 toolsChanged = true;
+            }
+            if (outputLength) {
+                clock.output();
+                rphubMonitor?.onOutput(outputLength);
             }
             if (options.replyInTool) content = readReplyDelta();
             result.content += content;
@@ -658,7 +663,7 @@
         try {
             options.onBeforeRequest?.();
             const tools = [...(options.tools || []), ...(options.replyInTool && !options.requireTool ? [replyTool] : [])];
-            return await withApiResponse({ ...options, onErrorResponse: text => {
+            return await withApiResponse({ ...options, chatAttempt: attempt, onErrorResponse: text => {
                 if (logResponse) rawResponse = text;
             }, body: {
                 model: options.model, messages: options.messages, temperature: options.temperature,
@@ -671,19 +676,7 @@
                 } : {}),
                 stream: !!options.stream,
                 ...(options.stream ? { stream_options: { include_usage: true } } : {})
-            } }, async (response, touch) => {
-                const eventStream = /text\/event-stream/i.test(String(response.headers.get('content-type') || ''));
-                let rawText;
-                if (!eventStream) {
-                    rawText = await response.text();
-                    if (!/^\s*(?:data:|:)/.test(rawText)) {
-                        if (logResponse) rawResponse = rawText;
-                        accept(parsePayload(rawText, response.status));
-                        return finish();
-                    }
-                }
-                if (logResponse) streamResponse = { choices: [] };
-                result.isStream = !!options.stream;
+            } }, async (response, clock) => {
                 let buffer = '';
                 let eventLines = [];
                 let done = false;
@@ -699,25 +692,29 @@
                     // 立即挂上处理器，最终仍由 await 抛出回调错误。
                     flushPromise.catch(() => {});
                 };
-                const dispatch = () => {
+                const dispatch = (allowPartial = false) => {
                     if (!eventLines.length) return;
-                    const payload = eventLines.join('\n');
-                    eventLines = [];
-                    if (payload.trim() === '[DONE]') {
-                        done = true;
-                        return;
+                    const payload = eventLines.join('\n').trim();
+                    if (payload === '[DONE]') done = true;
+                    else if (payload) {
+                        let data;
+                        try { data = parsePayload(payload, response.status); }
+                        catch (error) {
+                            // 多行事件还未收齐。只有空行或流结束才能确定 JSON 已损坏。
+                            if (allowPartial && error.name === 'SyntaxError') return;
+                            throw error;
+                        }
+                        accept(data, clock);
                     }
-                    if (payload.trim()) accept(parsePayload(payload, response.status));
+                    eventLines = [];
                 };
                 const readLine = line => {
                     if (done) return;
                     if (!line.trim()) dispatch();
                     else if (line.startsWith('data:')) {
-                        // 部分兼容接口省略事件间空行，但多行 JSON 仍需等它完整。
-                        let complete = eventLines.join('\n').trim() === '[DONE]';
-                        try { JSON.parse(eventLines.join('\n')); complete = true; } catch (_) { }
-                        if (complete) dispatch();
-                        if (!done) eventLines.push(line.slice(5).replace(/^ /, ''));
+                        // 部分兼容接口省略事件间空行；完整的增量和 [DONE] 不必再等下一行。
+                        eventLines.push(line.slice(5).replace(/^ /, ''));
+                        dispatch(true);
                     }
                 };
                 const feed = text => {
@@ -726,50 +723,68 @@
                     buffer = lines.pop();
                     lines.forEach(readLine);
                 };
-                const reader = rawText === undefined ? response.body.getReader() : null;
-                const decoder = new TextDecoder();
-                const interval = setInterval(flush, 60);
-                // [RP-Hub 2.8.18] 流保活句柄。官方 withApiResponse 只在 reader.read() 返回时才调用
-                // touch() 重置 120s「无数据」硬超时；慢模型首字 20s+、长思考静默常超 120s，
-                // 会被前端误判超时 abort，而服务端其实已生成完并计费。等待数据期间定时 touch()
-                // 续命即可，效果等价于插件往流里注入 SSE 注释行，但无需改写响应流。
-                let rphubKeepAlive = null;
-                const keepAliveStartedAt = Date.now();
-                try {
-                    // 只有真正进入流式读取才保活；同时保留 10 分钟总时长上限，防止半开死连接无限挂起。
-                    if (reader) rphubKeepAlive = setInterval(() => {
-                        if (Date.now() - keepAliveStartedAt > KEEP_ALIVE_MAX_TOTAL_MS) {
-                            clearInterval(rphubKeepAlive);
-                            rphubKeepAlive = null;
+                // 只用一个 reader。按首个字段识别 SSE（最多暂存 retry: 的 6 个字符），
+                // 不依赖中转的 MIME，也不 clone/重读响应；普通 JSON 仍按完整对象处理。
+                const prefixes = ['data:', ':', 'event:', 'id:', 'retry:'];
+                let prefix = '';
+                let format = '';
+                let interval;
+                const consume = (text, eof = false) => {
+                    if (!format) {
+                        text = prefix ? prefix + text : text.trimStart();
+                        const head = text.slice(0, 6);
+                        if (!eof && prefixes.some(key => key.startsWith(head) && key !== head)) {
+                            prefix = head;
                             return;
                         }
-                        try { touch(); } catch (_) { }
-                    }, 10000);
-                    if (reader) {
-                        while (!done) {
-                            throwIfChatAborted(options.signal, window.RPHubChatAbortRequested === true);
-                            const chunk = await reader.read();
-                            touch();
-                            throwIfChatAborted(options.signal, window.RPHubChatAbortRequested === true);
-                            if (chunk.done) break;
-                            const rphubChunkText = decoder.decode(chunk.value, { stream: true });
-                            rphubMonitor?.onData(rphubChunkText);
-                            feed(rphubChunkText);
+                        const sse = prefixes.some(key => head.startsWith(key))
+                            || (responseType(response) === 'text/event-stream' && !head.startsWith('{') && !head.startsWith('['));
+                        format = sse ? 'sse' : 'json';
+                        clock.format(format);
+                        if (sse) {
+                            if (logResponse) streamResponse = { choices: [] };
+                            result.isStream = !!options.stream;
+                            if (result.isStream) interval = setInterval(flush, 60);
                         }
-                        feed(decoder.decode());
-                    } else feed(rawText);
-                    // 兼容缺失最后换行的完整 JSON；损坏 JSON 必须报错，不能伪装成功。
-                    if (!done) { readLine(buffer.replace(/\r$/, '')); dispatch(); }
+                    }
+                    if (format === 'sse') feed(text);
+                    else buffer += text;
+                };
+                const reader = response.body?.getReader?.();
+                try {
+                    if (reader) {
+                        const decoder = new TextDecoder();
+                        while (!done) {
+                            throwIfChatAborted(clock.signal);
+                            const chunk = await clock.receive(() => reader.read());
+                            throwIfChatAborted(clock.signal);
+                            if (chunk.done) break;
+                            consume(decoder.decode(chunk.value, { stream: true }));
+                        }
+                        if (!done) consume(decoder.decode(), true);
+                    } else {
+                        const text = await clock.receive(() => response.text());
+                        throwIfChatAborted(clock.signal);
+                        consume(text, true);
+                    }
+                    if (format === 'json') {
+                        if (logResponse) rawResponse = buffer;
+                        accept(parsePayload(buffer, response.status), clock);
+                    } else if (!done) {
+                        // 兼容缺失最后换行的完整 JSON；损坏 JSON 必须报错，不能伪装成功。
+                        readLine(buffer.replace(/\r$/, ''));
+                        dispatch();
+                    }
                     if (!receivedPayload) throw new Error('API 未返回有效的模型响应');
                     return finish();
                 } finally {
+                    clock.stop();
                     clearInterval(interval);
-                    if (rphubKeepAlive) { clearInterval(rphubKeepAlive); rphubKeepAlive = null; }
                     if (reader) {
-                        try { await reader.cancel(); } catch (_) { }
+                        try { reader.cancel().catch(() => {}); } catch (_) { }
                         reader.releaseLock();
                     }
-                    if (options.signal?.aborted || window.RPHubChatAbortRequested === true) {
+                    if (clock.cancelled()) {
                         pendingContent = '';
                         pendingReasoning = '';
                         toolsChanged = false;
@@ -807,5 +822,5 @@
     };
 
     window.RPHubApiUtils = Object.freeze({ buildApiEndpoint, buildUserInputToolMessages });
-    window.RPHubApiClient = Object.freeze({ requestChatCompletion, requestJson });
+    window.RPHubApiClient = Object.freeze({ requestChatCompletion, requestJson, normalizeChatTimeouts });
 })();

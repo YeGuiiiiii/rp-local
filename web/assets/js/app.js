@@ -1024,6 +1024,12 @@ const app = createApp({
         }, { deep: true });
 
         const MAX_CONTEXT_SIZE = 1000000;
+        const chatTimeoutFields = [
+            { key: 'chatFirstTimeoutSec', phase: 'first', label: '等待首次输出', min: 10, max: 1800 },
+            { key: 'chatIdleTimeoutSec', phase: 'idle', label: '输出中断后等待', min: 10, max: 1800 },
+            { key: 'chatTotalTimeoutSec', phase: 'total', label: '单次请求总时限', min: 30, max: 3600 }
+        ];
+        const chatTimeoutDefaults = window.RPHubApiClient.normalizeChatTimeouts();
 
         const settings = reactive({
             apiUrl: DEFAULT_API_CONFIG.apiUrl,
@@ -1039,6 +1045,9 @@ const app = createApp({
             temperature: 1.0,
             reasoningEffort: '',
             stream: true,
+            chatFirstTimeoutSec: chatTimeoutDefaults.first,
+            chatIdleTimeoutSec: chatTimeoutDefaults.idle,
+            chatTotalTimeoutSec: chatTimeoutDefaults.total,
             activeToolAggressiveness: 'adaptive',
 
             useCharacterBackground: true,
@@ -1098,6 +1107,16 @@ const app = createApp({
             uiFloorsLocked: false
         });
         let retainedSettingsExtras = {};
+        const updateChatTimeout = ({ key, phase }, input) => {
+            const value = input ? input.value : settings[key];
+            settings[key] = window.RPHubApiClient.normalizeChatTimeouts({ [phase]: value })[phase];
+            // 归一化后若数值恰好没变，Vue 不会回写临时的空值或越界值。
+            if (input) input.value = settings[key];
+        };
+        const resetChatTimeouts = () => {
+            for (const { key, phase } of chatTimeoutFields) settings[key] = chatTimeoutDefaults[phase];
+            showToast('已恢复默认聊天时限');
+        };
         const imageApi = window.RPImageProviders.create(IMAGE_GEN_BASE_URL);
         watch(() => imageApi.current.key, key => { settings.imageGenKey = key; });
         watch(() => [imageApi.selectedId, imageApi.current.url, imageApi.current.protocol], () => {
@@ -5251,19 +5270,83 @@ const app = createApp({
             saveStoredValue: setStoredValue,
             toast: (...args) => showToast(...args)
         });
-        const requestTrackedChatCompletion = (options, type) => {
+        // 仅自动补录、自动模板分析排队。手动操作和主聊的前置向量召回必须直通。
+        const automaticApiSignals = new WeakSet();
+        const automaticApiQueues = new Map();
+        const apiRequestOrigin = url => {
+            try { return new URL(url, window.location.href).origin; }
+            catch (_) { return ''; }
+        };
+        // 组装上下文、工具接力期间已占用主聊优先权；请求发出后以实际地址为准。
+        const activeChatOrigin = ref('');
+        const priorityChatOrigin = computed(() => activeChatOrigin.value
+            || (isConversationBusy.value ? apiRequestOrigin(settings.apiUrl) : ''));
+        const drainAutomaticApiQueue = async origin => {
+            const queue = automaticApiQueues.get(origin);
+            if (!queue || queue.running) return;
+            queue.running = true;
+            try {
+                while (queue.pending.length && priorityChatOrigin.value !== origin) {
+                    const job = queue.pending.shift();
+                    job.signal.removeEventListener('abort', job.cancel);
+                    try {
+                        if (job.signal.aborted || job.scope !== getCurrentStoryBranchScopeId()) throw createAbortReason();
+                        job.resolve(await job.send());
+                    } catch (error) { job.reject(error); }
+                }
+            } finally {
+                queue.running = false;
+                if (!queue.pending.length) automaticApiQueues.delete(origin);
+            }
+        };
+        watch(priorityChatOrigin, (_, previous) => {
+            // 工具移交时忙碌标记会在同一轮更新内短暂清空，等它稳定后再放行。
+            if (automaticApiQueues.has(previous)) nextTick(() => drainAutomaticApiQueue(previous));
+        }, { flush: 'sync' });
+        const scheduleApiRequest = (url, signal, send) => {
+            if (!automaticApiSignals.has(signal)) return send();
+            if (signal.aborted) return Promise.reject(createAbortReason());
+            const origin = apiRequestOrigin(url);
+            if (!origin || origin === 'null') return send();
+            return new Promise((resolve, reject) => {
+                const scope = getCurrentStoryBranchScopeId();
+                const queue = automaticApiQueues.get(origin) || { running: false, pending: [] };
+                automaticApiQueues.set(origin, queue);
+                const job = { scope, signal, send, resolve, reject, cancel: () => {
+                    const index = queue.pending.indexOf(job);
+                    if (index >= 0) queue.pending.splice(index, 1);
+                    if (!queue.running && !queue.pending.length) automaticApiQueues.delete(origin);
+                    reject(createAbortReason());
+                } };
+                signal.addEventListener('abort', job.cancel, { once: true });
+                queue.pending.push(job);
+                void drainAutomaticApiQueue(origin);
+            });
+        };
+        const requestTrackedChatCompletion = async (options, type) => {
             const reportHeat = window.RPHForumHeat?.capture(currentCharacter.value?.rphForumHeat, 'rplocal');
             const apiUrl = settings.apiUrl;
-            const request = { url: buildApiEndpoint(apiUrl, 'chat/completions'), apiKey: settings.apiKey, ...options };
+            const request = { url: buildApiEndpoint(apiUrl, 'chat/completions'), apiKey: settings.apiKey, ...options, type };
             // 2.7.87：url 被 options 覆盖成模板专用站后，统计口径要跟着走，
-        // 否则变量分析这条用量会挂到聊天站名下。取 url 末段前的站点根。
-        const usageApiUrl = String(request.url || apiUrl)
-            .replace(/\/+$/, '')
-            .replace(/\/(?:chat\/completions|models|embeddings)$/i, '') || apiUrl;
-        return requestChatCompletion({ ...request, onUsage: (usage, metrics) => {
+            // 否则变量分析这条用量会挂到聊天站名下。取 url 末段前的站点根。
+            const usageApiUrl = String(request.url || apiUrl)
+                .replace(/\/+$/, '')
+                .replace(/\/(?:chat\/completions|models|embeddings)$/i, '') || apiUrl;
+            request.onUsage = (usage, metrics) => {
                 void reportHeat?.(normalizeApiUsage(usage), metrics.attempt);
                 return recordApiUsage(usage, { type, model: request.model, apiUrl: usageApiUrl, apiKey: request.apiKey, ...metrics });
-            } });
+            };
+            if (type === 'chat' || type === 'tool_continuation') {
+                request.chatTimeouts = {
+                    first: settings.chatFirstTimeoutSec, idle: settings.chatIdleTimeoutSec, total: settings.chatTotalTimeoutSec
+                };
+                request.onDiagnostic = recordChatDiagnostic;
+                activeChatOrigin.value = apiRequestOrigin(request.url);
+                try { return await requestChatCompletion(request); }
+                finally { activeChatOrigin.value = ''; }
+            }
+            if (automaticApiSignals.has(request.signal)) request.pool = false;
+            return scheduleApiRequest(request.url, request.signal, () => requestChatCompletion(request));
         };
         const {
             cloudBackup,
@@ -10137,6 +10220,7 @@ const app = createApp({
                     settings.imageSize = legacySize.includes('横') ? '横图' : legacySize.includes('方') ? '方图' : '竖图';
                 }
                 settings.imageGenCount = Math.min(8, Math.max(2, Math.round(Number(settings.imageGenCount) || 2)));
+                for (const field of chatTimeoutFields) updateChatTimeout(field);
                 settings.chatRenderMessageLimit = normalizeChatRenderMessageLimit(settings.chatRenderMessageLimit);
                 settings.uiTemplateKeepFloors = normalizeUiTemplateKeepFloors(settings.uiTemplateKeepFloors);
                 if (typeof settings.customImageArtists === 'string') {
@@ -12531,6 +12615,24 @@ const app = createApp({
                 renderWindow: CHAT_RENDER_INITIAL_LIMIT + ' 条起，上限 ' + (Number(settings.chatRenderMessageLimit) || 0) + ' 条',
                 charPage: characterDisplayLimit.value + ' 张起，每次 +8'
             };
+        };
+        // API 层只传计时、计数和枚举值。仅在本次运行内保存快照，不进入 settings 或备份。
+        const chatDiagnostics = [];
+        const chatDiagnosticCount = ref(0);
+        const recordChatDiagnostic = diagnostic => {
+            if (diagnostic?.kind !== 'chat' && diagnostic?.kind !== 'tool_continuation') return;
+            chatDiagnostics.push({ ...diagnostic, limitsSec: { ...diagnostic.limitsSec } });
+            if (chatDiagnostics.length > 10) chatDiagnostics.shift();
+            chatDiagnosticCount.value = chatDiagnostics.length;
+        };
+        const copyChatDiagnostics = async () => {
+            if (!chatDiagnostics.length) return;
+            try {
+                await navigator.clipboard.writeText(JSON.stringify({ chatDiagnostics }, null, 2));
+                showToast('已复制聊天诊断');
+            } catch (_) {
+                showToast('复制失败，请检查剪贴板权限后重试', 'error');
+            }
         };
         const copyRuntimeEnv = () => {
             const env = runtimeEnv.value;
@@ -14949,7 +15051,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             }
         };
 
-        const updateUiTemplatesFromChat = async ({ targetMessageId = null } = {}) => {
+        const updateUiTemplatesFromChat = async ({ targetMessageId = null, automatic = false } = {}) => {
             if (!settings.uiTemplateEnabled) {
                 markUiTemplateStatus('skipped', '未开启');
                 return false;
@@ -15002,6 +15104,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             }
             try {
                 const updateRun = startUiTemplateUpdateRun();
+                if (automatic) automaticApiSignals.add(updateRun.signal);
                 const isCurrentRun = () => isUiTemplateUpdateRunCurrent(updateRun.seq, lockedTargetMessageId);
                 markUiTemplateStatus('running', '分析中', lockedTargetMessageId);
                 const turn = getAssistantTurnAtIndex(targetMessageIndex);
@@ -15675,20 +15778,16 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 safeTargetLimit += 1;
             }
 
-            // 确保开场白存在 (Double check for First Message)
-            // 如果聊天记录为空，或者第一条不是开场白，且角色有开场白，则手动添加
-            // 注意：通常 chatHistory 会包含开场白，这里是为了响应用户反馈的强制保险
-            const hasFirstMesInHistory = chatHistory.value.length > 0 &&
-                chatHistory.value[0].role === 'assistant' &&
-                chatHistory.value[0].content === currentCharacter.value.first_mes;
-
             const useThinkingTag = usesThinkingCotTag(requestModel);
             const retainedThinkingTag = useThinkingTag ? 'thinking' : 'cot';
+            // 只检查首条实际对话的原楼层。导入的系统提示、思考标签和首尾空白不应导致额外补发开场；
+            // 后面碰巧相同的台词仍是普通历史，不能当成开场或丢掉它的思考内容。
             const openingText = String(currentCharacter.value.first_mes || '').trim();
-            const openingSourceMessage = openingText
-                ? chatHistory.value.find(source => source?.role === 'assistant'
-                    && parseCot(source.content || '').main.trim() === openingText)
-                : null;
+            const firstSource = chatHistory.value[postprocessedChatHistory[0]?._sourceIndexes?.[0]];
+            const openingSourceMessage = openingText && firstSource?.role === 'assistant'
+                && parseCot(firstSource.content || '').main.trim() === openingText ? firstSource : null;
+            const hasFirstMesInHistory = openingSourceMessage !== null || (firstSource?.role === 'assistant'
+                && firstSource.content === currentCharacter.value.first_mes);
             const openingThinking = cotPresets.length > 0
                 ? wrapAnalysis(retainedThinkingTag, BUILTIN_PROMPTS.buildOpeningAnalysisContent({
                     memoryEnabled: memorySettings.enabled,
@@ -16169,7 +16268,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
 
                 if (hasCompletedTurns && settings.uiTemplateEnabled && generatedAssistantMessageId && !settings.uiTemplateMainModelAnalysis) {
                     nextTick(() => {
-                        updateUiTemplatesFromChat({ targetMessageId: generatedAssistantMessageId });
+                        updateUiTemplatesFromChat({ targetMessageId: generatedAssistantMessageId, automatic: true });
                     });
                 }
 
@@ -16492,7 +16591,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             const characterId = currentCharacter.value?.uuid;
             const storyScopeId = getCurrentStoryBranchScopeId();
             const epoch = _classicExtractionEpoch;
-            const concurrency = normalizeClassicMemoryConcurrency(memorySettings.classicConcurrency);
+            const concurrency = interactive ? normalizeClassicMemoryConcurrency(memorySettings.classicConcurrency) : 1;
             let completed = 0, skipped = 0, merged = 0;
             // [rphub 2.9.140] 跳过必须计入进度。
             //   原来两条 `continue` 都不推进 completed：二次压缩若整批命中跳过，
@@ -16822,15 +16921,18 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             const normalizedInputs = inputs.map(input => String(input || '').trim());
             if (normalizedInputs.some(input => !input)) throw new Error('嵌入内容不能为空');
 
-            const requestStartedAt = Date.now();
             const apiUrl = getMemoryApiEndpoint('embeddings');
             const apiKey = getMemoryApiKey();
-            const data = await requestJson({
-                url: apiUrl, apiKey, signal,
-                body: { model, input: normalizedInputs.length === 1 ? normalizedInputs[0] : normalizedInputs },
-                // 2.7.84：pool:false 让嵌入请求不进聊天共享池，
-                // 中止生成只停聊天，不再连带打断召回；timeoutMs 给足批量嵌入时间。
-                pool: false, timeoutMs: 60000
+            let requestStartedAt;
+            const data = await scheduleApiRequest(apiUrl, signal, () => {
+                requestStartedAt = Date.now();
+                return requestJson({
+                    url: apiUrl, apiKey, signal,
+                    body: { model, input: normalizedInputs.length === 1 ? normalizedInputs[0] : normalizedInputs },
+                    // 2.7.84：pool:false 让嵌入请求不进聊天共享池，
+                    // 中止生成只停聊天，不再连带打断召回；timeoutMs 给足批量嵌入时间。
+                    pool: false, timeoutMs: 60000
+                });
             });
             if (!data?.__rpEmbeddingCacheHit) {
                 const usageApiUrl = String(apiUrl || '')
@@ -17854,6 +17956,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             }
 
             const batchController = new AbortController();
+            if (!manual) automaticApiSignals.add(batchController.signal);
             _classicBatchExtractAbort = batchController;
             _classicBatchRescanRequested = false;
             isClassicBatchExtracting.value = true;
@@ -17993,7 +18096,8 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                         }, { validate: () => true, cloneInput: false });
                         return committed.published ? drafts.length : 0;
                     };
-                    const concurrency = normalizeClassicMemoryConcurrency(memorySettings.classicConcurrency);
+                    // 自动请求已逐个发送，完成一轮就提交，避免后续排队或切卡时丢弃已返回的草稿。
+                    const concurrency = manual ? normalizeClassicMemoryConcurrency(memorySettings.classicConcurrency) : 1;
                     for (let offset = 0; offset < jobs.length; offset += concurrency) {
                         if (_classicBatchExtractAbort !== batchController || batchController.signal.aborted) break;
                         // 连续空轮没有网络等待，定期让出主线程以响应停止。
@@ -21005,6 +21109,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             migrateAllCards, migrateTargetStats, migrateCheckState, migrateModalMode, switchMigrateMode,
             checkMigrationUpdates, openMigrationUpdate,
             openCardUpdateCheck,
+            chatTimeoutFields, updateChatTimeout, resetChatTimeouts, chatDiagnosticCount, copyChatDiagnostics,
             migratePlazaAuth, migratePlazaLogin, migrateDownloadState, migrateAutoMigrate,
             plazaLogin, plazaLogout, downloadPlazaCard,
             showConfirmModal, confirmMessage, modelMode, isGeminiModel, isTruncationEnabled, isPresetEnabled, chatModelSlots, selectChatModelSlot, slotTemperature, reasoningEffortSlider, reasoningEffortLabel, // Export for template

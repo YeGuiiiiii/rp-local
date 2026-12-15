@@ -1529,6 +1529,21 @@
                                 </div>
 
 
+                                <section v-if="showSection('api')" class="chat-timeout-settings space-y-3">
+                                    <h4 class="settings-subheading">聊天超时（秒）</h4>
+                                    <p class="text-xs text-gray-500">所有站点共用，下次聊天生效。正文、思考和工具输出都算响应。达到总时限后，即使仍在输出也会停止。</p>
+                                    <label v-for="field in chatTimeoutFields" :key="field.key" class="flex items-center justify-between gap-3">
+                                        <span class="min-w-0 text-sm">{{ field.label }}<small class="block text-gray-500">{{ field.min }}–{{ field.max }} 秒</small></span>
+                                        <input type="number" inputmode="numeric" class="settings-control" style="max-width: 7rem" :aria-label="field.label + '（秒）'"
+                                            :min="field.min" :max="field.max" step="1" :value="settings[field.key]" @change="updateChatTimeout(field, $event.target)">
+                                    </label>
+                                    <div class="flex flex-wrap gap-2">
+                                        <button type="button" class="settings-action flex-1" @click="resetChatTimeouts">恢复默认时限</button>
+                                        <button type="button" class="settings-action flex-1 text-primary-600" :disabled="!chatDiagnosticCount" @click="copyChatDiagnostics">复制聊天诊断</button>
+                                    </div>
+                                    <p class="text-xs text-gray-500">本次打开后已记录 {{ chatDiagnosticCount }} 条，最多保留最近 10 条。不含聊天正文、站点地址或密钥。</p>
+                                </section>
+
 <!-- Image Generation Settings -->
                                 <div v-if="showSection('image')" class="pt-6 border-t border-gray-100 mt-6">
                                     <image-provider-settings :api="imageApi" @remove="removeImageProvider"></image-provider-settings>
@@ -2435,7 +2450,7 @@
                                     <div class="relative flex items-center">
                                         <label class="text-sm font-semibold text-gray-700">补录并发数</label>
                                         <settings-help topic="classicConcurrency" :open-topic="settingsHelpTopic" label="查看补录并发数说明" @toggle="settingsHelpTopic = $event">
-                                            控制同时处理多少个总结补录任务。数值越高补录越快；它只影响处理速度，不改变总结内容和记忆顺序。
+                                            控制手动补录时同时发送的总结请求数。自动补录和模板自动分析在同一站点一次只发一个请求，聊天期间暂缓发起新的同站后台请求。
                                         </settings-help>
                                         </div>
                                     <span class="text-xs font-mono font-bold text-gray-600 bg-gray-50 border border-gray-200 rounded-lg px-2.5 py-1 whitespace-nowrap">
@@ -3052,6 +3067,21 @@
                                         </div>
                                     </div>
                                 </div>
+
+                                <section v-if="settingsSection === 'api'" class="chat-timeout-settings space-y-3">
+                                    <h4 class="settings-subheading">聊天超时（秒）</h4>
+                                    <p class="text-xs text-gray-500">所有站点共用，下次聊天生效。正文、思考和工具输出都算响应。达到总时限后，即使仍在输出也会停止。</p>
+                                    <label v-for="field in chatTimeoutFields" :key="field.key" class="flex items-center justify-between gap-3">
+                                        <span class="min-w-0 text-sm">{{ field.label }}<small class="block text-gray-500">{{ field.min }}–{{ field.max }} 秒</small></span>
+                                        <input type="number" inputmode="numeric" class="settings-control" style="max-width: 7rem" :aria-label="field.label + '（秒）'"
+                                            :min="field.min" :max="field.max" step="1" :value="settings[field.key]" @change="updateChatTimeout(field, $event.target)">
+                                    </label>
+                                    <div class="flex flex-wrap gap-2">
+                                        <button type="button" class="settings-action flex-1" @click="resetChatTimeouts">恢复默认时限</button>
+                                        <button type="button" class="settings-action flex-1 text-primary-600" :disabled="!chatDiagnosticCount" @click="copyChatDiagnostics">复制聊天诊断</button>
+                                    </div>
+                                    <p class="text-xs text-gray-500">本次打开后已记录 {{ chatDiagnosticCount }} 条，最多保留最近 10 条。不含聊天正文、站点地址或密钥。</p>
+                                </section>
 
                                 <!-- Image Generation Settings -->
                                 <div class="pt-6 border-t border-gray-100 mt-6 shell-image-section">

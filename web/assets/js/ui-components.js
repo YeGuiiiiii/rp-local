@@ -2680,7 +2680,7 @@
                                                 <label class="text-sm font-semibold text-gray-700">模板专用 API（可选）</label>
                                                 <settings-help topic="uiTemplateApi" :open-topic="helpTopic"
                                                     label="查看模板专用API说明" @toggle="$emit('update:help-topic', $event)">
-                                                    UI模板副模型分析默认跟随聊天 API 站。选一个已保存的站点后，副模型分析请求全部改走这个站，和聊天互不影响；密钥直接取该站点在「API 连接与服务」里保存的那一条。也可以展开手动填写地址。
+                                                    默认跟随聊天 API。可选已保存的站点并使用该站点的密钥，也可手动填写地址。自动分析与聊天使用同一站点时优先发送聊天，不同站点可以同时请求。
                                                 </settings-help>
                                             </div>
                                             <span class="text-xs font-mono font-bold px-2.5 py-1 rounded-lg whitespace-nowrap"
