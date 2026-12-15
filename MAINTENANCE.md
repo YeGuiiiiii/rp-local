@@ -3,6 +3,9 @@
 ## 2026-12-16 2.9.244 正式发布与软件内更新
 
 - **R244 认领：RFLinggg（Codex），分支 `codex/dual-244`，基线 `c275419`，线上主线 `5497822`。** 将 U58、U59、U60 已验收的正式版合入主线，发布原签名 2.9.244 / 576，核对标签、正式附件、稳定更新源和旧版更新控制器。S 包保留本地。真机验证按 U60 单列。
+- ~~**R244-A 源码、标签和 GitHub 正式发布。**~~ 认领 `cfbb42a`，U58 `acf7f74`、U59 `18acc69`、U60 `151b13a` 和正式清单以 `1b35914` 合入 `main`；`v2.9.244` 固定指向该提交。`python -B -m unittest discover` 运行 `test_release_preflight.py` 6 项、`test_sync.py` 7 项，`git -c core.whitespace=cr-at-eol diff --check`、`python -B scripts/check-release.py 2.9.244 --latest v2.9.243` 均通过。
+- 北京时间 **01:52:12**，[GitHub Release](https://github.com/YeGuiiiiii/rp-local/releases/tag/v2.9.244) 公开为 Latest。正式 APK 与校验附件经草稿、公开下载链接和匿名 API 完整回读。原证书 v1/v2/v3、对齐、包名与安装序号 576 通过。正式包 **8,816,369 字节**，SHA-256 `be04f7083cee2cadf3639d4d4519d719f35fbcea9fb13c014190e6a8d6f32660`。
+- **R244-B 软件内更新待确认。** 沿用服务器定时同步。02:02:10 公网清单仍为 243 / 574，其后本机连接出现超时。两份正式包的 `createUpdater` 在模拟清单下通过；以公网 `latest.json`、完整 APK 回读、原签名和 `verify.py live` 检查 243 提示、244 不提示为准。未做真机安装。
 
 ## 2026-12-16 2.9.244 本地双版构建
 
@@ -11,7 +14,7 @@
 - `node scripts/build-stream.cjs`、`node scripts/compile-ui.cjs`、`node scripts/check-resources.mjs` 通过（61 组件、202 资源、0 错误）；`python -B -m unittest discover` 分别指定 `-s scripts -p test_release_preflight.py` 和 `-s scripts/update-server -p test_sync.py`，通过 6 项和 7 项。`git diff --cached --check` 通过。
 - 本地 `python -B build-both.py`、`python -B verify-apks.py`、`python -B deliver.py` 通过。两包 `com.rphub.local2` 原证书 v1/v2/v3、版本、对齐、CRC 和交付文件 SHA-256 回读一致。正式 202、S 204 个网页资源与构建源逐字节一致。两版主 DEX 一致，第二 DEX 仅审核窗口两类有差异；包内 8 项差异仅涉版本与审卡功能。核对了原生存储查询和同名保护。
 - `python -B tests/replay.py` 直接回放两包解出的网页。每版 `test-chat-transport.cjs` 24/24、`test-low-storage-reliability.cjs` 12/12、`test-chat-opening.cjs` 8/8；`test-api-scheduling.cjs`、`test-chat-timeout-settings.cjs`、`verify-download-review.cjs` 通过，含两布局设置、诊断、普通下载及 S 审卡入口和本子。使用桌面 Edge、合成数据、本地模拟服务与模拟 Android 桥。
-- **U60 待真机验证：** 用 243 和 243-S 分别覆盖升级并回读旧数据；核对仅余约 2 GB 存储时的备份与恢复、报告站点的首字与超时、Android 切后台后恢复。尚未合并 `main`、发布 APK 或更新服务器。
+- **U60 待真机验证：** 用 243 和 243-S 分别覆盖升级并回读旧数据；核对仅余约 2 GB 存储时的备份与恢复、报告站点的首字与超时、Android 切后台后恢复。正式版主线、发布页与更新源状态见 R244。
 
 ## 2026-12-16 聊天请求兼容与超时诊断
 
