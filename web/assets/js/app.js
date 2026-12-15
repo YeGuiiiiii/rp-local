@@ -1212,7 +1212,7 @@ const app = createApp({
             if (!models.includes(settings.imageModel)) settings.imageModel = models[0];
             imageModelFetchState.value = { busy: false, error: '', fetchedAt: models.length };
             showToast('已获取 ' + models.length + ' 个生图模型', 'success', 3000);
-            void saveData();
+            void saveConfigNow();
         };
         const getImageModelName = (value) => (imageModelOptionList.value.find(option => option.value === value)?.label
             || imageModelOptionList.value[0].label).replace(/（[^）]*）$/, '');
@@ -1961,6 +1961,12 @@ const app = createApp({
         const CHAT_RENDER_BATCH_SIZE = 10;
         const findIndex = ref(-1);
         const chatRenderLimit = ref(CHAT_RENDER_INITIAL_LIMIT);
+        // 回翻和跳楼只改变显示效果，不能让未编辑的旧楼变成待写入内容。
+        const revealedHistoryRows = new WeakSet();
+        const chatDisplayRange = (length, limit, target) => ({
+            start: Math.max(0, target < 0 ? length - limit : target - 8),
+            end: target < 0 ? length : Math.min(length, target + 10)
+        });
         let isLoadingEarlierChatMessages = false;
         let isChatTopUnlockArmed = true;
         const lastActiveCharacterId = ref(null); // For persistence
@@ -2358,13 +2364,12 @@ const app = createApp({
             return filtered + source.slice(filterEnd);
         };
         // 历史回复的文风过滤结果按原文缓存，长对话每次组装上下文不必全部重跑；开关变化时清空。
-        const styleFilteredContentCache = new Map();
+        const styleFilteredContentCache = window.RPHubUtils.createTextCache(4 * 1048576);
         watch(() => settings.styleFilterEnabled, () => styleFilteredContentCache.clear());
         const getStyleFilteredContent = (content) => {
             if (styleFilteredContentCache.has(content)) return styleFilteredContentCache.get(content);
             const filtered = filterBlockedStyleText(content);
             styleFilteredContentCache.set(content, filtered);
-            if (styleFilteredContentCache.size > 2000) styleFilteredContentCache.delete(styleFilteredContentCache.keys().next().value);
             return filtered;
         };
         const getPostprocessedChatMessages = (messages = chatHistory.value, options = {}) => (
@@ -2667,6 +2672,7 @@ const app = createApp({
             memToolsAudit.loading = true;
             memToolsAudit.error = '';
             try {
+                if (hasDeferredMemories()) await requireDeferredMemories();
                 const list = (Array.isArray(classicMemories.value) ? classicMemories.value : [])
                     .filter(memory => memory && memory.enabled !== false);
                 memToolsAudit.memoryCount = list.length;
@@ -5844,7 +5850,7 @@ const app = createApp({
                     };
                 }
                 const scopeId = getCurrentStoryBranchScopeId();
-                if (scopeId && classicMemories.value.length > 0
+                if (scopeId && (classicMemories.value.length > 0 || hasDeferredMemories())
                     && !keySet.has(`rp_hub_classic_memories_${scopeId}`)) {
                     return {
                         ok: false,
@@ -6918,6 +6924,8 @@ const app = createApp({
         const shouldWaitMemoryBeforeImport = () => !!(currentCharacter.value && currentCharacter.value.uuid);
         // [rphub 2.9.107] 导入角色卡前等记忆载入，避免启动竞态直接报错
         const waitForMemoryLoaded = async (timeoutMs = 10000) => {
+            // 只核过目录的分块记忆尚无可写视图，无须为导入另一张卡强制展开。
+            if (hasDeferredMemories() && classicMemoryLoad.status === 'deferred') return true;
             const startedAt = Date.now();
             while (Date.now() - startedAt < timeoutMs) {
                 if (_classicMemoriesLoaded && _b1MemoryState) return true;
@@ -8296,6 +8304,12 @@ const app = createApp({
             return 1 - distance / Math.max(left.length, right.length);
         };
 
+        const storedChatCount = async scopeId => {
+            const { value, length } = await window.RPHubStorage.readChatBaseline('rp_hub_chat_' + scopeId);
+            if (value !== undefined) return length;
+            const legacy = await getScopedStoredValue('chat', scopeId, { migrate: false });
+            return Array.isArray(legacy) ? legacy.length : 0;
+        };
         const readMigrateCardStats = async (card) => {
             let branches = 0;
             let messages = 0;
@@ -8306,10 +8320,9 @@ const app = createApp({
                 branches = list.length;
                 for (const branch of list) {
                     const scopeId = getStoryBranchScopeId(card.uuid, branch.id);
-                    const chat = await getScopedStoredValue('chat', scopeId);
-                    if (Array.isArray(chat)) messages += chat.length;
-                    const entries = await getScopedStoredValue('classic_memories', scopeId);
-                    if (Array.isArray(entries)) memories += entries.length;
+                    messages += await storedChatCount(scopeId);
+                    const entries = await window.RPHubStorage.readMemoryState(scopeId, { deferChunks: true });
+                    memories += entries.deferred ? entries.length : entries.list.length;
                 }
             } catch (error) {
                 console.warn('[迁移] 读取候选卡统计失败:', card?.name, error);
@@ -9006,14 +9019,12 @@ const app = createApp({
                     if (!targetBranch) continue;
                     const sourceScope = getStoryBranchScopeId(source.uuid, branch.id);
                     const targetScope = getStoryBranchScopeId(target.uuid, targetBranchId);
-                    const sourceChat = await getScopedStoredValue('chat', sourceScope);
-                    const messages = Array.isArray(sourceChat) ? cloneForStorage(sourceChat) : [];
-                    const existing = await getScopedStoredValue('chat', targetScope);
-                    const existingCount = Array.isArray(existing) ? existing.length : 0;
-                    if (migrateStrategy.value === 'skip' && existingCount > 0) {
+                    if (migrateStrategy.value === 'skip' && await storedChatCount(targetScope) > 0) {
                         skippedBranches += 1;
                         continue;
                     }
+                    const sourceChat = await getScopedStoredValue('chat', sourceScope);
+                    const messages = Array.isArray(sourceChat) ? sourceChat : [];
                     if (messages.length) {
                         chatWrites.push({ key: window.RPHubStorage.scopedStorageKeyFor('chat', targetScope), value: messages });
                         movedMessages += messages.length;
@@ -9501,7 +9512,8 @@ const app = createApp({
                 const scopeEpoch = _b1ScopeEpoch;
                 const intentId = (chatWriteIntents.get(storyScopeId) || 0) + 1;
                 chatWriteIntents.set(storyScopeId, intentId);
-                const historyToSave = cloneForStorage(history);
+                const historyToSave = storage.snapshotChatHistory(storyScopeId, history);
+                const unchangedView = !explicitChange && storage.chatViewUnchanged(history, historyToSave);
                 const guard = () => !storage.getStorageWriteState().paused
                     && storage.getStorageWriteState().epoch === writeState.epoch
                     && _b1ScopeEpoch === scopeEpoch
@@ -9510,6 +9522,10 @@ const app = createApp({
                 const saveTask = async () => {
                     try {
                         if (!guard()) throw Object.assign(new Error('聊天写入意图已过期'), { name: 'StorageConflictError' });
+                        if (unchangedView) {
+                            await storage.verifyChatView(storyScopeId, history);
+                            return guard();
+                        }
                         // [rphub 2.8.106] 空数组不许覆盖非空记录。
                         //   判据必须是「要写空 + 库里已有内容」两条同时成立：
                         //   空数组本身是合法初始态（角色卡没有 first_mes 时 createInitialChatHistory 就返回 []），
@@ -9661,14 +9677,36 @@ const app = createApp({
 
         const saveMemorySettingsNow = async () => {
             if (!_initComplete) return;
-            if (!getMainDb()) await initDB();
-            await setStoredValue('memory_settings', cloneForStorage(memorySettings), { clone: false });
+            const store = window.RPHubStorage;
+            const saved = await store.commitStoredValueBatch({ configDelta: true,
+                writes: [{ key: store.storageKeyFor('memory_settings'), value: memorySettings }] });
+            if (saved.status !== 'committed' && saved.status !== 'unchanged')
+                throw saved.error || Object.assign(new Error('记忆设置未提交'), { name: saved.status });
         };
 
         // B1 memory coordinator: only adopted, committed state may be used as a new intent baseline.
         let _b1MemoryState = null;
         let _b1MemoryViewKey = '';
         let _b1MemoryQueue = Promise.resolve();
+        let deferredMemory = null;
+        const hasDeferredMemories = () => deferredMemory !== null && deferredMemory.epoch === _b1ScopeEpoch
+            && deferredMemory.scopeId === getCurrentStoryBranchScopeId();
+        const requireDeferredMemories = async () => {
+            const epoch = _b1ScopeEpoch;
+            if (!await ensureCurrentCharacterMemories() || epoch !== _b1ScopeEpoch) {
+                // 不可被 tryBeginMemoryIntent 降级为「仅保存聊天」：有存档但读取失败时需中止整次修改。
+                throw memoryOperationError('StorageDataError', classicMemoryLoad.error || '记忆未读取成功或角色已切换，请重试');
+            }
+        };
+        const prepareGenerationMemories = async (reuseGeneratingState = false) => {
+            const epoch = _b1ScopeEpoch;
+            if (await ensureCurrentCharacterMemories() && _b1ScopeEpoch === epoch) return true;
+            if (_b1ScopeEpoch === epoch) {
+                if (reuseGeneratingState) isGenerating.value = isReceiving.value = isThinking.value = false;
+                showToast('记忆尚未读取成功，请在记忆页重新读取后重试', 'error');
+            }
+            return false;
+        };
         const memoryContentKey = value => window.RPHubStorage.storageContentKey(value);
         // 与 getSummarySources 内部的 keyOf 同一口径：向量回写按这个键定位顶层来源。
         const summarySourceKey = memory => memory && memory.id ? 'id:' + String(memory.id)
@@ -9712,7 +9750,8 @@ const app = createApp({
         };
         const adoptMemoryState = (state, runtimeList = null) => {
             if (!state || state.scopeId !== getCurrentStoryBranchScopeId()) throw memoryOperationError('MemoryScopeError', '加载作用域已变化');
-            const list = runtimeList || numberClassicMemories(prepareClassicMemoriesForRuntime(state.list));
+            const list = runtimeList || prepareMemoryView(state);
+            deferredMemory = null;
             _b1MemoryState = state;
             _b1MemoryViewKey = memoryContentKey(list);
             classicMemories.value = list;
@@ -9730,6 +9769,14 @@ const app = createApp({
             _b1MemoryState = null;
             _b1MemoryViewKey = '';
             classicMemories.value = [];
+            if (loaded.deferred) {
+                deferredMemory = { scopeId: loaded.deferred.scopeId, epoch: _b1ScopeEpoch };
+                Object.assign(classicMemoryLoad, { status: 'deferred', error: '' });
+                window.__rpMemoryLoadSkipped = false;
+                clearMemoryBootSkip();
+                if (memorySettings.enabled || currentView.value === 'memory' || showMemTools.value) ensureCurrentCharacterMemories();
+                return;
+            }
             Object.assign(classicMemoryLoad, { status: 'error', error: '记忆尚未读取成功，原记录已保留' });
             if (notify) showToast('当前角色记忆读取超时，已保留原记忆；聊天可继续使用', 'warning', 7000);
         };
@@ -9742,20 +9789,24 @@ const app = createApp({
             if (!checkedView && memoryContentKey(classicMemories.value) !== _b1MemoryViewKey) {
                 throw memoryOperationError('MemoryProtocolError', '检测到未经提交的记忆改动，已阻止覆盖');
             }
-            const viewKey = _b1MemoryViewKey;
+            const before = _b1MemoryState, scopeEpoch = _b1ScopeEpoch;
             const next = await window.RPHubStorage.readMemoryState(scopeId);
-            if (next.scopeId !== scopeId || getCurrentStoryBranchScopeId() !== scopeId) {
+            if (scopeEpoch !== _b1ScopeEpoch || next.scopeId !== scopeId || getCurrentStoryBranchScopeId() !== scopeId) {
                 throw memoryOperationError('MemoryScopeError', '记忆作用域已变化');
             }
-            if (memoryContentKey(next.list) !== viewKey) {
+            if (_b1MemoryState !== before || memoryContentKey(classicMemories.value) !== _b1MemoryViewKey) {
+                throw memoryOperationError('MemoryProtocolError', '记忆核对期间视图发生变化，请重试');
+            }
+            if (!next.sameStoredBody(before)) {
                 _classicMemoriesLoaded = false;
                 throw memoryOperationError('StorageConflictError', '库内记忆已被其他窗口修改，请重新载入');
             }
             _b1MemoryState = next;
             return next;
         };
-        const beginMemoryIntent = async (label = '记忆操作') => {
+        const beginMemoryIntent = async (label = '记忆操作', verifyOnly = false) => {
             const scopeId = getCurrentStoryBranchScopeId();
+            if (hasDeferredMemories()) await requireDeferredMemories();
             // 先判未加载：此时作用域可能还没解析出来，报"未加载"比报"作用域不存在"更贴近真实原因
             if (!_classicMemoriesLoaded || !_b1MemoryState) throw memoryOperationError('MemoryNotLoadedError', '记忆尚未加载完成，请重新载入');
             if (!scopeId) throw memoryOperationError('MemoryScopeError', '记忆作用域不存在，未执行保存');
@@ -9764,7 +9815,7 @@ const app = createApp({
             const state = await refreshMemoryBaseline(scopeId, { checkedView: true });
             const writeState = window.RPHubStorage.getStorageWriteState();
             if (writeState.paused || writeState.epoch !== state.writeEpoch) throw memoryOperationError('StoragePausedError', '存储维护后需要重新载入记忆');
-            const rawSnapshot = classicMemories.value.slice();
+            const rawSnapshot = verifyOnly ? null : classicMemories.value.slice();
             let lazySource = null;
             const intentObj = {};
             Object.defineProperties(intentObj, {
@@ -9793,12 +9844,18 @@ const app = createApp({
                     if (options.validate(classicMemories.value, before) !== true) throw memoryOperationError('StorageConflictError', '原始来源已变化，未套用旧结果');
                 } else if (_b1MemoryState !== intent.state) throw memoryOperationError('StorageConflictError', '其他记忆操作已提交，请重新检查');
                 const state = _b1MemoryState;
-                const input = options.cloneInput === false ? classicMemories.value : cloneForStorage(classicMemories.value);
-                const next = numberClassicMemories(prepareClassicMemoriesForRuntime(transform(input)));
-                const result = await window.RPHubStorage.commitMemoryState(state, next, {
-                    guard: () => guard() && _b1MemoryState === state,
-                    signal: options.signal, expected: options.expected, changes: options.changes
-                });
+                const commitGuard = () => guard() && _b1MemoryState === state;
+                let next, result;
+                if (options.verifyOnly) {
+                    next = classicMemories.value;
+                    result = await window.RPHubStorage.verifyMemoryState(state, commitGuard);
+                } else {
+                    const input = options.cloneInput === false ? classicMemories.value : cloneForStorage(classicMemories.value);
+                    next = numberClassicMemories(prepareClassicMemoriesForRuntime(transform(input)));
+                    result = await window.RPHubStorage.commitMemoryState(state, next, {
+                        guard: commitGuard, signal: options.signal, expected: options.expected, changes: options.changes
+                    });
+                }
                 if (result.status !== 'committed' && result.status !== 'unchanged') {
                     if (result.status === 'committed_unverified' || result.status === 'conflict') {
                         if (memoryIntentActive(intent)) _classicMemoriesLoaded = false;
@@ -9808,7 +9865,7 @@ const app = createApp({
                         : (result.error?.message || '记忆未提交'), { committed: result.committed, status: result.status });
                 }
                 const published = memoryIntentActive(intent) && _b1MemoryState === state;
-                if (published) adoptMemoryState(result.state, next);
+                if (published && !options.verifyOnly) adoptMemoryState(result.state, next);
                 return { ...result, list: next, published };
             };
             const pending = _b1MemoryQueue.then(task, task);
@@ -9820,7 +9877,8 @@ const app = createApp({
             return commitMemoryTransform(intent, () => frozen, { ...options, cloneInput: false });
         };
         const requireMemoryPublished = result => {
-            if (!result.published) throw memoryOperationError('MemoryScopeError', '结果已提交原作用域，但当前界面已切换', { committed: true });
+            if (!result.published) throw memoryOperationError('MemoryScopeError', result.committed
+                ? '结果已提交原作用域，但当前界面已切换' : '记忆核对期间界面已切换，请重试', { committed: !!result.committed });
             return result;
         };
         const sameMemorySources = (current, before, ids) => ids.every(id => {
@@ -9830,8 +9888,11 @@ const app = createApp({
         });
         const saveClassicMemoriesNow = async (storyScopeId = getCurrentStoryBranchScopeId(), memorySource = classicMemories.value, intent = null) => {
             if (!storyScopeId) throw memoryOperationError('MemoryScopeError', '记忆作用域不存在，未执行保存');
-            const captured = intent || await beginMemoryIntent('保存记忆');
+            // 所有编辑都经意图协议先提交再发布。清洁视图只校验持久基线，不重制整份草稿。
+            const verifyOnly = !intent && memorySource === classicMemories.value;
+            const captured = intent || await beginMemoryIntent('保存记忆', verifyOnly);
             if (captured.scopeId !== storyScopeId) throw memoryOperationError('MemoryScopeError', '记忆与作用域不匹配');
+            if (verifyOnly) return requireMemoryPublished(await commitMemoryTransform(captured, null, { verifyOnly: true }));
             return requireMemoryPublished(await commitMemoryDraft(captured, memorySource));
         };
 
@@ -9860,7 +9921,7 @@ const app = createApp({
         // B1: three explicit groups instead of one long chain of independent puts.
         // config = one transaction (all or nothing); chat = its own intent queue; memory = revision protocol.
         // The returned object reports each group separately, so a partial save is never reported as success.
-        const saveData = async (options = {}) => {
+        const saveDataNow = async (options, writeEpoch = window.RPHubStorage.getStorageWriteState().epoch) => {
             const { saveMemories = true, saveCharacters = true, saveChat = true, startupConfigOnly = false } = options;
             const outcome = { ok: true, config: 'skipped', chat: 'skipped', memory: 'skipped', error: null };
             const failed = (group, error) => {
@@ -9874,6 +9935,12 @@ const app = createApp({
             };
             try {
                 if (!getMainDb()) await initDB();
+                const state = window.RPHubStorage.getStorageWriteState();
+                if (state.paused || state.epoch !== writeEpoch) {
+                    return failed('config', Object.assign(new Error('存储维护期间未提交旧设置'), {
+                        name: state.paused ? 'StoragePausedError' : 'StorageConflictError'
+                    }));
+                }
                 settings.contextSize = MAX_CONTEXT_SIZE;
                 normalizeActiveToolAggressivenessSettings();
                 const writes = [];
@@ -9928,14 +9995,14 @@ const app = createApp({
                     writes.push(
                         { key: keyOf('user'), value: user },
                         { key: keyOf('user_profiles'), value: userProfiles.value },
-                        { key: keyOf('memory_settings'), value: cloneForStorage(memorySettings) }
+                        { key: keyOf('memory_settings'), value: memorySettings }
                     );
                     if (activeProfileId.value) writes.push({ key: keyOf('active_profile_id'), value: activeProfileId.value });
                 }
                 if (currentCharacterIndex.value >= 0) {
                     writes.push({ key: keyOf('last_active_char'), value: currentCharacterIndex.value });
                 }
-                const config = await window.RPHubStorage.commitStoredValueBatch({ writes });
+                const config = await window.RPHubStorage.commitStoredValueBatch({ writes, writeEpoch, configDelta: true });
                 if (config.status !== 'committed' && config.status !== 'unchanged') {
                     return failed('config', config.error || Object.assign(new Error('设置分组未提交'), { name: config.status }));
                 }
@@ -9973,49 +10040,38 @@ const app = createApp({
         // [rphub 2.9.137] 纯配置/预设/人设/世界书编辑只落对应分组，不再顺带克隆并重写数百 MB 聊天与记忆。
         let _cancelDebouncedConfigSave = null;
         let _cancelDebouncedCharacterSave = null;
-        const saveConfigNow = () => {
-            if (_cancelDebouncedConfigSave) _cancelDebouncedConfigSave();
-            return saveData({ saveMemories: false, saveCharacters: false, saveChat: false });
-        };
-        // [rphub 2.9.239] 合并同一同步批次及并发重入的设置+角色卡落库（防止批量切世界书触发上百次并发写库）。
-        let _configAndCardsSaveQueued = false;
-        let _configAndCardsSaveRunning = false;
-        let _configAndCardsSaveDirty = false;
-        let _configAndCardsSavePromise = null;
-        const runConfigAndCardsSave = async () => {
-            _configAndCardsSaveRunning = true;
-            let lastResult = null;
-            try {
-                do {
-                    _configAndCardsSaveDirty = false;
-                    if (_cancelDebouncedConfigSave) _cancelDebouncedConfigSave();
-                    if (_cancelDebouncedCharacterSave) _cancelDebouncedCharacterSave();
-                    lastResult = await saveData({ saveMemories: false, saveCharacters: true, saveChat: false });
-                    if (_cancelDebouncedConfigSave) _cancelDebouncedConfigSave();
-                    if (_cancelDebouncedCharacterSave) _cancelDebouncedCharacterSave();
-                } while (_configAndCardsSaveDirty);
-                return lastResult;
-            } finally {
-                _configAndCardsSaveRunning = false;
-                _configAndCardsSavePromise = null;
+        // 同步操作在 Vue 将正则、世界书同步回角色后落盘。正在写入时只排一个后继批次；
+        // 每批的调用者只接收本批结果，不会把前一次失败当作下一次成功。
+        let queuedConfigSave = null;
+        let configSaveTail = Promise.resolve();
+        const requestConfigSave = (saveCharacters) => {
+            const { paused, epoch } = window.RPHubStorage.getStorageWriteState();
+            const options = { saveMemories: false, saveCharacters, saveChat: false };
+            if (!_initComplete || paused) return saveDataNow(options, epoch);
+            if (queuedConfigSave && queuedConfigSave.epoch === epoch && queuedConfigSave.scope === _b1ScopeEpoch
+                && queuedConfigSave.barrier === _characterWriteBarrier) {
+                queuedConfigSave.options.saveCharacters ||= saveCharacters;
+                return queuedConfigSave.promise;
             }
+            const job = { epoch, scope: _b1ScopeEpoch, barrier: _characterWriteBarrier, options };
+            queuedConfigSave = job;
+            job.promise = Promise.all([configSaveTail, nextTick()]).then(() => {
+                if (queuedConfigSave === job) queuedConfigSave = null;
+                // 只取消已被此次快照覆盖的定时任务。写入期间的新编辑必须保留。
+                if (epoch === window.RPHubStorage.getStorageWriteState().epoch && job.scope === _b1ScopeEpoch) {
+                    _cancelDebouncedConfigSave?.();
+                    if (options.saveCharacters && !_characterWriteBarrier) _cancelDebouncedCharacterSave?.();
+                }
+                return saveDataNow(options, epoch);
+            });
+            configSaveTail = job.promise.catch(() => {});
+            return job.promise;
         };
-        const saveConfigAndCardsNow = () => {
-            if (_cancelDebouncedConfigSave) _cancelDebouncedConfigSave();
-            if (_cancelDebouncedCharacterSave) _cancelDebouncedCharacterSave();
-            if (_configAndCardsSaveRunning) {
-                _configAndCardsSaveDirty = true;
-                return _configAndCardsSavePromise;
-            }
-            if (!_configAndCardsSaveQueued) {
-                _configAndCardsSaveQueued = true;
-                _configAndCardsSavePromise = nextTick().then(() => {
-                    _configAndCardsSaveQueued = false;
-                    return runConfigAndCardsSave();
-                });
-            }
-            return _configAndCardsSavePromise;
-        };
+        const saveConfigNow = () => requestConfigSave(false);
+        const saveConfigAndCardsNow = () => requestConfigSave(true);
+        const saveData = (options = {}) => !options.startupConfigOnly && options.saveMemories === false && options.saveChat === false
+            ? requestConfigSave(options.saveCharacters !== false)
+            : saveDataNow(options);
 
         // 记忆尚未加载（例如关掉记忆系统）时，对话变更只写聊天，不凭空造一份记忆。
         const tryBeginMemoryIntent = async (label) => {
@@ -10067,7 +10123,7 @@ const app = createApp({
                 //   目录对象本身带着 length 与 revision，两样都够用，省下的 242MB 正是删一条
                 //   消息就把渲染进程顶死的那部分。
                 const chatBaseline = await window.RPHubStorage.readChatBaseline(chatKey);
-                const chatPayload = cloneForStorage(history);
+                const chatPayload = window.RPHubStorage.snapshotChatHistory(storyScopeId, history);
                 // [rphub 2.8.106] 同一个不变量在事务路径上再拦一次：空数组不许覆盖非空。
                 //   4 个调用点共用这里，其中「重新生成第 1 条」必然传 []（chatHistory.slice(0, 0)）。
                 //   返回 ok:false 之后调用方会在 chatHistory.value = nextHistory 之前 return，
@@ -10081,6 +10137,7 @@ const app = createApp({
                     }
                 }
                 const result = await commitMemoryTransform(intent, () => memories, {
+                    cloneInput: false,
                     expected: [{ key: chatKey, value: chatBaseline.value }],
                     // plain:true：chatPayload 是本模块刚 unwrap 出来的纯数组，提交层不必再深拷一遍
                     changes: [{ key: chatKey, operation: 'set', value: chatPayload, plain: true }]
@@ -10092,15 +10149,6 @@ const app = createApp({
                 return { ok: false, published: false, committed: error?.committed === true, error };
             }
         };
-
-        // Auto-save memory settings when changed (debounced to avoid lag on slider drag)
-        let _memorySettingsSaveTimer = null;
-        watch(memorySettings, () => {
-            clearTimeout(_memorySettingsSaveTimer);
-            _memorySettingsSaveTimer = setTimeout(() => {
-                saveMemorySettingsNow().catch(e => console.error('Save memory settings failed:', e));
-            }, 500);
-        }, { deep: true });
 
         // [2.9.166] 快照变量必须在 setup 作用域：2.9.164 把它写成 loadData 里的 const，
         //   而消费它的恢复代码在 onMounted 里 ⇒ 每次启动到「载入角色记忆」都抛 ReferenceError，
@@ -11841,14 +11889,19 @@ const app = createApp({
             enforceSpecialRules();
         });
 
-        // Debounce function
-        const debounce = (fn, delay) => {
+        // 导入/恢复会变更存储代次。排队时记住代次，避免旧页面的定时器在导入完成后覆盖新数据。
+        const debounceStorageSave = (fn, delay) => {
             let timeoutId = null;
-            let lastArgs = [];
-            const wrapped = (...args) => {
-                lastArgs = args;
+            let epoch;
+            const run = () => {
+                timeoutId = null;
+                const current = window.RPHubStorage.getStorageWriteState();
+                if (!current.paused && epoch === current.epoch) return fn();
+            };
+            const wrapped = () => {
+                epoch = window.RPHubStorage.getStorageWriteState().epoch;
                 if (timeoutId) clearTimeout(timeoutId);
-                timeoutId = setTimeout(() => { timeoutId = null; fn(...lastArgs); }, delay);
+                timeoutId = setTimeout(run, delay);
             };
             // [rphub 2.8.117] 导入收尾要能取消排队中的自动保存：屏障释放后它若再触发一次，
             //   等于白省一遍整库写。
@@ -11858,24 +11911,30 @@ const app = createApp({
             wrapped.flush = () => {
                 if (!timeoutId) return;
                 clearTimeout(timeoutId);
-                timeoutId = null;
-                return fn(...lastArgs);
+                return run();
             };
             return wrapped;
         };
 
         // Debounced Save
-        const debouncedSave = debounce(() => {
-            saveData({ saveMemories: false, saveCharacters: false, saveChat: false });
-        }, 1000);
-        _cancelDebouncedConfigSave = () => debouncedSave.cancel();
-        const debouncedCharacterSave = debounce(() => {
+        const debouncedSave = debounceStorageSave(saveConfigNow, 1000);
+        const debouncedMemorySettingsSave = debounceStorageSave(() => {
+            saveMemorySettingsNow().catch(e => console.error('Save memory settings failed:', e));
+        }, 500);
+        _cancelDebouncedConfigSave = () => {
+            debouncedSave.cancel();
+            debouncedMemorySettingsSave.cancel();
+        };
+        const debouncedCharacterSave = debounceStorageSave(() => {
             saveCharactersNow().catch(error => console.error('Save characters failed:', error));
         }, 1000);
         _cancelDebouncedCharacterSave = () => debouncedCharacterSave.cancel();
         let suspendCharacterAutoSave = false;
 
         // Watch for changes to auto-save
+        watch(memorySettings, () => {
+            if (_initComplete) debouncedMemorySettingsSave();
+        }, { deep: true });
         watch(() => characters.value.map(char => [
             char,
             char?.uuid,
@@ -11938,6 +11997,7 @@ const app = createApp({
         //   _b1ScopeEpoch(6642)、getCurrentStoryBranchScopeId(6637) 全部已初始化。
         watch(getCurrentStoryBranchScopeId, () => {
             _b1ScopeEpoch++;
+            deferredMemory = null;
             _classicMemoriesLoaded = false;
             Object.assign(classicMemoryLoad, { status: 'idle', error: '' });
         }, { flush: 'sync' });
@@ -12682,8 +12742,8 @@ const app = createApp({
             const open = openLargeChatUi.value;
             if (!open) return false;
             const history = chatHistory.value;
-            const start = Math.max(0, history.length - chatRenderLimit.value);
-            for (let index = start; index < history.length; index++) {
+            const { start, end } = chatDisplayRange(history.length, chatRenderLimit.value, findIndex.value);
+            for (let index = start; index < end; index++) {
                 const message = history[index];
                 if (Vue.toRaw(message) === open.message && message.uiTemplateBlocks?.[open.placement]?.[open.block] === open.html) return false;
             }
@@ -12725,7 +12785,8 @@ const app = createApp({
         const renderChatUiBlock = (message, html, placement, block) => {
             if (!isLargeChatUi(html)) return replaceUserNamePlaceholder(RPLarge.expand(html));
             const open = openLargeChatUi.value;
-            const opened = open?.message === Vue.toRaw(message) && open.placement === placement && open.block === block && open.html === html;
+            const opened = open?.message === Vue.toRaw(deferredBodySourceMap.get(message) || message)
+                && open.placement === placement && open.block === block && open.html === html;
             const button = buildLargeChatUiButton(placement, block, opened);
             return opened ? button + replaceUserNamePlaceholder(RPLarge.expand(html)) : button;
         };
@@ -12800,6 +12861,7 @@ const app = createApp({
             const raw = Vue.toRaw(message);
             const cached = lazyDisplayMessageCache.get(raw);
             if (cached && cached.index === index && cached.source === message
+                && cached.blocks === message.uiTemplateBlocks
                 && cached.lazyUi === lazyUi && cached.deferBody === deferBody) return cached.wrapped;
             const wrapped = lazyUi ? {
                 ...message,
@@ -12813,7 +12875,7 @@ const app = createApp({
                 deferredBodyMessages.add(wrapped);
                 deferredBodySourceMap.set(wrapped, message);
             }
-            lazyDisplayMessageCache.set(raw, { index, source: message, lazyUi, deferBody, wrapped });
+            lazyDisplayMessageCache.set(raw, { index, source: message, blocks: message.uiTemplateBlocks, lazyUi, deferBody, wrapped });
             return wrapped;
         };
 
@@ -12892,6 +12954,7 @@ const app = createApp({
                 const placement = entry.placement === 'bottom' ? 'bottom' : 'top';
                 if (!Number.isFinite(index)) return;
                 const source = chatHistory.value[index];
+                if (window.RPHubStorage.isPendingChatPanel(source?.uiTemplateBlocks)) return;
                 if (hasLargeChatUi(source)) return; // The explicit-load projection owns this floor.
                 if (!source || source.role !== 'assistant') {
                     node.innerHTML = '<div class="text-[11px] text-gray-400 bg-gray-50 border border-gray-100 rounded-xl px-3 py-2 text-center">此楼没有 UI 状态</div>';
@@ -13014,11 +13077,27 @@ const app = createApp({
 
         const hiddenChatMessageCount = computed(() => Math.max(0, chatHistory.value.length - chatRenderLimit.value));
 
+        // 楼层跳转、查找、继续阅读和上拉统一按实际显示范围补页面板。
+        watch([chatHistory, () => chatHistory.value.length, chatRenderLimit, findIndex, getCurrentStoryBranchScopeId],
+            ([history, length, limit, target, scope], _, cleanup) => {
+                if (!scope || !length) return;
+                let live = true;
+                cleanup(() => { live = false; });
+                const range = chatDisplayRange(length, limit, target);
+                window.RPHubStorage.resolveChatPanels(scope, history, { ...range, current: () => live,
+                    release: row => lazyDisplayMessageCache.delete(row) })
+                    .then(loaded => { if (live && loaded) nextTick(scheduleMobileLazyUiTemplates); })
+                    .catch(error => {
+                        if (!live) return;
+                        console.warn('[聊天] 历史面板读取失败', error);
+                        showToast('历史面板读取失败，请重新进入会话', 'warning');
+                    });
+            });
+
         const displayedChatMessages = computed(() => {
             const history = chatHistory.value;
             const target = findIndex.value;
-            const startIndex = target < 0 ? Math.max(0, history.length - chatRenderLimit.value) : Math.max(0,target-8);
-            const endIndex = target < 0 ? history.length : Math.min(history.length,target+10);
+            const { start: startIndex, end: endIndex } = chatDisplayRange(history.length, chatRenderLimit.value, target);
             const uiTemplateRetention = getMobileUiTemplateRetention(history);
             // [rphub 2.9.053] 模板里原来对每条消息各做一次 chatHistory.slice(...).some(...)：
             //   渲染 100 条就要新建 100 个数组、拷几十万个引用，还把整份 chatHistory 拖进依赖。
@@ -13043,6 +13122,7 @@ const app = createApp({
             for (let offset = 0; offset < items.length; offset++) {
                 const index = startIndex + offset;
                 const message = history[index];
+                const revealed = revealedHistoryRows.has(Vue.toRaw(message));
                 const deferBody = message?.role === 'assistant'
                     && index !== lastAssistantIndex
                     && index !== history.length - 1
@@ -13050,6 +13130,8 @@ const app = createApp({
                 items[offset] = {
                     msg: buildMobileUiTemplateDisplayMessage(message, index, uiTemplateRetention, deferBody),
                     index,
+                    skipReveal: revealed || message.skipReveal,
+                    shouldAnimate: !revealed && message.shouldAnimate,
                     hasUserBefore: hasUserBefore[index] === 1,
                     hasSelfAfter: hasSelfAfter[index] === 1
                 };
@@ -13126,8 +13208,7 @@ const app = createApp({
             for (let i = nextStartIndex; i < previousStartIndex; i++) {
                 const message = chatHistory.value[i];
                 if (!message || !['user', 'assistant'].includes(message.role)) continue;
-                message.skipReveal = true;
-                message.shouldAnimate = false;
+                revealedHistoryRows.add(Vue.toRaw(message));
             }
 
             chatRenderLimit.value = nextRenderLimit;
@@ -13662,7 +13743,15 @@ const app = createApp({
             createExecutableHtmlIframe,
             marked,
             DOMPurify,
-            getMemoryCitationLabel: no => memoryCitationLabels.value.get(no),
+            getMemoryCitationLabel: no => {
+                // 关闭记忆时也能查看历史引用；只有实际渲染到角标时才请求对应的来源树。
+                if (hasDeferredMemories() && classicMemoryLoad.status === 'deferred' && !deferredMemory.citationPending) {
+                    const target = deferredMemory;
+                    target.citationPending = true;
+                    nextTick(() => { if (deferredMemory === target) ensureCurrentCharacterMemories(); });
+                }
+                return memoryCitationLabels.value.get(no);
+            },
             getMemoryCitationVersion: () => memoryCitationVersion.value
         });
         watch(() => [settings.styleFilterEnabled, regexScripts.value, user.name], () => {
@@ -14171,6 +14260,13 @@ const app = createApp({
             const content = userInput.value.trim();
             const cardInteraction = pendingCardInteraction.value;
             const imageAttachments = pendingChatImages.value.map(({ dataUrl }) => ({ dataUrl }));
+            // 刚开启记忆时，先等到正文可用再清空输入。等待期间改过的草稿留给用户再次确认发送。
+            if (memorySettings.enabled && hasDeferredMemories()) {
+                if (!await prepareGenerationMemories() || _chatOptimisticPending || isConversationBusy.value
+                    || pendingChatImageReadCount.value || userInput.value.trim() !== content || cardInteraction !== pendingCardInteraction.value
+                    || imageAttachments.length !== pendingChatImages.value.length
+                    || imageAttachments.some((image, i) => image.dataUrl !== pendingChatImages.value[i]?.dataUrl)) return;
+            }
             const startTime = Date.now(); // Record click time
             userInput.value = '';
             clearPendingCardInteraction();
@@ -14742,8 +14838,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                         for (let i = idx; i < prevStart; i++) {
                             const msg = history[i];
                             if (!msg || !['user', 'assistant'].includes(msg.role)) continue;
-                            msg.skipReveal = true;
-                            msg.shouldAnimate = false;
+                            revealedHistoryRows.add(Vue.toRaw(msg));
                         }
                         chatRenderLimit.value = neededFromEnd;
                     }
@@ -15189,7 +15284,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
 
                 if (hasChanges) {
                     saveGlobalUiTemplateRuntimeForCharacter();
-                    saveData({ saveMemories: false });
+                    saveConfigAndCardsNow();
                     await saveChatHistoryNow();
                 } else if (inserted) {
                     await saveChatHistoryNow();
@@ -15597,6 +15692,10 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
         const generateResponse = async (startTime = null, options = {}) => {
             const reuseGeneratingState = options.reuseGeneratingState === true;
             if (isGenerating.value && !reuseGeneratingState) return;
+            if (memorySettings.enabled && hasDeferredMemories()) {
+                if (!await prepareGenerationMemories(reuseGeneratingState)) return;
+                if (isGenerating.value && !reuseGeneratingState) return;
+            }
             const activeToolDepth = Number(options.activeToolDepth) || 0;
             const continueAssistantMessageId = options.continueAssistantMessageId || null;
             const continuationToolCallId = options.continuationToolCallId || null;
@@ -18613,15 +18712,12 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             const char = characters.value[index];
             if (!char) return;
 
+            // Keep the active card's body and cover baseline when only its directory flag changes.
             if (isCharacterFavorite(char)) {
-                const { favoriteAt, ...characterData } = char;
-                characters.value[index] = characterData;
+                delete char.favoriteAt;
                 showToast('已取消收藏', 'info');
             } else {
-                characters.value[index] = {
-                    ...char,
-                    favoriteAt: Date.now()
-                };
+                char.favoriteAt = Date.now();
                 showToast('已收藏角色卡', 'success');
             }
             saveCharactersNow().catch(error => {
@@ -18824,10 +18920,15 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 || ['AbortError', 'UnknownError', 'InvalidStateError', 'TransactionInactiveError'].includes(name);
         };
 
-        const getStoredChatHistoryWithRetry = async (id) => {
+        const getStoredChatHistoryWithRetry = async (id, prefix, display = true) => {
             for (let attempt = 1; attempt <= 3; attempt++) {
                 try {
-                    return await getScopedStoredValue('chat', id);
+                    if (prefix) {
+                        const { value } = await window.RPHubStorage.readChatPage(id, { start: 0, limit: prefix.length });
+                        // 旧库可能含 null 行，或目标在排队期间移位；退回原有按 ID 核对的路径。
+                        if (value && !value.includes(null) && (!prefix.id || value.some(row => row?.id === prefix.id))) return value;
+                    }
+                    return await getScopedStoredValue('chat', id, display && !prefix ? { chatWindow: CHAT_RENDER_INITIAL_LIMIT } : {});
                 } catch (error) {
                     if (attempt === 3 || !isRetryableChatStorageError(error)) throw error;
                     await new Promise(resolve => setTimeout(resolve, attempt * 250));
@@ -18835,10 +18936,10 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             }
         };
 
-        const loadStoredChatHistory = async (char, fallbackIndex = null, storyScopeId = char?.uuid) => {
-            let savedChat = await getStoredChatHistoryWithRetry(storyScopeId);
+        const loadStoredChatHistory = async (char, fallbackIndex = null, storyScopeId = char?.uuid, prefix = null) => {
+            let savedChat = await getStoredChatHistoryWithRetry(storyScopeId, prefix);
             if (savedChat === undefined && storyScopeId === char?.uuid && Number.isInteger(fallbackIndex)) {
-                savedChat = await getStoredChatHistoryWithRetry(fallbackIndex);
+                savedChat = await getStoredChatHistoryWithRetry(fallbackIndex, null, false);
             }
             if (savedChat === undefined) {
                 // [rphub 2.8.93] 记下「本 scope 读到空」，禁止后续自动保存把开场白写回库
@@ -18854,7 +18955,8 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             }
             if (savedChat.length > 0) {
                 _chatScopePristineRead.delete(storyScopeId);
-                return prepareLoadedChatHistoryForDisplay(savedChat);
+                const display = prepareLoadedChatHistoryForDisplay(savedChat);
+                return window.RPHubStorage.bindChatDisplay(storyScopeId, display);
             }
             // [rphub 2.8.93] 有条目但为空数组：与「无条目」同等对待，登记后禁止回写
             _chatScopePristineRead.add(storyScopeId);
@@ -18981,6 +19083,10 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             }
             // 只放行可核实的外部新版本；配额、连接、协议错误均保留当前卡供重试。
             const baseline = _b1MemoryState;
+            if (hasDeferredMemories() && classicMemories.value.length) {
+                showToast('记忆未载入时出现了尚未保存的内容，已取消切换', 'error', 6000);
+                return false;
+            }
             if (baseline) {
                 try {
                     await saveClassicMemoriesNow(storyScopeId, classicMemories.value);
@@ -19134,7 +19240,8 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 activeId: activeStoryBranchId.value,
                 chatHistory: chatHistory.value,
                 classicMemories: classicMemories.value,
-                memoryState: _b1MemoryState
+                memoryState: _b1MemoryState,
+                deferred: hasDeferredMemories() ? deferredMemory : null
             };
             try {
                 if (!await saveCurrentStoryBranchState()) return;
@@ -19147,7 +19254,8 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 const branchName = `分支 ${branchNumber}`;
                 const now = Date.now();
                 const [loadedChatHistory, sourceClassicMemories] = await Promise.all([
-                    loadStoredChatHistory(char, null, parentScopeId),
+                    loadStoredChatHistory(char, null, parentScopeId, forkFromMessage
+                        ? { length: forkMessageIndex + 1, id: forkMessageId } : { length: Number.MAX_SAFE_INTEGER }),
                     getScopedStoredValue('classic_memories', parentScopeId)
                 ]);
                 const storedClassicMemories = Array.isArray(sourceClassicMemories) ? sourceClassicMemories : [];
@@ -19226,6 +19334,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                     activeStoryBranchId.value = previousState.activeId;
                     chatHistory.value = previousState.chatHistory;
                     if (previousState.memoryState) adoptMemoryState(previousState.memoryState, previousState.classicMemories);
+                    else if (previousState.deferred) adoptCharacterMemories({ deferred: previousState.deferred }, false);
                     getUiTemplatesForRuntime(char).forEach(template => {
                         if (template.runtimeByCharacter) delete template.runtimeByCharacter[createdBranch.branchScopeId];
                     });
@@ -19259,7 +19368,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 const targetScopeId = getStoryBranchScopeId(char.uuid, branchId);
                 const [loadedChatHistory, savedClassicMemories] = await Promise.all([
                     loadStoredChatHistory(char, null, targetScopeId),
-                    readCharacterMemories(targetScopeId)
+                    readCharacterMemories(targetScopeId, '', { allowDeferred: true })
                 ]);
 
                 _isApplyingCharacterScopedData = true;
@@ -19298,14 +19407,18 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             showStoryBranchModal.value = true;
         };
 
-        const readCharacterMemories = async (characterId, errorContext = '') => {
+        const prepareMemoryView = state => numberClassicMemories(prepareClassicMemoriesForRuntime(
+            typeof state.copyList === 'function' ? state.copyList() : state.list
+        ));
+        const readCharacterMemories = async (characterId, errorContext = '', { allowDeferred = false } = {}) => {
             // 启动、切卡和切分支共用同一超时；迟到的读取结果不能改动当前界面。
             // [2.9.164] 超时不再丢弃这次读取：20 秒只是界面等待上限，请求照旧留在库里，
             //   迟到返回时由 adoptLateMemories 补采用（见下）。实测这份备份记忆正文不到 1MB、
             //   全是普通数组，正常读取是几十毫秒级 ⇒ 20 秒超时要么是主线程被别的渲染占住，
             //   要么是读了很久才回来，两种都不该把结果扔掉再说一句「读不出来」。
             const startedAt = Date.now();
-            const pendingRead = window.RPHubStorage.readMemoryState(characterId);
+            const deferChunks = allowDeferred && !memorySettings.enabled && currentView.value !== 'memory' && !showMemTools.value;
+            const pendingRead = window.RPHubStorage.readMemoryState(characterId, { deferChunks });
             // 迟到分支自己带 then，这里先吃掉一个 rejection，避免未处理的 Promise 警告
             pendingRead.catch(() => {});
             let timer = null;
@@ -19314,7 +19427,8 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             });
             try {
                 const memoryState = await Promise.race([pendingRead, timeout]);
-                const summaryMemories = numberClassicMemories(prepareClassicMemoriesForRuntime(memoryState.list));
+                if (memoryState.deferred) return { deferred: memoryState };
+                const summaryMemories = prepareMemoryView(memoryState);
                 return { summaryMemories, summaryLoaded: true, memoryState, pendingRead: null, startedAt };
             } catch (error) {
                 if (error && error.name === 'MemoryLoadTimeout') {
@@ -19327,15 +19441,16 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             }
         };
 
-        const loadCharacterMemories = async (characterId, errorContext = '', { background = false } = {}) => {
-            const loadEpoch = _characterSwitchEpoch;
+        const loadCharacterMemories = async (characterId, errorContext = '', { background = false, allowDeferred = false } = {}) => {
+            const loadEpoch = _characterSwitchEpoch, scopeEpoch = _b1ScopeEpoch;
             _classicMemoriesLoaded = false;
-            const loaded = await readCharacterMemories(characterId, errorContext);
-            if (loadEpoch !== _characterSwitchEpoch || getCurrentStoryBranchScopeId() !== characterId) {
+            const loaded = await readCharacterMemories(characterId, errorContext, { allowDeferred });
+            if (loadEpoch !== _characterSwitchEpoch || scopeEpoch !== _b1ScopeEpoch || getCurrentStoryBranchScopeId() !== characterId
+                || (background && (_b1MemoryState || hasDeferredMemories()))) {
                 return;
             }
             adoptCharacterMemories(loaded, false);
-            if (loaded.summaryLoaded) {
+            if (loaded.summaryLoaded || loaded.deferred) {
                 clearMemoryBootSkip();
             } else {
                 window.__rpMemoryLoadSkipped = true;
@@ -19353,13 +19468,17 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
         const adoptLateMemories = (characterId, loaded, loadEpoch) => {
             const pending = loaded && loaded.pendingRead;
             if (!pending) return;
+            const scopeEpoch = _b1ScopeEpoch;
             pending.then(memoryState => {
                 if (!memoryState) return;
-                if (loadEpoch !== _characterSwitchEpoch || getCurrentStoryBranchScopeId() !== characterId) return;
+                if (loadEpoch !== _characterSwitchEpoch || scopeEpoch !== _b1ScopeEpoch || getCurrentStoryBranchScopeId() !== characterId) return;
                 // 已经被其它路径（记忆页、后台补读）载入过，就不要用更旧的快照覆盖
-                if (_classicMemoriesLoaded && _b1MemoryState) return;
-                const summaryMemories = numberClassicMemories(prepareClassicMemoriesForRuntime(memoryState.list));
-                adoptMemoryState(memoryState, summaryMemories);
+                if (_b1MemoryState || hasDeferredMemories()) return;
+                if (memoryState.deferred) {
+                    adoptCharacterMemories({ deferred: memoryState }, false);
+                    return;
+                }
+                adoptMemoryState(memoryState);
                 clearMemoryBootSkip();
                 const seconds = Math.max(1, Math.round((Date.now() - (loaded.startedAt || Date.now())) / 1000));
                 console.warn('[rphub] 记忆读取迟到 ' + seconds + ' 秒，已补采用');
@@ -19373,6 +19492,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
         let memoryBootRetryTimer = null;
         const scheduleMemoryBootRetry = (scopeId) => {
             if (!scopeId) return;
+            const scopeEpoch = _b1ScopeEpoch;
             if (memoryBootRetryTimer) { clearTimeout(memoryBootRetryTimer); memoryBootRetryTimer = null; }
             const delays = [8000, 20000];
             const attempt = index => {
@@ -19380,13 +19500,14 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 memoryBootRetryTimer = setTimeout(async () => {
                     memoryBootRetryTimer = null;
                     // 已经切卡 / 切分支：交给正常加载路径，迟到的结果不许改动当前界面
-                    if (getCurrentStoryBranchScopeId() !== scopeId) return;
+                    if (scopeEpoch !== _b1ScopeEpoch || getCurrentStoryBranchScopeId() !== scopeId || _b1MemoryState || hasDeferredMemories()) return;
                     try {
-                        await loadCharacterMemories(scopeId, ' on boot retry #' + (index + 1), { background: true });
+                        if (memoryRecovery?.scopeEpoch === scopeEpoch) await memoryRecovery.promise;
+                        else await loadCharacterMemories(scopeId, ' on boot retry #' + (index + 1), { background: true, allowDeferred: true });
                     } catch (error) {
                         console.warn('[rphub] 记忆后台补读失败:', error);
                     }
-                    if (!_classicMemoriesLoaded && getCurrentStoryBranchScopeId() === scopeId) attempt(index + 1);
+                    if (!_classicMemoriesLoaded && !hasDeferredMemories() && scopeEpoch === _b1ScopeEpoch) attempt(index + 1);
                 }, delays[index]);
             };
             attempt(0);
@@ -19410,6 +19531,13 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 try {
                     const loaded = await readCharacterMemories(scopeId);
                     if (scopeEpoch !== _b1ScopeEpoch || scopeId !== getCurrentStoryBranchScopeId()) return false;
+                    if (_b1MemoryState?.scopeId === scopeId) return _classicMemoriesLoaded;
+                    if (hasDeferredMemories() && classicMemories.value.length) {
+                        throw memoryOperationError('MemoryProtocolError', '记忆未载入时出现了尚未保存的内容，已阻止覆盖');
+                    }
+                    if (hasDeferredMemories() && loaded.memoryState && !loaded.memoryState.exists && !loaded.memoryState.deleted) {
+                        throw memoryOperationError('StorageDataError', '记忆记录缺失，未用空表代替');
+                    }
                     adoptCharacterMemories(loaded, false);
                     return loaded.summaryLoaded;
                 } catch (error) {
@@ -19425,6 +19553,9 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
         };
         watch(currentView, view => {
             if (view === 'memory' && !_classicMemoriesLoaded && !_b1MemoryState) ensureCurrentCharacterMemories();
+        });
+        watch(() => memorySettings.enabled, enabled => {
+            if (enabled && hasDeferredMemories()) ensureCurrentCharacterMemories();
         });
 
         const selectCharacter = async (index, isNewImport = false, { silent = false, recordPlay = true } = {}) => {
@@ -19501,7 +19632,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             let loadedMemories;
             let previousStub;
             try {
-                char = await window.RPHubStorage.readCharacter(char);
+                char = await window.RPHubStorage.readCharacter(char, { forSession: true });
                 if (!isLatestSwitch()) return;
                 if (previousCharacterIndex >= 0 && previousCharacterIndex !== index)
                     previousStub = await window.RPHubStorage.toCharacterStub(characters.value[previousCharacterIndex]);
@@ -19516,7 +19647,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 const storyScopeId = getStoryBranchScopeId(char.uuid, branchState.activeBranchId);
                 [loadedChatHistory, loadedMemories] = await Promise.all([
                     loadStoredChatHistory(char, index, storyScopeId),
-                    readCharacterMemories(storyScopeId)
+                    readCharacterMemories(storyScopeId, '', { allowDeferred: true })
                 ]);
                 if (!isLatestSwitch()) return;
                 // [rphub 2.8.106] 当前分支空、别的分支有 ⇒ 直接问要不要切过去。
@@ -20010,7 +20141,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             if (!char) return;
 
             try {
-                char = await window.RPHubStorage.readCharacter(char);
+                char = await window.RPHubStorage.readCharacter(char, { omitCover: true });
                 const v2Data = buildCharacterExportData(char);
                 const blob = new Blob([JSON.stringify(v2Data, null, 2)], { type: 'application/json' });
                 const verdict = await cardUtils.downloadBlob(blob, (char.name || 'character') + '.json');
@@ -20290,33 +20421,40 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             if (!char) return;
 
             try {
-                char = await window.RPHubStorage.readCharacter(char);
+                const { uiVariables, memory } = chatExportOptions;
+                // Branch and memory keys need only the directory UUID. Templates are
+                // the sole optional export field that needs the character body.
+                if (uiVariables) char = await window.RPHubStorage.readCharacter(char, { omitCover: true });
                 if (!getMainDb()) await initDB();
                 const isCurrentCharacter = currentCharacterIndex.value === index;
                 if (isCurrentCharacter) await flushPendingChatHistorySave();
+                if (isCurrentCharacter && char.uuid !== currentCharacter.value?.uuid) throw new Error('角色已切换，请重试');
+                const activeBranchId = isCurrentCharacter ? activeStoryBranchId.value : null;
+                const liveMessages = isCurrentCharacter ? window.RPHubStorage.snapshotChatHistory(
+                    getStoryBranchScopeId(char.uuid, activeBranchId), chatHistory.value) : null;
+                const liveBranches = isCurrentCharacter ? cloneForStorage(storyBranches.value) : null;
                 const savedBranches = char.uuid ? await getScopedStoredValue('branches', char.uuid) : null;
-                const branches = isCurrentCharacter
-                    ? cloneForStorage(storyBranches.value)
-                    : normalizeStoryBranches(char, savedBranches);
-                const activeBranchId = isCurrentCharacter
-                    ? activeStoryBranchId.value
-                    : String(savedBranches?.activeBranchId || STORY_BRANCH_MAIN_ID);
+                const branches = liveBranches || normalizeStoryBranches(char, savedBranches);
+                const exportBranchId = activeBranchId ?? String(savedBranches?.activeBranchId || STORY_BRANCH_MAIN_ID);
 
-                const branchChats = await Promise.all(branches.map(async branch => {
+                const branchChats = [];
+                for (const branch of branches) {
                     let messages;
-                    if (isCurrentCharacter && branch.id === activeStoryBranchId.value) {
-                        messages = chatHistory.value.slice();
+                    if (isCurrentCharacter && branch.id === activeBranchId) {
+                        const scope = getStoryBranchScopeId(char.uuid, branch.id);
+                        messages = liveMessages;
+                        await window.RPHubStorage.resolveChatPanels(scope, messages);
                     } else if (char.uuid) {
                         messages = await getScopedStoredValue('chat', getStoryBranchScopeId(char.uuid, branch.id));
                     }
                     if (messages === undefined && branch.id === STORY_BRANCH_MAIN_ID) {
                         messages = await getScopedStoredValue('chat', index);
                     }
-                    return {
+                    branchChats.push({
                         branchId: branch.id,
                         messages: Array.isArray(messages) ? messages : []
-                    };
-                }));
+                    });
+                }
                 const totalMessages = branchChats.reduce((sum, branch) => sum + branch.messages.length, 0);
                 if (!totalMessages) {
                     showToast('当前角色没有可导出的聊天记录', 'warning');
@@ -20333,7 +20471,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                         wordCount: getConversationBodyLength(messages)
                     };
                 });
-                const rphubMemorySnapshot = chatExportOptions.memory
+                const rphubMemorySnapshot = memory
                     ? await collectMemoryExport(char, branches)
                     : null;
                 const manifest = {
@@ -20341,11 +20479,11 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                     version: STORY_BRANCH_CHAT_EXPORT_VERSION,
                     characterName: char.name || '',
                     exportedAt: new Date().toISOString(),
-                    activeBranchId: branchMetadata.some(branch => branch.id === activeBranchId)
-                        ? activeBranchId
+                    activeBranchId: branchMetadata.some(branch => branch.id === exportBranchId)
+                        ? exportBranchId
                         : STORY_BRANCH_MAIN_ID,
                     branches: branchMetadata,
-                    ...(chatExportOptions.uiVariables ? {
+                    ...(uiVariables ? {
                         uiVariables: {
                             type: 'rp-hub-ui-template-variables',
                             version: 1,
@@ -20467,7 +20605,8 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
         // Lifecycle
         const flushPendingSavesOnHide = () => {
             if (!_initComplete || !getMainDb()) return;
-            try { debouncedSave.flush(); } catch (_) {}
+            // 配置提交本身包含记忆设置；只有该设置单独变化时才需要单独提交。
+            try { if (!debouncedSave.flush()) debouncedMemorySettingsSave.flush(); } catch (_) {}
             try { debouncedCharacterSave.flush(); } catch (_) {}
             try { flushPendingChatHistorySave(); } catch (_) {}
         };
@@ -20673,7 +20812,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
 
                 try {
                     window.__rpBootStage = '载入上次角色卡';
-                    char = await window.RPHubStorage.readCharacter(char);
+                    char = await window.RPHubStorage.readCharacter(char, { forSession: true });
                     characters.value[currentCharacterIndex.value] = char;
                     if (!char.uuid) {
                         char.uuid = generateUUID();
@@ -20718,7 +20857,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                         window.__rpMemorySkipReason = 'marker';
                         scheduleMemoryBootRetry(restoreScopeId);
                     } else {
-                        await loadCharacterMemories(restoreScopeId, ' on restore');
+                        await loadCharacterMemories(restoreScopeId, ' on restore', { allowDeferred: true });
                     }
                     } catch (error) {
                         console.error('[rphub] 启动载入角色记忆失败:', error);
@@ -21033,8 +21172,9 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 };
             });
         });
-        const showMemoryCitation = (nos) => {
+        const showMemoryCitation = async (nos) => {
             const numbers = [...new Set(String(nos || '').split(',').map(Number).filter(no => Number.isInteger(no) && no > 0))];
+            if (numbers.length && hasDeferredMemories() && !await ensureCurrentCharacterMemories()) return;
             if (numbers.length) memoryCitationNos.value = numbers;
         };
         const openMemoryCitation = (event) => showMemoryCitation(event.target.closest?.('.memory-cite, .memory-cite-text')?.dataset.memoryNos);
@@ -21081,7 +21221,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
         });
         return {
             backupUi,
-            saveData,
+            saveData, saveConfigNow, saveConfigAndCardsNow,
             switchProfile, createNewProfile, deleteProfile, userProfiles, activeProfileId, showProfileDropdown,
             processMainContent, replaceUserNamePlaceholder,
             currentView, showDescriptionPanel, showModelSelector, modelSelectionTarget, openModelSelector, showChatModelSelector, showCharacterEditor, showAddCharacterMenu, showPresetEditor, showUiTemplateEditor,

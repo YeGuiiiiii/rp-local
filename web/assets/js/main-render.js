@@ -2627,14 +2627,14 @@ return function render(_ctx, _cache) {
                       ]))
                     : _createCommentVNode("v-if", true),
                 (currentCharacter && chatHistory.length > 0)
-                  ? (_openBlock(true), _createElementBlock(_Fragment, { key: 2 }, _renderList(displayedChatMessages, ({ msg, index, hasUserBefore, hasSelfAfter }, displayIndex) => {
+                  ? (_openBlock(true), _createElementBlock(_Fragment, { key: 2 }, _renderList(displayedChatMessages, ({ msg, index, hasUserBefore, hasSelfAfter, skipReveal, shouldAnimate }, displayIndex) => {
                       return _withDirectives((_openBlock(), _createElementBlock("div", {
                         key: msg.id || ('idx-' + index),
                         ref_for: true,
                         ref: "messageElements",
                         "data-role": msg.role,
                         "data-chat-index": index,
-                        class: _normalizeClass(['flex w-full scroll-reveal-container', settings.immersiveMode ? 'immersive-message-row' : 'standard-message-row', msg.isSelf ? 'justify-end' : 'justify-start', msg.skipReveal ? 'reveal-active' : (settings.immersiveMode ? 'scroll-reveal-center' : (msg.isSelf ? 'scroll-reveal-right' : 'scroll-reveal-left'))]),
+                        class: _normalizeClass(['flex w-full scroll-reveal-container', settings.immersiveMode ? 'immersive-message-row' : 'standard-message-row', msg.isSelf ? 'justify-end' : 'justify-start', skipReveal ? 'reveal-active' : (settings.immersiveMode ? 'scroll-reveal-center' : (msg.isSelf ? 'scroll-reveal-right' : 'scroll-reveal-left'))]),
                         style: _normalizeStyle({ transitionDelay: (displayIndex % 5) * 50 + 'ms' })
                       }, [
                         _createElementVNode("div", {
@@ -2642,7 +2642,7 @@ return function render(_ctx, _cache) {
                         }, [
                           _createCommentVNode(" Avatar "),
                           _withDirectives(_createElementVNode("div", {
-                            class: _normalizeClass(['flex-shrink-0 select-none', msg.shouldAnimate && msg.role !== 'system' ? 'animate-message-fade-in' : ''])
+                            class: _normalizeClass(['flex-shrink-0 select-none', shouldAnimate && msg.role !== 'system' ? 'animate-message-fade-in' : ''])
                           }, [
                             (msg.role === 'user')
                               ? (_openBlock(), _createElementBlock("div", {
@@ -2677,7 +2677,7 @@ return function render(_ctx, _cache) {
                           }, [
                             _createCommentVNode(" Name (Outside Bubble) "),
                             _withDirectives(_createElementVNode("div", {
-                              class: _normalizeClass(['msg-name-tag truncate max-w-[210px] md:max-w-[250px]', msg.isSelf ? 'ml-auto mr-1' : 'mr-auto ml-1', msg.shouldAnimate && msg.role !== 'system' ? 'animate-message-fade-in' : ''])
+                              class: _normalizeClass(['msg-name-tag truncate max-w-[210px] md:max-w-[250px]', msg.isSelf ? 'ml-auto mr-1' : 'mr-auto ml-1', shouldAnimate && msg.role !== 'system' ? 'animate-message-fade-in' : ''])
                             }, _toDisplayString(msg.name || (msg.role === 'user' ? user.name : (currentCharacter.name || 'Unknown'))), 3 /* TEXT, CLASS */), [
                               [_vShow, !settings.immersiveMode]
                             ]),
@@ -2688,7 +2688,7 @@ return function render(_ctx, _cache) {
                               _createElementVNode("div", {
                                 onClick: $event => (handleGeneratedImageReroll($event, index)),
                                 class: _normalizeClass(['msg-bubble-glass p-0 text-sm md:text-base leading-relaxed overflow-hidden',
-                                        msg.shouldAnimate && !(msg.role === 'assistant' && msg.reasoning) ? (msg.role === 'system' ? 'animate-bubble-swap' : 'animate-message-in') : '',
+                                        shouldAnimate && !(msg.role === 'assistant' && msg.reasoning) ? (msg.role === 'system' ? 'animate-bubble-swap' : 'animate-message-in') : '',
                                         messageUsesWideLayout(msg) || msg.isEditing_Message ? 'w-full' : '',
                                         msg.isSelf ? 'msg-bubble--self' : msg.role === 'system' ? 'msg-bubble--system' : ''])
                               }, [
@@ -7165,7 +7165,7 @@ return function render(_ctx, _cache) {
                         _withDirectives(_createElementVNode("input", {
                           type: "checkbox",
                           "onUpdate:modelValue": $event => ((script.enabled) = $event),
-                          onChange: $event => (saveData()),
+                          onChange: $event => (saveConfigAndCardsNow()),
                           class: "settings-toggle-input sr-only",
                           "true-value": true,
                           "false-value": false
@@ -8263,7 +8263,7 @@ return function render(_ctx, _cache) {
                           ]),
                           _withDirectives(_createElementVNode("input", {
                             id: "worldinfo-scan-depth",
-                            onChange: $event => (saveData()),
+                            onChange: $event => (saveConfigNow()),
                             type: "range",
                             "onUpdate:modelValue": $event => ((worldInfoSettings.scanDepth) = $event),
                             min: "0",
@@ -8290,7 +8290,7 @@ return function render(_ctx, _cache) {
                           ]),
                           _withDirectives(_createElementVNode("input", {
                             id: "worldinfo-max-depth",
-                            onChange: $event => (saveData()),
+                            onChange: $event => (saveConfigNow()),
                             type: "range",
                             "onUpdate:modelValue": $event => ((worldInfoSettings.maxDepth) = $event),
                             min: "0",
@@ -12695,14 +12695,14 @@ return function render(_ctx, _cache) {
                       ]))
                     : _createCommentVNode("v-if", true),
                 (currentCharacter && chatHistory.length > 0)
-                  ? (_openBlock(true), _createElementBlock(_Fragment, { key: 2 }, _renderList(displayedChatMessages, ({ msg, index, hasUserBefore, hasSelfAfter }, displayIndex) => {
+                  ? (_openBlock(true), _createElementBlock(_Fragment, { key: 2 }, _renderList(displayedChatMessages, ({ msg, index, hasUserBefore, hasSelfAfter, skipReveal, shouldAnimate }, displayIndex) => {
                       return _withDirectives((_openBlock(), _createElementBlock("div", {
                         key: msg.id || ('idx-' + index),
                         ref_for: true,
                         ref: "messageElements",
                         "data-role": msg.role,
                         "data-chat-index": index,
-                        class: _normalizeClass(['flex w-full scroll-reveal-container', settings.immersiveMode ? 'immersive-message-row' : 'standard-message-row', msg.isSelf ? 'justify-end' : 'justify-start', msg.skipReveal ? 'reveal-active' : (settings.immersiveMode ? 'scroll-reveal-center' : (msg.isSelf ? 'scroll-reveal-right' : 'scroll-reveal-left'))]),
+                        class: _normalizeClass(['flex w-full scroll-reveal-container', settings.immersiveMode ? 'immersive-message-row' : 'standard-message-row', msg.isSelf ? 'justify-end' : 'justify-start', skipReveal ? 'reveal-active' : (settings.immersiveMode ? 'scroll-reveal-center' : (msg.isSelf ? 'scroll-reveal-right' : 'scroll-reveal-left'))]),
                         style: _normalizeStyle({ transitionDelay: (displayIndex % 5) * 50 + 'ms' })
                       }, [
                         _createElementVNode("div", {
@@ -12710,7 +12710,7 @@ return function render(_ctx, _cache) {
                         }, [
                           _createCommentVNode(" Avatar "),
                           _withDirectives(_createElementVNode("div", {
-                            class: _normalizeClass(['flex-shrink-0 select-none', msg.shouldAnimate && msg.role !== 'system' ? 'animate-message-fade-in' : ''])
+                            class: _normalizeClass(['flex-shrink-0 select-none', shouldAnimate && msg.role !== 'system' ? 'animate-message-fade-in' : ''])
                           }, [
                             (msg.role === 'user')
                               ? (_openBlock(), _createElementBlock("div", {
@@ -12745,7 +12745,7 @@ return function render(_ctx, _cache) {
                           }, [
                             _createCommentVNode(" Name (Outside Bubble) "),
                             _withDirectives(_createElementVNode("div", {
-                              class: _normalizeClass(['msg-name-tag truncate max-w-[210px] md:max-w-[250px]', msg.isSelf ? 'ml-auto mr-1' : 'mr-auto ml-1', msg.shouldAnimate && msg.role !== 'system' ? 'animate-message-fade-in' : ''])
+                              class: _normalizeClass(['msg-name-tag truncate max-w-[210px] md:max-w-[250px]', msg.isSelf ? 'ml-auto mr-1' : 'mr-auto ml-1', shouldAnimate && msg.role !== 'system' ? 'animate-message-fade-in' : ''])
                             }, _toDisplayString(msg.name || (msg.role === 'user' ? user.name : (currentCharacter.name || 'Unknown'))), 3 /* TEXT, CLASS */), [
                               [_vShow, !settings.immersiveMode]
                             ]),
@@ -12756,7 +12756,7 @@ return function render(_ctx, _cache) {
                               _createElementVNode("div", {
                                 onClick: $event => (handleGeneratedImageReroll($event, index)),
                                 class: _normalizeClass(['msg-bubble-glass p-0 text-sm md:text-base leading-relaxed overflow-hidden',
-                                        msg.shouldAnimate && !(msg.role === 'assistant' && msg.reasoning) ? (msg.role === 'system' ? 'animate-bubble-swap' : 'animate-message-in') : '',
+                                        shouldAnimate && !(msg.role === 'assistant' && msg.reasoning) ? (msg.role === 'system' ? 'animate-bubble-swap' : 'animate-message-in') : '',
                                         messageUsesWideLayout(msg) || msg.isEditing_Message ? 'w-full' : '',
                                         msg.isSelf ? 'msg-bubble--self' : msg.role === 'system' ? 'msg-bubble--system' : ''])
                               }, [
@@ -17350,7 +17350,7 @@ return function render(_ctx, _cache) {
                         _withDirectives(_createElementVNode("input", {
                           type: "checkbox",
                           "onUpdate:modelValue": $event => ((script.enabled) = $event),
-                          onChange: $event => (saveData()),
+                          onChange: $event => (saveConfigAndCardsNow()),
                           class: "settings-toggle-input sr-only",
                           "true-value": true,
                           "false-value": false
@@ -18445,7 +18445,7 @@ return function render(_ctx, _cache) {
                           ]),
                           _withDirectives(_createElementVNode("input", {
                             id: "worldinfo-scan-depth",
-                            onChange: $event => (saveData()),
+                            onChange: $event => (saveConfigNow()),
                             type: "range",
                             "onUpdate:modelValue": $event => ((worldInfoSettings.scanDepth) = $event),
                             min: "0",
@@ -18472,7 +18472,7 @@ return function render(_ctx, _cache) {
                           ]),
                           _withDirectives(_createElementVNode("input", {
                             id: "worldinfo-max-depth",
-                            onChange: $event => (saveData()),
+                            onChange: $event => (saveConfigNow()),
                             type: "range",
                             "onUpdate:modelValue": $event => ((worldInfoSettings.maxDepth) = $event),
                             min: "0",

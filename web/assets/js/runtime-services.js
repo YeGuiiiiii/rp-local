@@ -2,7 +2,6 @@
 
 // --- Message renderer ---
 (function () {
-    const MAX_CACHE_SIZE = 2000;
     let nextInlineCssScope = 0;
 
     // CSSOM parses rules; only split the top-level commas in its selector lists.
@@ -149,12 +148,11 @@
         processRegex, replaceUserPlaceholder, createExecutableHtmlIframe, marked, DOMPurify,
         getMemoryCitationLabel, getMemoryCitationVersion
     }) => {
-        const renderedCache = new Map();
-        const frameDetectionCache = new Map();
+        const renderedCache = window.RPHubUtils.createTextCache(8 * 1048576);
+        const frameDetectionCache = window.RPHubUtils.createTextCache(2 * 1048576);
 
         const cacheValue = (cache, key, value) => {
             cache.set(key, value);
-            if (cache.size > MAX_CACHE_SIZE) cache.delete(cache.keys().next().value);
             return value;
         };
 

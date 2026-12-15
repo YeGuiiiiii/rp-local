@@ -175,7 +175,8 @@ const web = path.join(root, 'web');
                 memoryApiKey: '',
                 classicConcurrency: 6
             });
-            await new Promise(resolve => setTimeout(resolve, 0));
+            // 启用记忆可能首次读取分块；本用例只统计随后的增量提交，首次载入见 test-memory-io.cjs。
+            if (!await __qa.ensureCurrentCharacterMemories()) throw new Error('Initial memory read did not complete');
 
             // Instrument IDB put & get to verify incremental chunk writes and zero post-commit chunk body reads!
             const origPut = IDBObjectStore.prototype.put;

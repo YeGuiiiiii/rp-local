@@ -15,7 +15,30 @@ const generateUUID = () => {
     });
 };
 
-const parseCotCache = new Map();
+// 文本缓存只保留可重算结果。按 UTF-16 长度和对象开销估算；超大条目直接使用，不逐出整张表。
+const createTextCache = (maxBytes, weight = (key, value) => 96 + 2 * (key.length + (typeof value === 'string' ? value.length : 0))) => {
+    const entries = new Map();
+    let bytes = 0;
+    const discard = key => {
+        bytes -= entries.get(key).bytes;
+        entries.delete(key);
+    };
+    return {
+        has: key => entries.has(key),
+        get: key => entries.get(key)?.value,
+        clear() { entries.clear(); bytes = 0; },
+        set(key, value) {
+            if (entries.has(key)) discard(key);
+            const size = weight(key, value);
+            if (!Number.isFinite(size) || size <= 0 || size > maxBytes / 2) return;
+            while (entries.size >= 2000 || bytes + size > maxBytes) discard(entries.keys().next().value);
+            entries.set(key, { value, bytes: size });
+            bytes += size;
+        }
+    };
+};
+const parseCotCache = createTextCache(4 * 1048576, (text, parsed) => 192 + parsed.ranges.length * 64
+    + 2 * (text.length + parsed.cot.length + parsed.rawCot.length + parsed.main.length + parsed.closingTags.length));
 const parseCot = (text) => {
     if (!text) return { cot: '', rawCot: '', ranges: [], closingTags: '', main: '', isFinished: false };
     if (parseCotCache.has(text)) return parseCotCache.get(text);
@@ -60,11 +83,6 @@ const parseCot = (text) => {
     const closingTags = [...openTags].reverse().map(tag => `</${tag}>`).join('');
     const result = { cot, rawCot, ranges, closingTags, main: mainContent.trim(), isFinished: hasCot && !openTags.length };
     parseCotCache.set(text, result);
-    // Limit cache size to prevent memory leaks in extremely long sessions
-    if (parseCotCache.size > 2000) {
-        const firstKey = parseCotCache.keys().next().value;
-        parseCotCache.delete(firstKey);
-    }
     return result;
 };
 
@@ -267,6 +285,7 @@ const getToastIcon = (message, type = 'info') => {
 };
 
 window.RPHubUtils = {
+    createTextCache,
     clearParseCache: () => parseCotCache.clear(),
     compressImage,
     defaultAvatar,

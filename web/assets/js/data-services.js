@@ -262,11 +262,21 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
         }
     };
 
+    // 延迟读取的面板只存在于当前会话；通用克隆不能把它当作真正的面板写回。
+    const pendingChatPanels = new WeakMap();
+    const visibleChatPanels = new WeakMap();
+    const chatDisplayViews = new WeakMap();
+    const chatPanelWrites = new WeakMap();
+    const panelRef = row => {
+        const blocks = Vue.toRaw(row?.uiTemplateBlocks);
+        return pendingChatPanels.has(blocks) ? blocks : visibleChatPanels.get(blocks);
+    };
     const unwrapForStorage = (value, seen = new WeakMap()) => {
         if (value === null || typeof value !== 'object') return value;
         const raw = Vue.toRaw(value);
         if (raw === null || typeof raw !== 'object') return raw;
         if (seen.has(raw)) return seen.get(raw);
+        if (pendingChatPanels.has(raw)) throw storageWriteError('StorageDataError', '历史面板尚未读取，已停止写入');
         if (raw instanceof Date) return raw.toISOString();
         if (ArrayBuffer.isView(raw)) return Array.from(raw);
         if (raw instanceof ArrayBuffer) return Array.from(new Uint8Array(raw));
@@ -326,6 +336,7 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
     };
     const CHAT_PART_PREFIX = '__rp_chat__:';
     const CHAT_PART_BYTES = 4 * 1048576;
+    const CHAT_PART_ROWS = 256;
     const MEMORY_PART_PREFIX = '__rp_mem__:';
     const MEMORY_PART_BYTES = 4 * 1048576;
     const chatVersions = new WeakMap();
@@ -364,31 +375,41 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
     //   2) 按 revision:seq 缓存已提交分块的只读快照，局部改动（展开思维链、单条编辑、分批回写向量）只重写实际变化的分块，
     //      未变化分块零序列化、零 IDB 写入、零原生文件桥同步。
     const CHAT_BASELINE_LIMIT = 8;
+    const BASELINE_BYTES = 16 * 1048576; // 各自的上限；超大单份也不能挤破预算。
+    const baselineBytes = new WeakMap();
+    const chatBaselineScopes = new WeakMap();
     const chatDirectoryBaselines = new Map();
     const memoryDirectoryBaselines = new Map();
-    const rememberChunkBaseline = (baselines, checkDir, directory, groups) => {
+    const rememberChunkBaseline = (baselines, checkDir, directory, groups, detached = false) => {
         if (!checkDir(directory) || !Array.isArray(groups)) return;
         const prefix = directory.revision + ':';
         for (const existingKey of [...baselines.keys()]) {
             if (existingKey.startsWith(prefix)) baselines.delete(existingKey);
         }
-        const key = prefix + (directory.seq || 0);
-        baselines.set(key, groups);
-        while (baselines.size > CHAT_BASELINE_LIMIT) {
+        let bytes = 0;
+        for (const group of groups) {
+            if (!Array.isArray(group)) return;
+            bytes += estimateStorableBytes(group);
+            if (bytes > BASELINE_BYTES) return;
+        }
+        let total = bytes;
+        for (const cached of baselines.values()) total += baselineBytes.get(cached);
+        while (baselines.size && (baselines.size >= CHAT_BASELINE_LIMIT || total > BASELINE_BYTES)) {
             const oldest = baselines.keys().next().value;
+            total -= baselineBytes.get(baselines.get(oldest));
             baselines.delete(oldest);
         }
+        const copy = detached ? groups.map(items => {
+            const seen = new WeakMap();
+            return items.map(row => frozenChatRows.has(row) ? row : unwrapForStorage(row, seen));
+        }) : groups;
+        baselineBytes.set(copy, bytes);
+        baselines.set(prefix + (directory.seq || 0), copy);
+        return copy;
     };
-    const rememberChatBaseline = (directory, groups) => {
-        rememberChunkBaseline(chatDirectoryBaselines, isChatDirectory, directory, groups);
-        // 限制旧卡驻留；最新一份即使超过预算也保留，以便后续增量保存。
-        let parts = 0;
-        for (const list of chatDirectoryBaselines.values()) parts += list.length;
-        while (parts > 32 && chatDirectoryBaselines.size > 1) {
-            const oldest = chatDirectoryBaselines.keys().next().value;
-            parts -= chatDirectoryBaselines.get(oldest).length;
-            chatDirectoryBaselines.delete(oldest);
-        }
+    const rememberChatBaseline = (key, directory, groups, detached) => {
+        const saved = rememberChunkBaseline(chatDirectoryBaselines, isChatDirectory, directory, groups, detached);
+        if (saved) chatBaselineScopes.set(saved, key);
     };
     const rememberMemoryBaseline = (directory, groups) => rememberChunkBaseline(memoryDirectoryBaselines, isMemoryDirectory, directory, groups);
     const estimateStorableBytes = (item, depth = 0) => {
@@ -431,6 +452,7 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
     };
     const sameStorableValue = (left, right, depth = 0) => {
         if (Object.is(left, right)) return true;
+        if (pendingChatPanels.has(left) || pendingChatPanels.has(right)) return false;
         if (depth > 64 || left === null || right === null || typeof left !== 'object' || typeof right !== 'object') return false;
         const leftArray = Array.isArray(left);
         if (leftArray !== Array.isArray(right)) return false;
@@ -460,6 +482,67 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
         }
         return true;
     };
+    // 仅在逐字段一致时复用已提交的独立快照；编辑仍在发起保存这一刻脱离 Vue。
+    // 复用前递归冻结，防止调用方经由返回值修改下一次比较使用的基线。
+    const frozenChatRows = new WeakSet();
+    const freezeChatRow = item => {
+        if (!item || typeof item !== 'object' || frozenChatRows.has(item)) return item;
+        frozenChatRows.add(item);
+        for (const child of Object.values(item)) freezeChatRow(child);
+        return Object.freeze(item);
+    };
+    const snapshotChatHistory = (scopeId, history) => {
+        const key = scopedStorageKey('chat', scopeId);
+        const raw = Vue.toRaw(history);
+        if (Array.isArray(raw) && raw.some(panelRef)) {
+            // 在队列前固定所有可变字段。只有只读页引用可以等到事务开始前再展开。
+            const seen = new WeakMap();
+            const pages = new Map();
+            let view;
+            for (let i = 0; i < raw.length; i++) {
+                const row = raw[i];
+                const ref = panelRef(row);
+                if (!ref) continue;
+                const slot = pendingChatPanels.get(ref);
+                if (!slot.view || slot.key !== key || (view && slot.view !== view))
+                    throw storageWriteError('StorageConflictError', '聊天面板来源已改变');
+                view = slot.view;
+                seen.set(Vue.toRaw(row.uiTemplateBlocks), ref);
+                if (!pages.has(slot.part)) pages.set(slot.part, []);
+                pages.get(slot.part).push({ slot, i, token: ref });
+            }
+            const payload = new Array(raw.length);
+            seen.set(raw, payload);
+            for (let i = 0; i < raw.length; i++) {
+                const row = Vue.toRaw(raw[i]);
+                const saved = view.snapshot?.[i];
+                const token = panelRef(row);
+                const current = token && row.uiTemplateBlocks !== token ? { ...row, uiTemplateBlocks: token } : row;
+                if (saved && sameStorableValue(current, saved)) {
+                    // 只有带引用的最外层会在写入事务内被填入面板。
+                    const frozen = freezeChatRow(saved);
+                    payload[i] = token ? { ...frozen } : frozen;
+                } else payload[i] = unwrapForStorage(row, seen) ?? null;
+            }
+            chatPanelWrites.set(payload, { pages, view, version: view.version, raw });
+            return payload;
+        }
+        let baseline;
+        for (const saved of chatDirectoryBaselines.values()) if (chatBaselineScopes.get(saved) === key) baseline = saved;
+        if (!baseline || !Array.isArray(history)) return cloneForStorage(history);
+        const rows = Vue.toRaw(history), copy = new Array(rows.length);
+        const seen = new WeakMap([[rows, copy]]);
+        let index = 0;
+        for (const group of baseline) {
+            for (const saved of group) {
+                if (index === rows.length) return copy;
+                const row = Vue.toRaw(rows[index]);
+                copy[index++] = sameStorableValue(row, saved) ? freezeChatRow(saved) : unwrapForStorage(row, seen) ?? null;
+            }
+        }
+        while (index < rows.length) copy[index] = unwrapForStorage(rows[index++], seen) ?? null;
+        return copy;
+    };
     const chatIdOf = (message) => (message && typeof message === 'object'
         && typeof message.id === 'string' && message.id) || null;
     const chatEdgeOf = (messages) => (!Array.isArray(messages) || !messages.length)
@@ -469,7 +552,7 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
         let group = [], bytes = 0;
         for (const message of messages) {
             const size = chatMessageBytes(message);
-            if (group.length && bytes + size > CHAT_PART_BYTES) {
+            if (group.length && (group.length >= CHAT_PART_ROWS || bytes + size > CHAT_PART_BYTES)) {
                 groups.push(group); group = []; bytes = 0;
             }
             group.push(message); bytes += size;
@@ -490,9 +573,14 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
 
     // 同一事务内通过请求回调续写，不在事务内等待计时器。只有独立保存走分批路径。
     const putChatParts = (store, key, value, directory, baseline, parts) => {
+        store.checkChatWrite?.();
+        if (parts.some(part => part.items.some(panelRef)))
+            throw storageWriteError('StorageDataError', '历史面板不完整，已停止写入');
         const publish = () => {
             chatVersions.set(value, directory);
-            if (baseline) rememberChatBaseline(directory, baseline);
+            const windowed = chatPanelWrites.has(value);
+            publishChatPanels(value, directory);
+            if (baseline && !windowed) rememberChatBaseline(key, directory, baseline, true);
         };
         store.transaction.addEventListener('complete', publish, { once: true });
         if (!store.checkChatWrite || parts.length < 4) {
@@ -511,10 +599,12 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
         return advance();
     };
     const writeChatFull = (store, key, value) => {
+        if (value.some(panelRef)) throw storageWriteError('StorageDataError', '历史面板不完整，已停止写入');
         removeChatParts(store, key);
         const groups = chunkChatMessages(value);
         if (groups.length <= 1) {
             chatVersions.delete(value);
+            store.transaction.addEventListener('complete', () => publishChatPanels(value, null), { once: true });
             return store.put(value, key);
         }
         const directory = {
@@ -529,58 +619,72 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
         return putChatParts(store, key, value, directory, groups, groups.map((items, index) => ({ items, index })));
     };
 
-    // 定位变化分块：支持「仅局部块等长更新（如展开思维链）」「一字未改幂等写」与「尾部增删重排」。
-    const planChatWrite = (directory, value) => {
-        if (!chatDirectoryIndexed(directory)) return null;
-        const baseline = chatDirectoryBaselines.get(directory.revision + ':' + (directory.seq || 0));
-        if (baseline && baseline.length === directory.parts) {
-            if (value.length === directory.length) {
-                const dirtyParts = [];
-                let offset = 0;
-                for (let index = 0; index < directory.parts; index++) {
-                    const count = directory.sizes[index];
-                    if (!sameMessageSlice(value, offset, baseline[index])) {
-                        const slice = value.slice(offset, offset + count);
-                        let sliceBytes = 0;
-                        for (let i = 0; i < slice.length; i++) sliceBytes += chatMessageBytes(slice[i]);
-                        // 单块编辑后若超出分块阈值，则从该块起走尾部重切块。
-                        if (sliceBytes > CHAT_PART_BYTES && slice.length > 1) {
-                            return { mode: 'tail', first: index, keep: offset, baseline };
-                        }
-                        dirtyParts.push({ index, items: slice });
-                    }
-                    offset += count;
+    const checkChatPart = (items, count) => {
+        if (!Array.isArray(items) || (count !== undefined && items.length !== count))
+            throw storageWriteError('StorageDataError', '聊天存档分块不完整，已停止读取');
+        for (let i = 0; i < items.length; i++) if (!Object.prototype.hasOwnProperty.call(items, i))
+            throw storageWriteError('StorageDataError', '聊天存档条数不完整，已停止读取');
+    };
+
+    // 基线超预算或已被淘汰时，在同一事务内逐块核对。只保留与候选值共享消息的切片，
+    // 不把旧正文再常驻一份；前块编辑与后块扩容/追加可以同时发生。
+    const updateChatParts = (store, key, value, directory, checked = null) => {
+        const cached = chatDirectoryBaselines.get(directory.revision + ':' + (directory.seq || 0));
+        const groups = [], dirtyParts = [];
+        let offset = 0, first = 0;
+        const compare = items => {
+            const count = directory.sizes[first];
+            if (items) checkChatPart(items, count);
+            if (checked?.has(first) ? checked.get(first) : sameMessageSlice(value, offset, items)) {
+                groups.push(cached && items ? items : value.slice(offset, offset + count));
+            } else {
+                const slice = value.slice(offset, offset + count);
+                if (count > 1 && slice.reduce((bytes, row) => bytes + chatMessageBytes(row), 0) > CHAT_PART_BYTES) return false;
+                dirtyParts.push({ index: first, items: slice });
+                groups.push(slice);
+            }
+            offset += count;
+            first++;
+            return true;
+        };
+        const finish = () => {
+            store.checkChatWrite?.();
+            const plan = { first, keep: offset, baseline: groups, dirtyParts };
+            // 单块扩容、缩为普通数组时，重新切块的范围可能越过原来可跳读的页。
+            if (checked && first < directory.parts && value.slice(first <= 1 ? 0 : offset).some(panelRef)) {
+                return writeChatWithPanels(store, key, value, directory, chatPanelWrites.get(value), plan);
+            }
+            writeChatIncremental(store, key, value, directory, plan);
+        };
+        const advance = () => {
+            while (first < directory.parts && offset + directory.sizes[first] <= value.length) {
+                if (first === directory.parts - 1 && value.length > directory.length) break;
+                if (cached || checked?.has(first)) {
+                    if (!compare(cached?.[first])) break;
+                    continue;
                 }
-                return { mode: 'patch', dirtyParts, baseline };
+                const request = store.get(chatPartKey(directory, first));
+                request.onsuccess = () => {
+                    try { if (compare(request.result)) advance(); else finish(); }
+                    catch (error) { store.fail(error); }
+                };
+                return;
             }
-            // 增删消息：直接按已提交分块基线做精确前缀复用，不依赖 system/旧消息必须带唯一 id。
-            let offset = 0;
-            for (let index = 0; index < directory.parts; index++) {
-                const count = directory.sizes[index];
-                if (!sameMessageSlice(value, offset, baseline[index])) {
-                    return { mode: 'tail', first: index, keep: offset, baseline };
-                }
-                offset += count;
-            }
-            if (offset === directory.length && value.length > directory.length) {
-                const last = directory.parts - 1;
-                return { mode: 'tail', first: last, keep: offset - directory.sizes[last], baseline };
-            }
-        }
-        // 无快照时首尾 ID 相同不能证明块内正文未变，尤其是编辑后又追加的情况。
-        return null;
+            finish();
+        };
+        advance();
     };
 
     const writeChatIncremental = (store, key, value, directory, plan) => {
-        if (plan.mode === 'patch') {
+        if (plan.first === directory.parts) {
             if (plan.dirtyParts.length === 0) {
                 chatVersions.set(value, directory);
-                return store.put(directory, key);
+                store.transaction.addEventListener('complete', () => publishChatPanels(value, directory), { once: true });
+                return;
             }
-            const nextGroups = plan.baseline.slice();
+            const nextGroups = plan.baseline;
             const nextEdge = directory.edge.slice();
             for (const dirty of plan.dirtyParts) {
-                nextGroups[dirty.index] = dirty.items;
                 nextEdge[dirty.index] = chatEdgeOf(dirty.items);
             }
             const next = {
@@ -599,8 +703,10 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
         const parts = first + groups.length;
         if (parts <= 1) {
             // 退化成一个块：按旧格式直接存数组，顺手清掉残留块。
+            if (value.some(panelRef)) throw storageWriteError('StorageDataError', '历史面板不完整，已停止写入');
             removeChatParts(store, key);
             chatVersions.delete(value);
+            store.transaction.addEventListener('complete', () => publishChatPanels(value, null), { once: true });
             return store.put(value, key);
         }
         // 块数变少时把尾部多余的块删掉（revision 不变，key 也就没变）。
@@ -614,8 +720,9 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
             sizes: directory.sizes.slice(0, first).concat(groups.map(group => group.length)),
             edge: directory.edge.slice(0, first).concat(groups.map(chatEdgeOf))
         };
-        return putChatParts(store, key, value, next, plan.baseline.slice(0, first).concat(groups),
-            groups.map((items, offset) => ({ items, index: first + offset })));
+        for (const dirty of plan.dirtyParts) next.edge[dirty.index] = chatEdgeOf(dirty.items);
+        return putChatParts(store, key, value, next, plan.baseline.concat(groups),
+            plan.dirtyParts.concat(groups.map((items, offset) => ({ items, index: first + offset }))));
     };
 
     const memorySizeCache = new WeakMap();
@@ -672,12 +779,23 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
         };
         groups.forEach((items, index) => store.put(items, memoryPartKey(directory, index)));
         memoryVersions.set(value, directory);
-        rememberMemoryBaseline(directory, groups);
+        store.transaction.addEventListener('complete', () => rememberMemoryBaseline(directory, groups), { once: true });
         return store.put(directory, key);
     };
+    // 超限的旧分块不驻留全局缓存。提交期间可复用该操作自己持有的、经过 CAS 核对的只读基线。
+    const activeMemoryWrites = new WeakMap();
     const planMemoryWrite = (directory, value) => {
         if (!memoryDirectoryIndexed(directory)) return null;
-        const baseline = memoryDirectoryBaselines.get(directory.revision + ':' + (directory.seq || 0));
+        let baseline = memoryDirectoryBaselines.get(directory.revision + ':' + (directory.seq || 0));
+        const captured = activeMemoryWrites.get(value);
+        if (captured?.data?.length === directory.length && sameStorableValue(captured.rawData, directory)) {
+            let start = 0;
+            baseline = directory.sizes.map(count => {
+                const block = captured.data.slice(start, start + count);
+                start += count;
+                return block;
+            });
+        }
         if (baseline && baseline.length === directory.parts) {
             if (value.length === directory.length) {
                 const dirtyParts = [];
@@ -689,7 +807,7 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
                         let sliceBytes = 0;
                         for (let i = 0; i < slice.length; i++) sliceBytes += memoryItemBytes(slice[i]);
                         if (sliceBytes > MEMORY_PART_BYTES && slice.length > 1) {
-                            return { mode: 'tail', first: index, keep: offset, baseline };
+                            return { mode: 'tail', first: index, keep: offset, baseline, dirtyParts };
                         }
                         dirtyParts.push({ index, items: slice });
                     }
@@ -736,7 +854,7 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
                 edge: nextEdge
             };
             memoryVersions.set(value, next);
-            rememberMemoryBaseline(next, nextGroups);
+            store.transaction.addEventListener('complete', () => rememberMemoryBaseline(next, nextGroups), { once: true });
             return store.put(next, key);
         }
         const first = plan.first;
@@ -757,12 +875,99 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
             sizes: directory.sizes.slice(0, first).concat(groups.map(group => group.length)),
             edge: directory.edge.slice(0, first).concat(groups.map(chatEdgeOf))
         };
+        const prefix = plan.baseline.slice(0, first);
+        // 后块扩容触发重切时，前面已定位的等长修改也必须随同提交。
+        for (const dirty of plan.dirtyParts || []) {
+            prefix[dirty.index] = dirty.items;
+            next.edge[dirty.index] = chatEdgeOf(dirty.items);
+            store.put(dirty.items, memoryPartKey(next, dirty.index));
+        }
         groups.forEach((items, offset) => store.put(items, memoryPartKey(next, first + offset)));
         memoryVersions.set(value, next);
-        if (plan.baseline && plan.baseline.length >= first) {
-            rememberMemoryBaseline(next, plan.baseline.slice(0, first).concat(groups));
-        }
+        store.transaction.addEventListener('complete', () => rememberMemoryBaseline(next, prefix.concat(groups)), { once: true });
         return store.put(next, key);
+    };
+
+    // 延迟面板的原件只能从保存事务里的同版本页取得，不能先查出旧页再盲写。
+    // 比较完当前页即丢弃旧行；候选仅引用其只读面板，界面不因此常驻整份旧档。
+    const writeChatWithPanels = (store, key, value, dir, pending, reflow = null) => {
+        const { pages, version, view } = pending;
+        if (!isChatDirectory(dir) || version !== dir.revision + ':' + (dir.seq || 0) || view.key !== key)
+            throw storageWriteError('StorageConflictError', '聊天记录已变化，未覆盖新存档');
+        const checked = new Map();
+        if (!reflow) store.transaction.addEventListener('abort', () => {
+            for (const entries of pages.values()) for (const { i, token } of entries) value[i].uiTemplateBlocks = token;
+        }, { once: true });
+        const required = [];
+        const indexed = chatDirectoryIndexed(dir);
+        for (const [part, entries] of pages) {
+            const { base, size } = entries[0].slot;
+            if (reflow) {
+                if (entries.some(({ i, token }) => value[i].uiTemplateBlocks === token)) required.push([part, entries]);
+                continue;
+            }
+            if (!store.repairChatMirror && indexed && view.snapshot
+                && (part !== dir.parts - 1 || value.length <= dir.length)
+                && entries.every(({ i, slot }) => i === slot.index)
+                && base + size <= view.snapshot.length
+                && sameMessageSlice(value, base, view.snapshot.slice(base, base + size))
+                && entries.every(({ i, token }) => view.snapshot[i].uiTemplateBlocks === token)) {
+                checked.set(part, true);
+            } else required.push([part, entries]);
+        }
+        const next = required[Symbol.iterator]();
+        const advance = () => {
+            store.checkChatWrite?.();
+            const item = next.next();
+            if (item.done) {
+                if (reflow) return writeChatIncremental(store, key, value, dir, reflow);
+                if (store.repairChatMirror || !indexed) writeChatFull(store, key, value);
+                else updateChatParts(store, key, value, dir, checked);
+                return;
+            }
+            const [part, entries] = item.value;
+            const request = store.get(chatPartKey(dir, part));
+            request.onsuccess = () => {
+                try {
+                    const rows = request.result;
+                    checkChatPart(rows, dir.sizes[part]);
+                    const base = entries[0].slot.base;
+                    for (const { slot, i, token } of entries) {
+                        const blocks = rows[slot.index - base]?.uiTemplateBlocks;
+                        if (!blocks || slot.version !== version || slot.key !== key || value[i].uiTemplateBlocks !== token)
+                            throw storageWriteError('StorageDataError', '历史面板读取不完整，未写入');
+                        value[i].uiTemplateBlocks = blocks;
+                    }
+                    checked.set(part, sameMessageSlice(value, base, rows));
+                    advance();
+                } catch (error) { store.fail(error); }
+            };
+        };
+        advance();
+    };
+    const publishChatPanels = (value, dir) => {
+        const pending = chatPanelWrites.get(value);
+        if (!pending) return;
+        const { view, pages } = pending;
+        chatPanelWrites.delete(value);
+        // 原生镜像在事务完成后仍使用候选对象；轻量基线只替换独立行，不能污染镜像。
+        const light = value.slice();
+        for (const entries of pages.values()) for (const { i, token, slot } of entries) {
+            if (!dir && panelRef(slot.row) === token) Vue.reactive(slot.row).uiTemplateBlocks = value[i].uiTemplateBlocks;
+            light[i] = { ...value[i], uiTemplateBlocks: token };
+        }
+        view.snapshot = dir && estimateStorableBytes(light) <= BASELINE_BYTES ? light : null;
+        chatDisplayViews.set(pending.raw, view);
+        view.version = dir && dir.revision + ':' + (dir.seq || 0);
+        const ends = [];
+        let offset = 0;
+        if (dir) for (const count of dir.sizes) ends.push(offset += count);
+        let part = 0;
+        if (dir) for (const entries of pages.values()) for (const { slot, i } of entries) {
+            while (part && ends[part - 1] > i) part--;
+            while (ends[part] <= i) part++;
+            Object.assign(slot, { part, index: i, version: view.version, base: ends[part - 1] || 0, size: dir.sizes[part] });
+        }
     };
 
     // 聊天与经典记忆都可能接近或超过百 MB；目录与全部变化分块在同一事务提交。
@@ -776,8 +981,10 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
             try {
                 const directory = request.result;
                 if (chatMode) {
-                    const plan = planChatWrite(directory, value);
-                    if (plan) writeChatIncremental(store, key, value, directory, plan);
+                    const pending = chatPanelWrites.get(value);
+                    if (pending) return writeChatWithPanels(store, key, value, directory, pending);
+                    if (!store.repairChatMirror && Array.isArray(directory) && sameStorableValue(directory, value)) return;
+                    if (!store.repairChatMirror && chatDirectoryIndexed(directory)) updateChatParts(store, key, value, directory);
                     else writeChatFull(store, key, value);
                 } else {
                     const plan = planMemoryWrite(directory, value);
@@ -804,6 +1011,12 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
                 : value
     );
 
+    // Keep only the last verified local edit per configuration key. A separate
+    // connection's edit must not be overwritten by an unrelated settings save.
+    const configKeys = new Set(['settings', 'presets', 'preset_groups', 'worldinfo_settings', 'global_ui_templates',
+        'regex', 'global_regex', 'worldinfo', 'global_worldinfo', 'active_tools', 'user', 'user_profiles',
+        'memory_settings', 'active_profile_id', 'last_active_char'].map(storageKey));
+    const configStamps = new WeakMap();
     const runStorageWriteTransaction = (targetDb, schedule, options = {}) => new Promise((resolve, reject) => {
         let transaction = null;
         let settled = false;
@@ -867,11 +1080,19 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
             const mirror = targetDb === mainDb && options.mirror !== false && window.RPLocalStore?.available;
             if (mirror) {
                 const put = store.put.bind(store), remove = store.delete.bind(store);
+                store.repairChatMirror = mirrorFailed || options.force === true;
+                const markMirror = () => {
+                    if (mirrorRevision) return;
+                    mirrorRevision = crypto.randomUUID();
+                    put(mirrorRevision, LOCAL_MIRROR_KEY);
+                };
                 store.put = (value, key) => {
+                    markMirror();
                     if (isChunkedBodyKey(key) || isPrivateChunkKey(key)) mirrors.set(key, value);
                     return put(value, key);
                 };
                 store.delete = key => {
+                    markMirror();
                     if (isChunkedBodyKey(key) || isPrivateChunkKey(key)) mirrors.set(key, undefined);
                     return remove(key);
                 };
@@ -879,10 +1100,9 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
             const changed = key => {
                 initialReads.delete(key);
                 pendingCardReads.delete(key);
-                if (mirror && !mirrorRevision) {
-                    mirrorRevision = crypto.randomUUID();
-                    store.put(mirrorRevision, LOCAL_MIRROR_KEY);
-                }
+                if (typeof key === 'string' && key.startsWith(CARD_RECORD_PREFIX)) forgetCardBody(key);
+                // Also invalidate on direct writes/deletes outside the autosave path.
+                configStamps.get(targetDb)?.delete(key);
             };
             result = schedule({
                 get: key => store.get(key),
@@ -935,9 +1155,9 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
         }
     };
 
-    const dbGetFrom = async (targetDb, key) => (await readStoredValueSetFrom(targetDb, [key]))[0].value;
+    const dbGetFrom = async (targetDb, key, chatWindow) => (await readStoredValueSetFrom(targetDb, [key], { chatWindow }))[0].value;
 
-    const dbGet = async (key) => {
+    const dbGet = async (key, onPrivateRead, chatWindow) => {
         if (!mainDb || initPromise) await initDB();
         if (initialReads.has(key)) {
             const value = initialReads.get(key);
@@ -945,11 +1165,11 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
             return value;
         }
         const read = async () => {
-            try { return await dbGetFrom(mainDb, key); }
+            try { return await dbGetFrom(mainDb, key, chatWindow); }
             catch (error) {
                 if (!isDatabaseClosingError(error)) throw error;
                 await reopenAfterStorageError(error);
-                return dbGetFrom(mainDb, key);
+                return dbGetFrom(mainDb, key, chatWindow);
             }
         };
         if (!isPrivateCardKey(key)) return read();
@@ -962,7 +1182,10 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
             });
             pendingCardReads.set(key, pending);
         }
-        return cloneForStorage(await pending);
+        const snapshot = await pending;
+        const copy = cloneForStorage(snapshot);
+        if (onPrivateRead) onPrivateRead(snapshot, copy);
+        return copy;
     };
 
     const dbGetWithLegacy = async (key, oldKey, options = {}) => {
@@ -972,7 +1195,7 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
             return state.exists ? state.list : undefined;
         }
         const writeEpoch = storageWriteEpoch;
-        const value = await dbGet(key);
+        const value = await dbGet(key, undefined, options.chatWindow);
         if (value !== undefined || !legacyDb) return value;
         const legacyValue = await dbGetFrom(legacyDb, oldKey);
         if (legacyValue === undefined || options.migrate === false) return legacyValue;
@@ -1031,6 +1254,32 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
     const characterPreviews = new WeakMap();
     const characterPreviewUpgrades = new Map();
     let characterWriteQueue = Promise.resolve();
+    // Only editing sessions retain a comparison baseline. Never serve reads from it:
+    // exports and newly selected cards must still see lost records or external changes.
+    const CARD_BASELINE_BYTES = 4 * 1024 * 1024;
+    const cardBodyBaselines = new Map();
+    const exportOnlyCards = new WeakSet();
+    let cardBaselineBytes = 0;
+    const forgetCardBody = key => {
+        const old = cardBodyBaselines.get(key);
+        if (!old) return;
+        cardBaselineBytes -= old.bytes;
+        cardBodyBaselines.delete(key);
+    };
+    // These two fields live in the directory and are overlaid both on DB and file recovery.
+    const comparableCardBody = ({ favoriteAt, lastPlayedAt, ...body }) => body;
+    const rememberCardBody = (key, source, record, epoch) => {
+        if (storageWriteEpoch !== epoch || writesPaused || mirrorFailed) return;
+        forgetCardBody(key);
+        const bytes = estimateStorableBytes(record);
+        if (bytes > CARD_BASELINE_BYTES) return;
+        while (cardBodyBaselines.size >= 8 || cardBaselineBytes + bytes > CARD_BASELINE_BYTES)
+            forgetCardBody(cardBodyBaselines.keys().next().value);
+        // The budget's slots must not keep a switched-away card or its snapshot alive.
+        const bySource = new WeakMap([[source, comparableCardBody(record)]]);
+        cardBodyBaselines.set(key, { bySource, bytes, epoch });
+        cardBaselineBytes += bytes;
+    };
     const characterMetadata = ['uuid', 'name', 'importedName', 'storageFolder', 'createdAt', 'favoriteAt', 'lastPlayedAt'];
     const CHARACTER_PREVIEW_MAX_EDGE = 1280;
     const characterPreview = async card => {
@@ -1085,13 +1334,18 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
 
     const readCharacter = async (card, options = {}) => {
         if (!isCharacterStub(card)) return card;
-        const value = await dbGet(cardRecordKey(CARD_RECORD_PREFIX, card));
+        const key = cardRecordKey(CARD_RECORD_PREFIX, card);
+        const epoch = storageWriteEpoch;
+        const value = await dbGet(key, options.forSession ? (record, copy) => {
+            if (record && record.uuid === card.uuid && !isCharacterStub(record)) rememberCardBody(key, copy, record, epoch);
+        } : null);
         if (!value || value.uuid !== card.uuid || isCharacterStub(value))
             throw storageWriteError('StorageDataError', '角色卡内容缺失，已保留当前会话，请从备份恢复');
-        const imageSaved = value.avatar?.rphubCardImage === 1;
-        if (imageSaved) {
+        let imageSaved = value.avatar?.rphubCardImage === 1;
+        if (imageSaved && !options.omitCover) {
             const image = await dbGet(cardRecordKey(CARD_IMAGE_PREFIX, card));
             if (image?.uuid !== card.uuid || typeof image.avatar !== 'string') {
+                imageSaved = false;
                 // [2.9.221] IndexedDB 里的封面记录可能因为渲染进程崩溃时写入中断而丢掉，
                 // 但磁盘上的 封面数据.json 往往还在 —— 先回退读盘，别直接判缺。
                 const fromDisk = readCoverFromDisk(card);
@@ -1111,6 +1365,12 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
             if (Object.prototype.hasOwnProperty.call(card, key)) value[key] = card[key];
             else delete value[key];
         });
+        // Read-only projections for JSON and template export never carry image data.
+        if (options.omitCover) {
+            delete value.avatar;
+            exportOnlyCards.add(value);
+            return value;
+        }
         characterPreviews.set(value, { source: value.avatar || '', preview: card.avatar || '', imageSaved,
             edge: card.previewEdge || 256, revision: card.rphubCardRevision });
         return value;
@@ -1119,13 +1379,15 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
         if (!Array.isArray(list)) return Promise.reject(storageWriteError('StorageDataError', '角色卡集合必须是数组'));
         const options = { ...inputOptions, writeEpoch: inputOptions.writeEpoch ?? storageWriteEpoch };
         const sources = list.filter(Boolean).map(card => Vue.toRaw(card));
+        if (sources.some(card => exportOnlyCards.has(card)))
+            return Promise.reject(storageWriteError('StorageDataError', '导出用的角色卡未加载封面，不能用于覆盖原卡'));
         const payload = sources.map(card => unwrapForStorage(card));
         const task = async () => {
             assertStorageWriteAllowed(options, options.writeEpoch);
             if (!mainDb) await initDB();
             const previous = await dbGet('rp_hub_characters');
-            const baseline = JSON.stringify(previous);
             const previousCards = isCharacterDirectory(previous) ? previous.cards : [];
+            const previousById = new Map(previousCards.map(card => [card.uuid, card]));
             const previousKeys = isCharacterDirectory(previous)
                 ? previousCards.flatMap(card => [cardRecordKey(CARD_RECORD_PREFIX, card), cardRecordKey(CARD_IMAGE_PREFIX, card)])
                 : (await readStorageKeys(mainDb)).filter(isPrivateCardKey);
@@ -1137,11 +1399,17 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
             });
             window.RPLocalStore?.assignFolders(payload);
             const summaries = await Promise.all(payload.map(async (card, index) => {
-                if (isCharacterStub(card) && !previousCards.some(old => old.uuid === card.uuid))
-                    throw storageWriteError('StorageDataError', '角色卡目录已变化，请重新载入');
-                const saved = previousCards.find(old => old.uuid === card.uuid);
-                if (isCharacterStub(card) && saved?.previewEdge > (card.previewEdge || 0))
-                    return { ...cloneForStorage(card), avatar: saved.avatar, previewEdge: saved.previewEdge };
+                const saved = previousById.get(card.uuid);
+                if (isCharacterStub(card)) {
+                    if (!saved) throw storageWriteError('StorageDataError', '角色卡目录已变化，请重新载入');
+                    // Already detached at enqueue time. Do not copy every directory row twice.
+                    if (saved.previewEdge > (card.previewEdge || 0)) {
+                        card.avatar = saved.avatar;
+                        card.previewEdge = saved.previewEdge;
+                    }
+                    if (saved.rphubCardRevision) card.rphubCardRevision = saved.rphubCardRevision;
+                    return card;
+                }
                 const preview = characterPreviews.get(sources[index]);
                 if (preview) characterPreviews.set(card, preview);
                 const summary = await toCharacterStub(card);
@@ -1150,34 +1418,53 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
             }));
             const retainedKeys = new Set(summaries.flatMap(card =>
                 [cardRecordKey(CARD_RECORD_PREFIX, card), cardRecordKey(CARD_IMAGE_PREFIX, card)]));
-            const directory = { rphubCardLibrary: 1, cards: summaries };
+            const directory = isCharacterDirectory(previous) ? { ...previous, cards: summaries } : { rphubCardLibrary: 1, cards: summaries };
+            const directoryChanged = !sameStorableValue(previous, directory);
+            const bodies = payload.map(card => isCharacterStub(card) ? null : hasLargeCardImage(card)
+                ? { ...card, avatar: { rphubCardImage: 1 } } : card);
             const perform = () => runStorageWriteTransaction(mainDb, (store, transaction, abortWith) => {
                 const request = store.get('rp_hub_characters');
                 request.onsuccess = () => {
                     try {
                         assertStorageWriteAllowed(options, options.writeEpoch);
                         // A restore or another page must not be replaced by an older directory.
-                        if (JSON.stringify(request.result) !== baseline)
+                        if (!sameStorableValue(request.result, previous))
                             throw storageWriteError('StorageConflictError', '角色卡目录已更新，请重新载入');
+                        // A missing record must be repaired even when the UI still matches
+                        // the last successful write. Count keys without loading whole bodies.
+                        const putIfMissing = (key, value) => {
+                            const check = transaction.objectStore('store').count(key);
+                            check.onsuccess = () => {
+                                if (check.result) return;
+                                try {
+                                    assertStorageWriteAllowed(options, options.writeEpoch);
+                                    store.put(value, key);
+                                } catch (error) { abortWith(error); }
+                            };
+                        };
                         payload.forEach((card, index) => {
                             if (isCharacterStub(card)) return;
+                            const bodyKey = cardRecordKey(CARD_RECORD_PREFIX, summaries[index]);
+                            const imageKey = cardRecordKey(CARD_IMAGE_PREFIX, summaries[index]);
+                            const baseline = cardBodyBaselines.get(bodyKey);
+                            const snapshot = baseline?.bySource.get(sources[index]);
+                            const sameBody = snapshot && !options.force && !mirrorFailed && previousById.has(card.uuid)
+                                && baseline.epoch === options.writeEpoch
+                                && sameStorableValue(snapshot, comparableCardBody(bodies[index]));
                             if (hasLargeCardImage(card)) {
                                 const saved = characterPreviews.get(sources[index]);
-                                if (!saved?.imageSaved || saved.source !== card.avatar) {
-                                    store.put({ uuid: card.uuid, storageFolder: card.storageFolder, avatar: card.avatar },
-                                        cardRecordKey(CARD_IMAGE_PREFIX, summaries[index]));
-                                }
-                                store.put({ ...card, avatar: { rphubCardImage: 1 } }, cardRecordKey(CARD_RECORD_PREFIX, summaries[index]));
-                            } else {
-                                store.put(card, cardRecordKey(CARD_RECORD_PREFIX, summaries[index]));
-                                store.delete(cardRecordKey(CARD_IMAGE_PREFIX, summaries[index]));
-                            }
+                                const image = { uuid: card.uuid, storageFolder: card.storageFolder, avatar: card.avatar };
+                                if (!saved?.imageSaved || saved.source !== card.avatar || mirrorFailed
+                                    || previousById.get(card.uuid)?.storageFolder !== card.storageFolder) store.put(image, imageKey);
+                                else putIfMissing(imageKey, image);
+                            } else if (!sameBody) store.delete(imageKey);
+                            if (sameBody) putIfMissing(bodyKey, bodies[index]);
+                            else store.put(bodies[index], bodyKey);
                         });
                         previousKeys.forEach(key => {
                             if (!retainedKeys.has(key)) store.delete(key);
                         });
-                        if (baseline !== JSON.stringify(directory))
-                            store.put(directory, 'rp_hub_characters');
+                        if (directoryChanged) store.put(directory, 'rp_hub_characters');
                     } catch (error) { abortWith(error); }
                 };
             }, options);
@@ -1195,8 +1482,9 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
                 if (summaries[index]?.importedName && !source.importedName) {
                     source.importedName = summaries[index].importedName;
                 }
+                if (bodies[index]) rememberCardBody(cardRecordKey(CARD_RECORD_PREFIX, summaries[index]), source, bodies[index], options.writeEpoch);
                 if (!isCharacterStub(source)) characterPreviews.set(source, {
-                    source: source.avatar || '', preview: summaries[index].avatar,
+                    source: payload[index].avatar || '', preview: summaries[index].avatar,
                     imageSaved: hasLargeCardImage(payload[index]), edge: summaries[index].previewEdge,
                     revision: summaries[index].rphubCardRevision
                 });
@@ -1227,7 +1515,7 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
                         if (idx < 0 || Number(current.cards[idx].lastPlayedAt) === ts) return;
                         const nextCards = current.cards.slice();
                         nextCards[idx] = { ...nextCards[idx], lastPlayedAt: ts };
-                        store.put({ rphubCardLibrary: 1, cards: nextCards }, 'rp_hub_characters');
+                        store.put({ ...current, cards: nextCards }, 'rp_hub_characters');
                     } catch (error) { abortWith(error); }
                 };
             }, options);
@@ -1295,7 +1583,7 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
                 request.onsuccess = () => {
                     try {
                         assertStorageWriteAllowed(options, options.writeEpoch);
-                        if (JSON.stringify(request.result) !== JSON.stringify(directory))
+                        if (!sameStorableValue(request.result, directory))
                             throw storageWriteError('StorageConflictError', '角色卡目录已更新，封面预览未覆盖新内容');
                         store.put(next, 'rp_hub_characters');
                     } catch (error) { abortWith(error); }
@@ -1316,7 +1604,13 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
     };
     const expandStorageEntry = async entry => {
         if (entry.key === storageKey('characters') && isCharacterDirectory(entry.value)) {
-            return { key: entry.key, value: await Promise.all(entry.value.cards.map(readCharacter)) };
+            // Legacy callers require the entire array, but there is no need to hold
+            // a pending DB request and an extra mutable copy for every card at once.
+            const cards = entry.value.cards;
+            const value = [];
+            for (let i = 0; i < cards.length; i += 2)
+                value.push(...await Promise.all(cards.slice(i, i + 2).map(card => readCharacter(card))));
+            return { key: entry.key, value };
         }
         return entry;
     };
@@ -1367,6 +1661,8 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
     const immutableFingerprints = new WeakMap();
     const mutableNodeStamps = new WeakMap();
     const STRING_HASH_CACHE_LIMIT = 24576;
+    const STRING_HASH_CACHE_BYTES = 4 * 1048576;
+    let stringHashBytes = 0;
     const longStringHashes = new Map();
     const hashContentString = (s) => {
         const len = s.length;
@@ -1393,11 +1689,15 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
             h3 = (Math.imul(h3 + c, 0xc2b2ae35) ^ (h1 >>> 13)) | 0;
         }
         const fp = 's:' + (h1 >>> 0).toString(36) + ':' + (h2 >>> 0).toString(36) + ':' + (h3 >>> 0).toString(36) + ':' + len.toString(36);
-        if (len > 64) {
-            if (longStringHashes.size >= STRING_HASH_CACHE_LIMIT) {
-                longStringHashes.delete(longStringHashes.keys().next().value);
+        const weight = len * 2 + 160;
+        if (len > 64 && weight <= STRING_HASH_CACHE_BYTES / 4) {
+            while (longStringHashes.size >= STRING_HASH_CACHE_LIMIT || stringHashBytes + weight > STRING_HASH_CACHE_BYTES) {
+                const oldest = longStringHashes.keys().next().value;
+                stringHashBytes -= oldest.length * 2 + 160;
+                longStringHashes.delete(oldest);
             }
             longStringHashes.set(s, fp);
+            stringHashBytes += weight;
         }
         return fp;
     };
@@ -1510,7 +1810,72 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
         if (value !== null && typeof value === 'object') immutableFingerprints.set(value, fp);
         return fp;
     };
-    const readStoredValueSetFrom = (targetDb, keys, { verifyOnly = false, backupParts = false, rawHeader = false } = {}) => {
+    // 在目录所在的只读事务内续读。按需路径只读与 [start, end) 相交的块；
+    // 完整会话也从尾页开始，单次只挂一个正文请求，最后一次性公布已校验的数组。
+    const readChatParts = (store, key, dir, range, windowSize, done, fail) => {
+        if (dir.sizes !== undefined && (!Array.isArray(dir.sizes) || dir.sizes.length !== dir.parts
+            || !dir.sizes.every(n => Number.isSafeInteger(n) && n > 0)
+            || dir.sizes.reduce((n, size) => n + size, 0) !== dir.length))
+            throw storageWriteError('StorageDataError', '聊天存档分块索引损坏，已停止读取');
+        const version = dir.revision + ':' + (dir.seq || 0);
+        if (range?.expected != null && range.expected !== version)
+            throw storageWriteError('StorageConflictError', '聊天记录已更新，请重新读取');
+        const { start, end } = chatRangeBounds(dir.length, range);
+        const value = new Array(end - start);
+        const groups = range ? null : new Array(dir.parts);
+        let deferred = false;
+        let part = dir.parts, offset = dir.length;
+        const advance = () => {
+            while (part && offset > start) {
+                const index = --part;
+                const size = dir.sizes?.[index];
+                if (size && offset - size >= end) { offset -= size; continue; }
+                const request = store.get(chatPartKey(dir, index));
+                request.onsuccess = () => {
+                    try {
+                        const rows = request.result;
+                        checkChatPart(rows, size);
+                        const base = offset - rows.length;
+                        if (base < 0) throw storageWriteError('StorageDataError', '聊天存档条数不完整，已停止读取');
+                        for (let i = Math.max(start, base); i < Math.min(end, offset); i++) {
+                            const row = rows[i - base];
+                            // 保留全文、角色、图片和所有扩展。仅常规会话窗口可省略旧楼的大型面板；
+                            // 导出、分支、迁移、通用数据库读取始终拿完整原件。
+                            const blocks = row?.uiTemplateBlocks;
+                            if (windowSize && size && i < dir.length - windowSize && row?.role === 'assistant'
+                                && (blocks?.top?.length || blocks?.bottom?.length) && estimateStorableBytes(blocks) >= 32768) {
+                                const token = freezeChatRow({ top: blocks.top?.length ? [null] : [], bottom: blocks.bottom?.length ? [null] : [] });
+                                pendingChatPanels.set(token, { key, version, base, size, part: index, index: i, length: dir.length, row });
+                                row.uiTemplateBlocks = token;
+                                deferred = true;
+                            }
+                            value[i - start] = row;
+                        }
+                        if (groups) groups[index] = rows;
+                        offset = base;
+                        advance();
+                    } catch (error) { fail(error); }
+                };
+                return;
+            }
+            if (offset > start || (!dir.sizes && start === 0 && part))
+                throw storageWriteError('StorageDataError', '聊天存档条数不完整，已停止读取');
+            if (groups) {
+                chatVersions.set(value, dir);
+                if (!deferred) rememberChatBaseline(key, dir, groups, true);
+            }
+            done({ key, value, start, total: dir.length, version });
+        };
+        advance();
+    };
+    const chatRangeBounds = (length, range) => {
+        if (!range) return { start: 0, end: length };
+        const end = Math.min(length, range.before ?? length);
+        if (range.start === undefined) return { start: Math.max(0, end - range.limit), end };
+        const start = Math.min(end, range.start);
+        return { start, end: Math.min(end, start + range.limit) };
+    };
+    const readStoredValueSetFrom = (targetDb, keys, { verifyOnly = false, backupParts = false, rawHeader = false, chatRange, chatWindow } = {}) => {
         const names = [...keys];
         if (!names.length || names.some(key => typeof key !== 'string' || !key) || new Set(names).size !== names.length) {
             throw storageWriteError('StorageDataError', '读取键必须非空且不重复');
@@ -1528,7 +1893,8 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
                 transaction.oncomplete = () => failure ? finish(false, failure) : finish(true, records);
                 transaction.onabort = () => finish(false, failure || transaction.error || storageWriteError('AbortError', '读取事务已中止'));
                 transaction.onerror = event => {
-                    failure = event.target?.error || transaction.error || storageWriteError('UnknownError', '读取事务失败');
+                    // 主动中止后，其他待处理的分块请求会收到 AbortError；保留导致中止的首个错误。
+                    failure ||= event.target?.error || transaction.error || storageWriteError('UnknownError', '读取事务失败');
                     try { transaction.abort(); } catch (_) { finish(false, failure); }
                 };
                 const store = transaction.objectStore('store');
@@ -1569,6 +1935,15 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
                             }
                             return;
                         }
+                        if (chatChunked && !backupParts) {
+                            const fail = error => { failure = error; transaction.abort(); };
+                            try {
+                                readChatParts(store, key, directory, chatRange, chatWindow, record => {
+                                    records[index] = chatRange ? record : { key, value: record.value };
+                                }, fail);
+                            } catch (error) { fail(error); }
+                            return;
+                        }
                         const parts = new Array(directory.parts);
                         let remaining = directory.parts;
                         for (let part = 0; part < directory.parts; part++) {
@@ -1602,13 +1977,8 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
                                     transaction.abort();
                                     return;
                                 }
-                                if (chatChunked) {
-                                    chatVersions.set(value, directory);
-                                    rememberChatBaseline(directory, parts.map(items => unwrapForStorage(items)));
-                                } else {
-                                    memoryVersions.set(value, directory);
-                                    rememberMemoryBaseline(directory, parts);
-                                }
+                                memoryVersions.set(value, directory);
+                                rememberMemoryBaseline(directory, parts);
                                 records[index] = { key, value };
                             };
                         }
@@ -1620,6 +1990,98 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
                 else finish(false, error);
             }
         });
+    };
+    const readChatPage = async (scopeId, { before, start, limit = 20, expected } = {}) => {
+        if (![before, start, limit].every(n => n === undefined || (Number.isSafeInteger(n) && n >= 0)) || !limit)
+            throw storageWriteError('StorageDataError', '聊天读取范围无效');
+        if (!mainDb || initPromise) await initDB();
+        const key = scopedStorageKey('chat', scopeId);
+        const [record] = await readStoredValueSetFrom(mainDb, [key], { chatRange: { start, before, limit, expected } });
+        if (record.version) return record;
+        if (expected != null) throw storageWriteError('StorageConflictError', '聊天记录已更新，请重新读取');
+        const rows = record.value === undefined && legacyDb
+            ? await dbGetWithLegacy(key, legacyScopedStorageKey('chat', scopeId)) : record.value;
+        if (rows === undefined) return { key, value: undefined, total: 0, start: 0, version: null };
+        if (!Array.isArray(rows)) throw storageWriteError('StorageDataError', '聊天记录格式无效');
+        const bounds = chatRangeBounds(rows.length, { start, before, limit });
+        return { key, value: rows.slice(bounds.start, bounds.end), total: rows.length, start: bounds.start, version: null };
+    };
+    // 大面板单独按页恢复。只读回翻离开窗口后释放；真实编辑则先补齐保存意图中的
+    // 原件，再进入既有的完整事务。切卡/写错作用域/旧 revision 一律不拼接。
+    const bindChatDisplay = (scopeId, history) => {
+        const row = history.find(panelRef);
+        if (!row) return history;
+        const { key, version, length } = pendingChatPanels.get(panelRef(row));
+        if (key !== scopedStorageKey('chat', scopeId)) throw storageWriteError('StorageConflictError', '聊天作用域已改变');
+        const view = { key, version, snapshot: null };
+        for (const entry of history) {
+            const slot = pendingChatPanels.get(panelRef(entry));
+            if (slot) slot.view = view;
+        }
+        if (history.length === length && estimateStorableBytes(history) <= BASELINE_BYTES) {
+            view.snapshot = snapshotChatHistory(scopeId, history);
+            chatPanelWrites.delete(view.snapshot);
+        }
+        chatDisplayViews.set(history, view);
+        return history;
+    };
+    const chatViewUnchanged = (history, snapshot) => {
+        const view = chatDisplayViews.get(Vue.toRaw(history));
+        if (!view?.snapshot || mirrorFailed || !sameStorableValue(view.snapshot, snapshot)) return false;
+        // 外形相同的两个延迟面板也不是同一个引用。
+        return snapshot.every((row, i) => panelRef(row) === panelRef(view.snapshot[i]));
+    };
+    const verifyChatView = async (scopeId, history) => {
+        const view = chatDisplayViews.get(Vue.toRaw(history));
+        const key = scopedStorageKey('chat', scopeId);
+        const epoch = storageWriteEpoch;
+        const [{ value }] = await readStoredVerificationSet([key]);
+        if (!view || view.key !== key || epoch !== storageWriteEpoch || !isChatDirectory(value)
+            || view.version !== value.revision + ':' + (value.seq || 0))
+            throw storageWriteError('StorageConflictError', '聊天记录已变化，未覆盖新存档');
+    };
+    const resolveChatPanels = async (scopeId, history, window = null) => {
+        const raw = Vue.toRaw(history), pages = new Map();
+        if (window && !chatDisplayViews.has(raw)) {
+            const ref = panelRef(raw.find(panelRef));
+            if (!ref) return;
+            chatDisplayViews.set(raw, pendingChatPanels.get(ref).view);
+        }
+        if (window && chatDisplayViews.get(raw)?.key !== scopedStorageKey('chat', scopeId)) return;
+        for (let i = 0; i < raw.length; i++) {
+            const row = Vue.toRaw(raw[i]), token = panelRef(row);
+            if (!token) continue;
+            const slot = pendingChatPanels.get(token);
+            if (slot.key !== scopedStorageKey('chat', scopeId)) throw storageWriteError('StorageConflictError', '聊天作用域已改变');
+            if (window && (i < window.start || i >= window.end)) {
+                if (visibleChatPanels.has(row.uiTemplateBlocks)) {
+                    window.release(row);
+                    history[i].uiTemplateBlocks = token;
+                }
+                continue;
+            }
+            if (window && row.uiTemplateBlocks !== token) continue;
+            if (!pages.has(slot.base)) pages.set(slot.base, []);
+            pages.get(slot.base).push({ slot, token, row, i });
+        }
+        for (const [base, entries] of pages) {
+            const { size, version } = entries[0].slot;
+            if (window && !window.current()) return;
+            const page = await readChatPage(scopeId, { start: base, limit: size, expected: version });
+            if (window && !window.current()) return;
+            for (const { slot, token, row, i } of entries) {
+                const blocks = page.value[slot.index - base]?.uiTemplateBlocks;
+                if (!blocks || slot.version !== version) throw storageWriteError('StorageDataError', '聊天面板不完整，请重新读取');
+                if (window) {
+                    if (Vue.toRaw(history[i]) !== row || row.uiTemplateBlocks !== token) continue;
+                    visibleChatPanels.set(blocks, token);
+                    history[i].uiTemplateBlocks = freezeChatRow(blocks);
+                } else {
+                    row.uiTemplateBlocks = blocks;
+                }
+            }
+        }
+        return pages.size > 0;
     };
     // [rphub 2.9.051] 只读聊天目录。
     //   commitConversationState 需要的只有两样东西：现有条数、以及做 CAS 基线用的值。
@@ -1712,7 +2174,17 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
             }
             committed = true;
             if (!changes.length) return {status: 'unchanged', committed: false, writeEpoch};
-            const actual = await readStoredVerificationSet(changes.map(item => item.key));
+            const verifyKeys = changes.map(item => item.key);
+            // 同正文的联动事务只推进版本，仍须与其它变更一起回读目录、核对所有分块键。
+            const unchangedMemory = command.memoryPermit === memoryProtocolPermit && command.unchangedMemory;
+            if (unchangedMemory) verifyKeys.push(unchangedMemory.key);
+            const actual = await readStoredVerificationSet(verifyKeys);
+            if (unchangedMemory) {
+                const entry = actual.pop();
+                if (storageComparisonKey(entry.key, entry.value) !== storageComparisonKey(unchangedMemory.key, unchangedMemory.value)) {
+                    throw storageWriteError('StorageVerificationError', '事务已提交，但记忆正文已变化；请重新载入核对');
+                }
+            }
             if (actual.some((item, i) => storageComparisonKey(item.key, item.value) !==
                 (changes[i].fingerprint ?? storageComparisonKey(item.key, changes[i].value)))) {
                 throw storageWriteError('StorageVerificationError', '事务已提交，但回读内容已变化；请重新载入核对');
@@ -1769,6 +2241,7 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
         const frozenRaw = persistedRecord !== undefined
             ? (immutableFingerprints.has(persistedRecord) ? persistedRecord : sealImmutableFingerprintHolder(cloneForStorage(persistedRecord)))
             : frozenData;
+        const copyList = () => cloneForStorage(frozenData || []);
         let detachedList = null;
         const state = {};
         Object.defineProperties(state, {
@@ -1776,7 +2249,15 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
             revision: { value: metadata?.revision || null, enumerable: true },
             deleted: { value: metadata?.deleted === true, enumerable: true },
             exists: { value: data !== undefined, enumerable: true },
-            list: { get: () => (detachedList ||= cloneForStorage(frozenData || [])), enumerable: true },
+            list: { get: () => (detachedList ||= copyList()), enumerable: true },
+            // 运行时会再标准化一遍，用一次性副本，不在整场对话中多挂一份未标准化的来源树。
+            copyList: { value: copyList },
+            // 维护前后比较原始正文。旧存档缺少编号等字段时，界面会补齐，不能拿它与库内原文比。
+            sameStoredBody: { value: other => {
+                const captured = memoryStates.get(other);
+                return captured?.scopeId === scopeId && !!captured.metadata?.deleted === !!frozenMeta?.deleted
+                    && storageContentKey(captured.data) === storageContentKey(frozenData);
+            } },
             writeEpoch: { value: writeEpoch, enumerable: true }
         });
         Object.freeze(state);
@@ -1792,8 +2273,13 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
         if (typeof scopeId !== 'string' || !scopeId) throw storageWriteError('MemoryScopeError', '记忆作用域不存在');
         const writeEpoch = storageWriteEpoch;
         const dataKey = scopedStorageKey('classic_memories', scopeId), metaKey = memoryStateKey(scopeId);
-        const records = await readStoredValueSet([dataKey, metaKey]);
+        const records = await (options.deferChunks ? readStoredVerificationSet : readStoredValueSet)([dataKey, metaKey]);
         if (writeEpoch !== storageWriteEpoch) throw storageWriteError('StorageConflictError', '读取期间存储已切换维护代次');
+        if (options.deferChunks && isMemoryDirectory(records[0].value)) {
+            // verifyOnly 在同一事务核对目录和每个分块键；只签发提示，不签发可写的 memoryState。
+            validateMemoryRecords([], records[1].value);
+            return Object.freeze({ scopeId, deferred: true, length: records[0].value.length, writeEpoch });
+        }
         let state = makeMemoryState(scopeId, records[0].value, records[1].value, writeEpoch);
         if (state.exists || state.deleted || !legacyDb || options.migrate === false) return state;
         const legacy = await dbGetFrom(legacyDb, legacyScopedStorageKey('classic_memories', scopeId));
@@ -1803,6 +2289,20 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
         if (migrated.status === 'conflict') return readMemoryState(scopeId, { ...options, migrate: false });
         if (migrated.status !== 'committed') throw Object.assign(migrated.error || new Error('旧记忆迁移未完成'), { committed: migrated.committed });
         return migrated.state;
+    };
+    // 离开未编辑的视图时也要在事务中比较原始目录和版本，不能直接假报保存成功。
+    const verifyMemoryState = async (state, guard) => {
+        const captured = memoryStates.get(state);
+        if (!captured) throw storageWriteError('MemoryProtocolError', '缺少真实读取的记忆基线');
+        const { scopeId, rawData, metadata, writeEpoch } = captured;
+        if (metadata?.deleted) throw storageWriteError('MemoryDeletedError', '作用域已删除，不能由旧任务复活');
+        const result = await compareAndWriteStoredValues({
+            expected: [{ key: scopedStorageKey('classic_memories', scopeId), value: rawData },
+                { key: memoryStateKey(scopeId), value: metadata }],
+            changes: [], guard, writeEpoch
+        });
+        if (result.status === 'unchanged') result.state = state;
+        return result;
     };
     const commitMemoryState = async (state, nextList, options = {}) => {
         const captured = memoryStates.get(state);
@@ -1830,16 +2330,27 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
                 || extraChanges.some(item => item?.key === dataKey || item?.key === metaKey)) {
                 throw storageWriteError('MemoryProtocolError', '附加事务键不得写入记忆正文或版本键');
             }
-            const unchanged = !options.delete && extraChanges.length === 0 && storageContentKey(data) === storageContentKey(nextData);
-            const result = await compareAndWriteStoredValues({
-                expected: [{ key: dataKey, value: rawData }, { key: metaKey, value: metadata }, ...extraExpected],
-                changes: unchanged ? [] : [options.delete ? { key: dataKey, operation: 'delete' } : { key: dataKey, operation: 'set', value: nextData, plain: true },
-                    { key: metaKey, operation: 'set', value: nextMeta, plain: true }, ...extraChanges],
-                guard: options.guard, signal: options.signal, writeEpoch, memoryPermit: memoryProtocolPermit
-            });
+            const sameBody = !options.delete && storageContentKey(data) === storageContentKey(nextData);
+            // 聊天和记忆的联动事务仍推进版本、比较两侧基线；没变的正文不重写也不触发文件镜像。
+            const changes = [];
+            if (!sameBody) changes.push(options.delete ? { key: dataKey, operation: 'delete' }
+                : { key: dataKey, operation: 'set', value: nextData, plain: true });
+            if (!sameBody || extraChanges.length) changes.push({ key: metaKey, operation: 'set', value: nextMeta, plain: true }, ...extraChanges);
+            let result;
+            if (nextData && !sameBody && memoryDirectoryIndexed(rawData)) activeMemoryWrites.set(nextData, captured);
+            try {
+                result = await compareAndWriteStoredValues({
+                    expected: [{ key: dataKey, value: rawData }, { key: metaKey, value: metadata }, ...extraExpected],
+                    changes,
+                    unchangedMemory: sameBody && extraChanges.length ? { key: dataKey, value: rawData } : null,
+                    guard: options.guard, signal: options.signal, writeEpoch, memoryPermit: memoryProtocolPermit
+                });
+            } finally {
+                if (nextData) activeMemoryWrites.delete(nextData);
+            }
             if (result.status === 'committed') {
-                const committedRaw = options.delete ? undefined : result.records?.[0]?.value;
-                result.state = makeMemoryState(scopeId, nextData, nextMeta, writeEpoch, committedRaw);
+                const committedRaw = sameBody ? rawData : options.delete ? undefined : result.records?.[0]?.value;
+                result.state = makeMemoryState(scopeId, sameBody ? data : nextData, nextMeta, writeEpoch, committedRaw);
             }
             if (result.status === 'unchanged') result.state = state;
             return result;
@@ -1934,6 +2445,12 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
                 throw storageWriteError('StorageDataError', '分组提交基线键重复');
             }
             if (!Array.isArray(command.writes)) throw storageWriteError('StorageDataError', '分组提交必须提供写入列表');
+            // No implicit delta filtering for CAS, import or general batch callers.
+            let stamps;
+            if (command.configDelta === true && !expected.length && mainDb) {
+                if (!configStamps.has(mainDb)) configStamps.set(mainDb, new Map());
+                stamps = configStamps.get(mainDb);
+            }
             changes = command.writes.map(item => {
                 if (!item || typeof item.key !== 'string' || !item.key) throw storageWriteError('StorageDataError', '分组提交键无效');
                 if (isProtectedMemoryKey(item.key)) throw storageWriteError('MemoryProtocolError', '记忆键必须经过版本协议提交');
@@ -1941,14 +2458,25 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
                 if (!['set', 'delete'].includes(operation)) throw storageWriteError('StorageDataError', '分组提交操作无效');
                 if (operation === 'delete') return { key: item.key, operation, fingerprint: storageContentKey(undefined) };
                 if (!isPlainStorable(item.value)) storageContentKey(item.value);
+                let stamp;
+                if (stamps && configKeys.has(item.key)) {
+                    // Compare before cloneForStorage. Dates and other custom encodings
+                    // still go through the original normalisation and validation path.
+                    try { stamp = storageContentKey(Vue.toRaw(item.value)); }
+                    catch (error) { if (error?.name !== 'StorageDataError') throw error; }
+                    const prior = stamps.get(item.key);
+                    if (stamp !== undefined && prior?.epoch === writeEpoch && prior.stamp === stamp)
+                        return { key: item.key, unchanged: true };
+                }
                 const value = cloneForStorage(item.value);
                 if (item.key === 'rp_hub_characters' && Array.isArray(value)) window.RPLocalStore?.assignFolders(value);
                 if (value === undefined) throw storageWriteError('StorageDataError', '删除键须显式使用delete');
-                return { key: item.key, operation, value, fingerprint: isChunkedBodyKey(item.key) ? null : sealImmutableFingerprint(value) };
+                return { key: item.key, operation, value, stamp, fingerprint: isChunkedBodyKey(item.key) ? null : sealImmutableFingerprint(value) };
             });
             if (new Set(changes.map(item => item.key)).size !== changes.length) {
                 throw storageWriteError('StorageDataError', '分组提交键重复');
             }
+            if (stamps) changes = changes.filter(change => !change.unchanged);
             if (!changes.length) return { status: 'unchanged', committed: false, writeEpoch, records: [] };
             if (!mainDb) await initDB();
             const perform = () => runStorageWriteTransaction(mainDb, (store, transaction, abortWith) => {
@@ -1956,6 +2484,12 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
                     for (const change of changes) {
                         if (change.operation === 'delete') store.delete(change.key);
                         else store.put(change.value, change.key);
+                        // A later writer can invalidate this token while the mirror
+                        // and readback are in flight; it must win even on a retry.
+                        if (change.stamp !== undefined) {
+                            change.pending = {};
+                            stamps.set(change.key, change.pending);
+                        }
                     }
                 };
                 if (!expected.length) { applyChanges(); return; }
@@ -1990,6 +2524,12 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
             if (actual.some((item, index) => storageComparisonKey(item.key, item.value) !==
                 (changes[index].fingerprint ?? storageComparisonKey(item.key, changes[index].value)))) {
                 throw storageWriteError('StorageVerificationError', '事务已提交，但回读内容已变化；请重新载入核对');
+            }
+            if (stamps && writeEpoch === storageWriteEpoch && configStamps.get(mainDb) === stamps) {
+                for (const change of changes) {
+                    if (change.pending && stamps.get(change.key) === change.pending)
+                        stamps.set(change.key, { epoch: writeEpoch, stamp: change.stamp });
+                }
             }
             return { status: 'committed', committed: true, writeEpoch, records: actual };
         } catch (error) {
@@ -2168,6 +2708,7 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
     window.RPHubStorage = Object.freeze({
         importBranchBatch,
         readMemoryState,
+        verifyMemoryState,
         commitMemoryState,
         deleteMemoryScope,
         prepareRestoredMemoryEntries,
@@ -2178,6 +2719,13 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
         storageContentKey,
         readStoredValueSet,
         readChatBaseline,
+        readChatPage,
+        snapshotChatHistory,
+        bindChatDisplay,
+        chatViewUnchanged,
+        verifyChatView,
+        resolveChatPanels,
+        isPendingChatPanel: blocks => pendingChatPanels.has(Vue.toRaw(blocks)),
         compactDatabase,
         compareAndWriteStoredValues,
         putStoredRecord,

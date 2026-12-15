@@ -801,18 +801,18 @@
                     </div>
 
                     <template v-if="currentCharacter && chatHistory.length > 0">
-                    <template v-for="({ msg, index, hasUserBefore, hasSelfAfter }, displayIndex) in displayedChatMessages" :key="msg.id || ('idx-' + index)">
+                    <template v-for="({ msg, index, hasUserBefore, hasSelfAfter, skipReveal, shouldAnimate }, displayIndex) in displayedChatMessages" :key="msg.id || ('idx-' + index)">
                     <div ref="messageElements"
                         :data-role="msg.role"
                         :data-chat-index="index"
                         v-show="!(msg.role === 'assistant' && index === chatHistory.length - 1 && isThinking && !(msg.reasoning || messageCot(msg).cot || messageCot(msg).main || (msg.toolCalls && msg.toolCalls.length)))"
-                        :class="['flex w-full scroll-reveal-container', settings.immersiveMode ? 'immersive-message-row' : 'standard-message-row', msg.isSelf ? 'justify-end' : 'justify-start', msg.skipReveal ? 'reveal-active' : (settings.immersiveMode ? 'scroll-reveal-center' : (msg.isSelf ? 'scroll-reveal-right' : 'scroll-reveal-left'))]"
+                        :class="['flex w-full scroll-reveal-container', settings.immersiveMode ? 'immersive-message-row' : 'standard-message-row', msg.isSelf ? 'justify-end' : 'justify-start', skipReveal ? 'reveal-active' : (settings.immersiveMode ? 'scroll-reveal-center' : (msg.isSelf ? 'scroll-reveal-right' : 'scroll-reveal-left'))]"
                         :style="{ transitionDelay: (displayIndex % 5) * 50 + 'ms' }">
                         <div
                             :class="['flex centered-message-shell max-w-[99%]', settings.immersiveMode ? 'immersive-message-shell' : 'standard-message-shell', messageUsesWideLayout(msg) || msg.isEditing_Message ? 'w-full' : '', msg.isSelf ? 'flex-row-reverse' : 'flex-row']">
                             <!-- Avatar -->
                             <div v-show="!settings.immersiveMode"
-                                :class="['flex-shrink-0 select-none', msg.shouldAnimate && msg.role !== 'system' ? 'animate-message-fade-in' : '']">
+                                :class="['flex-shrink-0 select-none', shouldAnimate && msg.role !== 'system' ? 'animate-message-fade-in' : '']">
                                 <div v-if="msg.role === 'user'"
                                     :class="['msg-avatar w-9 h-9 rounded-full overflow-hidden', msg.isSelf ? 'ml-2' : 'mr-2']">
                                     <img v-if="msg.avatar || (msg.isSelf && user.avatar)"
@@ -832,7 +832,7 @@
                                 :class="['flex flex-col min-w-0', settings.immersiveMode ? 'immersive-message-column' : '', messageUsesWideLayout(msg) || msg.isEditing_Message ? 'flex-1 w-full' : '', msg.isSelf ? 'items-end' : 'items-start']">
                                 <!-- Name (Outside Bubble) -->
                                 <div v-show="!settings.immersiveMode"
-                                    :class="['msg-name-tag truncate max-w-[210px] md:max-w-[250px]', msg.isSelf ? 'ml-auto mr-1' : 'mr-auto ml-1', msg.shouldAnimate && msg.role !== 'system' ? 'animate-message-fade-in' : '']">
+                                    :class="['msg-name-tag truncate max-w-[210px] md:max-w-[250px]', msg.isSelf ? 'ml-auto mr-1' : 'mr-auto ml-1', shouldAnimate && msg.role !== 'system' ? 'animate-message-fade-in' : '']">
                                     {{ msg.name || (msg.role === 'user' ? user.name : (currentCharacter.name || 'Unknown')) }}
                                 </div>
                                 <!-- Message Bubble -->
@@ -840,7 +840,7 @@
                                     :class="{'w-full': messageUsesWideLayout(msg) || msg.isEditing_Message, 'message-edit-group': msg.isEditing_Message}">
                                     <div @click="handleGeneratedImageReroll($event, index)"
                                         :class="['msg-bubble-glass p-0 text-sm md:text-base leading-relaxed overflow-hidden',
-                                        msg.shouldAnimate && !(msg.role === 'assistant' && msg.reasoning) ? (msg.role === 'system' ? 'animate-bubble-swap' : 'animate-message-in') : '',
+                                        shouldAnimate && !(msg.role === 'assistant' && msg.reasoning) ? (msg.role === 'system' ? 'animate-bubble-swap' : 'animate-message-in') : '',
                                         messageUsesWideLayout(msg) || msg.isEditing_Message ? 'w-full' : '',
                                         msg.isSelf ? 'msg-bubble--self' : msg.role === 'system' ? 'msg-bubble--system' : '']">
 
@@ -3178,7 +3178,7 @@
                         </div>
                         <div class="sortable-item-actions">
                             <label class="relative inline-flex items-center cursor-pointer">
-                                <input type="checkbox" v-model="script.enabled" @change="saveData()" class="settings-toggle-input sr-only" :true-value="true"
+                                <input type="checkbox" v-model="script.enabled" @change="saveConfigAndCardsNow()" class="settings-toggle-input sr-only" :true-value="true"
                                     :false-value="false">
                                 <div class="settings-toggle"></div>
                             </label>
@@ -3739,7 +3739,7 @@
                                             <label for="worldinfo-scan-depth" class="font-semibold text-gray-700">扫描深度</label>
                                             <span class="text-xs font-mono font-bold text-gray-600 bg-gray-50 border border-gray-200 rounded-lg px-2.5 py-1 whitespace-nowrap">{{ worldInfoSettings.scanDepth }}</span>
                                         </div>
-                                        <input id="worldinfo-scan-depth" @change="saveData()" type="range" v-model.number="worldInfoSettings.scanDepth" min="0" max="20" step="1"
+                                        <input id="worldinfo-scan-depth" @change="saveConfigNow()" type="range" v-model.number="worldInfoSettings.scanDepth" min="0" max="20" step="1"
                                             class="compact-range w-full h-1.5 bg-primary-100 rounded-lg appearance-none cursor-pointer accent-primary-500">
                                     </div>
                                     <!-- Max Scan Depth -->
@@ -3748,7 +3748,7 @@
                                             <label for="worldinfo-max-depth" class="font-semibold text-gray-700">最大扫描深度</label>
                                             <span class="text-xs font-mono font-bold text-gray-600 bg-gray-50 border border-gray-200 rounded-lg px-2.5 py-1 whitespace-nowrap">{{ worldInfoSettings.maxDepth }}</span>
                                         </div>
-                                        <input id="worldinfo-max-depth" @change="saveData()" type="range" v-model.number="worldInfoSettings.maxDepth" min="0" max="50" step="1"
+                                        <input id="worldinfo-max-depth" @change="saveConfigNow()" type="range" v-model.number="worldInfoSettings.maxDepth" min="0" max="50" step="1"
                                             class="compact-range w-full h-1.5 bg-primary-100 rounded-lg appearance-none cursor-pointer accent-primary-500">
                                     </div>
                                 </div>
