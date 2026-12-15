@@ -31075,8 +31075,8 @@ return function render(_ctx, _cache) {
                           : _createCommentVNode("v-if", true)
                       ]))
                     : _createCommentVNode("v-if", true),
-                (!external && state.storageWarning && state.phase !== 'failed')
-                  ? (_openBlock(), _createElementBlock("div", _hoisted_21, _toDisplayString(state.storageWarning), 1 /* TEXT */))
+                (external ? task.storageWarning && task.locked && percent < 100 : state.storageWarning && !['failed','cancelled','success'].includes(state.phase))
+                  ? (_openBlock(), _createElementBlock("div", _hoisted_21, _toDisplayString(external ? task.storageWarning : state.storageWarning), 1 /* TEXT */))
                   : _createCommentVNode("v-if", true),
                 (external ? task.error : state.error)
                   ? (_openBlock(), _createElementBlock("p", _hoisted_22, _toDisplayString(external ? task.error : state.error), 1 /* TEXT */))

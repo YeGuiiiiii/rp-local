@@ -34,13 +34,16 @@ const openStagingDbs = new Set();
 export function formatStorageError(error) {
     const name = String(error?.name || '');
     const raw = String(error?.message || error || '').trim();
-    if (name === 'QuotaExceededError'
-        || /quota|space|disk full|ENOSPC/i.test(raw)) {
-        return '手机可用存储空间不足，无法写入导入暂存数据。请先清理手机空间（建议至少保留 2 GB 以上，或备份体积 3 倍以上的空间），彻底关闭并重开软件后再试；原数据未改动。';
+    if (/^无法打开导入暂存数据库|存储诊断：/.test(raw)) return raw;
+    if (/disk.?full|ENOSPC|SQLITE_FULL|no space left|磁盘已满/i.test(raw)) {
+        return '磁盘已满，无法写入导入暂存数据。请释放空间后重试，原数据未改动。';
+    }
+    if (name === 'QuotaExceededError' || /quota|配额不足/i.test(raw)) {
+        return '浏览器存储配额不足，无法写入导入暂存数据。请检查可用空间或分批导入，原数据未改动。';
     }
     if (/internal error opening backing store|backing store|leveldb|ioerror|sqlite/i.test(raw)
         || (name === 'UnknownError' && /indexeddb|database|backing|store/i.test(raw))) {
-        return `手机可用存储空间不足或浏览器数据库底层无法打开。请先清理手机空间（建议至少保留 2 GB 以上），彻底关闭并重开软件后再试；原数据未改动。（底层原因：${raw}）`;
+        return `无法打开导入暂存数据库。请关闭并重开软件后重试，若仍失败请检查可用空间。原数据未改动。（底层原因：${raw}）`;
     }
     return raw || '数据库操作失败，原数据未改动';
 }

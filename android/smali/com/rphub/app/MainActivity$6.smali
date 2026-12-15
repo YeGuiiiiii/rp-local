@@ -594,16 +594,36 @@
 
     invoke-direct {p2, v0, p1}, Ljava/io/File;-><init>(Ljava/io/File;Ljava/lang/String;)V
 
+    # A repeated name must not truncate the previous backup or hand it to abort cleanup.
+    invoke-virtual {p2}, Ljava/io/File;->createNewFile()Z
+    move-result v0
+    if-nez v0, :backup_reserved
+    new-instance v0, Ljava/io/IOException;
+    const-string p1, "备份文件已存在，请更换文件名或稍后再试"
+    invoke-direct {v0, p1}, Ljava/io/IOException;-><init>(Ljava/lang/String;)V
+    throw v0
+
+    :backup_reserved
     .line 814
     new-instance p1, Lcom/rphub/app/MainActivity$BackupWriteSession;
 
+    :try_open_reserved
     new-instance v0, Ljava/io/FileOutputStream;
 
     invoke-direct {v0, p2}, Ljava/io/FileOutputStream;-><init>(Ljava/io/File;)V
+    :end_open_reserved
+    .catch Ljava/io/IOException; {:try_open_reserved .. :end_open_reserved} :open_reserved_failed
+    .catch Ljava/lang/SecurityException; {:try_open_reserved .. :end_open_reserved} :open_reserved_failed
 
     invoke-direct {p1, v0, p2, v1}, Lcom/rphub/app/MainActivity$BackupWriteSession;-><init>(Ljava/io/OutputStream;Ljava/io/File;Landroid/net/Uri;)V
 
     return-object p1
+
+    :open_reserved_failed
+    move-exception p1
+    # Only a file successfully reserved above can reach this handler.
+    invoke-virtual {p2}, Ljava/io/File;->delete()Z
+    throw p1
 .end method
 
 .method private openDownloadsWriteTarget(Ljava/lang/String;Ljava/lang/String;)Lcom/rphub/app/MainActivity$BackupWriteSession;

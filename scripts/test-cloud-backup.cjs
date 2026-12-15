@@ -72,6 +72,7 @@ fs.mkdirSync(evidence, { recursive: true });
             window.__restoreJob = __qa.startCloudRestore();
         }, JSON.parse(blobs.get(characters[0].hash)));
         await page.waitForFunction(() => !__qa.cloudBackup.busy);
+        assert.equal(await page.evaluate(() => RPStorageOperations.current()), null, '校验失败后可以重试');
         assert.equal(await page.evaluate(async () => (await RPHubStorage.getScopedStoredValue('chat', 'cloud-a'))[0].content), '原聊天',
             '后续下载失败不得提前覆盖前面的聊天');
         assert.equal(await page.evaluate(async () => (await RPHubStorage.readMemoryState('cloud-a')).list[0].summary), '原记忆');
@@ -89,6 +90,7 @@ fs.mkdirSync(evidence, { recursive: true });
         });
         for (let i = 0; i < 100 && !downloading; i++) await page.waitForTimeout(50);
         assert.ok(downloading, JSON.stringify(await page.evaluate(() => ({ task: __qa.backupTask, cloud: __qa.cloudBackup }))));
+        assert.equal(await page.evaluate(() => RPStorageOperations.current()?.kind), 'recovery');
         await page.evaluate(() => { __qa.toasts = []; });
         await page.locator('.transfer-mascot').evaluate(image => image.decode());
         await page.waitForTimeout(250);
@@ -101,6 +103,7 @@ fs.mkdirSync(evidence, { recursive: true });
         assert.match(await page.evaluate(() => __qa.backupTask.message), /记忆将重置/);
         await page.locator('.transfer-actions button:visible').filter({hasText:'取消'}).click();
         await page.waitForFunction(()=>!__qa.cloudBackup.busy && __qa.showConfirmModal);
+        assert.equal(await page.evaluate(() => RPStorageOperations.current()), null, '取消后可以另存快照');
         assert.equal(await page.evaluate(async () => (await RPHubStorage.readMemoryState('cloud-a')).list[0].summary),'原记忆');
         assert.equal(await page.evaluate(async () => (await RPHubStorage.getScopedStoredValue('chat','cloud-a'))[0].content),'原聊天');
         await page.evaluate(() => {
@@ -157,6 +160,11 @@ fs.mkdirSync(evidence, { recursive: true });
             await __qa.startCloudRestore();
         });
         assert.equal(await page.getByRole('button', { name: '重新打开并恢复', exact: true }).count(), 1, '恢复异常时必须提供重开入口并保持保护');
+        assert.deepEqual(await page.evaluate(async () => {
+            await __qa.startCloudBackup();
+            await __qa.scanDataHealth();
+            return [RPStorageOperations.current()?.kind, __qa.backupTask.recovery, __qa.backupTask.locked];
+        }), ['recovery', true, true], '等待恢复时拒绝其他任务，保留原有恢复提示');
         await page.evaluate(() => __qa.shellGoBack());
         assert.equal(await page.evaluate(() => document.getElementById('app').inert), true);
         const recoveryReload = page.waitForEvent('load');

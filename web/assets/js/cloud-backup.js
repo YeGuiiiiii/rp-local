@@ -348,17 +348,19 @@
             cloudBackup.progress = { ...progress, percent: Math.min(100, Math.max(0, progress.percent)) };
             transfer?.progress(cloudBackup.progress);
         };
-        const run = async (task) => {
+        const run = async (operation, task) => {
             if (cloudBackup.busy) return;
             cloudBackup.busy = true;
+            let token, started = false;
             try {
-                transfer?.start(cloudBackup.mode === 'upload' ? '上传云端备份' : '恢复云端备份');
+                token = transfer?.start(operation === 'export' ? '上传云端备份' : '恢复云端备份', operation);
+                started = true;
                 if (!globalThis.crypto?.subtle) throw new Error('当前网页环境不支持云端备份，请用 https 地址打开');
                 await task();
-                transfer?.finish();
+                transfer?.finish(token);
             } catch (error) {
                 toast(error?.message || '操作失败', 'error', 5000);
-                transfer?.fail(error);
+                if (started) transfer?.fail(error, token);
             } finally {
                 cloudBackup.busy = false;
                 cloudBackup.progress = null;
@@ -372,7 +374,7 @@
             if (!cloudBackup.busy) cloudBackup.mode = '';
         };
 
-        const startCloudBackup = () => run(async () => {
+        const startCloudBackup = () => run('export', async () => {
             setProgress({ label: '正在保存当前数据', percent: 0, detail: '' });
             const saved = await saveAll();
             if (saved?.ok === false) throw saved.error || new Error('保存当前数据失败，请先重试保存');
@@ -386,7 +388,7 @@
         });
 
         // Reads the backup and merges it at once; the dialog states the rules, the closing message the counts.
-        const startCloudRestore = () => run(async () => {
+        const startCloudRestore = () => run('recovery', async () => {
             const saved = await saveAll();
             if (saved?.ok === false) throw saved.error || new Error('保存当前数据失败');
             setProgress({ label: '正在读取备份', percent: 0, detail: '' });

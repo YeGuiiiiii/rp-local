@@ -335,7 +335,7 @@ async function testImportStorageDiagnosticsAndRecovery(browser) {
                 Object.defineProperty(navigator, 'storage', {
                     configurable: true,
                     value: {
-                        estimate: async () => ({ quota: 200 * 1048576, usage: 150 * 1048576 }),
+                        estimate: async () => ({ quota: 200 * 1048576, usage: 195 * 1048576 }),
                         persist: async () => true,
                         persisted: async () => true,
                     }
@@ -407,9 +407,9 @@ async function testImportStorageDiagnosticsAndRecovery(browser) {
             warning: qa.streamImportPanel.state.storageWarning,
         }));
         assert.equal(result.phase, 'failed');
-        assert.ok(result.error.includes('手机可用存储空间不足或浏览器数据库底层无法打开'), 'Raw worker backing store error must be translated to friendly Chinese');
-        assert.ok(result.error.includes('2 GB'), 'Translated message should advise freeing storage');
-        assert.ok(result.warning.includes('当前浏览器可用存储空间约'), 'Low storage estimate must produce warning banner');
+        assert.match(result.error, /无法打开导入暂存数据库.*重试.*原数据未改动.*backing store/i);
+        assert.doesNotMatch(result.error, /手机可用存储空间不足|磁盘已满|2 GB/, 'A failed database open does not prove a full disk');
+        assert.match(result.warning, /浏览器存储配额余量约 5 MB.*分批处理/, 'Low browser quota must produce an actionable warning');
 
         const clientFormat = await page.evaluate(async () => {
             let caught = '';
@@ -417,7 +417,7 @@ async function testImportStorageDiagnosticsAndRecovery(browser) {
             catch (err) { caught = err.message; }
             return caught;
         });
-        assert.ok(clientFormat.includes('手机可用存储空间不足或浏览器数据库底层无法打开'));
+        assert.match(clientFormat, /无法打开导入暂存数据库.*重试.*backing store/i);
 
         const recoverOk = await page.evaluate(async () => {
             const origDbs = indexedDB.databases;

@@ -1321,9 +1321,10 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
         return entry;
     };
     // Each entry gets its own read transaction: awaiting a card read cannot expire a cursor.
-    async function* iterateStoredEntries(targetDb, expand = true, includeKey = () => true, { backupParts = false } = {}) {
+    async function* iterateStoredEntries(targetDb, expand = true, includeKey = () => true, { backupParts = false, onRead = () => {} } = {}) {
         for (const key of await readStorageKeys(targetDb)) {
             if (isPrivateCardKey(key) || isPrivateChunkKey(key) || key === LOCAL_MIRROR_KEY || !includeKey(key)) continue;
+            onRead({ key, part: null });
             if (backupParts && !expand && (isChatKey(key) || isMemoryBodyKey(key))) {
                 const head=(await readStoredValueSetFrom(targetDb,[key],{verifyOnly:true}))[0];
                 const dir=head.value, chat=isChatKey(key);
@@ -1333,6 +1334,7 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
                 const readParts=async function*(){
                     let count=0;
                     for(let i=0;i<dir.parts;i++){
+                        onRead({key,part:i,parts:dir.parts});
                         const k=(chat?chatPartKey:memoryPartKey)(dir,i);
                         const [meta,part]=await readStoredValueSetFrom(targetDb,[key,k],{rawHeader:true});
                         if(storageContentKey(meta.value)!==stamp)throw Error('备份中存档发生变化，请暂停对话后重试');

@@ -372,14 +372,43 @@ const app = createApp({
         const chatReturnScope = ref(null);
         const chatSettingsViews = ['settings', 'settings-detail', 'memory', 'cache', 'backup', 'usage', 'patchlist'];
         const streamImportPanel = ref(null);
-        const backupTask = reactive({ active: false, locked: false, title: '', message: '', percent: 0, detail: '', error: '', confirm: null, recovery: false });
+        const backupTask = reactive({ active: false, locked: false, title: '', message: '', percent: 0, detail: '', error: '', confirm: null, recovery: false, storageWarning: '' });
         const backupProfiles = window.RPStreamImport.profiles;
         const backupProfile = ref(window.RPStreamImport.profile(localStorage.getItem('rp-backup-profile')).id);
         const backupSource = ref('all'), backupMenu = ref(''), backupListError = ref('');
         watch(backupProfile, id => localStorage.setItem('rp-backup-profile', window.RPStreamImport.profile(id).id));
         const beginBackupTask = title => Object.assign(backupTask, {
-            active: true, locked: true, title, message: '正在准备…', percent: 0, detail: '', error: '', confirm: null, recovery: false
+            active: true, locked: true, title, message: '正在准备…', percent: 0, detail: '', error: '', confirm: null, recovery: false, storageWarning: ''
         });
+        const storageOperations = window.RPStorageOperations;
+        const acquireStorageOperation = (kind, quiet = false) => {
+            const token = storageOperations?.tryAcquire(kind) || (!storageOperations ? { kind } : null);
+            if (!token && !quiet) showToast(storageOperations.busyMessage(), 'info', 4000);
+            return token;
+        };
+        const releaseStorageOperation = token => storageOperations?.release(token);
+        const describeStorageFailure = async (error, context) => {
+            if (!storageOperations) return error?.message || String(error);
+            const snapshot = context.snapshot || await storageOperations.readSpace();
+            storageOperations.recordFailure(error, { ...context, snapshot });
+            return error?.name === 'BackupReadinessError' || storageOperations.classifyError(error) === 'unknown'
+                ? error?.message || String(error) : storageOperations.formatError(error, context);
+        };
+        // Reuse a completed analysis when available; never deep-scan data just to permit a rescue export.
+        const inspectOperationSpace = async (operation, target, bytes) => {
+            if (!storageOperations) return null;
+            const snapshot = await storageOperations.readSpace();
+            if (target === 'folder') {
+                try {
+                    if (window.AndroidBridge?.getBackupFolder?.() === '') target = 'appBackups';
+                } catch (_) { /* An unknown document provider is not a local volume. */ }
+            }
+            const assessment = storageOperations.assessSpace({ operation, target, snapshot,
+                ...(['export', 'backup'].includes(operation) ? { outputBytes: bytes } : { inputBytes: bytes }) });
+            if (backupTask.active && ['export', 'import'].includes(operation)) backupTask.storageWarning = assessment.message;
+            else if (assessment.status === 'low') showToast(assessment.message, 'warning', 6500);
+            return snapshot;
+        };
         const confirmBackupTask = (title, message) => new Promise(resolve => {
             Object.assign(backupTask, { title, message, confirm: answer => { backupTask.confirm = null; resolve(answer); } });
         });
@@ -5253,13 +5282,29 @@ const app = createApp({
             decode: value => restoreRphubBinaryDeep(value),
             toast: (...args) => showToast(...args),
             transfer: {
-                start: beginBackupTask,
+                start: (title, kind) => {
+                    const token = acquireStorageOperation(kind, true);
+                    if (!token) throw new Error(storageOperations?.busyMessage() || '另一项数据操作正在进行');
+                    beginBackupTask(title);
+                    return token;
+                },
                 confirmRestore: message => confirmBackupTask('确认云恢复影响', message),
                 offerSnapshot: () => confirmAction('云恢复已取消。现在导出本机快照吗？包含聊天、记忆、界面变量和本地状态，不含已知接口密钥。导出后需重新发起恢复。', () => exportAllData(true, true)),
                 progress: value => Object.assign(backupTask, { percent: value.percent, message: value.label, detail: value.detail }),
-                finish: () => { backupTask.active = false; },
-                fail: error => Object.assign(backupTask, { locked: !!error.recoveryRequired, recovery: !!error.recoveryRequired,
-                    error: error.message || String(error), message: error.recoveryRequired ? '请重新打开软件完成恢复' : '操作未完成，请重试' })
+                finish: token => {
+                    backupTask.active = false;
+                    releaseStorageOperation(token);
+                },
+                fail: (error, token) => {
+                    Object.assign(backupTask, { locked: !!error.recoveryRequired, recovery: !!error.recoveryRequired,
+                        error: error.message || String(error), message: error.recoveryRequired ? '请重新打开软件完成恢复' : '操作未完成，请重试' });
+                    if (storageOperations) {
+                        storageOperations.readSpace().then(snapshot => storageOperations.recordFailure(error, {
+                            operation: token.kind, stage: 'cloud-operation', kind: 'bridge', snapshot
+                        })).catch(() => {});
+                    }
+                    if (!error.recoveryRequired) releaseStorageOperation(token);
+                }
             }
         });
         // Export Modal State
@@ -5589,11 +5634,16 @@ const app = createApp({
         };
 
         // Keep the character directory in its compact form. The writer reads each full card only as it writes it.
-        async function* iterateBackupEntries(sources, local, scope) {
+        async function* iterateBackupEntries(sources, local, scope, context) {
             const seen = new Set();
+            const onRead = ({ key, part }) => {
+                context.stage = 'read-source';
+                context.kind = storageRecordKind(key);
+                context.part = part;
+            };
             for (const db of sources) {
                 for await (const entry of window.RPHubStorage.iterateStoredEntries(db, false,
-                    key => !seen.has(getStorageLogicalKey(key)) && shouldIncludeBackupEntry({ key }, scope), { backupParts: true })) {
+                    key => !seen.has(getStorageLogicalKey(key)) && shouldIncludeBackupEntry({ key }, scope), { backupParts: true, onRead })) {
                     const logical = getStorageLogicalKey(entry.key);
                     if (seen.has(logical)) continue;
                     seen.add(logical);
@@ -5602,6 +5652,8 @@ const app = createApp({
                     if (shouldIncludeBackupEntry(item, scope)) yield item;
                 }
             }
+            // The first settings save may itself have failed. The writer substitutes the in-memory snapshot.
+            if (!seen.has('settings')) yield { key: 'rp_hub_settings', value: null };
             yield* local;
         }
 
@@ -5655,6 +5707,7 @@ const app = createApp({
             if (!cfg.enabled) return;
             if (cfg.triggerMode !== 'remind') return;
             if (isAutoBackingUp.value || isRestoringAutoBackup.value) return;
+            if (storageOperations?.current()) return;
             if (showConfirmModal.value) return;   // 已经有确认弹窗在，不叠加
             if (isConversationBusy.value) return; // 出卡时不打断；不重排，等下一个检查点
             const todayStr = getLocalDateStr();
@@ -5691,7 +5744,7 @@ const app = createApp({
             if (characters.value.length > 0 && !keySet.has('rp_hub_characters')) {
                 return {
                     ok: false,
-                    reason: '检测到本地数据库缺少角色卡记录（可能是手机存储空间不足被系统清理），已阻止导出残缺备份；请先清理手机空间并重启软件尝试恢复，再重新备份。'
+                    reason: '检测到本地数据库缺少角色卡记录，已阻止导出残缺备份。请保留已有备份，重开软件确认角色卡恢复后再备份。'
                 };
             }
             if (currentCharacter.value?.uuid) {
@@ -5712,16 +5765,24 @@ const app = createApp({
                     && !keySet.has(`rp_hub_classic_memories_${scopeId}`)) {
                     return {
                         ok: false,
-                        reason: '检测到本地数据库缺少当前角色的记忆记录，已阻止导出残缺备份；请先清理手机空间并重启软件尝试恢复，再重新备份。'
+                        reason: '检测到本地数据库缺少当前角色的记忆记录，已阻止导出残缺备份。请保留已有备份，重开软件确认记忆恢复后再备份。'
                     };
                 }
             }
             return { ok: true, reason: '' };
         };
+        const requireBackupReady = async () => {
+            const readiness = await inspectBackupReadiness();
+            if (!readiness.ok) throw Object.assign(new Error(readiness.reason), { name: 'BackupReadinessError' });
+        };
         const performDailyAutoBackup = async (isManualTrigger = false) => {
             if (!isManualTrigger && (!startupFinished || safeSessionStartup)) return;
             if (backupTask.active || streamImportPanel.value?.isOpen || cloudBackup.busy) return;
             if (isAutoBackingUp.value) return;
+            if (storageOperations?.current()) {
+                if (isManualTrigger) showToast(storageOperations.busyMessage(), 'info', 4000);
+                return;
+            }
             const now = new Date();
             const year = now.getFullYear();
             const month = String(now.getMonth() + 1).padStart(2, '0');
@@ -5771,20 +5832,23 @@ const app = createApp({
                 _backupBusyDeferCount = 0;
             }
 
+            const operationToken = acquireStorageOperation('backup', !isManualTrigger);
+            if (!operationToken) return;
             isAutoBackingUp.value = true;
             markHeap('backup-begin');
             let session = null;
+            const failureContext = { operation: 'backup', stage: 'prepare', kind: 'store' };
             const sizeLimitReached = new Error('超过自动备份体积上限');
             try {
                 if (isManualTrigger) showToast('正在执行全量自动备份...', 'info');
                 await flushPendingChatHistorySave();
                 if (!getMainDb()) await initDB();
-                const readiness = await inspectBackupReadiness();
-                if (!readiness.ok) throw new Error(readiness.reason);
+                await requireBackupReady();
                 // 同次导出固定范围；两种兼容格式共用一次本地存储快照。
                 const scope = normalizeBackupScope(backupScope.value);
                 const backupSettings = await snapshotBackupSettings(scope);
                 const local = scope.localData ? collectLocalStorageEntries() : [];
+                failureContext.snapshot = await inspectOperationSpace('backup', 'folder', backupSizeReport.value?.totalBytes);
 
                 const fileName = 'rp-hub-autobackup-' + todayStr + '-' + timeCode + '.json';
                 const bridge = window.AndroidBridge;
@@ -5798,6 +5862,9 @@ const app = createApp({
                     const legacyEntries = await collectLegacyBackupEntries(entries, scope);
                     if (legacyEntries.length) {
                         entries = entries.concat(legacyEntries);
+                    }
+                    if (!entries.some(entry => getStorageLogicalKey(entry.key) === 'settings')) {
+                        entries.push({ key: 'rp_hub_settings', value: null });
                     }
                     entries = entries.map(entry => withBackupSettings(entry, backupSettings, scope));
                     // [rphub 互通] 外壳必须与桌面版 App 逐字段一致。桌面端 exportAllData 写的是
@@ -5824,24 +5891,27 @@ const app = createApp({
                 }
 
                 // 与「创建备份」共用逐卡序列化，避免遍历器先并发读回整库、再把它拼成一条巨型 JSON。
+                failureContext.stage = 'create-output'; failureContext.kind = 'output';
                 session = startChunkedBackup(fileName);
                 if (!session) throw new Error('无法创建备份文件会话');
                 const sizeLimit = isManualTrigger ? Infinity : getAutoBackupSizeLimit();
                 let bytes = 0;
                 const { count } = await window.RPBackupTransfer.writeBackup({
                     profile: 'light',
-                    entries: iterateBackupEntries([getMainDb(), getLegacyDb()].filter(Boolean), local, scope),
+                    entries: iterateBackupEntries([getMainDb(), getLegacyDb()].filter(Boolean), local, scope, failureContext),
                     readCharacter: card => window.RPHubStorage.readCharacter(card, { allowMissingCover: true }),
                     transform: entry => withBackupSettings(slimBackupEntry(entry, true, scope), backupSettings, scope),
                     companions: collectCompanionDatabasesDump,
                     webStorage: () => collectLocalStorageDump(local),
                     write: chunk => {
+                        failureContext.stage = 'write-output'; failureContext.kind = 'output';
                         const written = writeBackupText(session, chunk);
                         bytes += written;
                         if (bytes > sizeLimit) throw sizeLimitReached;
                         return { bytes: written };
                     }
                 });
+                failureContext.stage = 'finish-output'; failureContext.kind = 'output';
                 const finished = String(bridge.finishBackupWrite(session.token) || '');
                 if (finished !== 'OK' && !finished.startsWith('OK:')) {
                     throw new Error(finished.startsWith('ERR:') ? finished.slice(4) : '完成备份写入失败');
@@ -5871,16 +5941,18 @@ const app = createApp({
                     return;
                 }
                 console.error('[AutoBackup] 备份异常:', err);
+                const failureMessage = await describeStorageFailure(err, failureContext);
                 // 2.8.14：失败记 lastFailAt，非手动触发 30 分钟内不重试（旧实现无退避，每次冷启动全量重跑）
                 try {
                     autoBackupConfig.value.lastFailAt = Date.now();
                     await saveAutoBackupConfig();
                 } catch (_) {}
                 if (isManualTrigger) {
-                    showToast('自动备份失败: ' + (err.message || err), 'error', 5000);
+                    showToast('自动备份失败：' + failureMessage, 'error', 6000);
                 }
             } finally {
                 isAutoBackingUp.value = false;
+                releaseStorageOperation(operationToken);
                 // [rphub 2.8.101] 与 backup-begin 的差值 = 本次备份留下的临时占用
                 markHeap('backup-end');
             }
@@ -6141,6 +6213,7 @@ const app = createApp({
 
         const restoreAutoBackupRecord = async (record) => {
             if (!record?.id || isRestoringAutoBackup.value) return;
+            if (storageOperations?.current()) { showToast(storageOperations.busyMessage(), 'info', 4000); return; }
             const bridge = window.AndroidBridge;
             const reader = typeof window.RPLocalFiles?.prepareBackupFileRead === 'function' ? window.RPLocalFiles : bridge;
             if (bridge?.isNativeApp?.() && typeof reader?.prepareBackupFileRead === 'function') {
@@ -6159,6 +6232,15 @@ const app = createApp({
                 } catch (error) { showToast(error.message || '读取备份失败', 'error'); }
                 return;
             }
+            const token = acquireStorageOperation('recovery');
+            if (!token) return;
+            try {
+                await restoreLegacyBackupRecord(record);
+            } finally {
+                releaseStorageOperation(token);
+            }
+        };
+        const restoreLegacyBackupRecord = async record => {
             const confirmed = await showVueConfirmModal(
                 '还原自动备份',
                 '确认还原「' + record.name + '」吗？将覆盖当前全部软件数据，建议先导出当前备份。',
@@ -6188,10 +6270,12 @@ const app = createApp({
             isRestoringAutoBackup.value = true;
             let writesPausedForRestore = false;
             let restoreCommitted = false;
+            const failureContext = { operation: 'recovery', stage: 'read-file', kind: 'bridge' };
             // [rphub 2.8.99] 从这里开始采峰值，采样点都放在 await 边界上 ——
             //   同步代码块里 performance.memory 基本不会更新。
             restorePeakStart(record.sizeBytes);
             try {
+                failureContext.snapshot = await inspectOperationSpace('recovery', 'database', Number(record.sizeBytes) || undefined);
                 showToast('正在读取本地备份文件...', 'info');
                 const bridge = window.AndroidBridge;
                 // [rphub 2.8.105] 改走流式通道，内容不再进 Java 堆（见 readLocalBackupJson）。
@@ -6204,6 +6288,7 @@ const app = createApp({
                 }
 
                 if (!getMainDb()) await initDB();
+                failureContext.stage = 'apply-data'; failureContext.kind = 'store';
                 await pauseBackupWrites();
                 writesPausedForRestore = true;
 
@@ -6251,7 +6336,7 @@ const app = createApp({
                 if (writesPausedForRestore && !restoreCommitted) resumeBackupWrites();
                 if (restoreCommitted) setTimeout(() => window.location.reload(), 1500);
                 console.error('还原备份失败:', err);
-                showToast('还原备份失败: ' + (err.message || err), 'error', 5000);
+                showToast('还原备份失败: ' + await describeStorageFailure(err, failureContext), 'error', 5000);
                 // 失败路径也要落一次：失败时的峰值往往才是最有信息量的那个
                 restorePeakDone(false);
                 isRestoringAutoBackup.value = false;
@@ -6456,14 +6541,18 @@ const app = createApp({
 
         const exportBackupManagerFile = async (record) => {
             if (!record?.id || streamImportPanel.value?.isOpen) return;
+            const operationToken = acquireStorageOperation('export');
+            if (!operationToken) return;
             const bridge = window.AndroidBridge;
             const reader = typeof window.RPLocalFiles?.prepareBackupFileRead === 'function' ? window.RPLocalFiles : bridge;
             beginBackupTask('导出备份');
             let session, timer;
+            const failureContext = { operation: 'export', stage: 'save-copy', kind: 'output' };
             const controller = new AbortController();
             const resetTimeout = () => { clearTimeout(timer); timer = setTimeout(() => controller.abort(), 45000); };
             try {
                 const fileName = record.fileName || 'RP本地版-数据备份.json';
+                failureContext.snapshot = await inspectOperationSpace('export', 'picker', Number(record.sizeBytes) || undefined);
                 session = await openBackupPicker(fileName);
                 if (!session) {
                     if (Number(record.sizeBytes) > LOCAL_BACKUP_READ_SAFE_BYTES) throw new Error('当前环境不支持大文件另存，请使用本地版');
@@ -6503,9 +6592,9 @@ const app = createApp({
                 Object.assign(backupTask, { locked: false, percent: 100, message: '备份已另存' });
             } catch (error) {
                 abortChunkedBackup(session);
-                Object.assign(backupTask, { locked: false, error: error.name === 'AbortError' ? '读取超时，请重试' : error.message || String(error),
+                Object.assign(backupTask, { locked: false, error: error.name === 'AbortError' ? '读取超时，请重试' : await describeStorageFailure(error, failureContext),
                     message: '另存未完成，请重试' });
-            } finally { clearTimeout(timer); }
+            } finally { clearTimeout(timer); releaseStorageOperation(operationToken); }
         };
 
         const backupScopeOptions = [
@@ -6635,6 +6724,14 @@ const app = createApp({
             }
             return { key: entry.key, value };
         };
+        const storageRecordKind = key => {
+            const logical = getStorageLogicalKey(key);
+            if (logical === 'characters') return 'card';
+            if (logical === 'settings') return 'settings';
+            if (logical.startsWith('chat_')) return 'chat';
+            if (logical.startsWith('classic_memories_')) return 'memory';
+            return 'store';
+        };
         const isCoreBackupKey = (logicalKey) => [
             'active_profile_id', 'active_tools', 'branches', 'characters', 'global_regex',
             'global_ui_templates', 'global_worldinfo', 'last_active_char', 'memory_settings',
@@ -6645,15 +6742,12 @@ const app = createApp({
             const value = { ...retainedSettingsExtras, ...settings,
                 imageGenKey: imageProviderBackup.profiles.find(item => item.id === 'builtin').key };
             delete value.imageProviderBackup;
-            const saved = await window.RPHubStorage.commitStoredValueBatch({
-                writes: [{ key: 'rp_hub_settings', value }]
-            });
-            if (!['committed', 'unchanged'].includes(saved.status))
-                throw saved.error || new Error('设置保存失败，请重试');
+            // A backup must remain available when the source is readable but new writes fail.
+            // Capture current settings and retained extensions without a prerequisite database write.
             const merged = { ...value, imageProviderBackup };
             // [2.9.165] 备份文件默认不带 API 密钥。备份经常被直接发出去排查问题，
             // 明文 apiKey / imageGenKey 等于把账号一起发出去（2.9.164 实测一份备份含 6 个 sk- key）。
-            // 注意：上面 commitStoredValueBatch 落库的是完整 value，这里只处理导出副本。
+            // 这里只处理导出副本，保留本机设置与未知扩展字段。
             if (scope.secrets) return merged;
             const safe = { ...merged, apiKey: '', imageGenKey: '', uiTemplateApiKey: '' };
             if (safe.apiProviderKeys && typeof safe.apiProviderKeys === 'object') {
@@ -6850,18 +6944,8 @@ const app = createApp({
         const isCheckingDataHealth = ref(false);
         const isCleaningDataHealth = ref(false);
         const getTokenUsageHealthLimit = () => Math.max(100, Number(settings.tokenUsageRetentionLimit) || 1000);
-        const estimateDataHealthSize = (value) => {
-            try {
-                const text = JSON.stringify(value ?? null);
-                // [rphub 2.8.103] 原来返回 text.length —— 那是 UTF-16 码元数，不是字节数。
-                //   中文一个字算 1 个码元、实际 3 个字节，于是体检的「总占用」比真实体积小
-                //   约 3 倍，和体积弹窗的「共 N 条 / X MB」对不上。改成 UTF-8 字节，两处一致。
-                //   用 Blob.size 而不是 TextEncoder().encode().length：后者会造出等长
-                //   Uint8Array 进堆（2.8.100 的教训）。纯 ASCII 时两者相同，走快路径。
-                return /[^\x00-\x7f]/.test(text) ? new Blob([text]).size : text.length;
-            } catch (error) {
-                return 0;
-            }
+        const estimateDataHealthSize = value => {
+            try { return window.RPDataHealth.measure(value); } catch (_) { return 0; }
         };
         const formatDataHealthSize = (bytes) => {
             const size = Math.max(0, Number(bytes) || 0);
@@ -6925,12 +7009,15 @@ const app = createApp({
                 showToast('正在备份，请稍后再试', 'info');
                 return;
             }
+            const operationToken = acquireStorageOperation('health');
+            if (!operationToken) return;
+            const failureContext = { operation: 'health', stage: 'prepare', kind: 'store', part: null };
             isCheckingDataHealth.value = true;
-            // [rphub 2.8.103] 体检要逐条 stringify 整库（角色卡一条就 187MB），期间必须挡住备份与
-            //   每日提醒，否则两条路径同时持有整库副本，峰值直接翻倍。
+            // Share the service lock with every import/export path; the flag also defers reminders.
             isAutoBackingUp.value = true;
             dataHealthError.value = '';
             try {
+                failureContext.snapshot = await storageOperations?.readSpace();
                 await flushPendingChatHistorySave();
                 if (!getMainDb()) await initDB();
                 // [rphub 2.8.96] 还原预算必须在遍历之前取：遍历会把最大的一条（角色卡，用户实测
@@ -6940,147 +7027,27 @@ const app = createApp({
                 // [rphub 2.8.101] 这个数就是弹窗里的「已用」：它在遍历之前取，
                 //   所以不含本次分析的分配。它高，说明分析之前堆就已经高了。
                 markHeap('analyze-begin');
-                const items = [];
-                let totalBytes = 0;
-                let duplicateUiCount = 0;
-                let duplicateUiBytes = 0;
-                const duplicateUiTargets = [];
-                let oldUiCacheCount = 0;
-                let oldUiCacheBytes = 0;
-                const oldUiCacheKeys = [];
-                const imageDataUrls = new Map();
-                const dataUrlPattern = /data:image\/[a-zA-Z0-9.+-]+;base64,[A-Za-z0-9+/=]+/g;
-                const tokenUsageLimit = getTokenUsageHealthLimit();
-                // [rphub 2.9.148] 孤儿聊天：作用域归属的角色卡已不在列表里（删卡、或导入了不含它的备份），
-                //   数据还躺在主库里，界面上永远看不到，也永远不会被清理到。
-                const activeOwners = new Set(characters.value.map(card => String(card.uuid || '')).filter(Boolean));
-                const orphanChatKeys = [];
-                let orphanChatBytes = 0, orphanChatCount = 0;
-                // ---- 口径二（备份体积）的累加器：字段与 2.8.94 起逐字一致 ----
-                let backupTotalBytes = 0;
-                let backupCount = 0;
-                const bucketStat = new Map();
-                const characterSizes = [];
-                let legacyBackupCount = 0;
-                let legacyBackupBytes = 0;
-                const legacyBackupKeys = [];
-
-                // [rphub 2.8.103] 一次 cursor 遍历算两套口径：
-                //   ① 体检：全部条目，estimateDataHealthSize 估算（含不进备份的条目）；
-                //   ② 备份体积：只算 shouldIncludeBackupEntry 放行的条目，量的是 slimBackupEntry
-                //      瘦身后 jsonChunkStringifyEntry 的 UTF-8 字节 —— 与真正写出去的文件同源。
-                //   两套口径的条目集不同（backupScope 勾选项、memories_ 硬排除），所以不能并成一个数；
-                //   但必须共用同一次遍历，否则 187MB 的角色卡要被 stringify 两遍。
-                await readMainDbEntriesStream((entry) => {
-                    const logicalKey = getStorageLogicalKey(entry.key);
-                    const value = unwrapForStorage(entry.value);
-                    totalBytes += estimateDataHealthSize(value);
-
-                    if (logicalKey === 'characters' && Array.isArray(value)) {
-                        value.forEach(character => {
-                            const result = dedupeUiTemplatesForHealth(character?.uiTemplates);
-                            if (result.removedCount > 0) {
-                                duplicateUiCount += result.removedCount;
-                                duplicateUiBytes += result.savedBytes;
-                                duplicateUiTargets.push(character?.name || '未命名角色');
-                            }
-                        });
-                    }
-                    if (logicalKey === 'global_ui_templates' && Array.isArray(value)) {
-                        const result = dedupeUiTemplatesForHealth(value);
-                        if (result.removedCount > 0) {
-                            duplicateUiCount += result.removedCount;
-                            duplicateUiBytes += result.savedBytes;
-                            duplicateUiTargets.push('全局 UI 模板');
-                        }
-                    }
-                    if (logicalKey.startsWith('chat_')) {
-                        const owner = String(logicalKey.slice(5)).split('__branch__')[0];
-                        if (owner && !activeOwners.has(owner)) {
-                            orphanChatCount += 1;
-                            orphanChatBytes += estimateDataHealthSize(value);
-                            orphanChatKeys.push(entry.key);
-                        }
-                    }
-                    if (logicalKey.startsWith('chat_') && Array.isArray(value)) {
-                        const retention = getMobileUiTemplateRetention(value);
-                        let entryOldCacheCount = 0;
-                        value.forEach((message, index) => {
-                            if (retention.keptIndexes.has(index) || message?.role !== 'assistant') return;
-                            if (typeof message.renderedContent === 'string' && message.renderedContent.length > 0) {
-                                entryOldCacheCount += 1;
-                                oldUiCacheBytes += estimateDataHealthSize(message.renderedContent);
-                            }
-                        });
-                        if (entryOldCacheCount > 0) {
-                            oldUiCacheCount += entryOldCacheCount;
-                            oldUiCacheKeys.push(entry.key);
-                        }
-                    }
-                    if (logicalKey === 'token_usage_history' && Array.isArray(value) && value.length > tokenUsageLimit) {
-                        const excess = value.slice(tokenUsageLimit);
-                        items.push({
-                            id: 'token-usage',
-                            label: '用量记录超限',
-                            detail: `保留最近 ${tokenUsageLimit} 条，可清理 ${value.length - tokenUsageLimit} 条。`,
-                            bytes: estimateDataHealthSize(excess),
-                            count: value.length - tokenUsageLimit,
-                            cleanable: true,
-                            action: 'trim-token-usage'
-                        });
-                    }
-
-                    if (logicalKey === 'characters' || logicalKey === 'global_ui_templates') {
-                        const serialized = JSON.stringify(value ?? null);
-                        serialized.match(dataUrlPattern)?.forEach(dataUrl => {
-                            const key = dataUrl.length + ':' + hashDataHealthString(dataUrl);
-                            const info = imageDataUrls.get(key) || { count: 0, sampleLength: dataUrl.length };
-                            info.count += 1;
-                            imageDataUrls.set(key, info);
-                        });
-                    }
-
-                    // [rphub 2.8.96/2.8.99] 旧版自动备份快照（auto_backup_<日期>_<ts>）在 shouldIncludeBackupEntry 里已被排除出新备份，
-                    //   因此必须在口径二早退之前统计，否则「导出旧快照 / 清理旧快照」永远找不到条目。
-                    if (logicalKey.indexOf('auto_backup_') === 0 && logicalKey !== 'auto_backup_config') {
-                        legacyBackupCount += 1;
-                        legacyBackupBytes += estimateDataHealthSize(value);
-                        legacyBackupKeys.push(logicalKey);
-                    }
-
-                    // ===== 口径二：只算会进备份的条目 =====
-                    if (!shouldIncludeBackupEntry(entry)) return;
-                    const slim = slimBackupEntry(entry);
-                    const text = jsonChunkStringifyEntry(slim);
-                    // [rphub 2.8.100] 数一个数字不该复制一整份数据：Blob 的字节落在 blob 存储里、
-                    //   不进 JS 堆，Blob.size 就是同一个 UTF-8 字节数。
-                    const bytes = /[^\x00-\x7f]/.test(text) ? new Blob([text]).size : text.length;
-                    backupTotalBytes += bytes + 1;
-                    backupCount += 1;
-                    const bucketName = backupBucketOf(logicalKey);
-                    const prevBucket = bucketStat.get(bucketName) || { bytes: 0, entries: 0 };
-                    prevBucket.bytes += bytes + 1;
-                    prevBucket.entries += 1;
-                    bucketStat.set(bucketName, prevBucket);
-                    // [rphub 2.8.96] 角色卡整库存在一条记录里，桶表只能告诉你「角色卡 187MB」，
-                    //   告诉不了你是哪张卡。逐卡量一遍，才定位得到该删/该换封面的那张。
-                    if (logicalKey === 'characters' && Array.isArray(slim.value)) {
-                        slim.value.forEach((character) => {
-                            if (!character || typeof character !== 'object') return;
-                            let cardText = '';
-                            try { cardText = JSON.stringify(character); } catch (_) { return; }
-                            const cardBytes = /[^\x00-\x7f]/.test(cardText)
-                                ? new Blob([cardText]).size : cardText.length;
-                            const avatar = typeof character.avatar === 'string' ? character.avatar : '';
-                            const avatarBytes = /[^\x00-\x7f]/.test(avatar)
-                                ? new Blob([avatar]).size : avatar.length;
-                            characterSizes.push({
-                                name: String(character.name || character.characterName || '未命名角色'),
-                                bytes: cardBytes,
-                                avatarBytes
-                            });
-                        });
-                    }
+                const scope = normalizeBackupScope(backupScope.value);
+                const onRead = ({ key, part }) => {
+                    failureContext.kind = storageRecordKind(key);
+                    failureContext.stage = 'scan-' + failureContext.kind;
+                    failureContext.part = part;
+                };
+                const {
+                    items, totalBytes, duplicateUiCount, duplicateUiBytes, duplicateUiTargets,
+                    oldUiCacheCount, oldUiCacheBytes, oldUiCacheKeys, imageDataUrls,
+                    orphanChatKeys, orphanChatBytes, orphanChatCount, backupTotalBytes, backupCount,
+                    bucketStat, characterSizes, legacyBackupCount, legacyBackupBytes, legacyBackupKeys
+                } = await window.RPDataHealth.scan({
+                    entries: window.RPHubStorage.iterateStoredEntries(getMainDb(), false, () => true,
+                        { backupParts: true, onRead }),
+                    readCharacter: card => window.RPHubStorage.readCharacter(card),
+                    logicalKey: getStorageLogicalKey,
+                    includeEntry: entry => shouldIncludeBackupEntry(entry, scope),
+                    slimEntry: entry => slimBackupEntry(entry, true, scope),
+                    keepFloors: getUiTemplateKeepFloors(),
+                    activeOwners: new Set(characters.value.map(card => String(card.uuid || '')).filter(Boolean)),
+                    tokenUsageLimit: getTokenUsageHealthLimit(), bucketOf: backupBucketOf
                 });
 
                 if (duplicateUiCount > 0) {
@@ -7275,11 +7242,12 @@ const app = createApp({
                 showToast(openSizeModal ? '体积分析完成' : '数据体检完成', 'success');
             } catch (error) {
                 console.error('Data health scan failed:', error);
-                dataHealthError.value = error?.message || String(error);
-                showToast('数据体检失败：' + (error?.message || error), 'error', 5000);
+                dataHealthError.value = await describeStorageFailure(error, failureContext);
+                showToast('数据体检失败：' + dataHealthError.value, 'error', 6000);
             } finally {
                 isAutoBackingUp.value = false;
                 isCheckingDataHealth.value = false;
+                releaseStorageOperation(operationToken);
             }
         };
         // [rphub 2.9.060] 压缩存储：重建数据库文件，把导入残留的空闲页真正还给系统。
@@ -7289,6 +7257,7 @@ const app = createApp({
         const compactStorageNote = ref('');
         const compactStorage = async () => {
             if (isCompactingStorage.value) return;
+            if (storageOperations?.current()) { showToast(storageOperations.busyMessage(), 'info', 4000); return; }
             if (isConversationBusy.value || isClassicBatchExtracting.value || isAutoBackingUp.value) {
                 showToast('请等待当前对话、记忆补录或备份完成后再整理存储', 'warning', 4000);
                 return;
@@ -7300,12 +7269,17 @@ const app = createApp({
                     showToast('请等待当前对话、记忆补录或备份完成后再整理存储', 'warning', 4000);
                     return;
                 }
+                const operationToken = acquireStorageOperation('compact');
+                if (!operationToken) return;
+                const failureContext = { operation: 'compact', stage: 'prepare', kind: 'store' };
                 isCompactingStorage.value = true;
                 compactStorageNote.value = '正在保存挂起数据…';
                 try {
                     debouncedSave.cancel();
                     debouncedCharacterSave.cancel();
                     await flushPendingChatHistorySave();
+                    failureContext.snapshot = await inspectOperationSpace('compact', 'database', dataHealthResult.value?.totalBytes || undefined);
+                    failureContext.stage = 'rebuild';
                     const result = await window.RPHubStorage.compactDatabase({
                         onStage: stage => { compactStorageNote.value = stage; },
                         onProgress: (done, total, label) => {
@@ -7319,9 +7293,10 @@ const app = createApp({
                 } catch (error) {
                     compactStorageNote.value = '';
                     console.error('compress storage failed:', error);
-                    showToast('压缩失败：' + ((error && error.message) || error), 'error', 6000);
+                    showToast('压缩失败：' + await describeStorageFailure(error, failureContext), 'error', 6000);
                 } finally {
                     isCompactingStorage.value = false;
+                    releaseStorageOperation(operationToken);
                 }
             });
         };
@@ -7332,6 +7307,8 @@ const app = createApp({
         };
         const cleanDataHealthItem = async (item) => {
             if (!item?.cleanable || isCleaningDataHealth.value) return;
+            const operationToken = acquireStorageOperation('health');
+            if (!operationToken) return;
             isCleaningDataHealth.value = true;
             try {
                 if (item.action === 'dedupe-ui') {
@@ -7394,12 +7371,14 @@ const app = createApp({
                     return;
                 }
                 showToast('清理完成', 'success');
+                releaseStorageOperation(operationToken);
                 await performDataHealthScan();
             } catch (error) {
                 console.error('Data health cleanup failed:', error);
                 showToast('清理失败：' + (error?.message || error), 'error', 5000);
             } finally {
                 isCleaningDataHealth.value = false;
+                releaseStorageOperation(operationToken);
             }
         };
 
@@ -7498,17 +7477,19 @@ const app = createApp({
                 showToast('正在导出，请稍候', 'info');
                 return;
             }
+            const operationToken = acquireStorageOperation('export');
+            if (!operationToken) return;
             isExportingAllData.value = true;
             beginBackupTask('导出备份');
             let session = null;
             let browserWriter;
+            const failureContext = { operation: 'export', stage: 'prepare', kind: 'store' };
             const missingCovers = new Set();
             try {
                 if (isConversationBusy.value || isClassicBatchExtracting.value) throw new Error('请先停止当前生成或记忆补录，再进行备份');
                 await flushPendingChatHistorySave();
                 if (!getMainDb()) await initDB();
-                const readiness = await inspectBackupReadiness();
-                if (!readiness.ok) throw new Error(readiness.reason);
+                await requireBackupReady();
                 // 同次导出固定范围；两种兼容格式共用一次本地存储快照。
                 const scope = safetyCopy === true ? { ...BACKUP_SCOPE_DEFAULTS } : normalizeBackupScope(backupScope.value);
                 const backupSettings = await snapshotBackupSettings(scope);
@@ -7519,6 +7500,10 @@ const app = createApp({
                 const nativeExportTarget = nativeBridge?.isNativeApp?.()
                     ? (typeof nativeBridge.createBackupFileToDownloads === 'function' ? 'downloads' : 'folder')
                     : '';
+                const usePicker = pickLocation === true && typeof nativeBridge?.beginPickerSave === 'function';
+                failureContext.snapshot = await inspectOperationSpace('export', usePicker ? 'picker' : nativeExportTarget || 'picker',
+                    backupSizeReport.value?.totalBytes);
+                failureContext.stage = 'create-output'; failureContext.kind = 'output';
                 if (pickLocation === true) session = await openBackupPicker(fileName);
                 if (!session && nativeExportTarget) {
                     session = startChunkedBackup(fileName, nativeExportTarget);
@@ -7534,8 +7519,8 @@ const app = createApp({
                 let fallbackBytes = 0;
                 const result = await window.RPBackupTransfer.writeBackup({
                     profile: backupProfile.value,
-                    entries: iterateBackupEntries(sources, local, scope), total: new Set(keys.flat().filter(key => !key.startsWith('__rp_')
-                        && shouldIncludeBackupEntry({ key }, scope)).map(getStorageLogicalKey)).size + local.length,
+                    entries: iterateBackupEntries(sources, local, scope, failureContext), total: new Set(keys.flat().filter(key => !key.startsWith('__rp_')
+                        && shouldIncludeBackupEntry({ key }, scope)).map(getStorageLogicalKey)).add('settings').size + local.length,
                     readCharacter: card => window.RPHubStorage.readCharacter(card, { allowMissingCover: true, onMissingCover: id => missingCovers.add(id) }),
                     transform: entry => withBackupSettings(slimBackupEntry(entry, true, scope), backupSettings, scope),
                     companions: collectCompanionDatabasesDump,
@@ -7543,6 +7528,7 @@ const app = createApp({
                     progress: value => Object.assign(backupTask, { percent: value.percent, message: value.message,
                         detail: value.done + ' / ' + value.total + ' 项 · 已写 ' + fmtMB(value.bytes) }),
                     write: async text => {
+                        failureContext.stage = 'write-output'; failureContext.kind = 'output';
                         if (session) return { bytes: writeBackupText(session, text) };
                         else if (browserWriter) await browserWriter.write(text);
                         else {
@@ -7552,6 +7538,7 @@ const app = createApp({
                         }
                     }
                 });
+                failureContext.stage = 'finish-output'; failureContext.kind = 'output';
                 // 原生通道（分块 / saveFile）自己会弹带真实路径的 Toast，JS 不再叠一条。
                 let nativeReported = false;
                 if (session) { await finishChunkedBackup(session, result.count); nativeReported = true; }
@@ -7588,9 +7575,10 @@ const app = createApp({
                 console.error('Full backup failed:', error);
                 abortChunkedBackup(session);
                 await browserWriter?.abort().catch(() => {});
-                Object.assign(backupTask, { locked: false, error: error.message || String(error), message: '导出未完成，请重新尝试' });
+                Object.assign(backupTask, { locked: false, error: await describeStorageFailure(error, failureContext), message: '导出未完成，请重新尝试' });
             } finally {
                 isExportingAllData.value = false;
+                releaseStorageOperation(operationToken);
             }
         };
 
@@ -7793,7 +7781,7 @@ const app = createApp({
             };
         };
 
-        const importAllData = (event) => {
+        const importAllData = async (event) => {
             const input = event.target;
             const file = input.files?.[0];
             if (!file) return;
@@ -7801,17 +7789,20 @@ const app = createApp({
             //   于是「导入全部数据」从此静默失效。只拦真正在跑的任务与正在进行的外部任务。
             if (streamImportPanel.value?.busy || streamImportPanel.value?.external) return;
             if (!/\.zip$/i.test(file.name)) return streamImportPanel.value.start(event);
+            const operationToken = acquireStorageOperation('import');
+            if (!operationToken) { input.value = ''; return; }
+            const failureContext = { operation: 'import', stage: 'read-zip', kind: 'unknown' };
             beginBackupTask('导入备份');
 
             const handleSuccess = async (pack) => {
                 try {
+                    failureContext.stage = 'preflight'; failureContext.kind = 'store';
                     if (!pack.entries || !pack.entries.length) throw new Error('备份文件中未找到有效的应用数据条目');
                     pack.entries = window.RPBackupFormat.prepareMemoryEntries(pack.entries);
                     const confirmed = await confirmBackupTask('导入备份', '备份已读取。将覆盖对应的现有数据，请先保留当前备份，再确认导入。');
                     if (!confirmed) { backupTask.message = '已取消，原数据未改动'; return; }
                     await flushPendingChatHistorySave();
                     if (!getMainDb()) await initDB();
-
                     const report = await slimFullBackupImportEntries(pack.entries);
 
                     // ================= 2.8.51：导入预校验 =================
@@ -8016,6 +8007,7 @@ const app = createApp({
                     let storageTouched = false;
                     let databaseCommitted = false;
                     try {
+                        failureContext.stage = 'apply-data'; failureContext.kind = 'store';
                         await pauseBackupWrites();
                         // 旧总纲清理自己会抛错，必须排在写库之前，否则就是「库已覆盖 + 报失败」。
                         storageTouched = true;
@@ -8074,8 +8066,8 @@ const app = createApp({
                         const tail = rollbackFailed.length
                             ? '；回滚未完全成功（' + rollbackFailed.length + ' 项），请保留备份文件'
                             : '';
-                        const reason = (writeError && writeError.message) ? writeError.message : String(writeError);
-                        throw new Error(reason + stage + tail);
+                        failureContext.recoveryNote = stage + tail;
+                        throw writeError;
                     }
 
                     showToast('全量数据导入成功，正在刷新页面', 'success');
@@ -8089,20 +8081,12 @@ const app = createApp({
                     }
                     setTimeout(() => window.location.reload(), 500);
                 } catch (err) {
-                    Object.assign(backupTask, { locked: false, error: err.message || String(err), message: '导入未完成' });
-                } finally {
-                    input.value = '';
-                    if (backupTask.percent < 100) backupTask.locked = false;
+                    const message = await describeStorageFailure(err, failureContext);
+                    Object.assign(backupTask, { error: message + (failureContext.recoveryNote || ''), message: '导入未完成' });
                 }
             };
 
-            const handleError = (error) => {
-                input.value = '';
-                Object.assign(backupTask, { locked: false, error: error.message || String(error), message: '读取失败，原数据未改动' });
-            };
-
-            const fileName = (file.name || '').toLowerCase();
-            if (fileName.endsWith('.zip')) {
+            try {
                 // 2.8.78：ZIP 路径此前完全没有体积闸门。JSZip 的 loadAsync 会把整包读进内存，
                 // 且每个条目 async('string') 的解压结果会被缓存，峰值远高于压缩包本身。
                 // [2.9.029] parseUniversalZipPackage 已改为「读一条、用完删一条」：解压缓存
@@ -8111,28 +8095,29 @@ const app = createApp({
                 //   的余量同一档），等效闸门抬高约 2 倍。文本类数据 ZIP 一般压到 1/3~1/4。
                 const ZIP_PEAK_FACTOR = 2;
                 const zipBytes = file.size * ZIP_PEAK_FACTOR;
-                const startZipRead = () => parseUniversalZipPackage(file).then(handleSuccess).catch(handleError);
+                failureContext.snapshot = await inspectOperationSpace('import', 'database', zipBytes);
                 const zipVerdict = checkRestoreSize(zipBytes, file.name || '');
+                let proceed = true;
                 if (zipVerdict === 'refuse') {
-                    confirmBackupTask('备份远超设备上限',
+                    proceed = await confirmBackupTask('备份远超设备上限',
                         '这个 ZIP 备份有 ' + fmtMB(file.size) + '，解压后约 ' + fmtMB(zipBytes)
                         + '，超过当前设备预检上限（约 ' + fmtMB(getRestoreBudget().maxFileBytes)
                         + '）的 3 倍以上。继续导入很可能直接闪退，且不会改动任何现有数据。'
-                        + '建议先在电脑上解压整理或换用更小的备份。仍要强行尝试吗？',
-                        { confirmText: '强行导入' }).then(function (goOn) {
-                            if (goOn) { startZipRead(); } else { input.value = ''; backupTask.locked = false; backupTask.message = '已取消'; }
-                        });
+                        + '建议先在电脑上解压整理或换用更小的备份。仍要强行尝试吗？');
                 } else if (zipVerdict === 'confirm') {
-                    confirmBackupTask('备份较大，导入可能失败',
+                    proceed = await confirmBackupTask('备份较大，导入可能失败',
                         '这个 ZIP 有 ' + fmtMB(file.size) + '，解压后约 ' + fmtMB(zipBytes)
                         + '，当前设备内存偏紧（预检上限约 ' + fmtMB(getRestoreBudget().maxFileBytes)
-                        + '）。继续导入有失败甚至闪退的风险。仍要尝试吗？',
-                        { confirmText: '仍然导入' }).then(function (goOn) {
-                            if (goOn) { startZipRead(); } else { input.value = ''; backupTask.locked = false; backupTask.message = '已取消'; }
-                        });
-                } else {
-                    startZipRead();
+                        + '）。继续导入有失败甚至闪退的风险。仍要尝试吗？');
                 }
+                if (!proceed) { backupTask.message = '已取消'; return; }
+                await handleSuccess(await parseUniversalZipPackage(file));
+            } catch (error) {
+                Object.assign(backupTask, { error: await describeStorageFailure(error, failureContext), message: '读取失败，原数据未改动' });
+            } finally {
+                input.value = '';
+                if (backupTask.percent < 100 || backupTask.error) backupTask.locked = false;
+                releaseStorageOperation(operationToken);
             }
         };
         const exportItems = ref([]);
@@ -12561,6 +12546,10 @@ const app = createApp({
                 '角色列表: ' + env.charPage,
                 'UA: ' + env.ua
             ];
+            const storageDiagnostics = storageOperations?.diagnostics() || [];
+            if (storageDiagnostics.length) {
+                lines.push('最近存储诊断（不含聊天正文、角色名或密钥）:', JSON.stringify(storageDiagnostics, null, 2));
+            }
             // 这条路径已被 AndroidBridge.copyText 全局包装成同步 ClipboardManager，
             //   不会撞 WebView 的 NotAllowedError（那是「点了没反应」的老病根）
             navigator.clipboard.writeText(lines.join('\n'))

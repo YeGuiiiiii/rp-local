@@ -6,7 +6,7 @@
     throw Error('Dynamic require of "' + x + '" is not supported');
   });
 
-  // ../../../rp-local/scripts/ui-build/node_modules/@streamparser/json/dist/mjs/utils/utf-8.js
+  // scripts/ui-build/node_modules/@streamparser/json/dist/mjs/utils/utf-8.js
   var charset;
   (function(charset2) {
     charset2[charset2["BACKSPACE"] = 8] = "BACKSPACE";
@@ -121,7 +121,7 @@
     [charset.LATIN_SMALL_LETTER_T]: charset.TAB
   };
 
-  // ../../../rp-local/scripts/ui-build/node_modules/@streamparser/json/dist/mjs/utils/bufferedString.js
+  // scripts/ui-build/node_modules/@streamparser/json/dist/mjs/utils/bufferedString.js
   var NonBufferedString = class {
     constructor() {
       this.decoder = new TextDecoder("utf-8");
@@ -181,7 +181,7 @@
     }
   };
 
-  // ../../../rp-local/scripts/ui-build/node_modules/@streamparser/json/dist/mjs/utils/types/tokenType.js
+  // scripts/ui-build/node_modules/@streamparser/json/dist/mjs/utils/types/tokenType.js
   var TokenType;
   (function(TokenType2) {
     TokenType2[TokenType2["LEFT_BRACE"] = 0] = "LEFT_BRACE";
@@ -199,7 +199,7 @@
   })(TokenType || (TokenType = {}));
   var tokenType_default = TokenType;
 
-  // ../../../rp-local/scripts/ui-build/node_modules/@streamparser/json/dist/mjs/tokenizer.js
+  // scripts/ui-build/node_modules/@streamparser/json/dist/mjs/tokenizer.js
   var TokenizerStates;
   (function(TokenizerStates2) {
     TokenizerStates2[TokenizerStates2["START"] = 0] = "START";
@@ -875,14 +875,14 @@
     }
   };
 
-  // ../../../rp-local/scripts/ui-build/node_modules/@streamparser/json/dist/mjs/utils/types/stackElement.js
+  // scripts/ui-build/node_modules/@streamparser/json/dist/mjs/utils/types/stackElement.js
   var TokenParserMode;
   (function(TokenParserMode2) {
     TokenParserMode2[TokenParserMode2["OBJECT"] = 0] = "OBJECT";
     TokenParserMode2[TokenParserMode2["ARRAY"] = 1] = "ARRAY";
   })(TokenParserMode || (TokenParserMode = {}));
 
-  // ../../../rp-local/scripts/ui-build/node_modules/@streamparser/json/dist/mjs/tokenparser.js
+  // scripts/ui-build/node_modules/@streamparser/json/dist/mjs/tokenparser.js
   var TokenParserState;
   (function(TokenParserState2) {
     TokenParserState2[TokenParserState2["VALUE"] = 0] = "VALUE";
@@ -1853,11 +1853,15 @@
   function formatStorageError(error) {
     const name = String(error?.name || "");
     const raw = String(error?.message || error || "").trim();
-    if (name === "QuotaExceededError" || /quota|space|disk full|ENOSPC/i.test(raw)) {
-      return "\u624B\u673A\u53EF\u7528\u5B58\u50A8\u7A7A\u95F4\u4E0D\u8DB3\uFF0C\u65E0\u6CD5\u5199\u5165\u5BFC\u5165\u6682\u5B58\u6570\u636E\u3002\u8BF7\u5148\u6E05\u7406\u624B\u673A\u7A7A\u95F4\uFF08\u5EFA\u8BAE\u81F3\u5C11\u4FDD\u7559 2 GB \u4EE5\u4E0A\uFF0C\u6216\u5907\u4EFD\u4F53\u79EF 3 \u500D\u4EE5\u4E0A\u7684\u7A7A\u95F4\uFF09\uFF0C\u5F7B\u5E95\u5173\u95ED\u5E76\u91CD\u5F00\u8F6F\u4EF6\u540E\u518D\u8BD5\uFF1B\u539F\u6570\u636E\u672A\u6539\u52A8\u3002";
+    if (/^无法打开导入暂存数据库|存储诊断：/.test(raw)) return raw;
+    if (/disk.?full|ENOSPC|SQLITE_FULL|no space left|磁盘已满/i.test(raw)) {
+      return "\u78C1\u76D8\u5DF2\u6EE1\uFF0C\u65E0\u6CD5\u5199\u5165\u5BFC\u5165\u6682\u5B58\u6570\u636E\u3002\u8BF7\u91CA\u653E\u7A7A\u95F4\u540E\u91CD\u8BD5\uFF0C\u539F\u6570\u636E\u672A\u6539\u52A8\u3002";
+    }
+    if (name === "QuotaExceededError" || /quota|配额不足/i.test(raw)) {
+      return "\u6D4F\u89C8\u5668\u5B58\u50A8\u914D\u989D\u4E0D\u8DB3\uFF0C\u65E0\u6CD5\u5199\u5165\u5BFC\u5165\u6682\u5B58\u6570\u636E\u3002\u8BF7\u68C0\u67E5\u53EF\u7528\u7A7A\u95F4\u6216\u5206\u6279\u5BFC\u5165\uFF0C\u539F\u6570\u636E\u672A\u6539\u52A8\u3002";
     }
     if (/internal error opening backing store|backing store|leveldb|ioerror|sqlite/i.test(raw) || name === "UnknownError" && /indexeddb|database|backing|store/i.test(raw)) {
-      return `\u624B\u673A\u53EF\u7528\u5B58\u50A8\u7A7A\u95F4\u4E0D\u8DB3\u6216\u6D4F\u89C8\u5668\u6570\u636E\u5E93\u5E95\u5C42\u65E0\u6CD5\u6253\u5F00\u3002\u8BF7\u5148\u6E05\u7406\u624B\u673A\u7A7A\u95F4\uFF08\u5EFA\u8BAE\u81F3\u5C11\u4FDD\u7559 2 GB \u4EE5\u4E0A\uFF09\uFF0C\u5F7B\u5E95\u5173\u95ED\u5E76\u91CD\u5F00\u8F6F\u4EF6\u540E\u518D\u8BD5\uFF1B\u539F\u6570\u636E\u672A\u6539\u52A8\u3002\uFF08\u5E95\u5C42\u539F\u56E0\uFF1A${raw}\uFF09`;
+      return `\u65E0\u6CD5\u6253\u5F00\u5BFC\u5165\u6682\u5B58\u6570\u636E\u5E93\u3002\u8BF7\u5173\u95ED\u5E76\u91CD\u5F00\u8F6F\u4EF6\u540E\u91CD\u8BD5\uFF0C\u82E5\u4ECD\u5931\u8D25\u8BF7\u68C0\u67E5\u53EF\u7528\u7A7A\u95F4\u3002\u539F\u6570\u636E\u672A\u6539\u52A8\u3002\uFF08\u5E95\u5C42\u539F\u56E0\uFF1A${raw}\uFF09`;
     }
     return raw || "\u6570\u636E\u5E93\u64CD\u4F5C\u5931\u8D25\uFF0C\u539F\u6570\u636E\u672A\u6539\u52A8";
   }

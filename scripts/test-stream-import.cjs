@@ -495,9 +495,17 @@ const fixture = () => ({
       { store: 'store', records: 1, chunks: ['data/part.jsonl'] }
     ] }] }));
     zip.file('data/part.jsonl', JSON.stringify({ k: 'rp_hub_zip_probe', v: 'ZIP恢复成功' }) + '\n');
-    await page.locator('input[type=file][accept*=".zip"]').first().setInputFiles({
-      name: 'backup.zip', mimeType: 'application/zip', buffer: await zip.generateAsync({ type: 'nodebuffer' })
-    });
+    const zipPicker = page.locator('input[type=file][accept*=".zip"]').first();
+    const zipFile = { name: 'backup.zip', mimeType: 'application/zip', buffer: await zip.generateAsync({ type: 'nodebuffer' }) };
+    await zipPicker.setInputFiles(zipFile);
+    await page.waitForFunction(() => !!__qa.backupTask.confirm);
+    assert.equal(await page.evaluate(() => RPStorageOperations.current()?.kind), 'import');
+    await page.locator('.stream-import-dialog').getByRole('button', { name: '取消', exact: true }).click();
+    await page.waitForFunction(() => !__qa.backupTask.locked && !RPStorageOperations.current());
+    assert.equal(await zipPicker.inputValue(), '');
+    assert.equal(await page.evaluate(async () => (await RPHubStorage.getStoredValue('zip_probe')) == null), true);
+    await page.getByRole('button', { name: '关闭备份弹窗', exact: true }).click();
+    await zipPicker.setInputFiles(zipFile);
     await page.waitForFunction(() => !!__qa.backupTask.confirm);
     await page.evaluate(() => { __qa.shellGoBack(); __qa.navigateWorkspace('characters'); });
     assert.equal(await page.evaluate(() => __qa.currentView), 'backup');

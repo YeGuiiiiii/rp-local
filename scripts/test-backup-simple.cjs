@@ -42,7 +42,7 @@ const root = path.resolve(__dirname, '..'), web = path.join(root, 'web');
         await surface.getByText('导入备份', { exact: true }).click();
         await chosen;
         assert.equal(await surface.getByRole('heading', { name: '数据与备份', exact: true }).count(), 1);
-        assert.equal(await surface.getByRole('switch', { name: '每日 JSON 备份' }).isVisible(), true);
+        assert.equal(await surface.getByRole('switch', { name: '每日备份提醒', exact: true }).isVisible(), true);
         assert.equal(await surface.getByLabel('备份文件名', { exact: true }).isVisible(), true);
         await surface.getByLabel('备份文件名', { exact: true }).fill('我的备份');
         await surface.locator('summary').filter({ hasText: '备份内容' }).click();
@@ -56,7 +56,8 @@ const root = path.resolve(__dirname, '..'), web = path.join(root, 'web');
                 { id: 'daily', name: 'rp-hub-autobackup-2026-11-09.json', time: 1000, size: 100 }
             ]) };
         });
-        await surface.locator('summary').filter({ hasText: '历史备份' }).click();
+        await surface.getByText('浏览备份文件', { exact: true }).click();
+        assert.equal(await surface.getByRole('switch', { name: '浏览备份文件', exact: true }).isChecked(), true);
         await page.waitForFunction(() => __qa.backupUi.files.length === 2);
         await surface.getByLabel('备份来源').selectOption('manual');
         assert.equal(await surface.locator('.backup-file').count(), 1);

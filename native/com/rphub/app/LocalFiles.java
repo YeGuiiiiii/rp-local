@@ -3,6 +3,8 @@ package com.rphub.app;
 import android.content.Context;
 import android.content.pm.PackageInfo;
 import android.net.Uri;
+import android.os.Environment;
+import android.os.StatFs;
 import android.provider.DocumentsContract;
 import android.util.AtomicFile;
 import android.util.Base64;
@@ -315,6 +317,47 @@ public final class LocalFiles {
                 if (engine != null) info.put("webView", engine.packageName + " " + engine.versionName);
             }
             return response(info, null);
+        } catch (Exception error) { return response(null, error); }
+    }
+
+    /** Fixed storage volumes only. No caller paths, file enumeration or document-provider guesses. */
+    private static JSONObject storageVolume(File path) {
+        JSONObject info = new JSONObject();
+        try {
+            info.put("known", false);
+            // A new app directory may not exist yet. Stat an existing ancestor on its volume.
+            int parents = 0;
+            while (path != null && !path.exists() && parents++ < 32) path = path.getParentFile();
+            if (path == null || !path.exists()) return info;
+            StatFs stats = new StatFs(path.getAbsolutePath());
+            long total = stats.getTotalBytes();
+            long available = stats.getAvailableBytes();
+            if (total <= 0 || available < 0 || available > total) return info;
+            info.put("known", true).put("availableBytes", available).put("totalBytes", total);
+        } catch (Exception ignored) { /* Missing/removable volumes remain unknown. */ }
+        return info;
+    }
+
+    @JavascriptInterface
+    public String storageInfo() {
+        try {
+            JSONObject volumes = new JSONObject()
+                .put("database", storageVolume(context == null ? personal : context.getFilesDir()))
+                .put("mirror", storageVolume(shared))
+                .put("appBackups", storageVolume(context == null ? null : context.getExternalFilesDir(null)));
+            File downloadsVolume = null;
+            // Older DownloadFiles uses the primary public filesystem directory. API 29+ uses
+            // the synthetic MediaStore external collection; do not infer its actual target
+            // volume from the primary filesystem, or change the existing download behavior.
+            boolean downloadsKnown = context != null && android.os.Build.VERSION.SDK_INT < 29
+                && Environment.MEDIA_MOUNTED.equals(Environment.getExternalStorageState());
+            if (downloadsKnown)
+                downloadsVolume = Environment.getExternalStorageDirectory();
+            volumes.put("downloads", storageVolume(downloadsVolume));
+            JSONObject targets = new JSONObject().put("downloads", downloadsKnown ? "downloads" : JSONObject.NULL)
+                .put("appBackups", "appBackups")
+                .put("folder", JSONObject.NULL).put("picker", JSONObject.NULL);
+            return response(new JSONObject().put("schema", 1).put("volumes", volumes).put("targets", targets), null);
         } catch (Exception error) { return response(null, error); }
     }
 

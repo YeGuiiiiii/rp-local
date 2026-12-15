@@ -93,29 +93,26 @@
         return Object.assign({}, base, { unitBytes, chunkBytes });
     };
     window.RPStreamImportLimits = measureTransferLimits;
-    const translateImportError = message => {
-        const raw = String(message || '').trim();
+    const translateImportError = error => {
+        const raw = String(error?.message || error || '').trim();
+        // The client knows whether the commit or rollback succeeded. Do not replace
+        // that evidence with a generic storage warning, even on quota errors.
+        if (error?.recoveryRequired) return error.message || '恢复尚未完成，请重新打开应用继续恢复。';
+        if (error?.importDiagnostics || /存储诊断：|^无法打开导入暂存数据库/.test(raw)) return raw;
+        const operations = window.RPStorageOperations;
+        if (operations && operations.classifyError(error) !== 'unknown')
+            return operations.formatError(error, { operation: 'import' });
         if (!raw) return '导入未完成，原数据未改动';
-        if (/手机可用存储空间不足|已清理|存储诊断：/.test(raw)) return raw;
-        if (/QuotaExceededError|quota|disk full|ENOSPC/i.test(raw)) {
-            return '手机可用存储空间不足，无法写入导入暂存数据。请先清理手机空间（建议至少保留 2 GB 以上，或备份体积 3 倍以上的空间），彻底关闭并重开软件后再试；原数据未改动。';
-        }
-        if (/internal error opening backing store|backing store|leveldb|ioerror|sqlite/i.test(raw)) {
-            return `手机可用存储空间不足或浏览器数据库底层无法打开。请先清理手机空间（建议至少保留 2 GB 以上），彻底关闭并重开软件后再试；原数据未改动。（底层原因：${raw}）`;
-        }
         return raw;
     };
-    const estimateStorageSpace = async (neededBytes, format) => {
+    const estimateStorageSpace = async neededBytes => {
         try {
-            if (!navigator.storage || typeof navigator.storage.estimate !== 'function') return '';
-            const estimate = await navigator.storage.estimate();
-            const quota = Number(estimate && estimate.quota);
-            const usage = Number(estimate && estimate.usage) || 0;
-            if (!Number.isFinite(quota) || quota <= 0) return '';
-            const available = Math.max(0, quota - usage);
-            const needed = Math.max(0, Number(neededBytes) || 0);
-            if (available >= Math.max(needed * 1.5, 200 * 1048576)) return '';
-            return `当前浏览器可用存储空间约 ${format(available)}，而本次需导入 ${format(needed)}，空间可能不足导致失败；建议先清理出至少 2 GB 以上手机空间，或展开清单分批勾选导入。`;
+            const operations = window.RPStorageOperations;
+            if (!operations) return '';
+            const snapshot = await operations.readSpace();
+            const assessment = operations.assessSpace({ operation: 'import',
+                inputBytes: Number(neededBytes) || undefined, snapshot });
+            return assessment.status === 'low' ? assessment.message : '';
         } catch (_) {
             return '';
         }
@@ -173,11 +170,26 @@
             const advance = n => { if (Number.isFinite(n)) state.progress = Math.max(state.progress, Math.min(99, Math.floor(n))); };
             const active = run => !disposed && generation === run;
             let pausedEnd = null, surveyedMoments = null;
+            let storageToken = null;
+            const releaseStorage = token => {
+                if (!token || token !== storageToken) return;
+                storageToken = null;
+                window.RPStorageOperations.release(token);
+            };
             const resumeEnd = () => { const resolve = pausedEnd; pausedEnd = null; resolve?.(); };
             const guard = async action => {
+                const operations = window.RPStorageOperations;
+                const token = operations?.tryAcquire('import');
+                if (operations && !token) {
+                    state.error = operations.busyMessage();
+                    return;
+                }
+                storageToken = token;
+                state.error = '';
                 const run = generation;
                 try { await action(run); }
-                catch (error) { if (active(run) && !isApplying.value) fail(error.message || String(error)); }
+                catch (error) { if (active(run) && !isApplying.value) fail(error); }
+                finally { if (state.phase !== 'recovery') releaseStorage(token); }
             };
 
             const format = bytes => bytes < 1048576 ? (bytes / 1024).toFixed(1) + ' KB' : (bytes / 1048576).toFixed(1) + ' MB';
@@ -286,16 +298,32 @@
                 const db = await RPStreamImport.database();
                 try { await RPStreamImport.removeSession(db, sessionId); } finally { db.close(); }
             };
+            // The worker is stopped. Only this session's staged rows remain to be removed.
+            // A slow cleanup must never access the ID or lock of a subsequent retry.
+            const discardSession = () => {
+                const previous = id;
+                id = null;
+                releaseStorage(storageToken);
+                return cleanup(previous).catch(error => console.warn('清理导入暂存失败:', error));
+            };
             const fail = (message, detail) => {
                 generation++; resumeEnd();
-                const translated = translateImportError(message);
-                mark('fail', { msg: translated, why: '最后消息：' + lastWorkerMessage });
+                const failure = message?.message ? message : new Error(String(message || '导入未完成'));
+                const userError = translateImportError(failure);
+                const diagnosticStage = ({ confirm: 'select-file', reading: 'read-file', ready: 'validate-file', applying: 'apply-data', recovery: 'recover-data' })[state.phase] || 'import';
+                if (window.RPStorageOperations) {
+                    window.RPStorageOperations.readSpace().then(snapshot => window.RPStorageOperations.recordFailure(failure, {
+                        operation: 'import', stage: diagnosticStage, kind: diagnosticStage === 'apply-data' ? 'store' : 'unknown',
+                        part: Number.isSafeInteger(detail?.part) ? detail.part : null, snapshot
+                    })).catch(() => {});
+                }
+                mark('fail', { msg: userError, why: '最后消息：' + lastWorkerMessage });
                 const settle = settlePass; settlePass = null; settle?.();
                 stopWorker();
                 setPhase('failed', 'fail');
-                fileRef = null; state.paused = false; state.error = translated; state.message = '导入未完成，原数据未改动';
+                fileRef = null; state.paused = false; state.error = userError; state.message = '导入未完成，原数据未改动';
                 state.errorPath = detail?.path || ''; state.errorLimit = detail?.unitLimit || 0;
-                cleanup(id).catch(error => console.warn('清理导入暂存失败:', error));
+                discardSession();
             };
             const watchdog = (delay = 45000) => {
                 clearTimeout(timer);
@@ -312,10 +340,9 @@
                 mark('cancel', { why: '用户取消', msg: '最后消息：' + lastWorkerMessage });
                 const settle = settlePass; settlePass = null; settle?.();
                 stopWorker();
-                const previous = id; id = null;
                 setPhase('cancelled', 'cancel');
                 state.paused = false; state.message = '已取消，原数据未改动';
-                await cleanup(previous);
+                await discardSession();
             };
             // 选中文件只显示恢复范围；直到确认或选择自定义才开始读取。
 
@@ -543,7 +570,7 @@
                 surveyedMoments = null;
                 setPhase('confirm', 'chosen');
                 const run = generation;
-                estimateStorageSpace(fileRef.size, format).then(warning => {
+                estimateStorageSpace(fileRef.size).then(warning => {
                     if (active(run) && state.phase === 'confirm') state.storageWarning = warning;
                 });
             };
@@ -585,7 +612,7 @@
                 state.storageWarning = '';
                 if (!nextBytes) return;
                 const run = generation;
-                estimateStorageSpace(nextBytes, format).then(warning => {
+                estimateStorageSpace(nextBytes).then(warning => {
                     if (run === generation && state.phase === 'select' && nextBytes === pickedBytes.value) state.storageWarning = warning;
                 });
             });
@@ -637,7 +664,13 @@
                         window.location.reload();
                     }, 300);
                 } catch (error) {
-                    const translated = error.recoveryRequired ? '恢复尚未完成，请重新打开应用继续恢复。' + String(error.message || '') : error.name === 'AbortError' ? '已取消，原数据已恢复' : translateImportError(error.message || error);
+                    const translated = !error.recoveryRequired && error.name === 'AbortError' && controller.signal.aborted
+                        ? '已取消，原数据已恢复' : translateImportError(error);
+                    if (window.RPStorageOperations) {
+                        window.RPStorageOperations.readSpace().then(snapshot => window.RPStorageOperations.recordFailure(error, {
+                            operation: 'import', stage: 'apply-data', kind: 'store', snapshot
+                        })).catch(() => {});
+                    }
                     setPhase(error.recoveryRequired ? 'recovery' : 'failed', 'apply-error', String(translated || ''));
                     state.error = translated; state.message = ''; if (error.recoveryRequired) id = null;
                 } finally { controller = null; }
@@ -695,7 +728,7 @@
                 window.removeEventListener('beforeunload', beforeUnload);
                 window.removeEventListener('rp-ui-theme-change', syncArt);
                 restorePage();
-                if (!isApplying.value) cleanup(id).catch(console.warn);
+                if (!isApplying.value) discardSession();
             });
             const choose = () => {
                 if (busy.value || external.value) return;
@@ -741,7 +774,7 @@
                         </div>
                         <p role="status" v-if="!external && state.phase === 'select'">{{ selectionText }}<span v-if="state.message"><br>{{ state.message }}</span></p>
                         <p role="status" v-else-if="external || state.message">{{ external ? task.message : state.paused ? '已暂停，随时可以继续。' : state.message }}<span v-if="!external && state.phase === 'reading'" style="color:#9ca3af"> · {{ Math.floor(state.clock / 2) }} 秒</span></p>
-                        <div v-if="!external && state.storageWarning && state.phase !== 'failed'" role="status" style="margin:8px 0;padding:10px 12px;border-radius:10px;border:1px solid #f59e0b;background:#fffbeb;text-align:left;font-size:12px;color:#92400e;line-height:1.6">{{ state.storageWarning }}</div>
+                        <div v-if="external ? task.storageWarning && task.locked && percent < 100 : state.storageWarning && !['failed','cancelled','success'].includes(state.phase)" role="status" style="margin:8px 0;padding:10px 12px;border-radius:10px;border:1px solid #f59e0b;background:#fffbeb;text-align:left;font-size:12px;color:#92400e;line-height:1.6">{{ external ? task.storageWarning : state.storageWarning }}</div>
                         <p v-if="external ? task.error : state.error" role="alert" class="transfer-error">{{ external ? task.error : state.error }}</p>
                         <p v-if="!external && state.errorPath" class="transfer-error transfer-error-path">出错位置：{{ state.errorPath }}<span v-if="state.errorLimit">（当前档位单条上限 {{ Math.round(state.errorLimit / 1048576) }} MB）</span></p>
                         <p v-if="!external && state.summary" class="transfer-summary">角色卡 {{ state.summary.cards }} 张 · 聊天 {{ state.summary.messages }} 条 · 记忆 {{ state.summary.memories }} 条<span v-if="state.summary.hasMoments"> · 将覆盖名场面手记</span></p>
