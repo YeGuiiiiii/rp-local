@@ -2,7 +2,10 @@
 
 ## 2026-12-16 第二批：数据读写优化
 
-- **U61 源码认领：RFLinggg（Codex），分支 `codex/data-io-phase2-20261216`，基线 `2f821b0` / 正式 2.9.244。** 聊天分页读取、卡体与记忆按需加载、缓存按体积限额、保存请求合并，减少完整快照和无效重写。保留旧存档、未知扩展字段、备份格式、导入和写入冲突保护。本轮为分支源码与隔离验证。
+- ~~**U61 源码认领：RFLinggg（Codex），分支 `codex/data-io-phase2-20261216`，基线 `2f821b0` / 正式 2.9.244。** 聊天分页读取、卡体与记忆按需加载、缓存按体积限额、保存请求合并，减少完整快照和无效重写。保留旧存档、未知扩展字段、备份格式、导入和写入冲突保护。本轮为分支源码与隔离验证。~~
+- **U61 分支交付：认领 `080103b`，源码及回归 `a5ed9b8`。** 聊天按范围取页，新块增加 256 条上限；活动会话从尾到头逐块读取全文，保留搜索与模型上下文，初始 20 条以外的旧楼大型状态面板按窗口恢复、离开后释放。回翻动画不改消息，编辑先核对对应页版本；按楼分支仅读所需前缀。卡体、封面和关闭的分块记忆按需加载；配置保存合并、按键核对，缓存按估算体积限额。无变化不重写聊天目录及镜像版本，超预算时保守逐块比较。聊天与记忆均覆盖前块已改、后块扩容时的重切问题。
+- **U61 验证：** `node scripts/build-stream.cjs`、`node scripts/compile-ui.cjs`（61 组件）、`node scripts/check-resources.mjs`（69 脚本，0 错误）及 `git diff --cached --check` 通过。用 `node scripts/test-<名称>.cjs` 执行 `chat-page-io`、`card-body-io`、`memory-io`、`text-cache-budget`、`save-coalescing` 均通过。Edge + IndexedDB + 模拟文件桥：400 条 / 5 块，初始完整面板 200→10，首次读取峰值并发 5→1，编辑第 3 条读写各 1 块，文件镜像和导出均回读；关闭记忆时 6 块正文读取 6→0；20 次同批配置保存从 20 笔事务降到 1 笔。上述为合成样本计数，不代表整机内存或物理写入量。
+- **U61 兼容验证：** `node scripts/test-chat-storage.cjs --file-bridge`，以及上述命令形式的 `high-floor-perf`、`history-message-editor`、`chat-import-atomic`、`chat-file-recovery`、`chat-return`、`chat-transport`、`chat-timeout-settings`、`character-loading`、`character-storage`、`memory-switch-timeout`、`memory-load-recovery`、`large-memory-storage`、`memory-pressure`、`backup-simple`、`eviction-backup-recovery`、`low-storage-reliability` 通过。旧 `test-settings-resources.cjs` 在 244 和候选均有选择器与公告/标题预期不符，隔离弹窗后另 7 项功能通过，原脚本未全绿。仅开发分支，未合并、未生成新 APK、未发布。
 - **U61 现场待验证：** 真实 Android 低剩余空间、长聊天回翻、切卡切分支、编辑与后台恢复、升级和备份恢复回读。
 
 ## 2026-12-16 2.9.244 正式发布与软件内更新
