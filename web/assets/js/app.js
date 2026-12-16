@@ -1012,6 +1012,15 @@ const app = createApp({
                 : text;
         };
         const buildUserInfoPrompt = () => BUILTIN_PROMPTS.buildUserInfoPrompt(user);
+        const replaceCardPlaceholders = (value, forceCharacter = false, format = text => text) => {
+            const text = String(value ?? '');
+            if (!text.includes('{{')) return text;
+            return text.replace(/\{\{\s*(user|char)\s*\}\}/gi, (match, key) => {
+                if (key.toLowerCase() === 'user') return format(String(user.name || '').trim());
+                const char = currentCharacter.value;
+                return char && (forceCharacter || char.sillyTavernCard) ? format(String(char.name || '').trim()) : match;
+            });
+        };
         const getCurrentCharacterPrompt = () => BUILTIN_PROMPTS.buildCharacterPrompt(currentCharacter.value);
 
         const userProfiles = ref([]);
@@ -1999,7 +2008,8 @@ const app = createApp({
                 && msg.toolCalls.some(toolCall => ['receiving', 'queued', 'running'].includes(toolCall?.status))
             ));
         });
-        const isConversationBusy = computed(() => isGenerating.value || hasActiveToolInlineWork.value);
+        const replySelectionBusy = ref(false);
+        const isConversationBusy = computed(() => isGenerating.value || hasActiveToolInlineWork.value || replySelectionBusy.value);
 
         const presets = ref([]);
         const presetLibrary = window.RPPresetLibrary;
@@ -4126,7 +4136,7 @@ const app = createApp({
             let branches = [];
             let card = null;
             if (Array.isArray(payload)) {
-                branches = [{ messages: payload }];
+                branches = [{ messages: cardUtils.parseSillyTavernChat(payload)?.messages ?? payload }];
             } else if (payload && typeof payload === 'object') {
                 if (payload.type === 'rp-hub-branch-chat'
                     || (payload.manifest && payload.manifest.type === 'rp-hub-branch-chat')) {
@@ -13771,7 +13781,7 @@ const app = createApp({
             if (!text) return '';
             // options: { isDisplay, isPrompt, role, depth }
             const { isDisplay = false, isPrompt = false, role = null, depth = 0 } = options;
-            let result = replaceUserNamePlaceholder(text);
+            let result = replaceCardPlaceholders(text);
             if (role === 'system') return result;
             const orderedScripts = [...regexScripts.value].sort((a, b) => {
                 const aIsImageGen = (a.name || a.scriptName) === 'NAI画图正则';
@@ -13790,9 +13800,14 @@ const app = createApp({
                 if (role === 'assistant' && !placement.includes(2)) return;
 
                 // Mode Check
-                const userOnly = script.markdownOnly || (!script.markdownOnly && !script.promptOnly);
-                if (isDisplay && script.promptOnly) return; // 显示模式下，跳过仅AI可见的正则
-                if (isPrompt && userOnly) return; // 发送给AI前，跳过仅用户可见的正则；两项都没勾也按仅用户可见处理
+                if (script.sillyTavern) {
+                    if (isDisplay && script.promptOnly && !script.markdownOnly) return;
+                    if (isPrompt && script.markdownOnly && !script.promptOnly) return;
+                } else {
+                    const userOnly = script.markdownOnly || !script.promptOnly;
+                    if (isDisplay && script.promptOnly) return;
+                    if (isPrompt && userOnly) return;
+                }
 
                 // Depth Check
                 if (script.minDepth !== null && script.minDepth !== undefined && depth < script.minDepth) return;
@@ -13802,7 +13817,7 @@ const app = createApp({
                     // 兼容外部正则字段：findRegex/regex, replaceString/replacement
                     let regexPattern = script.regex || script.findRegex;
                     let flags = script.flags || script.regexFlags || 'g';
-                    const replacement = script.hasOwnProperty('replacement')
+                    let replacement = Object.prototype.hasOwnProperty.call(script, 'replacement')
                         ? script.replacement
                         : (script.replaceString || '');
 
@@ -13820,13 +13835,21 @@ const app = createApp({
                         }
                     }
 
+                    if (script.sillyTavern) {
+                        const substitute = Number(script.substituteRegex);
+                        if (substitute === 1 || substitute === 2) {
+                            const format = substitute === 2 ? value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') : undefined;
+                            regexPattern = replaceCardPlaceholders(regexPattern, true, format);
+                        }
+                        replacement = replaceCardPlaceholders(replacement, true, value => value.replace(/\$/g, '$$$$'));
+                    }
                     ({ pattern: regexPattern, flags } = cardUtils.normalizeRegexModifiers(regexPattern, flags));
                     const re = isImageGenScript
                         ? getImageTagRegex()
                         : new RegExp(regexPattern, flags);
 
                     // 普通正则保护 HTML/代码；明确匹配标签或代码围栏的规则仍直接执行。
-                    if (!/[<>]/.test(regexPattern) && !regexPattern.includes('```')) {
+                    if (!script.sillyTavern && !/[<>]/.test(regexPattern) && !regexPattern.includes('```')) {
                         const wholeMatch = re.exec(result);
                         re.lastIndex = 0;
                         const wrapped = wholeMatch?.[0] === result ? result.replace(re, replacement) : null;
@@ -13860,7 +13883,7 @@ const app = createApp({
             renderMarkdown
         } = createMessageRenderer({
             processRegex,
-            replaceUserPlaceholder: replaceUserNamePlaceholder,
+            replaceUserPlaceholder: replaceCardPlaceholders,
             createExecutableHtmlIframe,
             marked,
             DOMPurify,
@@ -15001,14 +15024,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 clearPendingCardInteraction();
                 abortConversationBackgroundWork();
                 resetChatRenderWindow();
-                const nextHistory = [];
-                if (currentCharacter.value && currentCharacter.value.first_mes) {
-                    nextHistory.push({
-                        role: 'assistant',
-                        name: currentCharacter.value.name,
-                        content: currentCharacter.value.first_mes
-                    });
-                }
+                const nextHistory = createInitialChatHistory(currentCharacter.value);
                 const storyScopeId = getCurrentStoryBranchScopeId();
                 // [rphub 2.8.93] 清空是用户显式意图，先解除「读到空」保护，否则这次清空写不进库
                 if (storyScopeId) _chatScopePristineRead.delete(storyScopeId);
@@ -15151,6 +15167,38 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 msg.originalEditMessageContent = stripUiTemplateUpdateBlock(cotInfo.main);
                 msg.editMessageContent = msg.originalEditMessageContent;
                 msg.editMessageHeight = Math.min(0.7 * window.innerHeight, Math.max(88, Math.round(messageHeight || 160)));
+            }
+        };
+
+        const selectMessageReply = async (index, offset) => {
+            const history = chatHistory.value;
+            const message = history[index];
+            if (isConversationBusy.value || storyBranchSwitching.value || _chatOptimisticPending
+                || index !== history.length - 1 || message?.isEditing_Message || !message?.replyAlternatives?.length) return;
+            const replyIndex = message.replyIndex + offset;
+            if (!Number.isInteger(replyIndex) || replyIndex < 0 || replyIndex >= message.replyAlternatives.length) return;
+
+            const replyAlternatives = [...message.replyAlternatives];
+            replyAlternatives[message.replyIndex] = message.content;
+            const nextMessage = { ...message, content: replyAlternatives[replyIndex], replyAlternatives, replyIndex };
+            delete nextMessage.styleFilterHits;
+            const nextHistory = [...history.slice(0, index), nextMessage];
+            const scope = getCurrentStoryBranchScopeId();
+            const current = () => chatHistory.value === history && getCurrentStoryBranchScopeId() === scope;
+            replySelectionBusy.value = true;
+            try {
+                if (!await saveChatHistoryNow(scope, nextHistory, current, true)) {
+                    if (current()) showToast('候选回复保存失败，请重试', 'error');
+                    return;
+                }
+                if (current()) {
+                    chatHistory.value = nextHistory;
+                    openStyleFilterMessageKey.value = '';
+                    updateCurrentStoryBranchSummary();
+                    nextTick(scheduleMobileLazyUiTemplates);
+                }
+            } finally {
+                replySelectionBusy.value = false;
             }
         };
 
@@ -15880,7 +15928,8 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 entries: budgetedEntries,
                 groups: wiGroups,
                 triggerMap: triggeredEntries
-            } = resolveWorldInfoEntries(worldInfo.value, postprocessedChatHistory, worldInfoSettings);
+            } = resolveWorldInfoEntries(worldInfo.value, postprocessedChatHistory, worldInfoSettings,
+                (key, entry) => entry.useRegexLiterals ? replaceCardPlaceholders(key, true) : key);
 
             // Construct Prompt Parts
             const enabledPresets = presets.value
@@ -15929,6 +15978,12 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 characterPreludeParts.push(joinContent(wiGroups.before_char));
             }
             let charDefinitionParts = [`[Character]`, charPrompt];
+            if (currentCharacter.value.sillyTavernCard && currentCharacter.value.description?.trim()) {
+                charDefinitionParts.push(currentCharacter.value.description);
+            }
+            if (currentCharacter.value.scenario?.trim()) {
+                charDefinitionParts.push('[Scenario]\n' + currentCharacter.value.scenario);
+            }
             if (mesExample && mesExample.trim()) {
                 charDefinitionParts.push(mesExample);
             }
@@ -16002,12 +16057,12 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             const retainedThinkingTag = useThinkingTag ? 'thinking' : 'cot';
             // 只检查首条实际对话的原楼层。导入的系统提示、思考标签和首尾空白不应导致额外补发开场；
             // 后面碰巧相同的台词仍是普通历史，不能当成开场或丢掉它的思考内容。
-            const openingText = String(currentCharacter.value.first_mes || '').trim();
+            const openings = cardUtils.getCharacterOpenings(currentCharacter.value);
             const firstSource = chatHistory.value[postprocessedChatHistory[0]?._sourceIndexes?.[0]];
-            const openingSourceMessage = openingText && firstSource?.role === 'assistant'
-                && parseCot(firstSource.content || '').main.trim() === openingText ? firstSource : null;
-            const hasFirstMesInHistory = openingSourceMessage !== null || (firstSource?.role === 'assistant'
-                && firstSource.content === currentCharacter.value.first_mes);
+            const firstContent = firstSource?.role === 'assistant' ? parseCot(firstSource.content || '').main.trim() : '';
+            const openingSourceMessage = firstSource?.role === 'assistant' && openings.some(opening =>
+                opening.trim() === firstContent || opening === firstSource.content) ? firstSource : null;
+            const isMigratedChat = currentStoryBranch.value?.sillyTavern || firstSource?.sillyTavern;
             const openingThinking = cotPresets.length > 0
                 ? wrapAnalysis(retainedThinkingTag, BUILTIN_PROMPTS.buildOpeningAnalysisContent({
                     memoryEnabled: memorySettings.enabled,
@@ -16016,11 +16071,11 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 }))
                 : '';
 
-            if (!hasFirstMesInHistory && currentCharacter.value.first_mes) {
+            if (!openingSourceMessage && !isMigratedChat && openings.length) {
                 messages.push({
                     role: 'assistant',
                     name: currentCharacter.value.name,
-                    content: `${openingThinking}${currentCharacter.value.first_mes}`
+                    content: openingThinking + openings[0]
                 });
             }
 
@@ -19025,11 +19080,16 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 return msg;
             });
 
-        const createInitialChatHistory = (char) => char?.first_mes ? [{
-            role: 'assistant',
-            name: char.name,
-            content: char.first_mes
-        }] : [];
+        const createInitialChatHistory = (char) => {
+            const openings = cardUtils.getCharacterOpenings(char);
+            if (!openings.length) return [];
+            return [{
+                role: 'assistant',
+                name: char.name,
+                content: openings[0],
+                ...(openings.length > 1 ? { replyAlternatives: openings, replyIndex: 0, isAlternateOpening: true } : {})
+            }];
+        };
 
         // [rphub 2.9.177] 2.9.171～2.9.176 的 local-site 包里这个方法只有调用、没有定义：
         //   读一次失败就在这里抛 ReferenceError，直接冒到 selectCharacter 的 catch，
@@ -19873,8 +19933,8 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
 
         // Import/Export Logic
 
-        const normalizeWorldInfoEntry = (entry) => ({
-            ...cardUtils.normalizeWorldInfoEntry(entry, { systemNames: systemWorldInfoNames }),
+        const normalizeWorldInfoEntry = (entry, sillyTavern = false) => ({
+            ...cardUtils.normalizeWorldInfoEntry(entry, { systemNames: systemWorldInfoNames, sillyTavern: sillyTavern === true }),
             ...(entry?.customContent === true ? { customContent: true } : {})
         });
 
@@ -19921,28 +19981,27 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
         };
 
         const importCharacterData = async (rawData, avatarUrl, { askImageGeneration = true, activate = true, sourceBytes = 0 } = {}) => {
-                    const imported = cardUtils.parseImportedCharacterCard(rawData);
+            const imported = cardUtils.parseImportedCharacterCard(rawData);
             // [rphub 2.8.117] 体积用文件自身字节数，不再为体检把整张卡 stringify 一遍
             inspectImportedCharacterCard(imported, avatarUrl, sourceBytes);
+            const { worldInfoEntries, regexScripts: importedRegex, uiTemplates: importedTemplates, ...cardFields } = imported;
             const char = {
-                name: imported.name,
+                ...cardFields,
                 importedName: imported.name,
                 ...(window.RPHForumHeat?.valid(rawData?.rphForumHeat) ? {rphForumHeat:rawData.rphForumHeat} : {}),
-                description: imported.description,
-                first_mes: imported.first_mes,
                 avatar: avatarUrl || defaultAvatar,
-                personality: imported.personality,
-                creator_notes: imported.creator_notes,
-                worldInfo: imported.worldInfoEntries
-                    .map(entry => normalizeWorldInfoEntry({ ...entry, scope: 'character' }))
+                worldInfo: worldInfoEntries
+                    .filter(entry => entry && typeof entry === 'object')
+                    .map(entry => normalizeWorldInfoEntry({ ...entry, scope: 'character' }, imported.sillyTavernCard))
                     .filter(entry => entry.scope !== 'global'),
-                regexScripts: imported.regexScripts
+                regexScripts: importedRegex
+                    .filter(script => script && typeof script === 'object')
                     .map(script => cardUtils.normalizeImportedRegexScript(
                         { ...script, scope: 'character' },
                         { fallbackScope: 'character', systemNames: systemRegexNames }
                     ))
                     .filter(script => script.scope !== 'global'),
-                        uiTemplates: dedupeImportedUiTemplates(imported.uiTemplates).map(template => normalizeUiTemplate({
+                uiTemplates: dedupeImportedUiTemplates(importedTemplates).map(template => normalizeUiTemplate({
                     ...sanitizeUiTemplateImportEntry(template),
                     id: generateUUID(),
                     scope: 'character'
@@ -20048,6 +20107,39 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             return removed;
         };
 
+        const importSillyTavernBranch = async (character, fileName, { messages, metadata }, guard) => {
+            if (!guard() || storyBranchSwitching.value) throw new Error('角色或分支已切换');
+            const branchId = generateUUID();
+            const activeBranchId = activeStoryBranchId.value;
+            const name = ('酒馆 · ' + fileName.replace(/\.jsonl$/i, '').trim()).slice(0, 30);
+            const now = Date.now();
+            const branches = [...storyBranches.value, {
+                id: branchId, name, parentId: STORY_BRANCH_MAIN_ID, createdAt: now, updatedAt: now,
+                forkFloor: 0,
+                floorCount: postprocessChatHistory(messages, { includeSystem: false }).length,
+                messageCount: messages.filter(message => message.role !== 'system').length,
+                wordCount: getConversationBodyLength(messages),
+                sillyTavern: metadata
+            }];
+            const storage = window.RPHubStorage;
+            storyBranchSwitching.value = true;
+            try {
+                if (!getMainDb()) await initDB();
+                const result = await storage.importBranchBatch([
+                    { key: storage.scopedStorageKeyFor('chat', getStoryBranchScopeId(character.uuid, branchId)), value: messages },
+                    { key: storage.scopedStorageKeyFor('branches', character.uuid), value: { version: 1, activeBranchId, branches: cloneForStorage(branches) } }
+                ], [], guard);
+                if (result.status !== 'committed') throw result.error || new Error('酒馆聊天分支保存失败');
+                if (!guard()) return;
+                storyBranches.value = branches;
+            } finally {
+                storyBranchSwitching.value = false;
+            }
+            await switchStoryBranch(branchId, { notify: false });
+            const opened = activeStoryBranchId.value === branchId;
+            showToast(opened ? '已导入酒馆聊天，可以继续对话' : '已导入酒馆聊天，可从剧情分支打开', 'success');
+        };
+
         let importingChat238=false;
         const importCharacter = (event) => {
             const file = event.target.files[0];
@@ -20076,6 +20168,12 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
 
                         const char = currentCharacter.value;
                         if (!char?.uuid) throw new Error('当前角色缺少有效标识');
+
+                        const tavernChat = cardUtils.parseSillyTavernChat(records);
+                        if (tavernChat) {
+                            await importSillyTavernBranch(char, file.name, tavernChat, valid);
+                            return;
+                        }
 
                         if (records[0]?.type === STORY_BRANCH_CHAT_EXPORT_TYPE) {
                             const manifest = records[0];
@@ -21445,7 +21543,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             showApiQuickSelector, quickApiProviders, toggleApiQuickSelector, selectQuickApiProvider, rphubEnterNewline, toggleRphubEnterNewline, autoResizeInput, onChatInput, flushChatInput, handleChatInputEnter, handleChatInputFocus, handleChatInputBlur, stopGeneration, clearChat, toggleChatFullscreen,
             handleConfirm, handleCancel, // Export handlers
             copyMessage, playMessageActionFeedback, canDeleteMessage, deleteMessage, regenerateMessage,
-            editMessage, saveEditMessage, cancelEditMessage,
+            editMessage, saveEditMessage, cancelEditMessage, selectMessageReply,
             createNewCharacter, editCharacter, saveCharacter, deleteCharacter, selectCharacter, toggleCharacterFavorite, isCharacterFavorite,
             currentUiTemplates, managedUiTemplates, activeUiTemplates, uiTemplateUpdateStatus, createUiTemplate, editUiTemplate, saveUiTemplate, deleteUiTemplate, importUiTemplates, updateUiTemplatesFromChat, renderEditingUiTemplatePreview, handleUiTemplateClick, renderChatUiBlock,
             uiSnapshotRetention, uiSnapshotRetentionDraft, changingUiSnapshotMode, canChangeUiSnapshotMode, applyUiSnapshotRetention,

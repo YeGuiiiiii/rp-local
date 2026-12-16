@@ -400,6 +400,14 @@
                                             <div v-if="msg.role === 'assistant' &amp;&amp; uiTemplateUpdateStatus.state === 'running' &amp;&amp; uiTemplateUpdateStatus.targetMessageId === msg.id &amp;&amp; activeUiTemplates.some(t => t.placement === 'bottom')" class="ui-template-message-block ui-template-message-block-bottom">
                                                 <ui-template-pending></ui-template-pending>
                                             </div>
+                                            <div v-if="index === chatHistory.length - 1 &amp;&amp; msg.replyAlternatives?.length > 1"
+                                                class="flex items-center gap-2 px-3 py-1 text-xs">
+                                                <button type="button" class="message-action-button" :aria-label="msg.isAlternateOpening ? '上一条开场' : '上一条候选回复'"
+                                                    :disabled="isConversationBusy || msg.replyIndex <= 0" @click="selectMessageReply(index, -1)">‹</button>
+                                                <span aria-live="polite">{{ msg.isAlternateOpening ? '开场' : '候选回复' }} {{ msg.replyIndex + 1 }}/{{ msg.replyAlternatives.length }}</span>
+                                                <button type="button" class="message-action-button" :aria-label="msg.isAlternateOpening ? '下一条开场' : '下一条候选回复'"
+                                                    :disabled="isConversationBusy || msg.replyIndex >= msg.replyAlternatives.length - 1" @click="selectMessageReply(index, 1)">›</button>
+                                            </div>
                                             <div v-if="msg.responseError" class="response-error-text px-4 py-3" :style="settings.fontSize ? { fontSize: settings.fontSize + 'px' } : {}" role="alert">{{ msg.responseError }}</div>
                                         </div>
                                     </div>
