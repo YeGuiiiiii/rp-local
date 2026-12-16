@@ -784,6 +784,7 @@ window.RPHubUtils = {
 
         const sillyTavernCard = character.sillyTavernCard === true || (!extensions.rp_hub_watermark
             && (/^chara_card_v[23]$/.test(source.spec) || typeof character.char_name === 'string'));
+        const cardRuntimeMode = ['rphub', 'tavern'].includes(character.cardRuntimeMode) ? character.cardRuntimeMode : '';
         const textFields = {};
         for (const key of ['scenario', 'mes_example', 'system_prompt', 'post_history_instructions']) {
             if (typeof character[key] === 'string' && character[key]) textFields[key] = character[key];
@@ -804,6 +805,7 @@ window.RPHubUtils = {
             ...textFields,
             ...(alternateGreetings.length ? { alternate_greetings: alternateGreetings } : {}),
             ...(sillyTavernCard ? { sillyTavernCard } : {}),
+            ...(cardRuntimeMode ? { cardRuntimeMode } : {}),
             ...(Object.keys(cardExtensions).length ? { cardExtensions } : {}),
             creator_notes: character.creator_notes || character.creatorcomment || character.creator_comment || '',
             regexScripts: Array.isArray(regexScripts) ? regexScripts : [],
@@ -950,6 +952,7 @@ window.RPHubUtils = {
             ...(character.post_history_instructions ? { post_history_instructions: character.post_history_instructions } : {}),
             ...(character.alternate_greetings?.length ? { alternate_greetings: character.alternate_greetings } : {}),
             ...(character.sillyTavernCard ? { sillyTavernCard: true } : {}),
+            ...(['rphub', 'tavern'].includes(character.cardRuntimeMode) ? { cardRuntimeMode: character.cardRuntimeMode } : {}),
             ...(includeUiTemplates ? { uiTemplates } : {}),
             extensions: {
                 ...character.cardExtensions,

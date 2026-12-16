@@ -1019,7 +1019,8 @@ const app = createApp({
             return text.replace(/\{\{\s*(user|char)\s*\}\}/gi, (match, key) => {
                 if (key.toLowerCase() === 'user') return format(String(user.name || '').trim());
                 const char = currentCharacter.value;
-                return char && (forceCharacter || char.sillyTavernCard) ? format(String(char.name || '').trim()) : match;
+                return char && (forceCharacter || char.sillyTavernCard || tavernRuntime.getMode(char) === 'tavern')
+                    ? format(String(char.name || '').trim()) : match;
             });
         };
         const getCurrentCharacterPrompt = () => BUILTIN_PROMPTS.buildCharacterPrompt(currentCharacter.value);
@@ -12523,9 +12524,10 @@ const app = createApp({
         };
 
         const ensureTavernInitialTemplate = char => {
-            if (!char?.sillyTavernCard || char.uiTemplates?.length || tavernRuntime.getOpeningModule(char)) return;
+            if (tavernRuntime.getMode(char) !== 'tavern' || char.uiTemplates?.some(tavernRuntime.isInitialTemplate)
+                || tavernRuntime.getOpeningModule(char)) return;
             const template = tavernRuntime.createInitialTemplate(char.worldInfo);
-            if (template) char.uiTemplates = [normalizeUiTemplate(template)];
+            if (template) char.uiTemplates = [...(char.uiTemplates || []), normalizeUiTemplate(template)];
         };
 
         const loadGlobalUiTemplateRuntimeForCharacter = (char = currentCharacter.value) => {
@@ -13884,10 +13886,43 @@ const app = createApp({
                 return [memory.no, range.start === range.end ? String(range.start) : `${range.start}-${range.end}`];
             })));
         const memoryCitationVersion = computed(() => [...memoryCitationLabels.value].map(entry => entry.join(':')).join(','));
+        const pendingCardRuntimeMode = Vue.shallowRef(null);
+        const cardRuntimeMode = computed(() => {
+            const pending = pendingCardRuntimeMode.value;
+            return pending && pending.character === currentCharacter.value
+                ? pending.mode : tavernRuntime.getMode(currentCharacter.value);
+        });
+        const changingCardRuntimeMode = computed(() => Boolean(pendingCardRuntimeMode.value));
+        const setCardRuntimeMode = async mode => {
+            const character = currentCharacter.value;
+            if (!character || !['rphub', 'tavern'].includes(mode) || mode === cardRuntimeMode.value
+                || storyBranchSwitching.value || isConversationBusy.value || changingCardRuntimeMode.value) return;
+            pendingCardRuntimeMode.value = { character, mode: cardRuntimeMode.value };
+            const previousMode = character.cardRuntimeMode;
+            const previousTemplates = character.uiTemplates;
+            try {
+                character.cardRuntimeMode = mode;
+                ensureTavernInitialTemplate(character);
+                await saveCharactersNow({ force: true });
+            } catch (error) {
+                if (error.committed !== true) {
+                    if (previousMode === undefined) delete character.cardRuntimeMode;
+                    else character.cardRuntimeMode = previousMode;
+                    character.uiTemplates = previousTemplates;
+                }
+                showToast('角色卡模式保存失败：' + error.message, 'error');
+            } finally {
+                pendingCardRuntimeMode.value = null;
+            }
+        };
+
         const createChatHtmlFrame = (html, classes) => {
             const iframe = createExecutableHtmlIframe(html, classes);
-            if (html.includes('id="fc-inline-mount"') && tavernRuntime.getOpeningModule(currentCharacter.value)) {
-                iframe.dataset.rpTavernOpening = getCurrentStoryBranchScopeId();
+            if (cardRuntimeMode.value === 'tavern') {
+                iframe.dataset.rpTavernScope = getCurrentStoryBranchScopeId();
+                if (html.includes('id="fc-inline-mount"') && tavernRuntime.getOpeningModule(currentCharacter.value)) {
+                    iframe.dataset.rpTavernOpening = iframe.dataset.rpTavernScope;
+                }
             }
             return iframe;
         };
@@ -13902,7 +13937,7 @@ const app = createApp({
             createExecutableHtmlIframe: createChatHtmlFrame,
             marked,
             DOMPurify,
-            getRenderScope: () => currentCharacter.value?.sillyTavernCard ? getCurrentStoryBranchScopeId() : '',
+            getRenderScope: () => cardRuntimeMode.value === 'tavern' ? getCurrentStoryBranchScopeId() : '',
             getMemoryCitationLabel: no => {
                 // 关闭记忆时也能查看历史引用；只有实际渲染到角标时才请求对应的来源树。
                 if (hasDeferredMemories() && classicMemoryLoad.status === 'deferred' && !deferredMemory.citationPending) {
@@ -13914,7 +13949,7 @@ const app = createApp({
             },
             getMemoryCitationVersion: () => memoryCitationVersion.value
         });
-        watch(() => [settings.styleFilterEnabled, regexScripts.value, user.name], () => {
+        watch(() => [settings.styleFilterEnabled, regexScripts.value, user.name, cardRuntimeMode.value], () => {
             clearMessageRenderCaches();
             bumpMessageBodyGeneration();
         }, { deep: true });
@@ -13934,9 +13969,10 @@ const app = createApp({
         const getMessageBodyEntry = (message) => {
             const cacheOwner = (message && deferredBodySourceMap.get(message)) || message;
             const content = typeof message?.content === 'string' ? message.content : '';
+            const tavernScope = cardRuntimeMode.value === 'tavern' ? getCurrentStoryBranchScopeId() : '';
             const cached = cacheOwner ? messageBodyCache.get(cacheOwner) : null;
-            if (cached && cached.content === content && cached.generation === messageBodyGeneration) return cached;
-            const entry = { content, generation: messageBodyGeneration, cot: null, settled: null, settledLazy: null, live: null };
+            if (cached && cached.content === content && cached.generation === messageBodyGeneration && cached.tavernScope === tavernScope) return cached;
+            const entry = { content, generation: messageBodyGeneration, tavernScope, cot: null, settled: null, settledLazy: null, live: null };
             if (cacheOwner) messageBodyCache.set(cacheOwner, entry);
             return entry;
         };
@@ -13958,15 +13994,20 @@ const app = createApp({
                     html: processed.text ? renderMarkdown(processed.text, message?.role || 'assistant') : ''
                 };
             }
-            if (!streaming && message && deferredBodyMessages.has(message)
-                && entry.settled.html && entry.settled.html.includes('executable-html-frame')) {
-                if (!entry.settledLazy) {
-                    const lazyHtml = deferMessageBodyFrames(entry.settled.html);
-                    entry.settledLazy = lazyHtml === entry.settled.html
-                        ? entry.settled
-                        : { ...entry.settled, html: lazyHtml };
+            if (!streaming && message && entry.settled.html.includes('executable-html-frame')) {
+                if (!deferredBodyMessages.has(message)) {
+                    // A new reply must preserve the in-view Tavern document and its event listeners.
+                    // The viewport observer still reclaims it once it scrolls offscreen.
+                    if (entry.tavernScope) entry.settledLazy = entry.settled;
+                } else {
+                    if (!entry.settledLazy) {
+                        const lazyHtml = deferMessageBodyFrames(entry.settled.html);
+                        entry.settledLazy = lazyHtml === entry.settled.html
+                            ? entry.settled
+                            : { ...entry.settled, html: lazyHtml };
+                    }
+                    return entry.settledLazy;
                 }
-                return entry.settledLazy;
             }
             return entry[key];
         };
@@ -14437,6 +14478,7 @@ const app = createApp({
                 clearPendingChatImages();
             }
 
+            const firstSentFloor = chatHistory.value.length;
             let finalContent = content;
             if (cardInteraction) {
                 chatHistory.value.push({
@@ -14466,7 +14508,10 @@ const app = createApp({
             markCharacterPlayed(currentCharacter.value);
             await nextTick();
 
-            await generateResponse(startTime);
+            const lastSentFloor = chatHistory.value.length - 1;
+            const response = generateResponse(startTime);
+            for (let floor = firstSentFloor; floor <= lastSentFloor; floor++) publishTavernEvent(tavernEvents.MESSAGE_SENT, floor);
+            await response;
             return true;
         };
 
@@ -16000,7 +16045,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 characterPreludeParts.push(joinContent(wiGroups.before_char));
             }
             let charDefinitionParts = [`[Character]`, charPrompt];
-            if (currentCharacter.value.sillyTavernCard && currentCharacter.value.description?.trim()) {
+            if ((currentCharacter.value.sillyTavernCard || cardRuntimeMode.value === 'tavern') && currentCharacter.value.description?.trim()) {
                 charDefinitionParts.push(currentCharacter.value.description);
             }
             if (currentCharacter.value.scenario?.trim()) {
@@ -16271,7 +16316,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                     depth: array.length - 1 - index
                 })
             }));
-            if (currentCharacter.value.sillyTavernCard) {
+            if (cardRuntimeMode.value === 'tavern') {
                 const chatVariables = getTavernChatVariables();
                 const messageVariables = getTavernPromptVariables();
                 messages = messages.map(message => ({ ...message,
@@ -16542,7 +16587,11 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                     continuationToolCall.status = 'done';
                 }
                 collapseActiveNativeReasoning();
-                await saveChatHistoryNow();
+                const savedGeneratedChat = await saveChatHistoryNow();
+                if (savedGeneratedChat && assistantMessage && !toolResponse && !requestSignal.aborted && !generationFailed) {
+                    const floor = chatHistory.value.indexOf(assistantMessage);
+                    if (floor >= 0) publishTavernEvent(tavernEvents.MESSAGE_RECEIVED, floor);
+                }
                 isThinking.value = false;
                 isGenerating.value = false;
                 isReceiving.value = false;
@@ -20839,8 +20888,9 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
         };
 
         const getTavernChatVariables = () => currentStoryBranch.value?.sillyTavern?.chat_metadata?.variables || {};
-        const getTavernInitialTemplate = () => currentCharacter.value?.uiTemplates?.find(template =>
-            template.enabled !== false && tavernRuntime.isInitialTemplate(template));
+        const getTavernInitialTemplate = () => cardRuntimeMode.value === 'tavern'
+            ? currentCharacter.value?.uiTemplates?.find(template => template.enabled !== false && tavernRuntime.isInitialTemplate(template))
+            : undefined;
         let pendingTavernProfileSave = null;
         // Vista writes the branch snapshot after adding the change log entry.
         watch(() => getTavernInitialTemplate()?.changeLog?.[0], change => {
@@ -20901,106 +20951,180 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
         const getTavernPromptVariables = () => {
             const messageVariables = tavernRuntime.findMessageVariables(chatHistory.value);
             const template = getTavernInitialTemplate();
-            return template ? { ...messageVariables, stat_data: template.variableState } : messageVariables;
+            return template ? { stat_data: template.variableState, ...messageVariables } : messageVariables;
         };
 
+        const tavernEvents = Object.freeze({ MESSAGE_SENT: 'message_sent', MESSAGE_RECEIVED: 'message_received' });
         const mvuEvents = Object.freeze({ VARIABLE_UPDATE_STARTED: 'mvu_update_started', VARIABLE_UPDATE_ENDED: 'mvu_update_ended' });
-        const connectedTavernFrames = new WeakSet();
+        const tavernFramesByDocument = new WeakMap();
+        const tavernFrames = new Set();
+        let tavernWriteQueue = Promise.resolve();
         let tavernOpening;
+        const publishTavernEvent = (event, floor) => {
+            for (const bridge of tavernFrames) {
+                if (bridge.active()) bridge.notify(event, floor).catch(error => console.warn('酒馆消息事件处理失败:', error.message));
+                else tavernFrames.delete(bridge);
+            }
+        };
+
         window.RPHubTavernOpening = Object.freeze({
-            async connect(frame) {
+            connect(frame) {
                 if (frame.parent !== window) return;
                 const frameDocument = frame.document;
-                if (connectedTavernFrames.has(frameDocument)) return;
+                if (tavernFramesByDocument.has(frameDocument)) return;
                 const element = frame.frameElement;
-                const scope = element?.dataset.rpTavernOpening;
+                const scope = element?.dataset.rpTavernScope;
+                const row = element?.closest('[data-chat-index]');
+                const floor = row ? chatHistory.value[Number(row.dataset.chatIndex)] : null;
                 const character = currentCharacter.value;
-                const source = tavernRuntime.getOpeningModule(character)?.content;
-                const active = () => !!scope && element?.isConnected && element.contentWindow === frame
-                    && element.contentDocument === frameDocument && currentView.value === 'chat'
-                    && character === currentCharacter.value && scope === getCurrentStoryBranchScopeId();
-                if (!source || !active() || !frameDocument.getElementById('fc-inline-mount')) return;
-                connectedTavernFrames.add(frameDocument);
-                try {
-                    if (!await tavernRuntime.verifyOpeningModule(source) || !active()) return;
-                    const listeners = new Map();
-                    const notify = async (event, value) => {
-                        for (const listener of listeners.get(event) || []) await listener(value);
+                const getCurrentMessageId = () => chatHistory.value.indexOf(floor);
+                const active = () => !!scope && !!floor && getCurrentMessageId() >= 0 && element.isConnected
+                    && element.contentWindow === frame && element.contentDocument === frameDocument && currentView.value === 'chat'
+                    && cardRuntimeMode.value === 'tavern' && character === currentCharacter.value && scope === getCurrentStoryBranchScopeId();
+                if (!active()) return;
+                const legacyOpening = !!element.dataset.rpTavernOpening;
+                const defaultScope = legacyOpening ? 'message' : 'chat';
+                const listeners = new Map();
+                const eventOn = (event, listener) => {
+                    if (![...Object.values(tavernEvents), ...Object.values(mvuEvents)].includes(event) || typeof listener !== 'function') return;
+                    if (!listeners.has(event)) listeners.set(event, new Set());
+                    const handlers = listeners.get(event);
+                    handlers.add(listener);
+                    return () => handlers.delete(listener);
+                };
+                const eventRemoveListener = (event, listener) => listeners.get(event)?.delete(listener);
+                const notify = async (event, ...args) => {
+                    for (const listener of [...(listeners.get(event) || [])]) {
+                        if (!active()) return;
+                        await listener(...args);
+                    }
+                };
+                const messageAt = index => {
+                    if (index === 'current') return floor;
+                    if (index === 'latest' || index === undefined) return chatHistory.value.at(-1);
+                    return Number.isInteger(index) ? chatHistory.value.at(index) : undefined;
+                };
+                const readMessageVariables = message => {
+                    if (!message) return {};
+                    const variables = tavernRuntime.getMessageVariables(message);
+                    const template = getTavernInitialTemplate();
+                    if (!template || message.role !== 'assistant' || Object.hasOwn(variables, 'stat_data')) return variables;
+                    const floorIndex = chatHistory.value.indexOf(message);
+                    const hasLaterReply = chatHistory.value.some((item, index) => index > floorIndex && item.role === 'assistant');
+                    const fallback = hasLaterReply ? template.initialVariableState : getTavernPromptVariables().stat_data;
+                    return { stat_data: fallback, ...variables };
+                };
+                const getVariables = ({ type = defaultScope, message_id } = {}) => {
+                    if (!active()) return {};
+                    if (type === 'chat') return cloneUiObject(getTavernChatVariables());
+                    if (type !== 'message') return {};
+                    if (legacyOpening && message_id === undefined) return cloneUiObject(tavernRuntime.findMessageVariables(chatHistory.value));
+                    return cloneUiObject(readMessageVariables(messageAt(message_id)));
+                };
+                let variableSaveFailed = false;
+                const writeVariables = (transform, { type = defaultScope, message_id } = {}) => {
+                    const message = type === 'message' ? messageAt(message_id) : null;
+                    const replyIndex = message?.replyIndex ?? 0;
+                    const checkTarget = () => {
+                        if (!active() || storyBranchSwitching.value || changingCardRuntimeMode.value) throw new Error('剧情分支或运行模式已切换');
+                        if (type === 'message' && (!message || !chatHistory.value.includes(message) || (message.replyIndex ?? 0) !== replyIndex)) {
+                            throw new Error('楼层或候选回复已切换');
+                        }
                     };
-                    let variableSaveFailed = false;
-                    const messageAt = index => Number.isInteger(index) ? chatHistory.value.at(index) : undefined;
-                    const getVariables = ({ type = 'message', message_id } = {}) => {
-                        if (!active()) return {};
-                        if (type === 'chat') return cloneUiObject(getTavernChatVariables());
-                        if (type !== 'message') return {};
-                        const variables = message_id === undefined ? tavernRuntime.findMessageVariables(chatHistory.value)
-                            : tavernRuntime.getMessageVariables(messageAt(message_id));
-                        return cloneUiObject(variables);
-                    };
-                    const replaceVariables = async (variables, { type = 'message', message_id = -1 } = {}) => {
-                        if (!active() || storyBranchSwitching.value) throw new Error('剧情分支已切换');
+                    const write = async () => {
+                        checkTarget();
                         let restore;
                         try {
+                            if (type !== 'chat' && type !== 'message') throw new Error('不支持此变量范围');
+                            const current = cloneUiObject(type === 'chat' ? getTavernChatVariables() : readMessageVariables(message));
+                            const variables = tavernRuntime.cloneVariables(await transform(current) ?? current);
+                            checkTarget();
                             if (type === 'chat') {
                                 const branch = currentStoryBranch.value;
                                 const previous = branch.sillyTavern;
-                                branch.sillyTavern = { ...previous, chat_metadata: { ...previous?.chat_metadata, variables: cloneUiObject(variables) } };
+                                branch.sillyTavern = { ...previous, chat_metadata: { ...previous?.chat_metadata, variables } };
                                 restore = () => { branch.sillyTavern = previous; };
-                                await saveStoryBranchesForCharacter(character);
-                            } else if (type === 'message') {
-                                const message = messageAt(message_id);
-                                if (!message) throw new Error('找不到对应楼层');
+                                await saveStoryBranchesForCharacter(character, {
+                                    activeBranchId: activeStoryBranchId.value, branches: cloneForStorage(storyBranches.value)
+                                });
+                            } else {
                                 const previous = message.sillyTavern;
-                                tavernRuntime.setMessageVariables(message, cloneUiObject(variables));
+                                tavernRuntime.setMessageVariables(message, variables);
                                 restore = () => { message.sillyTavern = previous; };
-                                if (!await saveChatHistoryNow(scope, chatHistory.value, () => scope === getCurrentStoryBranchScopeId(), true)) {
+                                if (!await saveChatHistoryNow(scope, chatHistory.value, () => (message.replyIndex ?? 0) === replyIndex, true)) {
                                     throw new Error('楼层变量未保存');
                                 }
-                            } else throw new Error('不支持此变量范围');
+                            }
+                            variableSaveFailed = false;
+                            return cloneUiObject(variables);
                         } catch (error) {
-                            restore?.();
+                            if (error.committed !== true) restore?.();
                             variableSaveFailed = true;
-                            showToast('酒馆变量保存失败：' + error.message, 'error');
+                            if (active()) showToast('酒馆变量保存失败：' + error.message, 'error');
                             throw error;
                         }
                     };
-                    frame.TavernHelper = Object.freeze({
-                        getVariables, replaceVariables,
-                        insertOrAssignVariables: (patch, options) => replaceVariables({ ...getVariables(options), ...patch }, options),
-                        eventOn(event, listener) {
-                            if (!Object.values(mvuEvents).includes(event)) return;
-                            if (!listeners.has(event)) listeners.set(event, new Set());
-                            const handlers = listeners.get(event);
-                            handlers.add(listener);
-                            return () => handlers.delete(listener);
-                        }
-                    });
-                    frame.Mvu = Object.freeze({ events: mvuEvents });
-                    frame.SillyTavern = Object.freeze({
-                        getContext() {
-                            if (!active()) return { chat: [] };
-                            const chatMetadata = { variables: getVariables({ type: 'chat' }) };
-                            return { chatId: scope, name2: character.name, chatMetadata, chat_metadata: chatMetadata,
-                                chat: chatHistory.value.map(message => ({
-                                    mes: message.content, name: message.name, is_user: message.role === 'user', is_system: message.role === 'system',
-                                    send_date: message.timestamp, swipe_id: message.replyIndex ?? 0,
-                                    variables: cloneForStorage(Array.isArray(message.sillyTavern?.variables)
-                                        ? message.sillyTavern.variables : [message.sillyTavern?.variables || {}])
-                                }))
-                            };
-                        }
-                    });
-                    frame.triggerSlash = async command => {
-                        const action = tavernRuntime.parseOpeningAction(command);
-                        if (!action || !active() || variableSaveFailed || storyBranchSwitching.value || !await sendMessage({ tavernAction: action })) {
-                            throw new Error('酒馆开局指令未发送');
-                        }
-                    };
-                    const opening = { active, notify };
-                    tavernOpening = opening;
-                    frame.addEventListener('pagehide', () => {
-                        if (tavernOpening === opening) tavernOpening = null;
-                    }, { once: true });
+                    const pending = tavernWriteQueue.then(write);
+                    tavernWriteQueue = pending.catch(() => {});
+                    return pending;
+                };
+                const triggerSlash = async command => {
+                    const text = String(command || '').trim();
+                    if (!text || !active()) return;
+                    await tavernWriteQueue;
+                    if (!active() || variableSaveFailed || storyBranchSwitching.value || changingCardRuntimeMode.value) {
+                        throw new Error('酒馆指令未发送');
+                    }
+                    if (!text.startsWith('/')) return window.triggerSlash(text);
+                    const action = tavernRuntime.parseOpeningAction(text);
+                    if (!action) {
+                        showToast('当前酒馆模式支持 /send … | /trigger', 'warning');
+                        throw new Error('当前酒馆模式不支持此指令');
+                    }
+                    if (!await sendMessage({ tavernAction: action })) throw new Error('酒馆开局指令未发送');
+                };
+                const helper = Object.freeze({
+                    getVariables, getCurrentMessageId, getLastMessageId: () => active() ? chatHistory.value.length - 1 : -1,
+                    replaceVariables: (variables, options) => writeVariables(() => variables, options),
+                    insertOrAssignVariables: (patch, options) => writeVariables(current => tavernRuntime.mergeVariables(current, patch), options),
+                    updateVariablesWith: writeVariables,
+                    eventOn, eventRemoveListener, triggerSlash
+                });
+                const eventSource = Object.freeze({ on: eventOn, off: eventRemoveListener, removeListener: eventRemoveListener });
+                frame.SillyTavern = Object.freeze({
+                    getContext() {
+                        if (!active()) return { chat: [] };
+                        const chatMetadata = { variables: getVariables({ type: 'chat' }) };
+                        return { chatId: scope, name1: user.name, name2: character.name, chatMetadata, chat_metadata: chatMetadata,
+                            eventSource, event_types: tavernEvents, eventTypes: tavernEvents,
+                            chat: chatHistory.value.map(message => ({
+                                mes: message.content, name: message.name, is_user: message.role === 'user', is_system: message.role === 'system',
+                                send_date: message.timestamp, swipe_id: message.replyIndex ?? 0,
+                                variables: cloneForStorage(Array.isArray(message.sillyTavern?.variables)
+                                    ? message.sillyTavern.variables : [message.sillyTavern?.variables || {}])
+                            }))
+                        };
+                    }
+                });
+                Object.assign(frame, helper, { TavernHelper: helper, tavern_events: tavernEvents });
+                if (legacyOpening) frame.Mvu = Object.freeze({ events: mvuEvents });
+                const bridge = { active, notify };
+                tavernFramesByDocument.set(frameDocument, bridge);
+                tavernFrames.add(bridge);
+                frame.addEventListener('pagehide', () => {
+                    tavernFrames.delete(bridge);
+                    if (tavernOpening === bridge) tavernOpening = null;
+                }, { once: true });
+            },
+            async loadOpeningModule(frame) {
+                if (frame.parent !== window) return;
+                const frameDocument = frame.document;
+                const bridge = tavernFramesByDocument.get(frameDocument);
+                const source = tavernRuntime.getOpeningModule(currentCharacter.value)?.content;
+                if (!source || !bridge?.active() || !frameDocument.getElementById('fc-inline-mount')) return;
+                try {
+                    if (!await tavernRuntime.verifyOpeningModule(source) || !bridge.active()) return;
+                    tavernOpening = bridge;
                     const module = frameDocument.createElement('script');
                     module.type = 'module';
                     module.textContent = source;
@@ -21013,12 +21137,12 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
         });
 
         const applyTavernModelVariables = async (message, model) => {
-            if (!currentCharacter.value?.sillyTavernCard) return;
+            if (cardRuntimeMode.value !== 'tavern') return;
             const floor = chatHistory.value.indexOf(message);
             if (floor < 0) return;
             const previous = tavernRuntime.findMessageVariables(chatHistory.value, floor);
             const template = getTavernInitialTemplate();
-            const initialState = template?.variableState || previous.stat_data;
+            const initialState = previous.stat_data || template?.variableState;
             if (!initialState) return;
             try {
                 const operations = tavernRuntime.readVariablePatch(parseCot(message.content).main);
@@ -21034,9 +21158,10 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                         saveGlobalUiTemplateRuntimeForCharacter();
                         await saveCharactersNow();
                     }
-                } else {
-                    const opening = tavernOpening;
+                }
+                if (!template || previous.stat_data) {
                     const next = { ...cloneUiObject(previous), stat_data: variables };
+                    const opening = tavernOpening;
                     if (opening?.active()) {
                         await opening.notify(mvuEvents.VARIABLE_UPDATE_STARTED, cloneUiObject(previous));
                         await opening.notify(mvuEvents.VARIABLE_UPDATE_ENDED, next);
@@ -21671,6 +21796,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             switchProfile, createNewProfile, deleteProfile, userProfiles, activeProfileId, showProfileDropdown,
             processMainContent, replaceUserNamePlaceholder,
             currentView, showDescriptionPanel, showModelSelector, modelSelectionTarget, openModelSelector, showChatModelSelector, showCharacterEditor, showAddCharacterMenu, showPresetEditor, showUiTemplateEditor,
+            cardRuntimeMode, changingCardRuntimeMode, setCardRuntimeMode,
             showActiveToolEditor,
             showExportModal, exportItems, selectedExportIndices, // Export Modal
             showContextViewerModal, lastContextMessages, lastTriggeredWorldInfos,

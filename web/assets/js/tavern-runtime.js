@@ -2,14 +2,16 @@
     'use strict';
 
     const INIT_MODE = 'tavern-initvar';
-    const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+    const isRecord = value => Object.prototype.toString.call(value) === '[object Object]';
     const unsafeKey = key => ['__proto__', 'prototype', 'constructor'].includes(key);
     const clone = value => JSON.parse(JSON.stringify(value));
+    const getMode = character => ['rphub', 'tavern'].includes(character?.cardRuntimeMode)
+        ? character.cardRuntimeMode : character?.sillyTavernCard ? 'tavern' : 'rphub';
 
     const assertVariableTree = (value, ancestors = new Set(), budget = { nodes: 20000 }) => {
         if (--budget.nodes < 0 || ancestors.size > 48 || ancestors.has(value)) throw new Error('变量结构过大或存在循环引用');
         if (value === null || ['boolean', 'string'].includes(typeof value) || Number.isFinite(value)) return;
-        if (typeof value !== 'object') throw new Error('变量值必须使用 JSON 类型');
+        if (!isRecord(value) && !Array.isArray(value)) throw new Error('变量值必须使用 JSON 类型');
         ancestors.add(value);
         for (const [key, child] of Object.entries(value)) {
             if (unsafeKey(key)) throw new Error('不支持此变量键');
@@ -51,9 +53,26 @@
 
     const isInitialTemplate = template => template?.updateMode === INIT_MODE;
 
+    const cloneVariables = value => {
+        if (!isRecord(value)) throw new TypeError('酒馆变量必须是对象');
+        assertVariableTree(value);
+        return clone(value);
+    };
+
+    const mergeVariables = (existing, patch) => {
+        const merge = (target, source) => {
+            for (const [key, value] of Object.entries(source)) {
+                if (isRecord(value) && isRecord(target[key])) merge(target[key], value);
+                else target[key] = value;
+            }
+            return target;
+        };
+        return merge(cloneVariables(existing), cloneVariables(patch));
+    };
+
     const getOpeningModule = character => {
         const scripts = character?.cardExtensions?.tavern_helper?.scripts;
-        if (!character?.sillyTavernCard || !Array.isArray(scripts)) return null;
+        if (getMode(character) !== 'tavern' || !Array.isArray(scripts)) return null;
         return scripts.find(script => script?.id === 'fc-v31-master-engine' && script.type === 'script'
             && script.enabled === true && typeof script.content === 'string' && script.content.length < 1000000) || null;
     };
@@ -155,7 +174,7 @@
     const parseOpeningAction = input => String(input || '').match(/^\/send\s+([\s\S]+?)\s*\|\s*\/trigger\s*$/i)?.[1].trim() || '';
 
     root.RPHubTavernRuntime = Object.freeze({
-        applyVariablePatch, createInitialTemplate, expandVariableMacros, findMessageVariables, getMessageVariables,
-        getOpeningModule, isInitialTemplate, parseOpeningAction, readVariablePatch, setMessageVariables, verifyOpeningModule
+        applyVariablePatch, cloneVariables, createInitialTemplate, expandVariableMacros, findMessageVariables, getMessageVariables,
+        getMode, getOpeningModule, isInitialTemplate, mergeVariables, parseOpeningAction, readVariablePatch, setMessageVariables, verifyOpeningModule
     });
 })(window);

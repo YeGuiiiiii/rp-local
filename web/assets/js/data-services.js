@@ -4045,8 +4045,9 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
  };
 })();
 window.triggerSlash = function(text) {
-                    if (window.parent && window.parent.triggerSlash) window.parent.triggerSlash(text);
+                    if (window.parent && window.parent.triggerSlash) return window.parent.triggerSlash(text);
                 };
+                if (window.frameElement?.dataset.rpTavernScope) window.parent.RPHubTavernOpening?.connect(window);
 
                 let lastHeight = 0;
                 let isUpdating = false;
@@ -4120,7 +4121,7 @@ window.triggerSlash = function(text) {
                     tick();
                 });
                 window.addEventListener('DOMContentLoaded', function() {
-                    if (window.frameElement?.dataset.rpTavernOpening) window.parent.RPHubTavernOpening?.connect(window);
+                    if (window.frameElement?.dataset.rpTavernOpening) window.parent.RPHubTavernOpening?.loadOpeningModule(window);
                     document.querySelectorAll('img').forEach(function(img) {
                         img.addEventListener('load', updateHeight);
                     });
