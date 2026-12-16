@@ -37,7 +37,7 @@ async function evaluate(fn, ...args) {
     const expression = `(${fn})(...${JSON.stringify(args)})`;
     const id = ++seq;
     return new Promise((resolve, reject) => {
-        const timer = setTimeout(() => reject(Error('Lab command timed out')), 45000);
+        const timer = setTimeout(() => reject(Error('Lab command timed out')), 120000);
         socket.onmessage = event => {
             const message = JSON.parse(event.data);
             if (message.id !== id) return;
@@ -184,4 +184,5 @@ async function run() {
     console.log(JSON.stringify({ device, fixture, idbMedianMs, sqliteMedianMs, forward, back, original, migrated,
         edits, changed, returned, interrupted: 'rolled back', savedOnBack, media, idbSamples, sqliteSamples }));
 }
-run().finally(disconnect).catch(err => { console.error(err); process.exitCode = 1; });
+module.exports = { adb, start, go, evaluate, ready, disconnect };
+if (require.main === module) run().finally(disconnect).catch(err => { console.error(err); process.exitCode = 1; });

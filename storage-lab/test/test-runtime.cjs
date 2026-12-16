@@ -329,8 +329,30 @@ if (require.main === module) require('./browser.cjs').run(async ({ page, home, a
     const returned = await page.evaluate(verifyAndExport, true);
     assert.equal(returned.sqlite, false);
     assert.equal(returned.checksum, changed.checksum);
+    // browser.cjs supplies only the database port. With the temporary Android
+    // writer gone, the lab must reject export instead of claiming a download.
+    const missingFilePort = await page.evaluate(async () => {
+        const view = document.getElementById('app').__vue_app__._container._vnode.component.setupState;
+        if (window.AndroidBridge || window.RPLabFiles) throw Error('Expected no lab file writer');
+        const panel = view.streamImportPanel;
+        panel.close();
+        await Vue.nextTick();
+        await view.exportAllData();
+        const { active, error, percent, locked } = view.backupTask;
+        if (!active || !error.includes('下载目录') || percent === 100) throw Error('Missing file port did not fail visibly');
+        if (locked || view.isExportingAllData || RPStorageOperations.current()) throw Error('Export lock leaked');
+        const { operation, stage, kind } = RPStorageOperations.diagnostics().at(-1);
+        panel.close();
+        await Vue.nextTick();
+        if (panel.isOpen) throw Error('Failed export dialog cannot be dismissed');
+        return { operation, stage, kind };
+    });
+    assert.deepEqual(missingFilePort, { operation: 'export', stage: 'create-output', kind: 'output' });
+    // A writer-backed retry must still read and export the entire edited archive.
+    const retried = await page.evaluate(verifyAndExport, true);
+    assert.equal(retried.checksum, returned.checksum);
     assert.ok((stats.op.append > 0 || stats.op.writeWindow > 0)
         && (stats.op.read > 0 || stats.op.readBatch > 0) && stats.maxFrame <= 49152);
     console.log(JSON.stringify({ fixture, forward, back, idbMedianMs, sqliteMedianMs, original, migrated, edits, changed,
-        returned, media, idbSamples, sqliteSamples, stats }));
+        returned, missingFilePort, media, idbSamples, sqliteSamples, stats }));
 });

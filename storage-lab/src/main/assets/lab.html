@@ -26,7 +26,7 @@
     <script src="lab-migrate.js"></script>
 </head>
 <body>
-    <header><svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><ellipse cx="20" cy="9" rx="14" ry="5"/><path d="M6 9v21a14 5 0 0 0 28 0V9M6 19a14 5 0 0 0 28 0"/></svg>RP 存储实验室 <small>离线 · U64</small></header>
+    <header><svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><ellipse cx="20" cy="9" rx="14" ry="5"/><path d="M6 9v21a14 5 0 0 0 28 0V9M6 19a14 5 0 0 0 28 0"/></svg>RP 存储实验室 <small>离线 · U65</small></header>
     <main>
         <small>当前使用</small>
         <h1 id="state">正在检查副本…</h1>
@@ -38,7 +38,10 @@
         <button id="cancel" hidden>取消复制</button>
         <output id="report" aria-live="polite"></output>
     </main>
-    <footer>只在本应用内测试。返回此页后可复制主库，包含角色卡、封面、聊天和记忆。独立图库和网页偏好不在复制范围内。每次切换都会保留原副本。</footer>
+    <footer>
+        <p id="space" hidden></p>
+        只在本应用内测试。返回此页后可复制主库，包含角色卡、封面、聊天和记忆。独立图库和网页偏好不在复制范围内。每次切换都会保留原副本。
+    </footer>
     <script src="lab-page.js"></script>
 </body>
 </html>

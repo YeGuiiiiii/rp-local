@@ -208,15 +208,31 @@
             if (!Array.isArray(frames) || !frames.length || frames.length > 4) throw invalid();
             const record = partial || { bytes, sha256, data: new Uint8Array(bytes), offset: 0 };
             if (record.bytes !== bytes || record.sha256 !== sha256) throw invalid();
-            for (const length of frames) {
-                if (!Number.isInteger(length) || !length || length > CHUNK || length < -65536) throw invalid();
-                const frame = text.slice(pos, pos + Math.abs(length));
-                pos += Math.abs(length);
-                const chunk = length < 0 ? unbase64(frame) : utf8.encode(frame);
-                if (remaining < CHUNK || chunk.length !== Math.min(CHUNK, bytes - record.offset)) throw invalid();
-                record.data.set(chunk, record.offset);
-                record.offset += chunk.length;
-                remaining -= chunk.length;
+            for (const frame of frames) {
+                if (remaining < CHUNK || record.offset >= bytes) throw invalid();
+                const size = Math.min(CHUNK, bytes - record.offset);
+                const end = record.offset + size;
+                // An edge may split a code point. Only the leading/trailing 1–3
+                // bytes need Base64; encode the text directly into its final slot.
+                const pieces = Array.isArray(frame) ? frame : [frame];
+                if (!pieces.length || pieces.length > 3) throw invalid();
+                for (const length of pieces) {
+                    if (!Number.isInteger(length) || !length || length > CHUNK || length < -65536) throw invalid();
+                    const part = text.slice(pos, pos + Math.abs(length));
+                    pos += Math.abs(length);
+                    if (length < 0) {
+                        const chunk = unbase64(part);
+                        if (!chunk.length || record.offset + chunk.length > end) throw invalid();
+                        record.data.set(chunk, record.offset);
+                        record.offset += chunk.length;
+                    } else {
+                        const { read, written } = utf8.encodeInto(part, record.data.subarray(record.offset, end));
+                        if (read !== length) throw invalid();
+                        record.offset += written;
+                    }
+                }
+                if (record.offset !== end) throw invalid();
+                remaining -= size;
             }
             if (record.offset < bytes && (i !== items.length - 1 || remaining >= CHUNK)) throw invalid();
             return record;

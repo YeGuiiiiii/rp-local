@@ -17,12 +17,14 @@ public final class MainActivity extends Activity {
     private static final String APP = ORIGIN + "/RP-Hub/index.html";
     private static final ExecutorService IO = Executors.newSingleThreadExecutor();
     private WebView web;
-    private WebMessagePort channel;
+    private WebMessagePort channel, fileChannel;
+    private LabFiles files;
     private AndroidSql sql;
     private Store store;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
+        files = new LabFiles(this);
         web = new WebView(this);
         WebSettings settings = web.getSettings();
         settings.setAllowFileAccess(false);
@@ -55,6 +57,7 @@ public final class MainActivity extends Activity {
                 && path.startsWith("/RP-Hub/") && !path.contains("..") && !path.contains("\\")) {
             String file = path.substring("/RP-Hub/".length());
             try {
+                if (file.startsWith("lab-file/")) return files.open(file.substring("lab-file/".length()));
                 String mime = URLConnection.guessContentTypeFromName(file);
                 if (file.endsWith(".js")) mime = "application/javascript";
                 if (file.endsWith(".css")) mime = "text/css";
@@ -84,6 +87,20 @@ public final class MainActivity extends Activity {
             }
         });
         web.postWebMessage(new WebMessage("rp-lab-v1", new WebMessagePort[]{ports[1]}), Uri.parse(ORIGIN));
+        // A backup can ask for more rows between writes. Its port must not consume
+        // the database's outstanding response or hold a SQLite transaction open.
+        WebMessagePort[] downloads = web.createWebMessageChannel();
+        fileChannel = downloads[0];
+        fileChannel.setWebMessageCallback(new WebMessagePort.WebMessageCallback() {
+            @Override public void onMessage(WebMessagePort port, WebMessage message) {
+                if (port != fileChannel) return;
+                IO.execute(() -> {
+                    String reply = files.reply(message.getData());
+                    runOnUiThread(() -> { if (port == fileChannel) port.postMessage(new WebMessage(reply)); });
+                });
+            }
+        });
+        web.postWebMessage(new WebMessage("rp-lab-files", new WebMessagePort[]{downloads[1]}), Uri.parse(ORIGIN));
     }
 
     private String answer(String text) {
@@ -128,6 +145,8 @@ public final class MainActivity extends Activity {
 
     private void disconnect() {
         if (channel != null) { channel.close(); channel = null; }
+        if (fileChannel != null) { fileChannel.close(); fileChannel = null; }
+        IO.execute(files::abort);
         IO.execute(this::releaseStore);
     }
     @Override public void onBackPressed() {

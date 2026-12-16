@@ -174,14 +174,18 @@ final class Store {
     }
 
     private JSONObject get(String k) throws Exception {
-        List<Object[]> rows = db.query("SELECT n,sha,file FROM records WHERE k=?", k);
+        // Read only the requested record's first window with its metadata. The LEFT
+        // JOIN distinguishes a missing key from a present key with no fragments.
+        List<Object[]> rows = db.query("SELECT p.i,p.payload,r.n,r.sha,r.file FROM records r "
+                + "LEFT JOIN parts p ON r.file IS NULL AND p.k=r.k AND p.i>=0 AND p.i<" + WINDOW
+                + " WHERE r.k=? ORDER BY p.i", k);
         if (rows.isEmpty()) return null;
         Object[] row = rows.get(0);
-        start(k, Long.parseLong((String)row[0]));
-        expected = (String)row[1];
+        start(k, Long.parseLong((String)row[2]));
+        expected = (String)row[3];
         check(expected != null && expected.matches("[a-f0-9]{64}"), "Invalid digest");
-        if (row[2] != null) {
-            File src = path((String)row[2]);
+        if (row[4] != null) {
+            File src = path((String)row[4]);
             check(src.isFile() && src.length() == size, "Missing or truncated media");
             in = new FileInputStream(src);
         } else if (size > FRAME * WINDOW) {
@@ -191,7 +195,17 @@ final class Store {
             check(Long.parseLong((String) extent[0]) == (size - 1) / FRAME + 1
                     && Long.parseLong((String) extent[1]) == size, "Invalid record extent");
         }
+        if (in == null) bufferParts(rows, 0);
         return metadata(expected);
+    }
+
+    private void bufferParts(List<Object[]> rows, int first) throws IOException {
+        check(rows.size() == Math.min(WINDOW, (size - cursor - 1) / FRAME + 1), "Missing fragment");
+        for (Object[] row : rows) {
+            check(row[0] != null && row[1] instanceof byte[], "Missing fragment");
+            check(Integer.toString(first++).equals(row[0]), "Unexpected fragment");
+            parts.add((byte[]) row[1]);
+        }
     }
 
     private byte[] readFrame() throws Exception {
@@ -203,14 +217,8 @@ final class Store {
         } else {
             if (parts.isEmpty()) {
                 int first = cursor / FRAME;
-                int last = first + Math.min(WINDOW, (size - cursor - 1) / FRAME + 1);
-                List<Object[]> rows = db.query("SELECT i,payload FROM parts WHERE k=? AND i>=? AND i<? ORDER BY i",
-                        key, Integer.toString(first), Integer.toString(last));
-                check(rows.size() == last - first, "Missing fragment");
-                for (Object[] row : rows) {
-                    check(Integer.parseInt((String) row[0]) == first++, "Unexpected fragment");
-                    parts.add((byte[]) row[1]);
-                }
+                bufferParts(db.query("SELECT i,payload FROM parts WHERE k=? AND i>=? AND i<? ORDER BY i",
+                        key, Integer.toString(first), Integer.toString(first + WINDOW)), first);
             }
             bytes = parts.remove();
             check(bytes.length == n, "Truncated fragment");
@@ -241,19 +249,36 @@ final class Store {
         StaleRead() { super("Read snapshot changed"); }
     }
 
-    // Lengths are UTF-16 code units. Negative lengths denote a Base64 frame: a 48 KiB
-    // boundary may bisect UTF-8. Never silently insert a replacement character.
-    private static int pack(StringBuilder data, byte[] frame) {
-        String text = new String(frame, StandardCharsets.UTF_8);
-        // Decoding a split code point produces U+FFFD. Also use the lossless
-        // fallback for a literal U+FFFD rather than guessing which case it is.
-        if (text.indexOf('\uFFFD') == -1) {
+    private static int binary(StringBuilder data, byte[] bytes) {
+        String encoded = Base64.getEncoder().encodeToString(bytes);
+        data.append(encoded);
+        return -encoded.length();
+    }
+
+    // Each 48 KiB fragment remains self-contained. Carry only a split UTF-8
+    // character's edge bytes as Base64, never fetching the adjacent fragment.
+    // Lengths count UTF-16 units; a negative length denotes Base64.
+    private static Object pack(StringBuilder data, byte[] frame) {
+        int start = 0, end = frame.length;
+        while (start < end && start < 3 && (frame[start] & 0xc0) == 0x80) start++;
+        int last = end - 1;
+        while (last > start && last >= end - 3 && (frame[last] & 0xc0) == 0x80) last--;
+        int lead = frame[last] & 0xff;
+        int width = lead >= 0xf0 ? 4 : lead >= 0xe0 ? 3 : lead >= 0xc0 ? 2 : 1;
+        if (last + width > end) end = last;
+        if (start >= end) return binary(data, frame);
+        String text = new String(frame, start, end - start, StandardCharsets.UTF_8);
+        if (text.indexOf('\uFFFD') >= 0) return binary(data, frame); // malformed or literal U+FFFD
+        if (start == 0 && end == frame.length) {
             data.append(text);
             return text.length();
         }
-        String encoded = Base64.getEncoder().encodeToString(frame);
-        data.append(encoded);
-        return -encoded.length();
+        JSONArray pieces = new JSONArray();
+        if (start > 0) pieces.put(binary(data, Arrays.copyOf(frame, start)));
+        data.append(text);
+        pieces.put(text.length());
+        if (end < frame.length) pieces.put(binary(data, Arrays.copyOfRange(frame, end, frame.length)));
+        return pieces;
     }
 
     private String readBatch(JSONObject req, boolean more) throws Exception {

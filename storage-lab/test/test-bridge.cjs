@@ -1,8 +1,19 @@
 // Exercise the actual callback API over the Edge -> MessagePort -> JVM SQLite bridge.
 const assert = require('node:assert/strict');
+const path = require('node:path');
+const { DatabaseSync } = require('node:sqlite');
 const { run } = require('./browser.cjs');
 
-run(async ({ home, page, stats }) => {
+run(async ({ home, page, stats, root }) => {
+    await page.exposeFunction('dropSyntheticParts', () => {
+        const db = new DatabaseSync(path.join(root, 'lab.db'));
+        try {
+            // A one-fragment key with no body is not a missing key. Also break a middle fragment.
+            const remove = db.prepare('DELETE FROM parts WHERE k=? AND i=?');
+            assert.equal(remove.run('key:0', 0).changes, 1);
+            assert.equal(remove.run('middle', 1).changes, 1);
+        } finally { db.close(); }
+    });
     await home();
     const result = await page.evaluate(async () => {
         const check = (ok, label) => { if (!ok) throw Error(label); };
@@ -82,12 +93,21 @@ run(async ({ home, page, stats }) => {
         // Enqueue reads on both sides of a write without awaiting any of the three first.
         const changed = { nested: { i: 999 } };
         const prior = get(keys[0]);
-        const write = transaction(s => [s.put(changed, keys[0]), s.delete(keys[1])], 'readwrite');
+        const write = transaction(s => [s.put(changed, keys[0]), s.delete(keys[1]),
+            s.put('z'.repeat(frame * 2 + 1), 'middle')], 'readwrite');
         changed.nested.i = -1;
         const read = transaction(s => [s.get(keys[0]), s.get(keys[1]), s.count(keys[1])]);
         const [old, , [saved, gone, remaining]] = await Promise.all([prior, write, read]);
         check(old.nested.i === 0 && saved.nested.i === 999 && gone === undefined && remaining === 0,
             'transaction order, snapshot at put(), or stale entry after delete');
+
+        await dropSyntheticParts();
+        for (const key of [keys[0], 'middle']) {
+            let rejected = false;
+            try { await get(key); } catch (err) { rejected = err.name.includes('Missing fragment'); }
+            check(rejected, 'missing body not detected: ' + key);
+        }
+        check((await get(keys[2])).nested.i === 2, 'missing fragment poisoned later reads');
         db.close();
         return { count, callbacks: order.length, textBytes: new TextEncoder().encode(text).length };
     });
@@ -95,6 +115,8 @@ run(async ({ home, page, stats }) => {
     assert.equal(stats.maxFrame, 49152);
     assert.equal(stats.maxWindow, 4 * 49152);
     assert.ok(stats.fallbackFrames >= 2);
+    assert.ok(stats.fallbackBytes > 0 && stats.fallbackBytes <= stats.fallbackFrames * 6,
+        'whole frames re-encoded instead of only split UTF-8 edge bytes');
     assert.ok(stats.op.readKeys >= 3 && stats.op.readMore >= 1);
     console.log(JSON.stringify({ ...result, ...stats }));
 });

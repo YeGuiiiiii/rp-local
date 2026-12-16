@@ -15,7 +15,7 @@ async function replay(test) {
     let jvm = open(root);
     try {
         const page = await browser.newPage({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
-        const stats = { op: {}, maxFrame: 0, maxWindow: 0, maxBatch: 0, fallbackFrames: 0 };
+        const stats = { op: {}, maxFrame: 0, maxWindow: 0, maxBatch: 0, fallbackFrames: 0, fallbackBytes: 0 };
         const errors = [];
         page.on('pageerror', error => errors.push(error.message));
         await page.route('**/*', async route => {
@@ -51,13 +51,17 @@ async function replay(test) {
                 if (typeof value === 'string' && value.startsWith('!')) {
                     let pos = value.indexOf('\n') + 1, bytes = 0;
                     for (const item of JSON.parse(value.slice(1, pos - 1)).items) {
-                        for (const n of item?.frames || []) {
-                            const text = value.slice(pos, pos + Math.abs(n));
-                            pos += Math.abs(n);
-                            const length = n < 0 ? size(text) : Buffer.byteLength(text);
-                            if (n < 0) stats.fallbackFrames++;
-                            stats.maxFrame = Math.max(stats.maxFrame, length);
-                            bytes += length;
+                        for (const frame of item?.frames || []) {
+                            let length = 0, fallback = 0;
+                            for (const n of Array.isArray(frame) ? frame : [frame]) {
+                                const text = value.slice(pos, pos + Math.abs(n));
+                                pos += Math.abs(n);
+                                if (n < 0) fallback += size(text);
+                                else length += Buffer.byteLength(text);
+                            }
+                            if (fallback) { stats.fallbackFrames++; stats.fallbackBytes += fallback; }
+                            stats.maxFrame = Math.max(stats.maxFrame, length + fallback);
+                            bytes += length + fallback;
                         }
                     }
                     if (pos !== value.length || bytes > 4 * 49152) throw Error('Invalid read window');
