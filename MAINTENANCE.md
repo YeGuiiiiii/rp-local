@@ -2,7 +2,11 @@
 
 ## 2026-12-16 聊天消息样式兼容
 
-- **U-CARD-CSS-LAYER 源码认领：RFLinggg（Codex），分支 `codex/card-css-layer`，基线 `2f821b0`（正式 2.9.244）。** 修复内联聊天消息样式隔离丢弃 `@layer`，导致已生成的正文与状态栏样式缺失。以原始角色卡和独立楼层样式回归核对层叠优先级与隔离范围。
+- ~~**U-CARD-CSS-LAYER 源码认领：RFLinggg（Codex），分支 `codex/card-css-layer`，基线 `2f821b0`（正式 2.9.244）。** 修复内联聊天消息样式隔离丢弃 `@layer`，导致已生成的正文与状态栏样式缺失。以原始角色卡和独立楼层样式回归核对层叠优先级与隔离范围。~~
+- 认领 `3e82004`，修复 `9efb0d4`。内联消息保留 `@layer` 的声明顺序、嵌套规则和动画，每楼分配独立的层名。Tailwind 基础重置使用低优先级层，卡内声明的正文边框和状态栏底色可生效。
+- `node scripts/test-card-css-layers.cjs`：正式 2.9.244 基线复现透明正文，修复后经典、辰月两套布局通过层顺序、嵌套规则、动画、边框与相邻消息隔离校验。补丁叠加到 2.9.246 本地构建源码 `70bc9f7` 后通过同一回归。用 Edge 隔离运行原始角色卡，80 条显示正则正常导入，两套布局均恢复正文底色、左边框、状态栏底色，实际点击可打开状态面板。
+- `node scripts/build-stream.cjs`、`node scripts/compile-ui.cjs`、`node scripts/check-resources.mjs` 和 `git diff --check` 通过。`test-card-colors.cjs`、`test-card-night.cjs`、`test-theme-packs.cjs`、`test-chat-opening.cjs`、`test-audit-repairs.cjs`、`test-back-navigation.cjs` 通过。`test-classic-skin.cjs` 的清单条目断言（预期 44，实为 45）在正式 APK 基线同样失败，按实际条数继续回放后，两者均在旧缓存设置入口的可见性断言超时。
+- **待安卓验证：** 在包含修复的安装包上打开旧存档，核对正文样式及状态栏点击。当前交付为分支源码，APK 打包和主线合并待安排。
 
 ## 2026-12-16 2.9.244 正式发布与软件内更新
 
