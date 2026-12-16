@@ -387,27 +387,39 @@ const app = createApp({
             return token;
         };
         const releaseStorageOperation = token => storageOperations?.release(token);
-        const describeStorageFailure = async (error, context) => {
+        const describeStorageFailure = (error, context, session) => {
             if (!storageOperations) return error?.message || String(error);
-            const snapshot = context.snapshot || await storageOperations.readSpace();
-            storageOperations.recordFailure(error, { ...context, snapshot });
+            storageOperations.captureFailure(error, context, session);
             return error?.name === 'BackupReadinessError' || storageOperations.classifyError(error) === 'unknown'
                 ? error?.message || String(error) : storageOperations.formatError(error, context);
         };
         // Reuse a completed analysis when available; never deep-scan data just to permit a rescue export.
-        const inspectOperationSpace = async (operation, target, bytes) => {
-            if (!storageOperations) return null;
-            const snapshot = await storageOperations.readSpace();
+        const showSpaceAssessment = ({ operation, target, snapshot, estimateBytes }) => {
+            if (!storageOperations) return;
+            const assessment = storageOperations.assessSpace({ operation, target, snapshot,
+                ...(['export', 'backup'].includes(operation) ? { outputBytes: estimateBytes } : { inputBytes: estimateBytes }) });
+            if (backupTask.active && ['export', 'import'].includes(operation)) backupTask.storageWarning = assessment.message;
+            else if (assessment.status === 'low') showToast(assessment.message, 'warning', 6500);
+        };
+        const inspectOperationSpace = async (context, target, estimateBytes) => {
             if (target === 'folder') {
                 try {
                     if (window.AndroidBridge?.getBackupFolder?.() === '') target = 'appBackups';
                 } catch (_) { /* An unknown document provider is not a local volume. */ }
             }
-            const assessment = storageOperations.assessSpace({ operation, target, snapshot,
-                ...(['export', 'backup'].includes(operation) ? { outputBytes: bytes } : { inputBytes: bytes }) });
-            if (backupTask.active && ['export', 'import'].includes(operation)) backupTask.storageWarning = assessment.message;
-            else if (assessment.status === 'low') showToast(assessment.message, 'warning', 6500);
-            return snapshot;
+            Object.assign(context, { target, estimateBytes, snapshot: await storageOperations?.readSpace() });
+            showSpaceAssessment(context);
+        };
+        const bindBackupOutput = (context, session, fallback = 'browser') => {
+            const output = storageOperations?.readOutput(session);
+            const target = output?.target || (session?.target === 'folder' && context.target === 'appBackups'
+                ? 'appBackups' : session?.target || fallback);
+            context.progressBytes = (session || fallback === 'picker') ? 0 : null;
+            if (!output && target === context.target) return;
+            if (session) session.target = target;
+            context.target = target;
+            context.snapshot = { ...context.snapshot, output };
+            showSpaceAssessment(context);
         };
         const confirmBackupTask = (title, message) => new Promise(resolve => {
             Object.assign(backupTask, { title, message, confirm: answer => { backupTask.confirm = null; resolve(answer); } });
@@ -5387,11 +5399,7 @@ const app = createApp({
                 fail: (error, token) => {
                     Object.assign(backupTask, { locked: !!error.recoveryRequired, recovery: !!error.recoveryRequired,
                         error: error.message || String(error), message: error.recoveryRequired ? '请重新打开软件完成恢复' : '操作未完成，请重试' });
-                    if (storageOperations) {
-                        storageOperations.readSpace().then(snapshot => storageOperations.recordFailure(error, {
-                            operation: token.kind, stage: 'cloud-operation', kind: 'bridge', snapshot
-                        })).catch(() => {});
-                    }
+                    storageOperations?.captureFailure(error, { operation: token.kind, stage: 'cloud-operation', kind: 'bridge' });
                     if (!error.recoveryRequired) releaseStorageOperation(token);
                 }
             }
@@ -5937,7 +5945,7 @@ const app = createApp({
                 const scope = normalizeBackupScope(backupScope.value);
                 const backupSettings = await snapshotBackupSettings(scope);
                 const local = scope.localData ? collectLocalStorageEntries() : [];
-                failureContext.snapshot = await inspectOperationSpace('backup', 'folder', backupSizeReport.value?.totalBytes);
+                await inspectOperationSpace(failureContext, window.AndroidBridge?.isNativeApp?.() ? 'folder' : 'browser', backupSizeReport.value?.totalBytes);
 
                 const fileName = 'rp-hub-autobackup-' + todayStr + '-' + timeCode + '.json';
                 const bridge = window.AndroidBridge;
@@ -5983,18 +5991,19 @@ const app = createApp({
                 failureContext.stage = 'create-output'; failureContext.kind = 'output';
                 session = startChunkedBackup(fileName);
                 if (!session) throw new Error('无法创建备份文件会话');
+                bindBackupOutput(failureContext, session);
                 const sizeLimit = isManualTrigger ? Infinity : getAutoBackupSizeLimit();
                 let bytes = 0;
                 const { count } = await window.RPBackupTransfer.writeBackup({
                     profile: 'light',
                     entries: iterateBackupEntries([getMainDb(), getLegacyDb()].filter(Boolean), local, scope, failureContext),
                     readCharacter: card => window.RPHubStorage.readCharacter(card, { allowMissingCover: true }),
-                    transform: entry => withBackupSettings(slimBackupEntry(entry, true, scope), backupSettings, scope),
+                    transformRaw: entry => withBackupSettings(slimBackupEntry(entry, true, scope), backupSettings, scope),
                     companions: collectCompanionDatabasesDump,
                     webStorage: () => collectLocalStorageDump(local),
                     write: chunk => {
                         failureContext.stage = 'write-output'; failureContext.kind = 'output';
-                        const written = writeBackupText(session, chunk);
+                        const written = writeBackupText(session, chunk, failureContext);
                         bytes += written;
                         if (bytes > sizeLimit) throw sizeLimitReached;
                         return { bytes: written };
@@ -6022,6 +6031,7 @@ const app = createApp({
                     console.log('[AutoBackup] 每日后台物理自动备份完成:', fileName);
                 }
             } catch (err) {
+                const failureMessage = err === sizeLimitReached ? '' : describeStorageFailure(err, failureContext, session);
                 if (session) abortChunkedBackup(session);
                 if (err === sizeLimitReached) {
                     autoBackupConfig.value.lastSkipAt = Date.now();
@@ -6030,7 +6040,6 @@ const app = createApp({
                     return;
                 }
                 console.error('[AutoBackup] 备份异常:', err);
-                const failureMessage = await describeStorageFailure(err, failureContext);
                 // 2.8.14：失败记 lastFailAt，非手动触发 30 分钟内不重试（旧实现无退避，每次冷启动全量重跑）
                 try {
                     autoBackupConfig.value.lastFailAt = Date.now();
@@ -6199,11 +6208,7 @@ const app = createApp({
             if (Array.isArray(node)) return node.map(item => restoreRphubBinaryDeep(item, depth + 1));
             if (typeof node.__rphub_bin__ === 'string') {
                 try {
-                    const binary = atob(node.__rphub_bin__);
-                    const bytes = new Uint8Array(binary.length);
-                    for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
-                    if (String(node.__rphub_type__ || '') === 'ArrayBuffer') return bytes.buffer;
-                    return new Blob([bytes], { type: node.__rphub_mime__ || 'application/octet-stream' });
+                    return window.RPBackupFormat.decodeBinary(node);
                 } catch (_) {
                     return node;
                 }
@@ -6364,12 +6369,14 @@ const app = createApp({
             //   同步代码块里 performance.memory 基本不会更新。
             restorePeakStart(record.sizeBytes);
             try {
-                failureContext.snapshot = await inspectOperationSpace('recovery', 'database', Number(record.sizeBytes) || undefined);
+                failureContext.totalBytes = Number(record.sizeBytes) || undefined;
+                await inspectOperationSpace(failureContext, 'database', failureContext.totalBytes);
                 showToast('正在读取本地备份文件...', 'info');
                 const bridge = window.AndroidBridge;
                 // [rphub 2.8.105] 改走流式通道，内容不再进 Java 堆（见 readLocalBackupJson）。
                 //   2.8.98 那段「rawText 用完手动置空」随之作废 —— 现在已经没有整份字符串了。
                 const backupData = await readLocalBackupJson(bridge, record);
+                failureContext.progressBytes = failureContext.totalBytes;
                 const pack = await parseUniversalBackupPackage(backupData);
                 restorePeakTick();
                 if (!pack.entries || !pack.entries.length) {
@@ -6425,7 +6432,7 @@ const app = createApp({
                 if (writesPausedForRestore && !restoreCommitted) resumeBackupWrites();
                 if (restoreCommitted) setTimeout(() => window.location.reload(), 1500);
                 console.error('还原备份失败:', err);
-                showToast('还原备份失败: ' + await describeStorageFailure(err, failureContext), 'error', 5000);
+                showToast('还原备份失败: ' + describeStorageFailure(err, failureContext), 'error', 5000);
                 // 失败路径也要落一次：失败时的峰值往往才是最有信息量的那个
                 restorePeakDone(false);
                 isRestoringAutoBackup.value = false;
@@ -6641,12 +6648,15 @@ const app = createApp({
             const resetTimeout = () => { clearTimeout(timer); timer = setTimeout(() => controller.abort(), 45000); };
             try {
                 const fileName = record.fileName || 'RP本地版-数据备份.json';
-                failureContext.snapshot = await inspectOperationSpace('export', 'picker', Number(record.sizeBytes) || undefined);
+                failureContext.totalBytes = Number(record.sizeBytes) || undefined;
+                await inspectOperationSpace(failureContext, 'picker', failureContext.totalBytes);
                 session = await openBackupPicker(fileName);
+                bindBackupOutput(failureContext, session);
                 if (!session) {
                     if (Number(record.sizeBytes) > LOCAL_BACKUP_READ_SAFE_BYTES) throw new Error('当前环境不支持大文件另存，请使用本地版');
                     const data = await readLocalBackupJson(bridge, record);
-                    await downloadJsonFile(data, fileName);
+                    const verdict = await downloadJsonFile(data, fileName);
+                    if (verdict?.ok === false) throw new Error(verdict.error || '另存备份失败');
                 } else if (typeof reader?.prepareBackupFileRead === 'function') {
                     const token = String(reader.prepareBackupFileRead(record.id, !!record.isTreeDoc) || '');
                     if (!token || token.startsWith('ERR:')) throw new Error(token.slice(4) || '读取备份失败');
@@ -6655,12 +6665,14 @@ const app = createApp({
                     if (!response.ok) throw new Error('读取备份失败');
                     const stream = response.body?.getReader?.(), decoder = new TextDecoder('utf-8', { fatal: true });
                     const total = Number(response.headers.get('content-length')) || Number(record.sizeBytes) || 0;
+                    if (!stream && (!total || total > LOCAL_BACKUP_READ_SAFE_BYTES)) throw new Error('当前环境不支持大文件另存，请使用支持流式读取的本地版');
+                    failureContext.totalBytes = total || undefined;
                     let bytes = 0;
                     try {
                         for (;;) {
                             const part = stream ? await stream.read() : { done: false, value: new Uint8Array(await response.arrayBuffer()) };
                             if (part.done) break;
-                            writeBackupText(session, decoder.decode(part.value, { stream: true }));
+                            writeBackupText(session, decoder.decode(part.value, { stream: true }), failureContext);
                             bytes += part.value.byteLength;
                             Object.assign(backupTask, { percent: total ? Math.min(99, bytes / total * 100) : 0,
                                 message: '正在另存备份文件', detail: '已写 ' + fmtMB(bytes) });
@@ -6668,20 +6680,21 @@ const app = createApp({
                             await new Promise(resolve => setTimeout(resolve, 0));
                             if (!stream) break;
                         }
-                        writeBackupText(session, decoder.decode());
+                        writeBackupText(session, decoder.decode(), failureContext);
                     } finally { await stream?.cancel().catch(() => {}); }
                     await finishChunkedBackup(session, 1);
                 } else {
                     if (Number(record.sizeBytes) > LOCAL_BACKUP_READ_SAFE_BYTES) throw new Error('请改用支持大文件读取的本地版');
                     const text = String(bridge.readBackupFileText(record.id, !!record.isTreeDoc) || '');
                     if (text.startsWith('ERR:')) throw new Error(text.slice(4));
-                    writeBackupText(session, text);
+                    writeBackupText(session, text, failureContext);
                     await finishChunkedBackup(session, 1);
                 }
                 Object.assign(backupTask, { locked: false, percent: 100, message: '备份已另存' });
             } catch (error) {
+                const message = describeStorageFailure(error, failureContext, session);
                 abortChunkedBackup(session);
-                Object.assign(backupTask, { locked: false, error: error.name === 'AbortError' ? '读取超时，请重试' : await describeStorageFailure(error, failureContext),
+                Object.assign(backupTask, { locked: false, error: error.name === 'AbortError' ? '读取超时，请重试' : message,
                     message: '另存未完成，请重试' });
             } finally { clearTimeout(timer); releaseStorageOperation(operationToken); }
         };
@@ -6779,12 +6792,13 @@ const app = createApp({
         };
         const slimUiTemplatesForBackup = (templates, includeRuntime) => Array.isArray(templates) ? templates.map(template => {
             if (!template || typeof template !== 'object') return template;
-            if (includeRuntime) return cloneForStorage(template);
+            // Export reads detached records. Avoid flattening nested Blob fields before the v8 encoder.
+            if (includeRuntime) return template;
             const item = { ...template };
             // 旧模板 variables 是初始定义的兼容字段，不能拿当前 variableState 充当初值。
             const initial = item.initialVariableState ?? item.variables;
-            item.variableState = initial && typeof initial === 'object' ? cloneForStorage(initial) : {};
-            if ('variables' in item) item.variables = cloneForStorage(item.variableState);
+            item.variableState = initial && typeof initial === 'object' ? initial : {};
+            if ('variables' in item) item.variables = item.variableState;
             delete item.runtimeByCharacter;
             delete item.changeLog;
             return item;
@@ -6960,7 +6974,7 @@ const app = createApp({
         const jsonChunkStringifyEntry = (entry) => JSON.stringify(entry);
         // 2.8.19：返回本次实际写入的 UTF-8 字节数（由 base64 长度反推，±2 字节）。
         // 体积闸门需要按「文件真实字节」计量，而这里已经是唯一知道编码后长度的地方。
-        const writeBackupText = (session, text) => {
+        const writeBackupText = (session, text, context) => {
             if (!text) return 0;
             let bytes = 0;
             const pieceSize = 0x80000;
@@ -6976,7 +6990,9 @@ const app = createApp({
                     throw new Error(result.startsWith('ERR:') ? result.slice(4) : '写入备份失败');
                 }
                 // btoa 输出长度恒为 4 的倍数，减去填充位即为原始字节数
-                bytes += (encoded.length / 4) * 3 - (encoded.endsWith('==') ? 2 : (encoded.endsWith('=') ? 1 : 0));
+                const written = (encoded.length / 4) * 3 - (encoded.endsWith('==') ? 2 : (encoded.endsWith('=') ? 1 : 0));
+                bytes += written;
+                if (context) context.progressBytes += written;
                 start = end;
             }
             return bytes;
@@ -7333,7 +7349,7 @@ const app = createApp({
                 showToast(openSizeModal ? '体积分析完成' : '数据体检完成', 'success');
             } catch (error) {
                 console.error('Data health scan failed:', error);
-                dataHealthError.value = await describeStorageFailure(error, failureContext);
+                dataHealthError.value = describeStorageFailure(error, failureContext);
                 showToast('数据体检失败：' + dataHealthError.value, 'error', 6000);
             } finally {
                 isAutoBackingUp.value = false;
@@ -7369,7 +7385,7 @@ const app = createApp({
                     debouncedSave.cancel();
                     debouncedCharacterSave.cancel();
                     await flushPendingChatHistorySave();
-                    failureContext.snapshot = await inspectOperationSpace('compact', 'database', dataHealthResult.value?.totalBytes || undefined);
+                    await inspectOperationSpace(failureContext, 'database', dataHealthResult.value?.totalBytes || undefined);
                     failureContext.stage = 'rebuild';
                     const result = await window.RPHubStorage.compactDatabase({
                         onStage: stage => { compactStorageNote.value = stage; },
@@ -7384,7 +7400,7 @@ const app = createApp({
                 } catch (error) {
                     compactStorageNote.value = '';
                     console.error('compress storage failed:', error);
-                    showToast('压缩失败：' + await describeStorageFailure(error, failureContext), 'error', 6000);
+                    showToast('压缩失败：' + describeStorageFailure(error, failureContext), 'error', 6000);
                 } finally {
                     isCompactingStorage.value = false;
                     releaseStorageOperation(operationToken);
@@ -7592,7 +7608,7 @@ const app = createApp({
                     ? (typeof nativeBridge.createBackupFileToDownloads === 'function' ? 'downloads' : 'folder')
                     : '';
                 const usePicker = pickLocation === true && typeof nativeBridge?.beginPickerSave === 'function';
-                failureContext.snapshot = await inspectOperationSpace('export', usePicker ? 'picker' : nativeExportTarget || 'picker',
+                await inspectOperationSpace(failureContext, usePicker ? 'picker' : nativeExportTarget || 'picker',
                     backupSizeReport.value?.totalBytes);
                 failureContext.stage = 'create-output'; failureContext.kind = 'output';
                 if (pickLocation === true) session = await openBackupPicker(fileName);
@@ -7604,6 +7620,7 @@ const app = createApp({
                     browserWriter = await (await window.showSaveFilePicker({ suggestedName: fileName,
                         types: [{ description: 'JSON 备份', accept: { 'application/json': ['.json'] } }] })).createWritable();
                 }
+                bindBackupOutput(failureContext, session, browserWriter ? 'picker' : nativeExportTarget ? 'unknown' : 'browser');
                 const sources = [getMainDb(), getLegacyDb()].filter(Boolean);
                 const keys = await Promise.all(sources.map(db => window.RPHubStorage.readStorageKeys(db)));
                 const parts = [];
@@ -7613,15 +7630,20 @@ const app = createApp({
                     entries: iterateBackupEntries(sources, local, scope, failureContext), total: new Set(keys.flat().filter(key => !key.startsWith('__rp_')
                         && shouldIncludeBackupEntry({ key }, scope)).map(getStorageLogicalKey)).add('settings').size + local.length,
                     readCharacter: card => window.RPHubStorage.readCharacter(card, { allowMissingCover: true, onMissingCover: id => missingCovers.add(id) }),
-                    transform: entry => withBackupSettings(slimBackupEntry(entry, true, scope), backupSettings, scope),
+                    transformRaw: entry => withBackupSettings(slimBackupEntry(entry, true, scope), backupSettings, scope),
                     companions: collectCompanionDatabasesDump,
                     webStorage: () => collectLocalStorageDump(local),
-                    progress: value => Object.assign(backupTask, { percent: value.percent, message: value.message,
+                    progress: value => Object.assign(backupTask, { percent: Math.min(99, value.percent), message: value.percent === 100 ? '正在完成文件写入' : value.message,
                         detail: value.done + ' / ' + value.total + ' 项 · 已写 ' + fmtMB(value.bytes) }),
                     write: async text => {
                         failureContext.stage = 'write-output'; failureContext.kind = 'output';
-                        if (session) return { bytes: writeBackupText(session, text) };
-                        else if (browserWriter) await browserWriter.write(text);
+                        if (session) return { bytes: writeBackupText(session, text, failureContext) };
+                        else if (browserWriter) {
+                            await browserWriter.write(text);
+                            const bytes = new TextEncoder().encode(text).byteLength;
+                            failureContext.progressBytes += bytes;
+                            return { bytes };
+                        }
                         else {
                             fallbackBytes += text.length * 2;
                             if (fallbackBytes > 64 * 1048576) throw new Error('当前环境不支持大文件直接保存，请在本地版或支持文件保存的浏览器中导出');
@@ -7638,6 +7660,7 @@ const app = createApp({
                     const blob = new Blob(parts, { type: 'application/json' });
                     if (nativeBridge?.isNativeApp?.()) {
                         const verdict = await cardUtils.downloadBlob(blob, fileName);
+                        if (verdict?.ok === false) throw new Error(verdict.error || '写入备份失败');
                         exportFeedback(verdict, '全量备份');
                         nativeReported = verdict?.channel === 'native' && verdict.ok !== false;
                     } else {
@@ -7664,9 +7687,10 @@ const app = createApp({
                 if (!nativeReported) showToast(`已导出全部软件数据（${result.count} 项）`, 'success');
             } catch (error) {
                 console.error('Full backup failed:', error);
+                const message = describeStorageFailure(error, failureContext, session);
                 abortChunkedBackup(session);
-                await browserWriter?.abort().catch(() => {});
-                Object.assign(backupTask, { locked: false, error: await describeStorageFailure(error, failureContext), message: '导出未完成，请重新尝试' });
+                try { await browserWriter?.abort(); } catch (_) { /* Keep the original write failure. */ }
+                Object.assign(backupTask, { locked: false, error: message, message: '导出未完成，请重新尝试' });
             } finally {
                 isExportingAllData.value = false;
                 releaseStorageOperation(operationToken);
@@ -8172,7 +8196,7 @@ const app = createApp({
                     }
                     setTimeout(() => window.location.reload(), 500);
                 } catch (err) {
-                    const message = await describeStorageFailure(err, failureContext);
+                    const message = describeStorageFailure(err, failureContext);
                     Object.assign(backupTask, { error: message + (failureContext.recoveryNote || ''), message: '导入未完成' });
                 }
             };
@@ -8186,7 +8210,8 @@ const app = createApp({
                 //   的余量同一档），等效闸门抬高约 2 倍。文本类数据 ZIP 一般压到 1/3~1/4。
                 const ZIP_PEAK_FACTOR = 2;
                 const zipBytes = file.size * ZIP_PEAK_FACTOR;
-                failureContext.snapshot = await inspectOperationSpace('import', 'database', zipBytes);
+                failureContext.totalBytes = file.size;
+                await inspectOperationSpace(failureContext, 'database', zipBytes);
                 const zipVerdict = checkRestoreSize(zipBytes, file.name || '');
                 let proceed = true;
                 if (zipVerdict === 'refuse') {
@@ -8202,9 +8227,11 @@ const app = createApp({
                         + '）。继续导入有失败甚至闪退的风险。仍要尝试吗？');
                 }
                 if (!proceed) { backupTask.message = '已取消'; return; }
-                await handleSuccess(await parseUniversalZipPackage(file));
+                const pack = await parseUniversalZipPackage(file);
+                failureContext.progressBytes = file.size;
+                await handleSuccess(pack);
             } catch (error) {
-                Object.assign(backupTask, { error: await describeStorageFailure(error, failureContext), message: '读取失败，原数据未改动' });
+                Object.assign(backupTask, { error: describeStorageFailure(error, failureContext), message: '读取失败，原数据未改动' });
             } finally {
                 input.value = '';
                 if (backupTask.percent < 100 || backupTask.error) backupTask.locked = false;

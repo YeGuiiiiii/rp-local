@@ -171,6 +171,15 @@
             const active = run => !disposed && generation === run;
             let pausedEnd = null, surveyedMoments = null;
             let storageToken = null;
+            let transfer = {};
+            const captureImportFailure = (error, stage, detail) => {
+                window.RPStorageOperations?.captureFailure(error, {
+                    operation: 'import', target: 'database', stage, kind: stage === 'apply-data' ? 'store' : 'unknown',
+                    part: detail?.part, snapshot: transfer.snapshot,
+                    progressBytes: detail?.read ?? transfer.read ?? state.read,
+                    totalBytes: detail?.bytes || transfer.bytes || undefined
+                });
+            };
             const releaseStorage = token => {
                 if (!token || token !== storageToken) return;
                 storageToken = null;
@@ -187,7 +196,12 @@
                 storageToken = token;
                 state.error = '';
                 const run = generation;
-                try { await action(run); }
+                try {
+                    const snapshot = await operations?.readSpace();
+                    if (!active(run)) return;
+                    transfer = { snapshot, bytes: fileRef?.size };
+                    await action(run);
+                }
                 catch (error) { if (active(run) && !isApplying.value) fail(error); }
                 finally { if (state.phase !== 'recovery') releaseStorage(token); }
             };
@@ -311,12 +325,7 @@
                 const failure = message?.message ? message : new Error(String(message || '导入未完成'));
                 const userError = translateImportError(failure);
                 const diagnosticStage = ({ confirm: 'select-file', reading: 'read-file', ready: 'validate-file', applying: 'apply-data', recovery: 'recover-data' })[state.phase] || 'import';
-                if (window.RPStorageOperations) {
-                    window.RPStorageOperations.readSpace().then(snapshot => window.RPStorageOperations.recordFailure(failure, {
-                        operation: 'import', stage: diagnosticStage, kind: diagnosticStage === 'apply-data' ? 'store' : 'unknown',
-                        part: Number.isSafeInteger(detail?.part) ? detail.part : null, snapshot
-                    })).catch(() => {});
-                }
+                captureImportFailure(failure, diagnosticStage, detail);
                 mark('fail', { msg: userError, why: '最后消息：' + lastWorkerMessage });
                 const settle = settlePass; settlePass = null; settle?.();
                 stopWorker();
@@ -527,12 +536,15 @@
                 const began = performance.now();
                 state.clock = 0; state.read = 0;
                 const { ranges } = selection;
+                if (ranges) transfer.bytes = ranges.reduce((sum, item) => sum + item.end - item.start, 0);
                 id = newId();
                 setPhase('reading', 'import', ranges ? '正在读取选中的那几条（跳过其余 ' + format(Math.max(0, state.bytes -
                     ranges.reduce((sum, item) => sum + (item.end - item.start), 0))) + '）' : '');
                 state.message = ranges ? '正在读取选中的条目（只读这一段，不再重读整个文件）' : '准备读取文件';
                 const data = await launch(selection, 'complete');
                 if (!data || !active(run)) return;
+                transfer.read = data.read;
+                if (!transfer.bytes) transfer.bytes = data.read;
                 if (selection.mode === 'quick' && (data.mode !== 'quick' || data.includeMoments !== selection.includeMoments))
                     throw new Error('导入组件版本不一致，请重开应用后重试');
                 if (!selection.includeMoments && data.summary?.hasMoments) throw new Error('手记范围不符，已停止导入');
@@ -563,6 +575,7 @@
                     ? { file, name: String(file.name || ''), size: Number(file.size) || 0 }
                     : { url: file.url, name: String(file.name || ''), size: Number(file.size) || 0, resolveUrl: file.resolveUrl };
                 generation++;
+                transfer = { bytes: fileRef.size };
                 Object.assign(state, { legacy: [], cleanLegacy: false, hasMoments: false, includeMoments: false, progress: 0, committed: false, timing: {}, clock: 0, message: '', name: fileRef.name, bytes: fileRef.size, read: 0, error: '', errorPath: '',
                     storageWarning: '', summary: null, paused: false, items: [], picked: [], unitLimit: 0, legacyCount: 0, legacyTotal: 0,
                     spans: [], indexed: false, entriesOpen: -1, entriesClose: -1 });
@@ -666,11 +679,7 @@
                 } catch (error) {
                     const translated = !error.recoveryRequired && error.name === 'AbortError' && controller.signal.aborted
                         ? '已取消，原数据已恢复' : translateImportError(error);
-                    if (window.RPStorageOperations) {
-                        window.RPStorageOperations.readSpace().then(snapshot => window.RPStorageOperations.recordFailure(error, {
-                            operation: 'import', stage: 'apply-data', kind: 'store', snapshot
-                        })).catch(() => {});
-                    }
+                    captureImportFailure(error, 'apply-data');
                     setPhase(error.recoveryRequired ? 'recovery' : 'failed', 'apply-error', String(translated || ''));
                     state.error = translated; state.message = ''; if (error.recoveryRequired) id = null;
                 } finally { controller = null; }

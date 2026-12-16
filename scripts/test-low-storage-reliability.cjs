@@ -179,11 +179,14 @@ async function operationCoordination(browser, skin) {
             if (!operations) throw new Error('Missing storage operation coordinator');
             const stats = { created: 0, finished: 0, aborted: 0 };
             let writeFailure = false, reenter = false, firstWrite = true, nested = null;
+            let closeFailure = false, accepted = 0, free = 0;
             const reentries = [];
-            const create = () => { stats.created++; return 'OK:coordinated-output'; };
+            const create = () => { stats.created++; accepted = 0; free = 10 * 1048576; return 'OK:coordinated-output'; };
             window.AndroidBridge = { isNativeApp: () => true, createBackupFileToDownloads: create,
-                createBackupFile: create, writeBackupChunk: () => {
-                    if (writeFailure) return 'ERR:ENOSPC injected output failure';
+                backupOutputInfo: () => JSON.stringify({ target: 'downloads', availableBytes: free }),
+                createBackupFile: create, writeBackupChunk: (_token, base64) => {
+                    if (writeFailure && accepted) { free = 0; return 'ERR:ENOSPC injected output failure'; }
+                    accepted += atob(base64).length;
                     if (reenter && firstWrite) {
                         firstWrite = false;
                         const snapshot = { active: operations.current()?.kind };
@@ -194,8 +197,10 @@ async function operationCoordination(browser, skin) {
                                 healthUnchanged: state.dataHealthResult === before }));
                     }
                     return 'OK';
-                }, finishBackupWrite: () => { stats.finished++; return 'OK'; },
-                abortBackupWrite: () => { stats.aborted++; return 'OK'; } };
+                }, finishBackupWrite: () => {
+                    if (closeFailure) return 'ERR:EACCES';
+                    stats.finished++; return 'OK';
+                }, abortBackupWrite: () => { free = 10 * 1048576; stats.aborted++; return 'OK'; } };
             const blocked = [];
             for (const kind of ['health', 'compact', 'import']) {
                 const token = operations.tryAcquire(kind);
@@ -219,14 +224,30 @@ async function operationCoordination(browser, skin) {
             const successfulExport = { created: stats.created, finished: stats.finished, error: state.backupTask.error,
                 lock: operations.current() };
             reenter = false;
+            const chunkBridge = window.AndroidBridge;
+            window.AndroidBridge = { isNativeApp: () => true, saveFile: () => 'ERR:ENOSPC' };
+            state.backupTask.active = false;
+            await state.exportAllData();
+            const oldFailure = { error: state.backupTask.error, percent: state.backupTask.percent, lock: operations.current() };
+            window.AndroidBridge = chunkBridge;
+            state.backupProfile = 'fast';
+            const original = '测试😀'.repeat(260000);
+            await window.RPHubStorage.setStoredValue('output_test', original);
             writeFailure = true;
             state.backupTask.active = false;
             await state.exportAllData();
-            const failedExport = { error: String(state.backupTask.error || ''), lock: operations.current(), aborted: stats.aborted };
+            const failedExport = { error: String(state.backupTask.error || ''), lock: operations.current(), aborted: stats.aborted,
+                accepted, warning: state.backupTask.storageWarning };
             writeFailure = false;
+            closeFailure = true;
             state.backupTask.active = false;
             await state.exportAllData();
-            return { blocked, reentries, successfulExport, failedExport,
+            const failedClose = { percent: state.backupTask.percent, error: state.backupTask.error, lock: operations.current(), accepted };
+            closeFailure = false;
+            state.backupTask.active = false;
+            await state.exportAllData();
+            return { blocked, reentries, successfulExport, oldFailure, failedExport, failedClose,
+                sourceIntact: await window.RPHubStorage.getStoredValue('output_test') === original,
                 recovered: { finished: stats.finished, lock: operations.current(), error: String(state.backupTask.error || '') },
                 diagnostics: operations.diagnostics() };
         });
@@ -249,6 +270,21 @@ async function operationCoordination(browser, skin) {
         assert.match(result.failedExport.error, /存储|空间/);
         assert.equal(result.failedExport.lock, null, `${skin}: failed export releases lock`);
         assert.ok(result.failedExport.aborted >= 1, `${skin}: failed output session aborted`);
+        assert.match(result.failedExport.warning, /空间/);
+        assert.match(result.oldFailure.error, /空间/);
+        assert.ok(result.oldFailure.percent < 100 && !result.oldFailure.lock);
+        assert.ok(result.failedClose.percent < 100 && result.failedClose.error, 'failed close must not report completion');
+        assert.equal(result.failedClose.lock, null);
+        assert.equal(result.sourceIntact, true);
+        const partial = result.diagnostics.find(row => row.stage === 'write-output');
+        assert.equal(partial.target, 'downloads');
+        assert.equal(partial.beforeSpace.output.availableBytes, 10 * 1048576);
+        assert.equal(partial.space.output.availableBytes, 0);
+        assert.ok(result.failedExport.accepted > 0);
+        assert.equal(partial.progressBytes, result.failedExport.accepted);
+        const close = result.diagnostics.find(row => row.stage === 'finish-output' && row.target === 'downloads');
+        assert.equal(close.progressBytes, result.failedClose.accepted);
+        assert.equal(close.category, 'permission');
         assert.equal(result.recovered.finished, 2, `${skin}: export can retry after failure`);
         assert.equal(result.recovered.error, '');
         assert.equal(result.recovered.lock, null);
@@ -331,8 +367,20 @@ async function restoreCoordination(browser, skin) {
             const invalid = new File(['damaged'], 'broken.zip');
             const target = { files: [invalid], value: invalid.name };
             await waitForJob(state.importAllData({ target }), 'broken ZIP');
-            return { confirming, scanned, afterCancel, reads, reading, afterRead,
-                afterZip: ops.current(), zipError: !!state.backupTask.error, pickerReset: !target.value,
+            const afterZip = ops.current(), zipError = !!state.backupTask.error;
+            state.backupTask.active = false;
+            await window.Vue.nextTick();
+            const panel = state.streamImportPanel;
+            const damaged = new File(['{"type":"rp-hub-complete-backup","entries":[{"key":"rp_hub_health_abort_fixture","value":"',
+                'z'.repeat(2200000), '"}'], 'private-fixture.json');
+            await panel.start({ target: { files: [damaged], value: damaged.name } });
+            await waitForJob(panel.quickRestore(), 'truncated JSON');
+            const failed = panel.state.phase, afterTruncation = ops.current();
+            const intact = (await window.RPHubStorage.getStoredValue('health_abort_fixture')).marker === '原数据仍应可读😀';
+            await panel.start({ target: { files: [damaged], value: damaged.name } });
+            const retry = panel.state.phase;
+            return { confirming, scanned, afterCancel, reads, reading, afterRead, afterZip, zipError,
+                failed, afterTruncation, intact, retry, fileBytes: damaged.size, pickerReset: !target.value,
                 diagnostics: ops.diagnostics() };
         });
         reports.push({ case: 'restore-coordination', skin, ...result });
@@ -346,6 +394,15 @@ async function restoreCoordination(browser, skin) {
         assert.ok(result.zipError && result.pickerReset, 'failed ZIP allows selecting the same file again');
         assert.ok(result.diagnostics.some(row => row.operation === 'recovery' && row.category === 'permission'));
         assert.ok(result.diagnostics.some(row => row.operation === 'import' && row.stage === 'read-zip'));
+        assert.equal(result.failed, 'failed');
+        assert.equal(result.afterTruncation, null);
+        assert.ok(result.intact);
+        assert.equal(result.retry, 'confirm');
+        const truncated = result.diagnostics.find(row => row.operation === 'import' && row.stage === 'read-file');
+        assert.equal(truncated.progressBytes, result.fileBytes);
+        assert.equal(truncated.totalBytes, result.fileBytes);
+        assert.ok(truncated.beforeSpace?.measuredAt);
+        assert.doesNotMatch(JSON.stringify(truncated), /private-fixture|health_abort_fixture/);
     } finally { await context.close(); }
 }
 

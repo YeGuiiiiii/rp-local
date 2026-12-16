@@ -3392,16 +3392,20 @@
       const startedAt = performance.now();
       let pendingBytes = 0;
       for await (const buffer of chunks()) {
-        await wait();
-        parser.write(buffer);
-        pendingBytes += buffer.byteLength;
-        if (pendingBytes >= limits.chunkBytes) {
-          if (sink) await sink.flush();
-          pendingBytes = 0;
-          await new Promise((resolve) => setTimeout(resolve, 0));
+        for (let start = 0; start < buffer.byteLength; ) {
+          await wait();
+          const block = buffer.subarray(start, start + limits.chunkBytes - pendingBytes);
+          session.read += block.byteLength;
+          parser.write(block);
+          start += block.byteLength;
+          pendingBytes += block.byteLength;
+          if (pendingBytes >= limits.chunkBytes) {
+            if (sink) await sink.flush();
+            pendingBytes = 0;
+            await new Promise((resolve) => setTimeout(resolve, 0));
+          }
+          progress();
         }
-        session.read += buffer.byteLength;
-        progress();
       }
       progress("\u89E3\u6790\u6536\u5C3E");
       const parsed = parser.end();
@@ -3485,6 +3489,8 @@
     } catch (error) {
       postMessage({
         type: "failed",
+        read: session.read,
+        bytes: session.bytes,
         message: formatStorageError(error),
         path: typeof error.path === "string" ? error.path : "",
         offset: typeof error.offset === "number" ? error.offset : 0,

@@ -4,7 +4,7 @@ const vm = require('node:vm');
 const assert = require('node:assert/strict');
 const root = path.resolve(__dirname, '..');
 (async () => {
-    const sandbox = { window: {}, Blob, TextEncoder, setTimeout, Uint8Array, ArrayBuffer, btoa };
+    const sandbox = { window: {}, Blob, TextEncoder, setTimeout, Uint8Array, ArrayBuffer, btoa, atob };
     vm.createContext(sandbox);
     vm.runInContext(fs.readFileSync(path.join(root, 'web/assets/js/backup-format.js'), 'utf8'), sandbox);
     const file = path.join(root, 'web/assets/js/backup-transfer.js');
@@ -39,6 +39,36 @@ const root = path.resolve(__dirname, '..');
     assert.ok(parts.length > 10);
     assert.equal(notices.at(-1).percent, 100);
     assert.ok(notices.every((value, index) => !index || value.percent >= notices[index - 1].percent));
+    const format = sandbox.window.RPBackupFormat;
+    const data = Uint8Array.from({ length: 1100003 }, (_, i) => (i * 17) % 253);
+    const view = data.subarray(7, data.length - 1);
+    const fileBlob = new Blob([data], { type: 'image/custom' });
+    const chunked = [];
+    const future = { file: fileBlob, typed: view, empty: new Blob([]), again: fileBlob };
+    const groups = async function* () { yield [{ text: '原样保留' }]; yield [future]; };
+    await transfer.writeBackup({ profile: 'light', transformRaw: entry => entry,
+        entries: [{ key: 'extension', value: future }, { key: 'rp_hub_chat_demo', backupParts: groups }],
+        write: text => chunked.push(text) });
+    const packed = JSON.parse(chunked.join('')).entries;
+    assert.deepEqual(packed[1].value[1], packed[0].value, 'grouped history uses the same wire format');
+    const binary = packed[0].value;
+    assert.equal(binary.file.__rphub_bin__, Buffer.from(data).toString('base64'));
+    assert.deepEqual(binary.again, binary.file);
+    const recovered = format.decodeBinary(binary.file);
+    assert.equal(recovered.type, 'image/custom');
+    assert.deepEqual(new Uint8Array(await recovered.arrayBuffer()), data);
+    assert.equal(format.decodeBinary(binary.empty).size, 0);
+    assert.deepEqual(new Uint8Array(format.decodeBinary(binary.typed)), view);
+    assert.equal(await format.decodeBinary({ __rphub_bin__: ' Y Q\n' }).text(), 'a');
+    assert.throws(() => format.decodeBinary({ __rphub_bin__: 'A'.repeat(262142) + '==AQID' }));
+    let slices = 0;
+    class Probe extends Blob {
+        slice(...args) { slices++; return super.slice(...args); }
+    }
+    await assert.rejects(transfer.writeBackup({ profile: 'light', transformRaw: entry => entry,
+        entries: [{ key: 'extension', value: new Probe([data]) }],
+        write: () => { throw Error('ENOSPC'); } }), /ENOSPC/);
+    assert.equal(slices, 1, 'a failed first write must not read the rest of the attachment');
     for (const [profile, limit] of [['light', 65536], ['balanced', 262144], ['fast', 1048576]]) {
         const chunks = [];
         await transfer.writeBackup({

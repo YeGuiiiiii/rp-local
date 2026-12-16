@@ -208,16 +208,22 @@ self.onmessage = async ({ data }) => {
         const startedAt = performance.now();
         let pendingBytes = 0;
         for await (const buffer of chunks()) {
-            await wait();
-            parser.write(buffer);
-            pendingBytes += buffer.byteLength;
-            if (pendingBytes >= limits.chunkBytes) {
-                if (sink) await sink.flush();
-                pendingBytes = 0;
-                await new Promise(resolve => setTimeout(resolve, 0));
+            // A transferred stream controls its own read sizes. Bound the parser and staging
+            // queue even if a provider returns an entire file in one read.
+            for (let start = 0; start < buffer.byteLength;) {
+                await wait();
+                const block = buffer.subarray(start, start + limits.chunkBytes - pendingBytes);
+                session.read += block.byteLength;
+                parser.write(block);
+                start += block.byteLength;
+                pendingBytes += block.byteLength;
+                if (pendingBytes >= limits.chunkBytes) {
+                    if (sink) await sink.flush();
+                    pendingBytes = 0;
+                    await new Promise(resolve => setTimeout(resolve, 0));
+                }
+                progress();
             }
-            session.read += buffer.byteLength;
-            progress();
         }
         progress('解析收尾');
         const parsed = parser.end();
@@ -291,6 +297,7 @@ self.onmessage = async ({ data }) => {
         //   而 path 已经能精确指到 $.entries[3].value 这种位置。
         postMessage({
             type: 'failed',
+            read: session.read, bytes: session.bytes,
             message: formatStorageError(error),
             path: typeof error.path === 'string' ? error.path : '',
             offset: typeof error.offset === 'number' ? error.offset : 0,

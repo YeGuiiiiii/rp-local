@@ -1,6 +1,12 @@
 (function () {
+    // A private token cannot collide with ordinary extension fields from IndexedDB.
+    class BinaryChunks {
+        constructor(source) { this.source = source; }
+    }
     function* jsonParts(value, ancestors = new Set(), strictDates = false) {
-        if (typeof value === 'string') {
+        if (value instanceof BinaryChunks) {
+            yield '"'; yield value; yield '"';
+        } else if (typeof value === 'string') {
             if (value.length <= 16384) { yield JSON.stringify(value); return; }
             yield '"';
             for (let offset = 0; offset < value.length; offset += 16384) yield JSON.stringify(value.slice(offset, offset + 16384)).slice(1, -1);
@@ -32,7 +38,7 @@
             ancestors.delete(value);
         }
     }
-    async function writeBackup({ entries, total, readCharacter, transform = item => item, write, progress = () => {},
+    async function writeBackup({ entries, total, readCharacter, transform = item => item, transformRaw, write, progress = () => {},
         companions = () => ({}), webStorage = () => ({}), profile = 'balanced' }) {
         const encoder = new TextEncoder();
         const chunkSize = ({ light: 65536, balanced: 262144, fast: 1048576 })[profile] || 262144;
@@ -73,15 +79,29 @@
                 }
             }
         };
-        const value = async (item, prepare = value => value) => {
-            const encoded = window.RPBackupFormat.hasBinary(item) ? await window.RPBackupFormat.encodeBinary(item) : item;
+        // Legacy transforms expect JSON and may deep-clone it. The app trims raw entries first,
+        // then encodes only the retained fields and writes each base64 block straight to the sink.
+        const prepareValue = async (item, prepare, binary) => {
+            const raw = transformRaw && prepare ? prepare(item, transformRaw) : item;
+            const format = window.RPBackupFormat;
+            const encoded = (binary ?? format.hasBinary(raw))
+                ? await format.encodeBinary(raw, new WeakSet(), transformRaw ? source => new BinaryChunks(source) : undefined) : raw;
+            return !transformRaw && prepare ? prepare(encoded, transform) : encoded;
+        };
+        const writeParts = async parts => {
             let batch = '';
-            for (const part of jsonParts(prepare(encoded))) {
+            for (const part of parts) {
+                if (part instanceof BinaryChunks) {
+                    if (batch) { await append(batch); batch = ''; }
+                    for await (const block of window.RPBackupFormat.base64Chunks(part.source)) await append(block);
+                    continue;
+                }
                 batch += part;
                 if (batch.length >= chunkSize) { await append(batch); batch = ''; }
             }
             if (batch) await append(batch);
         };
+        const value = async (item, prepare) => writeParts(jsonParts(await prepareValue(item, prepare)));
         await append('{"type":"rp-hub-complete-backup","__rphub_backup__":1,"version":8,"exportedAt":');
         await value(new Date().toISOString());
         await append(',"entries":[');
@@ -97,20 +117,17 @@
                 let binary=false;
                 for await (const group of groups()) if(window.RPBackupFormat.hasBinary(group)){binary=true;break;}
                 for await (const group of groups()) {
-                    const encoded = binary ? await window.RPBackupFormat.encodeBinary(group) : group;
-                    const rows = transform({ key: entry.key, value: encoded }).value;
+                    const rows = await prepareValue(group, (value, apply) => apply({ key: entry.key, value }).value, binary);
                     if (!Array.isArray(rows) || rows.length !== group.length) throw new Error('备份分组转换不完整');
-                    let batch = '';
-                    const ancestors = new Set([rows]);
-                    for (const row of rows) {
-                        if (!first) batch += ',';
-                        first = false;
-                        for (const part of jsonParts(entry.key.startsWith('rp_hub_chat_') && window.RPLarge ? window.RPLarge.restore(row) : row, ancestors, true)) {
-                            batch += part;
-                            if (batch.length >= chunkSize) { await append(batch); batch = ''; }
+                    function* rowParts() {
+                        const ancestors = new Set([rows]);
+                        for (const row of rows) {
+                            if (!first) yield ',';
+                            first = false;
+                            yield* jsonParts(entry.key.startsWith('rp_hub_chat_') && window.RPLarge ? window.RPLarge.restore(row) : row, ancestors, true);
                         }
                     }
-                    if (batch) await append(batch);
+                    await writeParts(rowParts());
                 }
                 await append(']');
             } else if (entry.value?.rphubCardLibrary === 1) {
@@ -118,10 +135,10 @@
                 for (const [index, card] of entry.value.cards.entries()) {
                     if (index) await append(',');
                     const full = await readCharacter(card);
-                    await value(full, encoded => transform({ key: entry.key, value: [encoded] }).value[0]);
+                    await value(full, (item, apply) => apply({ key: entry.key, value: [item] }).value[0]);
                 }
                 await append(']');
-            } else await value(entry.key.startsWith('rp_hub_chat_') && Array.isArray(entry.value) && window.RPLarge ? entry.value.map(window.RPLarge.restore) : entry.value, encoded => transform({ key: entry.key, value: encoded }).value);
+            } else await value(entry.key.startsWith('rp_hub_chat_') && Array.isArray(entry.value) && window.RPLarge ? entry.value.map(window.RPLarge.restore) : entry.value, (item, apply) => apply({ key: entry.key, value: item }).value);
             await append('}');
             done++; report();
         }

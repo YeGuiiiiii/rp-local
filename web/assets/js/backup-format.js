@@ -12,19 +12,62 @@
         seen.add(value);
         return Object.values(value).some(item => hasBinary(item, seen));
     };
-    const encodeBinary = async (value, seen = new WeakSet()) => {
+    // Every non-final block must end on a triplet: v8 stores a single base64 string.
+    const binaryBlock = 3 * 65536;
+    const encodeBytes = bytes => {
+        if (typeof bytes.toBase64 === 'function') return bytes.toBase64();
+        let text = '';
+        for (let i = 0; i < bytes.length; i += 16384) text += String.fromCharCode(...bytes.subarray(i, i + 16384));
+        return btoa(text);
+    };
+    async function* base64Chunks(value) {
+        const view = value instanceof Blob ? null : value instanceof ArrayBuffer ? new Uint8Array(value)
+            : new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+        const length = view ? view.length : value.size;
+        for (let i = 0; i < length; i += binaryBlock) {
+            const bytes = view ? view.subarray(i, i + binaryBlock)
+                : new Uint8Array(await value.slice(i, i + binaryBlock).arrayBuffer());
+            yield encodeBytes(bytes);
+        }
+    }
+    const encodeBlocks = async value => {
+        const blocks = [];
+        for await (const block of base64Chunks(value)) blocks.push(block);
+        return blocks.join('');
+    };
+    const decodeBytes = block => {
+        if (typeof Uint8Array.fromBase64 === 'function') return Uint8Array.fromBase64(block);
+        const text = atob(block), bytes = new Uint8Array(text.length);
+        for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i);
+        return bytes;
+    };
+    const decodeBinary = node => {
+        const source = node.__rphub_bin__;
+        const text = /[\t\n\f\r ]/.test(source) ? source.replace(/[\t\n\f\r ]/g, '') : source;
+        const step = binaryBlock / 3 * 4;
+        const buffer = node.__rphub_type__ === 'ArrayBuffer';
+        const type = node.__rphub_mime__ || 'application/octet-stream';
+        if (text.length <= step) {
+            const bytes = decodeBytes(text);
+            return buffer ? bytes.buffer : new Blob([bytes], { type });
+        }
+        // Independent decoders would otherwise accept padding in the middle of a corrupt field.
+        const padding = text.endsWith('==') ? 2 : text.endsWith('=') ? 1 : 0;
+        if (text.indexOf('=') !== (padding ? text.length - padding : -1)) throw new Error('无效的二进制字段');
+        const result = buffer ? new Uint8Array(Math.floor((text.length - padding) * 3 / 4)) : [];
+        for (let i = 0; i < text.length; i += step) {
+            const bytes = decodeBytes(text.slice(i, i + step));
+            if (buffer) result.set(bytes, i / step * binaryBlock);
+            else result.push(new Blob([bytes]));
+        }
+        return buffer ? result.buffer : new Blob(result, { type });
+    };
+    const encodeBinary = async (value, seen = new WeakSet(), encode = encodeBlocks) => {
         if (value === null || typeof value !== 'object') return value;
         if (value instanceof Date) return value.toISOString();
         if (value instanceof Blob || value instanceof ArrayBuffer || ArrayBuffer.isView(value)) {
-            const bytes = value instanceof Blob ? new Uint8Array(await value.arrayBuffer())
-                : value instanceof ArrayBuffer ? new Uint8Array(value)
-                    : new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
-            let text = '';
-            for (let offset = 0; offset < bytes.length; offset += 32768) {
-                text += String.fromCharCode(...bytes.subarray(offset, offset + 32768));
-            }
             return {
-                __rphub_bin__: btoa(text),
+                __rphub_bin__: await encode(value),
                 __rphub_type__: value instanceof Blob ? 'Blob' : 'ArrayBuffer',
                 ...(value instanceof Blob ? { __rphub_mime__: value.type } : {})
             };
@@ -34,7 +77,7 @@
         const out = Array.isArray(value) ? [] : {};
         for (const key of Object.keys(value)) {
             if (['__proto__', 'constructor', 'prototype'].includes(key)) continue;
-            out[key] = await encodeBinary(value[key], seen);
+            out[key] = await encodeBinary(value[key], seen, encode);
         }
         seen.delete(value);
         return out;
@@ -122,5 +165,5 @@
         });
         return { entries: prepareMemoryEntries([...result.values()]), extraDatabases, webStorage, isPluginFormat };
     };
-    window.RPBackupFormat = Object.freeze({ normalizePackage, prepareMemoryEntries, hasBinary, encodeBinary });
+    window.RPBackupFormat = Object.freeze({ normalizePackage, prepareMemoryEntries, hasBinary, encodeBinary, decodeBinary, base64Chunks });
 })();

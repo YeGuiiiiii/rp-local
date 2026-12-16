@@ -15,6 +15,8 @@
 
 
 # instance fields
+.field fromBackupFolder:Z
+
 .field final output:Ljava/io/OutputStream;
 
 .field final scanMime:Ljava/lang/String;

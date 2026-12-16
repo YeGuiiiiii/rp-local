@@ -104,6 +104,35 @@ const plain = value => JSON.parse(JSON.stringify(value));
     assert.equal(s.diagnostics()[0].stage, 'scan-chat');
     const bad = s.recordFailure({ name: '/private/error' }, { operation: 'secret-key', stage: '/private/path', kind: 'card-name', part: -1 });
     assert.equal(bad.operation, 'unknown'); assert.equal(bad.stage, 'unknown'); assert.equal(bad.kind, 'unknown');
+    let free = 35 * MiB;
+    const session = { token: 'secret-token', bridge: { backupOutputInfo: token => JSON.stringify({
+        target: 'picker', availableBytes: free, uri: 'private-location', token }) } };
+    const opened = await withSpace.readSpace(session);
+    assert.deepEqual(plain(opened.output), { target: 'picker', availableBytes: free });
+    const realTarget = withSpace.assessSpace({ operation: 'export', target: 'downloads', outputBytes: 20 * MiB, snapshot: opened });
+    assert.equal(realTarget.availableBytes, free);
+    assert.equal(realTarget.status, 'low', 'actual file volume overrides the initially requested location');
+    free = 0;
+    const owner = withSpace.tryAcquire('export');
+    const capture = withSpace.captureFailure(Error('ENOSPC private-location'), { operation: 'export', target: 'picker',
+        snapshot: opened, progressBytes: 311, totalBytes: Number.MAX_SAFE_INTEGER + 1 }, session);
+    session.token = ''; free = 10 * MiB;
+    withSpace.release(owner);
+    await capture;
+    const record = withSpace.diagnostics().at(-1);
+    assert.equal(record.active, 'export');
+    assert.equal(record.beforeSpace.output.availableBytes, 35 * MiB);
+    assert.equal(record.space.output.availableBytes, 0, 'sample before abort reclaims space');
+    assert.equal(record.progressBytes, 311); assert.equal(record.totalBytes, null);
+    assert.doesNotMatch(JSON.stringify(record), /secret-token|private-location/);
+    assert.equal(s.readOutput({ token: 'a', bridge: { backupOutputInfo: () => '{' } }), null);
+    assert.equal(s.readOutput({ token: 'a', bridge: { backupOutputInfo: () => { throw Error('provider unavailable'); } } }), null);
+    const unknown = { ...space, output: { target: 'folder', availableBytes: null } };
+    assert.equal(s.assessSpace({ operation: 'backup', target: 'appBackups', outputBytes: MiB, snapshot: unknown }).status, 'unknown');
+    const invalidFields = s.recordFailure(Error('x'), { target: 'secret-key', progressBytes: -3, totalBytes: '5',
+        snapshot: { output: { target: '/private/path', availableBytes: -7 } } });
+    assert.equal(invalidFields.target, 'unknown'); assert.equal(invalidFields.space.output, null);
+    assert.equal(invalidFields.progressBytes, null); assert.equal(invalidFields.totalBytes, null);
     for (let i = 0; i < 25; i++) s.recordFailure(Error('private'), { operation: 'export', stage: 'write-output' });
     assert.equal(s.diagnostics().length, 20, 'diagnostics are bounded and stay in memory');
     console.log('PASS: operation ownership, physical/quota budgets, unknown providers, old bridges and private diagnostics');

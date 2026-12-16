@@ -9,6 +9,16 @@
     const failures = [];
     const operationOf = value => Object.prototype.hasOwnProperty.call(labels, value) ? value : 'unknown';
     const byteCount = value => Number.isSafeInteger(value) && value >= 0 ? value : null;
+    const outputTargets = new Set(['downloads', 'appBackups', 'folder', 'picker']);
+    const sanitizeOutput = value => outputTargets.has(value?.target)
+        ? { target: value.target, availableBytes: byteCount(value.availableBytes) } : null;
+    const readOutput = session => {
+        try {
+            if (!session?.token || typeof session.bridge?.backupOutputInfo !== 'function') return null;
+            const info = session.bridge.backupOutputInfo(session.token);
+            return info ? sanitizeOutput(JSON.parse(info)) : null;
+        } catch (_) { return null; }
+    };
     const addBytes = (...values) => {
         const sum = values.reduce((total, value) => total + value, 0);
         return Number.isSafeInteger(sum) && sum >= 0 ? sum : null;
@@ -60,7 +70,8 @@
         };
         return Object.values(result).some(Boolean) ? result : null;
     };
-    const readSpace = async () => {
+    const readSpace = async session => {
+        const measuredAt = Date.now(), output = readOutput(session);
         let native = null, quota = null, runtime = null;
         try {
             const bridge = window.RPLocalFiles;
@@ -84,7 +95,7 @@
             }
         } catch (_) { /* Browser quota is supplementary, not physical disk capacity. */ }
         finally { if (timer !== undefined) clearTimeout(timer); }
-        return { native, quota, runtime, measuredAt: Date.now() };
+        return { native, quota, runtime, measuredAt, output };
     };
     const formatBytes = value => {
         if (value === null) return '未知';
@@ -104,10 +115,15 @@
         // output/staging/mirror copies. These estimates warn; they never authorize data deletion.
         if (kind === 'export' || kind === 'backup') {
             additional = output;
+            const opened = sanitizeOutput(snapshot?.output);
+            if (opened) target = opened.target;
             const volume = (target === 'downloads' || target === 'appBackups') && native?.targets[target] === target
                 ? native.volumes[target] : null;
-            if (volume?.known && additional !== null) checks.push({ source: 'target', availableBytes: volume.availableBytes,
+            // An open document can be on another volume, including a fallback chosen by Android.
+            const availableBytes = opened ? opened.availableBytes : volume?.known ? volume.availableBytes : null;
+            if (availableBytes !== null && additional !== null) checks.push({ source: 'target', availableBytes,
                 neededBytes: addBytes(additional, temporary ?? 0, reserve) });
+            else if (availableBytes !== null && availableBytes < reserve) checks.push({ source: 'target', availableBytes, neededBytes: reserve });
         } else if (kind === 'import' || kind === 'recovery') {
             // JSON input is an estimate of the extra staging + main + mirror writes, not the
             // compressed/media-expanded size. Caller-provided extra bytes take precedence.
@@ -131,11 +147,13 @@
         const selected = low || usable[0];
         const status = low ? 'low' : usable.length ? 'ok' : 'unknown';
         let message = '';
-        if (low) message = `${low.source === 'quota' ? '浏览器存储配额余量' : low.source === 'target' ? '备份目标可用空间' : '应用存储卷可用空间'}约 ${formatBytes(low.availableBytes)}，`
+        if (low?.source === 'target' && output === null) message = '备份目标可用空间约 ' + formatBytes(low.availableBytes)
+            + '，低于建议预留的 ' + formatBytes(reserve) + '。可继续尝试，或换个位置保存。';
+        else if (low) message = `${low.source === 'quota' ? '浏览器存储配额余量' : low.source === 'target' ? '备份目标可用空间' : '应用存储卷可用空间'}约 ${formatBytes(low.availableBytes)}，`
             + `本次额外写入与预留空间估算为 ${formatBytes(low.neededBytes)}，可能不足；请先释放空间或分批处理。`;
-        else if ((kind === 'export' || kind === 'backup') && (target === 'picker' || target === 'folder'))
+        else if ((kind === 'export' || kind === 'backup') && (target === 'picker' || target === 'folder') && snapshot?.output?.availableBytes == null)
             message = '所选目录的可用容量无法可靠查询；写入时仍可能因空间或授权问题失败。';
-        else if ((kind === 'export' || kind === 'backup') && target === 'downloads' && native && native.targets.downloads === null)
+        else if ((kind === 'export' || kind === 'backup') && target === 'downloads' && native && native.targets.downloads === null && snapshot?.output?.availableBytes == null)
             message = '当前系统下载通道的目标容量无法可靠查询；写入时仍可能因空间或授权问题失败。';
         return { status, neededBytes: selected?.neededBytes ?? (additional === null ? null : addBytes(additional, reserve)),
             availableBytes: selected?.availableBytes ?? null, source: selected?.source || 'unknown',
@@ -177,21 +195,36 @@
         'StorageDataError', 'StoragePausedError', 'DatabaseClosedError', 'IntegrityError', 'BackupReadinessError', 'IOException']);
     const errorName = error => errorNames.has(error?.name) ? error.name : 'Error';
     const safeCode = value => typeof value === 'string' && /^[a-z][a-z0-9-]{0,47}$/.test(value) ? value : 'unknown';
-    const recordFailure = (error, { operation, stage, kind, part, snapshot } = {}) => {
-        const native = sanitizeNative(snapshot?.native), quota = sanitizeQuota(snapshot?.quota);
+    const cleanSpace = snapshot => ({ native: sanitizeNative(snapshot?.native), quota: sanitizeQuota(snapshot?.quota),
+        output: sanitizeOutput(snapshot?.output), measuredAt: byteCount(snapshot?.measuredAt) });
+    const rememberFailure = (error, { operation, stage, kind, part, snapshot, target, progressBytes, totalBytes } = {}) => {
         const item = { at: Date.now(), operation: operationOf(operation), stage: safeCode(stage),
             kind: recordKinds.has(kind) ? kind : 'unknown', name: errorName(error),
             category: classifyError(error), cause: error?.cause ? errorName(error.cause) : '',
-            part: Number.isSafeInteger(part) && part >= 0 ? part : null,
+            part: byteCount(part), progressBytes: byteCount(progressBytes), totalBytes: byteCount(totalBytes),
+            target: outputTargets.has(target) || target === 'database' || target === 'browser' ? target : 'unknown',
             active: active ? active.kind : null,
             runtime: sanitizeRuntime(snapshot?.runtime),
-            space: { native, quota, measuredAt: byteCount(snapshot?.measuredAt) } };
+            space: cleanSpace(snapshot) };
         // Deliberately no error.message, paths, logical keys, card names, content or secrets.
         failures.push(item);
         if (failures.length > 20) failures.shift();
-        return JSON.parse(JSON.stringify(item));
+        return item;
+    };
+    const recordFailure = (error, context) => JSON.parse(JSON.stringify(rememberFailure(error, context)));
+    // Capture ownership and the open file synchronously, before cleanup can remove the partial file.
+    // A slow quota service must never delay abort, unlock or retry, or overwrite a later failure.
+    const captureFailure = async (error, context, session) => {
+        try {
+            const item = rememberFailure(error, context);
+            item.beforeSpace = context?.snapshot ? item.space : null;
+            item.space = cleanSpace(null);
+            const latest = await readSpace(session);
+            item.space = cleanSpace(latest);
+            item.runtime = latest.runtime || item.runtime;
+        } catch (_) { /* Diagnostics must not hide the original failure. */ }
     };
     const diagnostics = () => JSON.parse(JSON.stringify(failures));
     window.RPStorageOperations = Object.freeze({ tryAcquire, release, current, busyMessage, readSpace,
-        assessSpace, classifyError, formatError, recordFailure, diagnostics });
+        readOutput, assessSpace, classifyError, formatError, recordFailure, captureFailure, diagnostics });
 })();

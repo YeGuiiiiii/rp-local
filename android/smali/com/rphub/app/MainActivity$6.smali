@@ -15,6 +15,11 @@
 
 
 # instance fields
+# Guarded by backupWriteSessions; no file, stream, URI or exception is retained.
+.field private failedOutputToken:Ljava/lang/String;
+
+.field private failedOutputInfo:Ljava/lang/String;
+
 .field final synthetic this$0:Lcom/rphub/app/MainActivity;
 
 
@@ -555,6 +560,10 @@
     new-instance v2, Lcom/rphub/app/MainActivity$BackupWriteSession;
 
     invoke-direct {v2, v0, v1, p2}, Lcom/rphub/app/MainActivity$BackupWriteSession;-><init>(Ljava/io/OutputStream;Ljava/io/File;Landroid/net/Uri;)V
+
+    # A picker also returns a content URI. Mark only a successfully opened backup tree.
+    const/4 v0, 0x1
+    iput-boolean v0, v2, Lcom/rphub/app/MainActivity$BackupWriteSession;->fromBackupFolder:Z
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_0
 
@@ -3444,8 +3453,58 @@
     return-void
 .end method
 
+.method public backupOutputInfo(Ljava/lang/String;)Ljava/lang/String;
+    .locals 5
+    .annotation runtime Landroid/webkit/JavascriptInterface;
+    .end annotation
+
+    iget-object v0, p0, Lcom/rphub/app/MainActivity$6;->this$0:Lcom/rphub/app/MainActivity;
+    invoke-static {v0}, Lcom/rphub/app/MainActivity;->access$21(Lcom/rphub/app/MainActivity;)Ljava/util/HashMap;
+    move-result-object v0
+    monitor-enter v0
+    :lock_start
+    invoke-virtual {v0, p1}, Ljava/util/HashMap;->get(Ljava/lang/Object;)Ljava/lang/Object;
+    move-result-object v1
+    check-cast v1, Lcom/rphub/app/MainActivity$BackupWriteSession;
+    const-string v2, ""
+    if-nez v1, :unlock
+    iget-object v3, p0, Lcom/rphub/app/MainActivity$6;->failedOutputToken:Ljava/lang/String;
+    if-eqz v3, :unlock
+    invoke-virtual {v3, p1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    move-result v3
+    if-eqz v3, :unlock
+    # Only the failed writer may consume its pre-cleanup sample, once.
+    iget-object v2, p0, Lcom/rphub/app/MainActivity$6;->failedOutputInfo:Ljava/lang/String;
+    const/4 v3, 0x0
+    iput-object v3, p0, Lcom/rphub/app/MainActivity$6;->failedOutputToken:Ljava/lang/String;
+    iput-object v3, p0, Lcom/rphub/app/MainActivity$6;->failedOutputInfo:Ljava/lang/String;
+    :unlock
+    monitor-exit v0
+    :lock_end
+    .catchall {:lock_start .. :lock_end} :lock_failed
+
+    if-nez v1, :inspect
+    return-object v2
+
+    :inspect
+    move-object p1, v1
+    iget-object v0, p1, Lcom/rphub/app/MainActivity$BackupWriteSession;->output:Ljava/io/OutputStream;
+    iget-object v1, p1, Lcom/rphub/app/MainActivity$BackupWriteSession;->targetFile:Ljava/io/File;
+    iget-object v2, p1, Lcom/rphub/app/MainActivity$BackupWriteSession;->targetUri:Landroid/net/Uri;
+    iget-object v3, p1, Lcom/rphub/app/MainActivity$BackupWriteSession;->scanMime:Ljava/lang/String;
+    iget-boolean v4, p1, Lcom/rphub/app/MainActivity$BackupWriteSession;->fromBackupFolder:Z
+    invoke-static {v0, v1, v2, v3, v4}, Lcom/rphub/app/DownloadFiles;->backupOutputInfo(Ljava/io/OutputStream;Ljava/io/File;Landroid/net/Uri;Ljava/lang/String;Z)Ljava/lang/String;
+    move-result-object v0
+    return-object v0
+
+    :lock_failed
+    move-exception p1
+    monitor-exit v0
+    throw p1
+.end method
+
 .method public writeBackupChunk(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
-    .locals 3
+    .locals 4
     .annotation runtime Landroid/webkit/JavascriptInterface;
     .end annotation
 
@@ -3527,6 +3586,18 @@
     :catchall_0
     move-exception p2
 
+    # Capture the destination before deleting a partial backup frees its space.
+    # Keep the original write failure in p2 even when sampling itself fails.
+    :sample_start
+    invoke-virtual {p0, p1}, Lcom/rphub/app/MainActivity$6;->backupOutputInfo(Ljava/lang/String;)Ljava/lang/String;
+    move-result-object v3
+    :sample_end
+    .catchall {:sample_start .. :sample_end} :sample_failed
+    goto :write_cleanup
+    :sample_failed
+    move-exception v3
+    const/4 v3, 0x0
+    :write_cleanup
     .line 868
     iget-object v0, p0, Lcom/rphub/app/MainActivity$6;->this$0:Lcom/rphub/app/MainActivity;
 
@@ -3545,6 +3616,15 @@
     move-result-object v0
 
     invoke-virtual {v0, p1}, Ljava/util/HashMap;->remove(Ljava/lang/Object;)Ljava/lang/Object;
+    move-result-object v0
+    if-ne v0, v1, :output_removed
+    const/4 v0, 0x0
+    if-eqz v3, :store_sample
+    move-object v0, p1
+    :store_sample
+    iput-object v0, p0, Lcom/rphub/app/MainActivity$6;->failedOutputToken:Ljava/lang/String;
+    iput-object v3, p0, Lcom/rphub/app/MainActivity$6;->failedOutputInfo:Ljava/lang/String;
+    :output_removed
 
     .line 868
     monitor-exit v2

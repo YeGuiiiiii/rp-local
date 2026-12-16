@@ -8,6 +8,10 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
 import android.provider.MediaStore;
+import android.system.ErrnoException;
+import android.system.Os;
+import android.system.OsConstants;
+import android.system.StructStatVfs;
 import java.io.*;
 
 /** A download's location comes from its created row or file, never a translated folder name. */
@@ -20,6 +24,31 @@ public final class DownloadFiles {
         public Uri uri;
     }
     private DownloadFiles() {}
+
+    /** Inspect the opened backup, which may have fallen back from a tree URI to an app file. */
+    public static String backupOutputInfo(OutputStream output, File file, Uri uri, String scanMime, boolean folder) {
+        String target = scanMime != null ? "downloads" : file != null ? "appBackups"
+            : uri == null ? "unknown" : folder ? "folder" : "picker";
+        Long available = null;
+        try {
+            // A cloud provider can expose a local staging file. Never report that volume as the destination.
+            boolean local = file != null || (uri != null && "content".equals(uri.getScheme())
+                && ((scanMime != null && MediaStore.AUTHORITY.equals(uri.getAuthority()))
+                    || "com.android.externalstorage.documents".equals(uri.getAuthority())));
+            if (local && output instanceof FileOutputStream) {
+                FileDescriptor fd = ((FileOutputStream) output).getFD();
+                if (OsConstants.S_ISREG(Os.fstat(fd).st_mode)) {
+                    StructStatVfs fs = Os.fstatvfs(fd);
+                    // Only send exact, nonnegative byte counts to JavaScript, including a real zero.
+                    if (fs.f_frsize > 0 && fs.f_bavail >= 0 && fs.f_bavail <= 9007199254740991L / fs.f_frsize)
+                        available = fs.f_bavail * fs.f_frsize;
+                }
+            }
+        } catch (ErrnoException | IOException | RuntimeException ignored) {
+            // A diagnostic must not consume, close or interrupt the writer.
+        }
+        return "{\"target\":\"" + target + "\",\"availableBytes\":" + available + "}";
+    }
 
     public static String directory(String relative) {
         return Build.VERSION.SDK_INT >= 29 ? "手机存储/" + relative
