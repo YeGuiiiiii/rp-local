@@ -2,7 +2,12 @@
 
 ## 2026-12-16 第三批：原生存储原型
 
-- **U63 源码认领：RFLinggg（Codex），分支 `codex/storage-lab-phase3-20261216`，基线 `955ead5`（2.9.245 本地双版验收）。** 独立 Android 工程验证 SQLite 后端，沿用网页和角色卡运行层。统一数据接口、分段传输、独立媒体文件、隔离副本迁移与回迁；对照旧库数据一致性、读写成本、写入中断和空间不足。仅实验环境，不切换正式库或发布。
+- ~~**U63 源码认领：RFLinggg（Codex），分支 `codex/storage-lab-phase3-20261216`，基线 `955ead5`（2.9.245 本地双版验收）。** 独立 Android 工程验证 SQLite 后端，沿用网页和角色卡运行层。统一数据接口、分段传输、独立媒体文件、隔离副本迁移与回迁；对照旧库数据一致性、读写成本、写入中断和空间不足。仅实验环境，不切换正式库或发布。~~
+- 认领 `31dc445`，实现和测试 `754e0d6`。见 [独立工程与复核命令](storage-lab/README.md)。仅实验域启用主库适配和离开前保存。每帧至多 48 KiB 原始数据，独立文件保存封面、大卡体及全局模板，逐键校验与引用检查后提交主库选择。保留网页源副本，回迁到独立暂存库，取消后复用暂存区。仅工作分支和本地调试包，未升正式版、未合入或发布。
+- `node scripts/build-stream.cjs`、`node scripts/compile-ui.cjs`、`node scripts/check-resources.mjs` 与 `git diff --cached --check` 通过。`gradle -p storage-lab assembleDebug`（JDK 17、Gradle 8.7、AGP 8.5.2）成功，`com.rphub.local.storage_lab` 调试签名 v2、对齐、ZIP、202+5 份资产逐字节核验通过。`node scripts/test-<名称>.cjs` 的 `chat-page-io`、`chat-return`、`save-coalescing`、`memory-io`、`backup-simple`、`low-storage-reliability`（12/12）通过。
+- `node storage-lab/test/test-crash.cjs`、`test-migration.cjs`、`test-runtime.cjs`：桌面 Java + SQLite、Edge + 真实 IndexedDB。媒体中途强杀、提交前后中断、`SQLITE_BUSY`、`SQLITE_FULL` 与重试、坏片与坏图、失库保留媒体、源变化、记忆版本断裂、取消回迁及重试通过。四次 v8 导出回读，脱敏、插件字段、分支和图片引用核对通过。
+- `node storage-lab/test/test-android.cjs`：独立 Android 14 x86_64 模拟器，WebView 113。未提交的媒体和切库标记被强停后回滚，576 楼同档迁移和回迁后均强停重开，第 3 楼编辑、跳 349 楼、聊天与记忆冲突、系统返回和设置落盘通过。v8 为真实导出逻辑和内存收集目标。另在模拟器实点生成 360 楼样本、迁移、回迁，三阶段均为 9 条底层记录、189.0 KiB。
+- **性能尚未达到替换条件。** 完整通过轮次的三次读取中位数，网页库→原生实验库：卡体及封面 17.0→57.0 ms，末 20 楼 3.7→19.4 ms，跨块 12.8→31.4 ms；同档首次导出 1.55→2.48 s。继续保留 245 的 IndexedDB，下一步分开测桥接次数、编解码和大媒体成本。没有证明能降低手机的存储占用。
 - **U63 现场待验证：** Android 真机同档性能、进程中断、低剩余空间和恢复回读；保留旧档和未知扩展字段。
 
 ## 2026-12-16 2.9.245 本地双版构建
