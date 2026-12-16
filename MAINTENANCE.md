@@ -1,5 +1,9 @@
 # 维护问题清单
 
+## 2026-12-16 酒馆卡片通用交互接口
+
+- **U-TAVERN-RUNTIME 认领（RFLinggg / Codex）**。在 `codex/tavern-compat-247` 从 `a95a770` 开始，使不同卡片的可执行楼层面板复用常用酒馆接口。验证变量持久化、消息事件、开局指令及剧情分支隔离。
+
 ## 2026-12-16 酒馆实卡开局兼容
 
 - **U-TAVERN-OPENING 认领：RFLinggg（Codex），分支 codex/tavern-compat-247，基线 8a2eac4。** 核查实卡导播台与玩家建档缺少的宿主能力，验收开局写入、作用域和实验 APK 覆盖安装。
