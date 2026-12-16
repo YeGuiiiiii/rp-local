@@ -2,8 +2,12 @@
 
 ## 2026-12-16 2.9.245 本地双版构建
 
-- **U62 本地构建认领：RFLinggg（Codex），分支 `codex/dual-245`，基线 `ddf4bd0`（正式 244 + U61 `a5ed9b8`）。** 构建原签名 2.9.245 / 578 与 2.9.245-S / 579；核对成品版本、原证书、资源、双版差异、数据读写优化和回放结果。本次双包本地交付，S 版仅供本地使用。
-- **U62-A 验包问题认领：RFLinggg（Codex），分支 `codex/dual-245`，首轮版本 `efc92ad`。** 在本会话保存提交期间跳转旧楼时，页面可能仍拿旧的分块版本读取，导致楼层已显示而面板缺失。检查并修复本会话重读，保留外部改写冲突保护，重打双包复验。
+- ~~**U62 本地构建认领：RFLinggg（Codex），分支 `codex/dual-245`，基线 `ddf4bd0`（正式 244 + U61 `a5ed9b8`）。** 构建原签名 2.9.245 / 578 与 2.9.245-S / 579；核对成品版本、原证书、资源、双版差异、数据读写优化和回放结果。本次双包本地交付，S 版仅供本地使用。~~
+- ~~**U62-A 验包问题认领：RFLinggg（Codex），分支 `codex/dual-245`，首轮版本 `efc92ad`。** 在本会话保存提交期间跳转旧楼时，页面可能仍拿旧的分块版本读取，导致楼层已显示而面板缺失。检查并修复本会话重读，保留外部改写冲突保护，重打双包复验。~~
+- 认领 `3cf41e7`，版本 `efc92ad`，验包问题 `fcc7be8`，修复和最终构建 `fe7da49`。首轮回放 S 版跳 349 楼超时，正式版另以写目录同时跳 151 楼复现；仅当同一活动视图已发布新版本，才按新位置重读当前窗口。外部变更仍拒绝，取消的旧窗口不回填。两版均重打后再交付。
+- `node scripts/build-stream.cjs`、`node scripts/compile-ui.cjs`（61 个组件）、`node scripts/check-resources.mjs`、`git diff --check` 通过。`python -B -m unittest discover` 分别指定 `-s scripts -p test_release_preflight.py` 和 `-s scripts/update-server -p test_sync.py`，6 项与 7 项均通过。
+- 本地 `python -B build-both.py`、`python -B verify-apks.py`、`python -B tests/replay.py`、`python -B deliver.py` 通过。正式包 8,828,657 字节，SHA-256 `97a42dd4426c4d74a244296e7dc8aed0dc40afcbcd435a512167c675862d506c`。两包均为 `com.rphub.local2`，原证书 v1/v2/v3、版本、对齐、ZIP 完整性、交付摘要回读通过。正式 202 / S 204 个网页资源逐字节核对。每版相对首轮仅 `data-services.js` 变更；相对各自 244，两个 DEX 均相同；双版间仅版本与审卡功能相关的 8 项差异。
+- 最终 APK 解出页面在桌面 Edge 运行，使用合成数据、模拟站点和模拟 Android 接口，15/15 通过。各版 `chat-page-io`、`memory-io`、`card-body-io`、`save-coalescing`、`text-cache-budget`、`history-message-editor`、`low-storage-reliability`（各 12/12），另完成双布局下载与 S 审卡台、审核本子入口隔离检查。两版跳 349 楼和保存时跳 151 楼均正常。仅构建分支及本地双包，未合并或发布，未更新服务器。
 - **U62 待真机验证：** 244 双版分别覆盖升级、原存档与面板回读、低剩余空间的备份恢复、切后台后继续使用。
 
 ## 2026-12-16 第二批：数据读写优化
