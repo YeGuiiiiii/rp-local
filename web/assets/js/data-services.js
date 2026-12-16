@@ -2675,11 +2675,20 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
         const rawKey = String(key || '').trim();
         const rawText = String(text || '');
         if (!rawKey || !rawText) return false;
-        if (!entry?.useRegex) {
+        const literalRegex = entry?.useRegexLiterals && /^\/([\s\S]*)\/([dgimsuvy]*)$/.exec(rawKey);
+        const useRegex = literalRegex || (entry?.useRegex && !entry.useRegexLiterals);
+        if (!useRegex) {
+            if (entry?.matchWholeWords && !/\s/.test(rawKey)) {
+                const escapedKey = rawKey.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+                return new RegExp('(^|[^\\p{L}\\p{N}_])' + escapedKey + '(?=$|[^\\p{L}\\p{N}_])',
+                    entry.caseSensitive ? 'u' : 'iu').test(rawText);
+            }
+            if (entry?.caseSensitive) return rawText.includes(rawKey);
             if (lowerCaseCache.text !== rawText) lowerCaseCache = { text: rawText, lower: rawText.toLowerCase() };
             return lowerCaseCache.lower.includes(rawKey.toLowerCase());
         }
         try {
+            if (literalRegex) return new RegExp(literalRegex[1], literalRegex[2]).test(rawText);
             return createWorldInfoRegex(rawKey).test(rawText);
         } catch (_) {
             console.warn(`Invalid world info regex: ${rawKey}`);
@@ -2687,7 +2696,7 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
         }
     };
 
-    const resolveWorldInfoEntries = (entries, messages, settings) => {
+    const resolveWorldInfoEntries = (entries, messages, settings, expandKeyword = key => key) => {
         const activeEntries = (Array.isArray(entries) ? entries : []).filter(entry => entry?.enabled !== false);
         const chatMessages = Array.isArray(messages) ? messages : [];
         const probabilityResults = new Map();
@@ -2705,6 +2714,7 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
 
         activeEntries.forEach(entry => {
             if (entry.constant) {
+                if (entry.useRegexLiterals && !passesProbability(entry)) return;
                 triggerMap.set(entry, { score: Infinity, matchedKeys: ['常驻 (Constant)'] });
                 return;
             }
@@ -2717,12 +2727,22 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
 
             if (!scanTexts.has(scanDepth)) scanTexts.set(scanDepth, chatMessages.slice(-scanDepth).map(message => message?.content || '').join('\n'));
             const scanText = scanTexts.get(scanDepth);
-            const matchedKeys = keys
-                .map(key => String(key || '').trim())
+            const matches = candidates => candidates.map(key => expandKeyword(String(key || '').trim(), entry))
                 .filter(key => key && worldInfoKeyMatchesText(entry, key, scanText));
-            if (matchedKeys.length > 0) {
-                triggerMap.set(entry, { score: matchedKeys.length, matchedKeys: [...new Set(matchedKeys)] });
+            const matchedKeys = matches(keys);
+            if (!matchedKeys.length) return;
+            if (entry.selective !== false && entry.secondaryKeys?.length) {
+                const secondary = [...new Set(entry.secondaryKeys.map(key => String(key || '').trim()).filter(Boolean))];
+                const matchedSecondary = matches(secondary);
+                if (secondary.length) {
+                    const any = matchedSecondary.length > 0;
+                    const all = matchedSecondary.length === secondary.length;
+                    const accepted = [any, !all, !any, all][entry.selectiveLogic] ?? any;
+                    if (!accepted) return;
+                    matchedKeys.push(...matchedSecondary);
+                }
             }
+            triggerMap.set(entry, { score: matchedKeys.length, matchedKeys: [...new Set(matchedKeys)] });
         });
 
         const resolvedEntries = [...triggerMap.keys()].sort((a, b) => {
@@ -3049,7 +3069,9 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
                 forkFloor: Math.max(0, Number(branch?.forkFloor) || 0),
                 floorCount: Math.max(0, Number(branch?.floorCount) || 0),
                 messageCount: Math.max(0, Number(branch?.messageCount) || 0),
-                wordCount: Math.max(0, Number(branch?.wordCount) || 0)
+                wordCount: Math.max(0, Number(branch?.wordCount) || 0),
+                ...(branch?.sillyTavern && typeof branch.sillyTavern === 'object'
+                    ? { sillyTavern: branch.sillyTavern } : {})
             };
         }).filter(Boolean);
 

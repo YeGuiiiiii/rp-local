@@ -498,8 +498,6 @@ window.RPHubUtils = {
     };
 
     const findPngCharacterPayload = (chunks) => {
-        if (chunks.chara) return chunks.chara;
-        if (chunks.ccv3) return chunks.ccv3;
         return Object.values(chunks).find((value) => {
             const text = String(value || '').trim();
             return text.length > 50 && (text.startsWith('{') || text.startsWith('ey'));
@@ -516,15 +514,18 @@ window.RPHubUtils = {
 
     const parsePngCharacterData = (buffer) => {
         const chunks = readPngChunks(buffer);
-        const payload = findPngCharacterPayload(chunks);
+        const payload = chunks.ccv3 || chunks.chara || findPngCharacterPayload(chunks);
         if (!payload) {
             const error = new Error('No character data found in PNG');
             error.chunks = chunks;
             throw error;
         }
-        return {
-            data: parseCharacterPayload(payload)
-        };
+        try {
+            return { data: parseCharacterPayload(payload) };
+        } catch (error) {
+            if (!chunks.ccv3 || !chunks.chara) throw error;
+            return { data: parseCharacterPayload(chunks.chara) };
+        }
     };
 
     const mapExportItems = (items, mapper) => (
@@ -568,7 +569,7 @@ window.RPHubUtils = {
         if (!Array.isArray(normalized.placement)) normalized.placement = [1, 2];
         if (normalized.markdownOnly === undefined) normalized.markdownOnly = false;
         if (normalized.promptOnly === undefined) normalized.promptOnly = false;
-        if (normalized.markdownOnly && normalized.promptOnly) normalized.promptOnly = false;
+        if (!normalized.sillyTavern && normalized.markdownOnly && normalized.promptOnly) normalized.promptOnly = false;
         if (normalized.runOnEdit === undefined) normalized.runOnEdit = false;
         if (normalized.minDepth === undefined) normalized.minDepth = null;
         if (normalized.maxDepth === undefined) normalized.maxDepth = null;
@@ -583,6 +584,15 @@ window.RPHubUtils = {
 
     const normalizeImportedRegexScript = (script = {}, options) => {
         const normalized = { ...script };
+        if (normalized.sillyTavern || (!script.regex && typeof script.findRegex === 'string')) {
+            normalized.sillyTavern = true;
+            normalized.markdownOnly = toBoolean(script.markdownOnly);
+            normalized.promptOnly = toBoolean(script.promptOnly);
+            normalized.disabled = toBoolean(script.disabled, script.enabled === false);
+            if (Array.isArray(script.placement)) normalized.placement = script.placement.map(Number);
+            if (toNumber(script.minDepth, -1) < 0) normalized.minDepth = null;
+            if (toNumber(script.maxDepth, -1) < 0) normalized.maxDepth = null;
+        }
         if (!normalized.name) normalized.name = normalized.scriptName || 'Regex Script';
         if (!normalized.regex) normalized.regex = normalized.findRegex || '';
         if (normalized.regex.startsWith('/') && normalized.regex.lastIndexOf('/') > 0) {
@@ -605,11 +615,17 @@ window.RPHubUtils = {
     };
 
     const normalizeWorldInfoEntry = (entry = {}, options) => {
+        const extensions = entry.extensions;
+        const hasExtensions = extensions && typeof extensions === 'object' && !Array.isArray(extensions);
+        const useRegexLiterals = entry.useRegexLiterals === true
+            || options.sillyTavern === true || (Array.isArray(entry.key) && !Array.isArray(entry.keys));
+        // 酒馆内嵌世界书同时有规范字段和扩展位置。已归一化的条目以编辑后的字段为准。
         const mergedEntry = { ...entry };
-        Object.entries(entry.extensions || {}).forEach(([key, value]) => {
-            if (value !== undefined && value !== null) mergedEntry[key] = value;
-        });
-        delete mergedEntry.extensions;
+        if (hasExtensions) {
+            Object.entries(extensions).forEach(([key, value]) => {
+                if (value != null && (entry.useRegexLiterals === undefined || mergedEntry[key] === undefined)) mergedEntry[key] = value;
+            });
+        }
         const normalizeBoolean = (value, fallback) => {
             if (value === undefined || value === null) return fallback;
             if (typeof value === 'string') {
@@ -628,6 +644,18 @@ window.RPHubUtils = {
         let keys = mergedEntry.keys || mergedEntry.key || [];
         if (typeof keys === 'string') keys = keys.split(/[,，]/).map(key => key.trim()).filter(Boolean);
         else if (!Array.isArray(keys)) keys = [];
+        const secondaryKeys = getValue(['secondaryKeys', 'secondary_keys', 'keysecondary'], []);
+        const selectiveLogic = toNumber(getValue(['selectiveLogic', 'selective_logic'], 0), 0);
+        const keywordSettings = {};
+        if (Array.isArray(secondaryKeys) && secondaryKeys.length) {
+            keywordSettings.secondaryKeys = secondaryKeys;
+            keywordSettings.selective = normalizeBoolean(getValue(['selective'], true), true);
+            keywordSettings.selectiveLogic = [0, 1, 2, 3].includes(selectiveLogic) ? selectiveLogic : 0;
+        }
+        for (const setting of ['caseSensitive', 'matchWholeWords']) {
+            const value = getValue([setting], null);
+            if (value !== null) keywordSettings[setting] = normalizeBoolean(value, false);
+        }
 
         const validPositions = ['system_top', 'global_note', 'before_char', 'after_char', 'at_depth', 'user_top', 'assistant_top'];
         const positionAliases = {
@@ -662,12 +690,15 @@ window.RPHubUtils = {
                 && !normalizeBoolean(getValue(['disable', 'disabled'], false), false),
             scope: options.systemNames.includes(comment) || getValue(['scope'], 'character') === 'global' ? 'global' : 'character',
             keys,
-            useRegex: normalizeBoolean(getValue(['use_regex', 'useRegex'], false), false),
+            useRegex: normalizeBoolean(getValue(['useRegex', 'use_regex'], false), false),
+            ...(useRegexLiterals ? { useRegexLiterals } : {}),
+            ...keywordSettings,
+            ...(hasExtensions ? { extensions } : {}),
             constant: normalizeBoolean(getValue(['constant'], false), false),
             position,
-            order: toNumber(getValue(['insertion_order', 'order'], 0), 0),
+            order: toNumber(getValue(['order', 'insertion_order'], 0), 0),
             depth: toNumber(getValue(['depth'], 4), 4),
-            scanDepth: toNumber(getValue(['scan_depth', 'scanDepth'], null), null),
+            scanDepth: toNumber(getValue(['scanDepth', 'scan_depth'], null), null),
             probability: toNumber(getValue(['probability'], 100), 100),
             useProbability: normalizeBoolean(getValue(['useProbability', 'use_probability'], true), true)
         };
@@ -707,6 +738,7 @@ window.RPHubUtils = {
     const parseImportedCharacterCard = (rawData = {}) => {
         const source = rawData && typeof rawData === 'object' ? rawData : {};
         const character = source.data && typeof source.data === 'object' ? source.data : source;
+        const extensions = { ...source.extensions, ...character.extensions };
         const characterBook = character.character_book || source.character_book || null;
         const regexScripts = character.extensions?.regex_scripts
             || source.extensions?.regex_scripts
@@ -729,16 +761,78 @@ window.RPHubUtils = {
             worldInfoEntries = Object.values(characterBook.entries);
         } else if (Array.isArray(characterBook)) worldInfoEntries = characterBook;
 
+        const sillyTavernCard = character.sillyTavernCard === true || (!extensions.rp_hub_watermark
+            && (/^chara_card_v[23]$/.test(source.spec) || typeof character.char_name === 'string'));
+        const textFields = {};
+        for (const key of ['scenario', 'mes_example', 'system_prompt', 'post_history_instructions']) {
+            if (typeof character[key] === 'string' && character[key]) textFields[key] = character[key];
+        }
+        if (!textFields.mes_example && typeof character.example_dialogue === 'string' && character.example_dialogue) {
+            textFields.mes_example = character.example_dialogue;
+        }
+        const alternateGreetings = Array.isArray(character.alternate_greetings)
+            ? character.alternate_greetings.filter(text => typeof text === 'string' && text.trim())
+            : [];
+        const { regex_scripts: _regex, ui_templates: _ui, rp_hub_ui_templates: _rpUi, ...cardExtensions } = extensions;
+
         return {
             name: character.name || character.char_name || 'Unknown',
             description: character.description || character.char_persona || '',
             personality: character.personality || '',
             first_mes: character.first_mes || '',
+            ...textFields,
+            ...(alternateGreetings.length ? { alternate_greetings: alternateGreetings } : {}),
+            ...(sillyTavernCard ? { sillyTavernCard } : {}),
+            ...(Object.keys(cardExtensions).length ? { cardExtensions } : {}),
             creator_notes: character.creator_notes || character.creatorcomment || character.creator_comment || '',
             regexScripts: Array.isArray(regexScripts) ? regexScripts : [],
             uiTemplates: Array.isArray(uiTemplates) ? uiTemplates : [],
             worldInfoEntries
         };
+    };
+
+    const getCharacterOpenings = (character) => {
+        const alternatives = Array.isArray(character?.alternate_greetings) ? character.alternate_greetings : [];
+        return [...new Set([character?.first_mes, ...alternatives].filter(text => typeof text === 'string' && text.trim()))];
+    };
+
+    const parseSillyTavernChat = (records) => {
+        const first = records[0];
+        if (!first || typeof first !== 'object' || typeof first.role === 'string') return null;
+        const isHeader = !('mes' in first) && ('chat_metadata' in first || ('user_name' in first && 'character_name' in first));
+        const isMessage = row => typeof row?.mes === 'string' && (typeof row.is_user === 'boolean' || typeof row.is_system === 'boolean');
+        if (!isHeader && !isMessage(first)) return null;
+
+        const rows = isHeader ? records.slice(1) : records;
+        if (!rows.length || rows.some(row => !isMessage(row) || 'role' in row)) {
+            throw new Error('酒馆聊天 JSONL 包含无效消息');
+        }
+        const messages = rows.map(row => {
+            const { mes, name, is_system, is_user, swipes, swipe_id, send_date, ...metadata } = row;
+            const role = is_system ? 'system' : is_user ? 'user' : 'assistant';
+            const message = { id: generateUUID(), role, content: mes, sillyTavern: { ...metadata, send_date } };
+            if (typeof name === 'string') message.name = name;
+            const timestamp = typeof send_date === 'number' ? send_date
+                : Date.parse(String(send_date ?? '').replace(/(\d)([ap]m)\b/i, '$1 $2'));
+            if (Number.isFinite(timestamp)) message.timestamp = timestamp;
+            if (role === 'assistant' && Array.isArray(swipes) && swipes.length > 1 && swipes.every(text => typeof text === 'string')) {
+                message.replyAlternatives = [...swipes];
+                const index = toNumber(swipe_id, -1);
+                if (Number.isInteger(index) && index >= 0 && index < swipes.length) {
+                    message.replyIndex = index;
+                    message.replyAlternatives[index] = mes;
+                } else {
+                    const selected = swipes.indexOf(mes);
+                    message.replyIndex = selected >= 0 ? selected : swipes.length;
+                    if (selected < 0) message.replyAlternatives.push(mes);
+                }
+            }
+            return message;
+        });
+        if (!messages.some(message => message.role !== 'system' && message.content.trim())) {
+            throw new Error('酒馆聊天 JSONL 里没有可续聊的消息');
+        }
+        return { messages, metadata: isHeader ? first : {} };
     };
 
     const toWorldInfoExportEntry = (entry = {}) => ({
@@ -748,6 +842,11 @@ window.RPHubUtils = {
         scope: entry.scope || 'character',
         keys: Array.isArray(entry.keys) ? entry.keys : [],
         useRegex: toBoolean(entry.useRegex, false),
+        ...(entry.useRegexLiterals ? { useRegexLiterals: true } : {}),
+        ...(entry.secondaryKeys?.length ? { secondaryKeys: entry.secondaryKeys, selective: entry.selective !== false, selectiveLogic: entry.selectiveLogic ?? 0 } : {}),
+        ...(typeof entry.caseSensitive === 'boolean' ? { caseSensitive: entry.caseSensitive } : {}),
+        ...(typeof entry.matchWholeWords === 'boolean' ? { matchWholeWords: entry.matchWholeWords } : {}),
+        ...(entry.extensions ? { extensions: entry.extensions } : {}),
         constant: toBoolean(entry.constant, false),
         position: entry.position || 'at_depth',
         order: toNumber(entry.order, 0),
@@ -759,22 +858,23 @@ window.RPHubUtils = {
 
     const toRegexExportEntry = (script = {}) => {
         const placement = Array.isArray(script.placement)
-            ? script.placement.map(Number).filter(value => value === 1 || value === 2)
+            ? script.placement.map(Number).filter(value => script.sillyTavern ? Number.isFinite(value) : value === 1 || value === 2)
             : [1, 2];
         const markdownOnly = toBoolean(script.markdownOnly, false);
-        const promptOnly = markdownOnly ? false : toBoolean(script.promptOnly, false);
+        const promptOnly = (!script.sillyTavern && markdownOnly) ? false : toBoolean(script.promptOnly, false);
 
         return {
             name: script.name || script.scriptName || '',
             regex: script.regex || script.findRegex || '',
             flags: script.flags || script.regexFlags || 'g',
             replacement: script.replacement !== undefined ? script.replacement : (script.replaceString || ''),
-            placement: placement.length ? placement : [2],
+            placement: placement.length || script.sillyTavern ? placement : [2],
             markdownOnly,
             promptOnly,
             runOnEdit: toBoolean(script.runOnEdit, false),
             minDepth: toNumber(script.minDepth, null),
             maxDepth: toNumber(script.maxDepth, null),
+            ...(script.sillyTavern ? { sillyTavern: true, substituteRegex: script.substituteRegex, trimStrings: script.trimStrings } : {}),
             scope: script.scope || 'character',
             disabled: script.disabled !== undefined
                 ? toBoolean(script.disabled, false)
@@ -823,8 +923,15 @@ window.RPHubUtils = {
             personality: character.personality,
             first_mes: character.first_mes,
             creator_notes: character.creator_notes || 'Exported from RolePlay Hub',
+            ...(character.scenario ? { scenario: character.scenario } : {}),
+            ...(character.mes_example ? { mes_example: character.mes_example } : {}),
+            ...(character.system_prompt ? { system_prompt: character.system_prompt } : {}),
+            ...(character.post_history_instructions ? { post_history_instructions: character.post_history_instructions } : {}),
+            ...(character.alternate_greetings?.length ? { alternate_greetings: character.alternate_greetings } : {}),
+            ...(character.sillyTavernCard ? { sillyTavernCard: true } : {}),
             ...(includeUiTemplates ? { uiTemplates } : {}),
             extensions: {
+                ...character.cardExtensions,
                 rp_hub_watermark: 'rp-hub',
                 regex_scripts: regexScripts,
                 ...(includeUiTemplates ? { rp_hub_ui_templates: uiTemplates } : {})
@@ -1000,6 +1107,7 @@ window.RPHubUtils = {
         downloadBlob,
         encodeBase64Utf8,
         extractNativeReasoning,
+        getCharacterOpenings,
         findLastUnprotectedMatch,
         findUnprotectedMatches,
         isNativeReasoningPart,
@@ -1013,6 +1121,7 @@ window.RPHubUtils = {
         normalizeRegexModifiers,
         normalizeWorldInfoEntry,
         parseImportedCharacterCard,
+        parseSillyTavernChat,
         parseWorldInfoKeysText,
         parsePngCharacterData,
         toBoolean,
