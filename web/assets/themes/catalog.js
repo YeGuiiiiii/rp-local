@@ -10,6 +10,18 @@ window.RPThemeCatalog = Object.freeze([
         }
     },
     {
+        id: 'dieqi', name: '蝶栖 · 木刻墨蝶', subtitle: '经典布局 · 木刻蝶印', category: '常驻', layout: 'classic', mascots: false,
+        inks: [
+            { id: 'songyan', name: '松烟原拓', accent: '#313533', day: '#efefea', night: '#242725', nightAccent: '#e3dfd1' },
+            { id: 'cinnabar', name: '朱砂残拓', accent: '#983f36', day: '#f1eadf', night: '#292321', nightAccent: '#d99384' },
+            { id: 'bamboo', name: '青灰素拓', accent: '#596a55', day: '#ebede5', night: '#222a24', nightAccent: '#c0cbb5' }
+        ],
+        variants: {
+            day: { skin: 'dieqi' },
+            night: { skin: 'dieqi' }
+        }
+    },
+    {
         id: 'chenyue', name: '玥玥经典皮肤', subtitle: '白昼手账 · 夜蔷薇', category: '常驻', layout: 'modern', mascots: true,
         variants: {
             day: { skin: 'chenyue', assets: 'assets/images/chenyue/', navigation: 'assets/images/navigation/', announcement: 'assets/images/announcements/secretary.webp',

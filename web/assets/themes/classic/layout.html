@@ -1166,9 +1166,9 @@
                 </settings-page-header>
                 <div class="flex items-center gap-2 px-1 pb-3 overflow-x-auto">
                     <button v-for="key in settingsSectionKeys" :key="key" type="button"
-                        class="flex-none rounded-full px-3 py-1.5 text-xs font-bold transition-colors"
+                        class="classic-settings-tab flex-none rounded-full px-3 py-1.5 text-xs font-bold transition-colors"
                         :class="!showAllSettings && settingsSection === key ? 'bg-primary-600 text-white' : 'bg-white text-gray-600 border border-gray-200'"
-                        @click="selectSettingsSection(key)">{{ settingTitles[key] }}</button>
+                        @click="selectSettingsSection(key)"><shell-icon v-if="uiPack==='dieqi'" :name="({persona:'UserRound',api:'KeyRound',image:'Image',appearance:'Palette',advanced:'Database'})[key]"/>{{ settingTitles[key] }}</button>
                     <span class="flex-1"></span>
                     <button type="button" class="flex-none rounded-full px-3 py-1.5 text-xs font-bold border transition-colors"
                         :class="showAllSettings ? 'bg-primary-50 text-primary-700 border-primary-300' : 'bg-white text-gray-600 border border-gray-200'"
@@ -1867,7 +1867,7 @@
                                     </div>
                                 </label>
                                 <button v-if="showSection('appearance')" type="button" class="settings-toggle-row group md:col-span-2 text-left" aria-label="外观与皮肤" @click="openSettingsSection('appearance')">
-                                    <span class="text-sm font-medium text-gray-600 group-hover:text-gray-900 transition-colors">外观</span>
+                                    <span class="dieqi-setting-label text-sm font-medium text-gray-600 group-hover:text-gray-900 transition-colors"><shell-icon v-if="uiPack==='dieqi'" name="Palette"/>外观</span>
                                     <span class="inline-flex items-center gap-2 text-sm text-gray-500">皮肤<shell-icon name="ChevronRight" class="w-4 h-4"></shell-icon></span>
                                 </button>
                             </div>
@@ -1882,7 +1882,7 @@
                                 </h4>
                                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                                     <div v-if="showSection('appearance')" class="min-w-0 md:col-span-2">
-                                        <label class="settings-label">对话字体大小</label>
+                                        <label class="settings-label dieqi-setting-label"><shell-icon v-if="uiPack==='dieqi'" name="Type"/>对话字体大小</label>
                                         <custom-select v-model="settings.fontSize" :options="fontSizeOptions" button-class="settings-control" menu-class="text-sm">
                                         </custom-select>
                                     </div>

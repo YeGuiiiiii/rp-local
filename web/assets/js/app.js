@@ -21427,7 +21427,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                     showToast('记忆已清空', 'success');
                 });
             },
-            toggleNavigation, closeNavigation, navigateWorkspace, shellRoot, shellParent, selectedCompetition, openCompetition, classicUi,
+            toggleNavigation, closeNavigation, navigateWorkspace, shellRoot, shellParent, selectedCompetition, openCompetition, classicUi, uiPack,
             onlineOpen, dockFolded, foldDock, galleryPage, shellGoBack, streamImportPanel, backupTask, backupProfiles, backupProfile,
             showAnnouncement, openAnnouncement, closeAnnouncement,
             prepareStreamImport, restoreRphubBinaryDeep, showVueConfirmModal,

@@ -72,16 +72,26 @@
     const useThemePack = () => {
         const selected = ref(window.RPThemePacks.current);
         const night = ref(window.RPThemePacks.mode === 'night');
-        const sync = () => { selected.value = window.RPThemePacks.current; night.value = window.RPThemePacks.mode === 'night'; };
+        const ink = ref(window.RPThemePacks.ink);
+        const sync = () => {
+            selected.value = window.RPThemePacks.current;
+            night.value = window.RPThemePacks.mode === 'night';
+            ink.value = window.RPThemePacks.ink;
+        };
         window.addEventListener('rp-ui-theme-change', sync);
         onBeforeUnmount(() => window.removeEventListener('rp-ui-theme-change', sync));
-        return { selected, night, packs: window.RPThemePacks.catalog,
+        return { selected, night, ink, packs: window.RPThemePacks.catalog,
             mascots: computed(() => { selected.value; return window.RPThemePacks.mascots; }),
             variant: computed(() => { selected.value; night.value; return window.RPThemePacks.variant(); }),
             announcementArt: computed(() => { selected.value; night.value;
                 return window.RPThemePacks.variant().announcement || window.RPThemePacks.asset('welcome'); }),
             toggleDayNight: () => window.RPThemePacks.toggleMode(),
-            preview: pack => pack.variants[night.value ? 'night' : 'day'].preview };
+            preview: pack => {
+                if (!pack.inks) return pack.variants[night.value ? 'night' : 'day'].preview;
+                const color = pack.inks.find(option => option.id === ink.value) || pack.inks[0];
+                return night.value ? { background: color.night, accent: color.nightAccent }
+                    : { background: color.day, accent: color.accent };
+            } };
     };
     const ThemeMascot = {
         props: { pose: { type: String, default: 'welcome' }, alt: { type: String, default: '陈玥' } },
@@ -187,12 +197,17 @@
             else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
         };
     }
+    const iconSkin = ref(document.documentElement.dataset.uiSkin);
+    window.addEventListener('rp-ui-theme-change', () => { iconSkin.value = document.documentElement.dataset.uiSkin; });
     const Icon = {
         props: { name: String },
         render() {
+            const engraving = iconSkin.value === 'dieqi' && window.RPDieqiIcons[this.name];
+            const paths = engraving || window.RPShellIcons[this.name] || window.RPShellIcons.CircleHelp;
             return h('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8,
-                'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true', class: 'shell-icon' },
-            (window.RPShellIcons[this.name] || window.RPShellIcons.CircleHelp).map(([tag, attrs]) => h(tag, attrs)));
+                'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true',
+                class: engraving ? 'shell-icon dieqi-engraving' : 'shell-icon' },
+            paths.map(([tag, attrs]) => h(tag, attrs)));
         }
     };
     const ResourceBatchActions = {
@@ -868,6 +883,8 @@
                 ...themePack, ...useCardNight(),
                 setTilt: event => window.RPGalleryMotion.set(event.target.checked),
                 selectPack: id => window.RPThemePacks.set(id),
+                dieqiInks: window.RPThemePacks.catalog.find(pack => pack.id === 'dieqi').inks,
+                setInk: id => window.RPThemePacks.setInk(id),
                 version: window.RP_LOCAL_VERSION
             };
         },
@@ -895,7 +912,8 @@
                 <div class="theme-pack-grid">
                   <label v-for="pack in packs" :key="pack.id" class="theme-pack" :class="{'is-selected':selected===pack.id}">
                     <div class="theme-pack-preview" :style="{'--preview-bg':preview(pack).background,'--preview-accent':preview(pack).accent}">
-                      <img v-if="preview(pack).image" :src="preview(pack).image" alt="" data-rphub-no-save>
+                      <span v-if="pack.id==='dieqi'" class="dieqi-theme-preview" aria-hidden="true"></span>
+                      <img v-else-if="preview(pack).image" :src="preview(pack).image" alt="" data-rphub-no-save>
                       <span v-else class="theme-classic-preview" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
                       <span class="theme-preview-lines" aria-hidden="true"><i></i><i></i><i></i></span>
                       <span class="theme-mode-badge">{{night?'夜间':'日间'}}</span>
@@ -906,6 +924,16 @@
                   </label>
                 </div>
               </section>
+              <fieldset v-if="selected==='dieqi'" class="dieqi-ink-options">
+                <legend>蝶栖配色</legend>
+                <div class="dieqi-ink-grid">
+                  <label v-for="option in dieqiInks" :key="option.id" class="dieqi-ink-option" :class="{'is-selected':ink===option.id}">
+                    <input type="radio" name="dieqi-ink" :value="option.id" :checked="ink===option.id" @change="setInk(option.id)">
+                    <span class="dieqi-ink-swatch" :style="{background:option.accent}" aria-hidden="true"></span>
+                    <span>{{option.name}}</span>
+                  </label>
+                </div>
+              </fieldset>
               <label class="shell-form-row" v-if="selected==='classic'">
                 <span>使用原版启动页和菜单</span>
                 <span class="relative inline-flex items-center cursor-pointer">
@@ -913,19 +941,19 @@
                   <span class="settings-toggle"></span>
                 </span>
               </label>
-              <label class="shell-form-row"><span>倾斜反光</span>
+              <label class="shell-form-row"><span class="dieqi-setting-label"><icon v-if="selected==='dieqi'" name="Sparkles"/>倾斜反光</span>
                 <span class="relative inline-flex items-center cursor-pointer">
                   <input type="checkbox" role="switch" aria-label="倾斜反光" class="settings-toggle-input sr-only" :checked="tiltEnabled" @change="setTilt">
                   <span class="settings-toggle"></span>
                 </span>
               </label>
-              <label class="shell-form-row"><span>夜间模式</span>
+              <label class="shell-form-row"><span class="dieqi-setting-label"><icon v-if="selected==='dieqi'" name="Moon"/>夜间模式</span>
                 <span class="relative inline-flex items-center cursor-pointer">
                   <input type="checkbox" role="switch" aria-label="夜间模式" class="settings-toggle-input sr-only" :checked="night" @change="toggleDayNight">
                   <span class="settings-toggle"></span>
                 </span>
               </label>
-              <label class="shell-form-row"><span>卡片自动变暗</span>
+              <label class="shell-form-row"><span class="dieqi-setting-label"><icon v-if="selected==='dieqi'" name="PanelsTopLeft"/>卡片自动变暗</span>
                 <span class="relative inline-flex items-center cursor-pointer">
                   <input type="checkbox" role="switch" aria-label="卡片自动变暗" class="settings-toggle-input sr-only" :checked="cardNightEnabled" @change="setCardNightEnabled">
                   <span class="settings-toggle"></span>

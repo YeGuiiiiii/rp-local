@@ -1,8 +1,12 @@
 (function () {
     'use strict';
     const key = 'rphub-ui-pack';
+    const inkKey = 'rphub-dieqi-ink';
     const root = document.documentElement;
     const catalog = window.RPThemeCatalog;
+    const inks = catalog.find(pack => pack.id === 'dieqi').inks;
+    const normalizeInk = value => inks.some(option => option.id === value) ? value : inks[0].id;
+    let ink = inks[0].id;
     let selected;
     const legacyMode = id => id === 'journal' ? 'day' : id === 'vampire' ? 'night' : '';
     const skinId = id => legacyMode(id) ? 'chenyue' : id;
@@ -16,6 +20,7 @@
         selected = skinId(selected);
         localStorage.setItem('rphub-layout118', '1');
         localStorage.setItem(key, selected || 'classic');
+        ink = normalizeInk(localStorage.getItem(inkKey));
     } catch (_) { selected = 'classic'; }
     const mode = () => root.dataset.appTheme === 'dark' ? 'night' : 'day';
     const getPack = () => catalog.find(pack => pack.id === selected) || catalog[0];
@@ -29,6 +34,10 @@
         if (source) image.src = source;
         else image.removeAttribute('src');
     });
+    function syncInk() {
+        if (root.dataset.uiPack === 'dieqi') root.dataset.dieqiInk = ink;
+        else delete root.dataset.dieqiInk;
+    }
     function apply() {
         const current = getPack();
         const appearance = variant(current);
@@ -44,6 +53,7 @@
         root.dataset.uiSkin = appearance.skin;
         root.dataset.uiLayout = current.layout;
         root.dataset.uiMascots = current.mascots ? 'true' : 'false';
+        syncInk();
         document.body?.classList.toggle('chenyue-theme', current.layout !== 'classic');
         syncStandalone();
         window.dispatchEvent(new Event('rp-ui-theme-change'));
@@ -59,6 +69,14 @@
     window.RPThemePacks = Object.freeze({
         catalog, asset, variant, setMode, get mascots() { return !!getPack().mascots; },
         get mode() { return mode(); }, get current() { return getPack().id; },
+        get ink() { return ink; },
+        setInk(value) {
+            if (!inks.some(option => option.id === value) || value === ink) return;
+            ink = value;
+            try { localStorage.setItem(inkKey, ink); } catch (_) {}
+            syncInk();
+            window.dispatchEvent(new Event('rp-ui-theme-change'));
+        },
         toggleMode: () => setMode(mode() === 'night' ? 'day' : 'night'),
         set(id) {
             const pack = catalog.find(pack => pack.id === skinId(id));
@@ -74,6 +92,11 @@
     window.addEventListener('rphub-theme-change', apply);
     window.addEventListener('storage', event => {
         if (event.key === key) { selected = skinId(event.newValue); apply(); }
+        if (event.key === inkKey) {
+            ink = normalizeInk(event.newValue);
+            syncInk();
+            window.dispatchEvent(new Event('rp-ui-theme-change'));
+        }
     });
     document.addEventListener('DOMContentLoaded', apply, { once: true });
     if (!catalog.some(pack => pack.id === selected)) {

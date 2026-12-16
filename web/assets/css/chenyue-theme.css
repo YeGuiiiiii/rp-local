@@ -13,7 +13,7 @@
     --yy-field: #f7f4f8;
     --yy-depth: 0 5px 16px #34213d0d;
 }
-:root:not([data-app-theme="dark"]):where(:not([data-ui-skin="classic"])) {
+:root:not([data-app-theme="dark"]):where([data-ui-layout="modern"]) {
     --shell-bg: #f4f1f7;
     --shell-surface: #fffefa;
     --shell-text: #393440;
@@ -37,7 +37,7 @@
     --yy-field: #322e3a;
     --yy-depth: 0 5px 16px #0002;
 }
-:root[data-app-theme="dark"]:where(:not([data-ui-skin="classic"])) {
+:root[data-app-theme="dark"]:where([data-ui-layout="modern"]) {
     --shell-bg: #211f29;
     --shell-surface: #2c2935;
     --shell-text: #ece4f0;
