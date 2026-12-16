@@ -49,6 +49,13 @@
     <script>
         // Keep resource URLs stable within one installed release.
         (function (stamp) {
+            // Keep the Tailwind reset below the layers supplied by chat messages.
+            if (typeof CSSLayerBlockRule === 'function') {
+                const preflight = document.createElement('style');
+                preflight.type = 'text/tailwindcss';
+                preflight.textContent = '@layer rphub-preflight { @tailwind base; }';
+                document.head.appendChild(preflight);
+            }
             document.write('<script src="assets/js/tailwind-theme.js?v=' + stamp + '"><\/script>'
                 + '<link rel="stylesheet" href="assets/css/theme.css?v=' + stamp + '">'
                 + '<link rel="stylesheet" href="assets/css/styles.css?v=' + stamp + '">');
