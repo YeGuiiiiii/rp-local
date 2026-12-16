@@ -265,10 +265,13 @@
     box-shadow: none;
 }
 
-:root[data-ui-skin="dieqi"] .app-navigation-panel .app-navigation-item.is-current,
-:root[data-ui-skin="dieqi"] .app-navigation-panel .app-navigation-item.is-current .app-navigation-icon {
+:root[data-ui-skin="dieqi"] #app-navigation-panel .app-navigation-item.is-current {
     color: var(--dieqi-inverse);
     background: var(--dieqi-ink);
+}
+
+:root[data-ui-skin="dieqi"] #app-navigation-panel .app-navigation-item.is-current .app-navigation-icon {
+    color: var(--dieqi-inverse);
 }
 
 :root[data-ui-skin="dieqi"] .chat-header-scrim {
