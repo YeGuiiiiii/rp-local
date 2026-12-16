@@ -32,7 +32,8 @@
         const root = `[data-rphub-css-scope="${scope}"]`;
         const localRoot = '.rphub-inline-css-root';
         const keyframes = new Map();
-        const isGroup = rule => rule.type === CSSRule.MEDIA_RULE || rule.type === CSSRule.SUPPORTS_RULE;
+        const isConditionalGroup = rule => rule.type === CSSRule.MEDIA_RULE || rule.type === CSSRule.SUPPORTS_RULE;
+        const isLayerBlock = rule => typeof CSSLayerBlockRule === 'function' && rule instanceof CSSLayerBlockRule;
         const sheets = styles.map(style => {
             const text = style.textContent;
             const media = style.getAttribute('media');
@@ -47,7 +48,7 @@
             for (const rule of rules) {
                 if (rule.type === CSSRule.KEYFRAMES_RULE) {
                     if (!keyframes.has(rule.name)) keyframes.set(rule.name, `${scope}-animation-${keyframes.size}`);
-                } else if (isGroup(rule)) collectNames(rule.cssRules);
+                } else if (isConditionalGroup(rule) || isLayerBlock(rule)) collectNames(rule.cssRules);
             }
         };
         sheets.forEach(sheet => collectNames(sheet.rules));
@@ -98,6 +99,7 @@
                 return out;
             }
             if (messageShellLead.test(head)) {
+                if (/^\s*[+~]/.test(tail)) return [];
                 const [headBase, headPseudo] = splitPseudoElement(head);
                 return [`${headBase}:has(${root})${headPseudo}${tail}`];
             }
@@ -106,17 +108,29 @@
             const local = selector.replace(leadingRoot, localRoot);
             return [`${root} ${local}`];
         };
-        const rewrite = rules => Array.from(rules, rule => {
+        // Prefix the outer layer names so layer order is independent for each message.
+        const scopedLayerName = (name, inLayer) => inLayer ? name : `${scope}.${name}`;
+        const rewrite = (rules, inLayer = false) => Array.from(rules, rule => {
             if (rule.type === CSSRule.STYLE_RULE) {
+                const selectors = splitCssList(rule.selectorText).flatMap(scopeSelector);
+                if (!selectors.length) return '';
                 renameAnimations(rule.style);
-                return `${splitCssList(rule.selectorText).flatMap(scopeSelector).join(', ')} { ${rule.style.cssText} }`;
+                return `${selectors.join(', ')} { ${rule.style.cssText} }`;
             }
             if (rule.type === CSSRule.KEYFRAMES_RULE) {
                 return `@keyframes ${keyframes.get(rule.name)} { ${Array.from(rule.cssRules, step => step.cssText).join(' ')} }`;
             }
-            if (isGroup(rule)) {
+            if (isLayerBlock(rule)) {
+                const name = rule.name ? ' ' + scopedLayerName(rule.name, inLayer) : '';
+                return `@layer${name} { ${rewrite(rule.cssRules, true)} }`;
+            }
+            if (typeof CSSLayerStatementRule === 'function' && rule instanceof CSSLayerStatementRule) {
+                const names = Array.from(rule.nameList, name => scopedLayerName(name, inLayer));
+                return `@layer ${names.join(', ')};`;
+            }
+            if (isConditionalGroup(rule)) {
                 const prefix = rule.type === CSSRule.MEDIA_RULE ? '@media' : '@supports';
-                return `${prefix} ${rule.conditionText} { ${rewrite(rule.cssRules)} }`;
+                return `${prefix} ${rule.conditionText} { ${rewrite(rule.cssRules, inLayer)} }`;
             }
             // Inline messages do not register document-wide at-rules; full HTML frames keep their own stylesheet.
             return '';
