@@ -14,6 +14,10 @@ const card = {
     character_book: { entries: [{
         keys: ['harbor'], secondary_keys: ['night'], selective: true, content: 'HARBOR_LORE',
         extensions: { selectiveLogic: 0, scan_depth: 1, position: 1, matchWholeWords: true, fixture: 'round-trip' }
+    }, {
+        comment: '[initvar] 初始档案', enabled: false, content: '已建档: false\n铜币: 1\n背包: {}'
+    }, {
+        comment: '当前档案', constant: true, enabled: true, content: 'CURRENT_VARIABLES_{{format_message_variable::stat_data}}', position: 'before_char'
     }] },
     extensions: { fixtureExtension: { value: 'round-trip' }, regex_scripts: [
         { scriptName: '状态栏', findRegex: '/\\[STATUS:([^\\]]+)\\]/g', replaceString: '<strong>状态 $1</strong>', placement: [2], markdownOnly: true },
@@ -44,8 +48,11 @@ async function runLayout(browser, skin) {
                     'access-control-allow-methods': 'GET,POST,OPTIONS' };
                 if (request.method() === 'OPTIONS') return route.fulfill({ headers, body: '' });
                 if (request.method() === 'GET') return route.fulfill({ headers, json: { data: [] } });
-                requests.push(request.postDataJSON().messages);
-                return route.fulfill({ headers, json: { choices: [{ message: { content: '已收到。 DEFAULT_TOKEN' } }] } });
+                const messages = request.postDataJSON().messages;
+                requests.push(messages);
+                const updates = messages.at(-1).content.includes('模拟变量更新')
+                    ? '\n<UpdateVariable><JSONPatch>[{"op":"delta","path":"/铜币","value":2},{"op":"insert","path":"/背包/钥匙/数量","value":1}]</JSONPatch></UpdateVariable>' : '';
+                return route.fulfill({ headers, json: { choices: [{ message: { content: '已收到。 DEFAULT_TOKEN' + updates } }] } });
             }
             if (!url.href.startsWith(site)) return route.abort();
             const file = path.resolve(webRoot, decodeURIComponent(url.pathname.slice('/RP-Hub/'.length)) || 'index.html');
@@ -110,6 +117,7 @@ async function runLayout(browser, skin) {
         };
         const nearMiss = await send('harbormaster night');
         assert.match(nearMiss, /夜间开场 巡港人 \[STATUS:入港\]/);
+        assert.match(nearMiss, /CURRENT_VARIABLES_\{"已建档":false,"铜币":1,"背包":\{\}\}/);
         assert.doesNotMatch(nearMiss, /日间开场|HARBOR_LORE|<strong>/);
         for (const marker of ['CHARACTER_DESCRIPTION', 'SCENE_DESCRIPTION', 'EXAMPLE_DIALOGUE']) assert.ok(nearMiss.includes(marker));
         assert.doesNotMatch(await send('harbor dawn'), /HARBOR_LORE/);
@@ -117,6 +125,26 @@ async function runLayout(browser, skin) {
         assert.match(triggered, /HARBOR_LORE/);
         assert.match(triggered, /MODEL_HARBOR night/);
         assert.match(triggered, /BOTH_MODE_TOKEN/);
+        await send('模拟变量更新');
+        const updatedState = await page.evaluate(() => qa.currentCharacter.uiTemplates.find(RPHubTavernRuntime.isInitialTemplate).variableState);
+        assert.deepEqual(updatedState, { 已建档: false, 铜币: 3, 背包: { 钥匙: { 数量: 1 } } });
+        if (skin === 'journal') {
+            const checked = await page.evaluate(async () => {
+                const runtime = RPHubTavernRuntime;
+                const state = { record: {}, items: [1] };
+                const rejects = operations => {
+                    try { runtime.applyVariablePatch(state, operations); return false; }
+                    catch { return true; }
+                };
+                return {
+                    structuralKeysRejected: rejects([{ op: 'insert', path: '/record/__proto__/bad', value: true }]),
+                    arrayLengthRejected: rejects([{ op: 'delta', path: '/items/length', value: 30000 }]),
+                    atomic: rejects([{ op: 'add', path: '/items/-', value: 2 }, { op: 'remove', path: '/items/3' }]) && state.items.length === 1,
+                    unknownModuleRejected: !await runtime.verifyOpeningModule('export const x = 1;')
+                };
+            });
+            assert.deepEqual(checked, { structuralKeysRejected: true, arrayLengthRejected: true, atomic: true, unknownModuleRejected: true });
+        }
 
         await page.evaluate(() => { qa.currentView = 'worldinfo'; });
         const standalone = { entries: { 0: { key: ['/^Dock[A-Z]+$/'], keysecondary: [], comment: '独立世界书测试', content: 'STANDALONE_LORE' } } };
@@ -131,6 +159,7 @@ async function runLayout(browser, skin) {
         assert.equal(await page.evaluate(() => qa.storyBranches.length), 1);
         await (await openImport('.jsonl')).setInputFiles(fixture('灯塔夜谈.jsonl', tavernChat, true));
         await page.waitForFunction(() => qa.storyBranches.length === 2 && qa.chatHistory[1]?.replyIndex === 1);
+        assert.equal(await page.evaluate(() => qa.currentCharacter.uiTemplates[0].variableState.铜币), 1);
         const migration = await page.evaluate(() => ({
             branch: qa.currentStoryBranch.name,
             variables: qa.currentStoryBranch.sillyTavern.chat_metadata.variables,
@@ -149,6 +178,7 @@ async function runLayout(browser, skin) {
         const branchId = await page.evaluate(() => qa.currentStoryBranch.id);
         await page.evaluate(id => qa.switchStoryBranch(id), originalBranch.id);
         assert.deepEqual(await page.evaluate(() => qa.chatHistory.map(message => message.content)), originalBranch.messages);
+        assert.equal(await page.evaluate(() => qa.currentCharacter.uiTemplates[0].variableState.铜币), 3);
         await page.evaluate(id => qa.switchStoryBranch(id), branchId);
         await page.evaluate(() => RPLocalStore.flush());
         assert.equal(await loadApp(), skin === 'classic');

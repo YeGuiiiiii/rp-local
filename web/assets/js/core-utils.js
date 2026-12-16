@@ -380,7 +380,7 @@ window.RPHubUtils = {
         return { pattern: normalizedPattern, flags: normalizedFlags };
     };
 
-    const protectedContentPattern = /(<!DOCTYPE html>[\s\S]*?<\/html>|<html\b[^>]*>[\s\S]*?<\/html>|<script\b[^>]*>[\s\S]*?<\/script>|<style\b[^>]*>[\s\S]*?<\/style>|<!DOCTYPE html>[\s\S]*$|<html\b[^>]*>[\s\S]*$|<script\b[^>]*>[\s\S]*$|<style\b[^>]*>[\s\S]*$|<ui_template_updates\b[^>]*>[\s\S]*?(?:<\/ui_template_updates>|$)|<!--[\s\S]*?(?:-->|$)|```[\s\S]*?```|```[\s\S]*$|`[^`]+`|<\/?[a-zA-Z][\w:-]*(?:[^"'<>]|"[^"]*"|'[^']*')*>)/gi;
+    const protectedContentPattern = /(<!DOCTYPE html>[\s\S]*?<\/html>|<html\b[^>]*>[\s\S]*?<\/html>|<script\b[^>]*>[\s\S]*?<\/script>|<style\b[^>]*>[\s\S]*?<\/style>|<!DOCTYPE html>[\s\S]*$|<html\b[^>]*>[\s\S]*$|<script\b[^>]*>[\s\S]*$|<style\b[^>]*>[\s\S]*$|<ui_template_updates\b[^>]*>[\s\S]*?(?:<\/ui_template_updates>|$)|<UpdateVariable\b[^>]*>[\s\S]*?(?:<\/UpdateVariable>|$)|<!--[\s\S]*?(?:-->|$)|```[\s\S]*?```|```[\s\S]*$|`[^`]+`|<\/?[a-zA-Z][\w:-]*(?:[^"'<>]|"[^"]*"|'[^']*')*>)/gi;
     const exactProtectedContentPattern = new RegExp('^' + protectedContentPattern.source + '$', 'i');
     const splitProtectedText = (text) => {
         const source = String(text || '');
@@ -401,13 +401,15 @@ window.RPHubUtils = {
         .map(part => part.protected ? part.text : transform(part.text))
         .join('');
 
-    const findUnprotectedMatches = (text, pattern, { includeUiTemplateUpdates = false } = {}) => {
+    const findUnprotectedMatches = (text, pattern, { includeUiTemplateUpdates = false, includeTavernUpdates = false } = {}) => {
         let offset = 0;
         const matches = [];
         splitProtectedText(text).forEach(({ text: part, protected: isProtected }) => {
             // 变量解析器只需看到块的开标签；块内 JSON 仍不参与普通匹配。
-            const searchable = !isProtected ? part : includeUiTemplateUpdates
-                ? (part.match(/^<ui_template_updates\b[^>]*>/i)?.[0] || '') : '';
+            const searchable = !isProtected ? part : (
+                (includeUiTemplateUpdates && part.match(/^<ui_template_updates\b[^>]*>/i)?.[0])
+                || (includeTavernUpdates && part.match(/^<UpdateVariable\b[^>]*>/i)?.[0]) || ''
+            );
             if (searchable) {
                 const flags = pattern.flags.includes('g') ? pattern.flags : `${pattern.flags}g`;
                 const matcher = new RegExp(pattern.source, flags.replace('y', ''));

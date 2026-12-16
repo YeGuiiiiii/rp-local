@@ -46,6 +46,7 @@
     <script src="/RP-Hub/assets/vendor/marked.min.js"></script>
     <script src="/RP-Hub/assets/vendor/purify.min.js"></script>
     <script src="/RP-Hub/assets/vendor/sortable.min.js"></script>
+    <script src="/RP-Hub/assets/vendor/js-yaml.min.js"></script>
     <script>
         // Keep resource URLs stable within one installed release.
         (function (stamp) {
@@ -4543,7 +4544,7 @@
 
     <script>
         (function (stamp) {
-            ['built-in-content', 'core-utils', 'api-utils', 'storage-operations', 'stream-import', 'data-services', 'runtime-services', 'cloud-backup', 'preset-library',
+            ['built-in-content', 'core-utils', 'api-utils', 'storage-operations', 'stream-import', 'data-services', 'tavern-runtime', 'runtime-services', 'cloud-backup', 'preset-library',
                 'ui-components', 'workspace-ui', 'shell-icons', 'competitions', 'release-notes', 'mascot-dialogue', 'image-providers', 'app-updates', 'app-shell', 'gallery-glass', 'gallery-page', 'backup-format', 'backup-transfer', 'data-health', 'stream-import-ui', 'main-render', 'app', 'image-workbench'].forEach(name => {
                 document.write('<script src="assets/js/' + name + '.js?v=' + stamp + '"><\/script>');
             });

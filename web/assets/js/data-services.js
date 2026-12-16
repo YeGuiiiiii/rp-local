@@ -4120,6 +4120,7 @@ window.triggerSlash = function(text) {
                     tick();
                 });
                 window.addEventListener('DOMContentLoaded', function() {
+                    if (window.frameElement?.dataset.rpTavernOpening) window.parent.RPHubTavernOpening?.connect(window);
                     document.querySelectorAll('img').forEach(function(img) {
                         img.addEventListener('load', updateHeight);
                     });
@@ -4328,7 +4329,7 @@ ${content}
         if (issues.length) throw new Error(issues.join('；'));
         return updates;
     };
-    const applyUiTemplateUpdateListToTemplate = (template, updates, { model = '', turn = null, source = 'ai' } = {}) => {
+    const applyUiTemplateUpdateListToTemplate = (template, updates, { model = '', turn = null, source = 'ai', replaceState = false } = {}) => {
         let fieldCount = 0;
         let changed = false;
         updates.forEach(update => {
@@ -4352,7 +4353,7 @@ ${content}
                     else variableEntries.push([childPath, child]);
                 });
             };
-            if (Array.isArray(update.variables)) variableEntries.push(['$root', update.variables]);
+            if (replaceState || Array.isArray(update.variables)) variableEntries.push(['$root', update.variables]);
             else collectEntries(update.variables);
             variableEntries.forEach(([key, value]) => {
                 const oldValue = key === '$root'

@@ -160,7 +160,7 @@
 
     const createMessageRenderer = ({
         processRegex, replaceUserPlaceholder, createExecutableHtmlIframe, marked, DOMPurify,
-        getMemoryCitationLabel, getMemoryCitationVersion
+        getMemoryCitationLabel, getMemoryCitationVersion, getRenderScope = () => ''
     }) => {
         const renderedCache = window.RPHubUtils.createTextCache(8 * 1048576);
         const frameDetectionCache = window.RPHubUtils.createTextCache(2 * 1048576);
@@ -364,7 +364,7 @@
             if (!text) return '';
             // 记忆的轮次会随删改楼层变化，带引用的回复按当前对照表缓存，轮次变了角标跟着更新。
             const citationVersion = role === 'assistant' && text.includes('[M') ? getMemoryCitationVersion() : '';
-            const cacheKey = `${role}_${skipRegex}_${allowHtml}_${citationVersion}_${text}`;
+            const cacheKey = `${role}_${skipRegex}_${allowHtml}_${citationVersion}_${getRenderScope()}_${text}`;
             if (renderedCache.has(cacheKey)) return renderedCache.get(cacheKey);
 
             let processed = role === 'assistant'
