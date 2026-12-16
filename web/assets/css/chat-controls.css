@@ -30,6 +30,22 @@
 :root .app-main .management-view.settings-view {padding-top:0!important}
 :root .app-main .settings-view > .settings-page-header {margin-top:0;padding-block:5px}
 :root .app-main .settings-view > .settings-page-header.has-chat-return {top:0;background:var(--shell-bg,var(--c-surface))!important}
+/* Keep the first toolbar flush before scrolling and reserve the safe area inside it. */
+:root[data-ui-layout="classic"] .app-main > .management-view:has(> .settings-page-header:first-child),
+:root[data-ui-layout="classic"] .app-main > .patch-list-view {
+    padding-top: 0;
+}
+:root[data-ui-layout="classic"] .app-main > .management-view > .settings-page-header:first-child {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    padding-block: calc(5px + env(safe-area-inset-top)) 5px;
+    background: var(--shell-bg, var(--c-surface));
+}
+:root[data-ui-layout="classic"] .patch-list-return {
+    padding-top: calc(.5rem + env(safe-area-inset-top));
+    background: var(--shell-bg, var(--c-surface));
+}
 /* Only the seven configurable buttons are siblings of type button. The send/stop slot counts as one more. */
 :root .chat-view-root .island-toolbar {gap:2px;justify-content:flex-end;flex-wrap:nowrap}
 :root .chat-view-root .island-toolbar .ct-actions {display:contents}

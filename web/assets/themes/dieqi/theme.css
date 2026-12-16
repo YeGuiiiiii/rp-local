@@ -230,7 +230,7 @@
     font-family: var(--dieqi-serif);
 }
 
-:root[data-ui-skin="dieqi"] :is(.settings-card, .theme-pack, .input-island, .character-card, .app-navigation-panel) {
+:root[data-ui-skin="dieqi"] :is(.settings-card, .theme-pack, .character-card, .app-navigation-panel) {
     border: 1px solid var(--dieqi-rule);
     border-radius: 5px;
     box-shadow: none;
@@ -247,14 +247,45 @@
 
 :root[data-ui-skin="dieqi"] .app-navigation-brand::before {
     content: "";
-    display: inline-block;
-    width: 29px;
-    height: 26px;
-    margin-inline-end: 8px;
-    vertical-align: middle;
+    flex: none;
+    width: 34px;
+    height: 30px;
+    margin-inline-end: 10px;
     background: var(--dieqi-accent);
     -webkit-mask: var(--dieqi-print) center / contain no-repeat;
     mask: var(--dieqi-print) center / contain no-repeat;
+}
+
+:root[data-ui-skin="dieqi"] .app-navigation-brand::after { content: none; }
+
+:root[data-ui-skin="dieqi"] .app-navigation-brand .rpl-wordmark {
+    font-size: clamp(24px, 6vw, 30px);
+    font-weight: 750;
+    line-height: 1.1;
+    letter-spacing: -.025em;
+}
+
+:root[data-ui-skin="dieqi"] .app-navigation-brand .rpl-wordmark em {
+    font-size: inherit;
+    letter-spacing: inherit;
+    color: inherit;
+}
+
+:root[data-ui-skin="dieqi"] .app-navigation-brand .rpl-signature {
+    display: inline-block;
+    margin-inline-start: 8px;
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0;
+    white-space: nowrap;
+    color: var(--dieqi-muted);
+}
+
+:root[data-ui-skin="dieqi"] .app-navigation-brand .rpl-wordmark small {
+    display: block;
+    margin-block-start: 4px;
+    color: var(--dieqi-muted);
+    opacity: 1;
 }
 
 :root[data-ui-skin="dieqi"] .app-navigation-item {
@@ -272,11 +303,6 @@
 
 :root[data-ui-skin="dieqi"] #app-navigation-panel .app-navigation-item.is-current .app-navigation-icon {
     color: var(--dieqi-inverse);
-}
-
-:root[data-ui-skin="dieqi"] .chat-header-scrim {
-    height: 3rem;
-    background: var(--dieqi-ink) var(--dieqi-grain);
 }
 
 :root[data-ui-skin="dieqi"] .msg-name-tag {
@@ -308,9 +334,31 @@
     --c-accent-text: var(--dieqi-inverse);
 }
 
+/* Let the scroll area end above the dock, even as the draft or keyboard changes height. */
+:root[data-ui-skin="dieqi"] .chat-message-scroll {
+    min-height: 0;
+    padding-bottom: 1rem;
+}
+
+:root[data-ui-skin="dieqi"] .chat-view-root .input-area-mobile {
+    position: relative;
+    bottom: auto !important;
+    padding: 0 max(.5rem, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(.5rem, env(safe-area-inset-left));
+    background: var(--dieqi-sheet) var(--dieqi-grain) !important;
+    box-shadow: inset 0 1px var(--dieqi-rule);
+}
+
 :root[data-ui-skin="dieqi"] .chat-view-root .input-island {
-    background: var(--dieqi-sheet) var(--dieqi-grain);
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
     backdrop-filter: none;
+}
+
+:root[data-ui-skin="dieqi"] .island-input {
+    max-height: clamp(2.75rem, calc(var(--app-visual-height) * .35), 11.25rem);
 }
 
 :root[data-ui-skin="dieqi"] :is(.classic-settings-tab, .dieqi-setting-label) {

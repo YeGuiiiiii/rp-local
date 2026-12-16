@@ -10122,10 +10122,10 @@ const _hoisted_277 = {
 }
 const _hoisted_278 = {
   key: 7,
-  class: "management-view"
+  class: "management-view patch-list-view"
 }
 const _hoisted_279 = { class: "max-w-3xl mx-auto" }
-const _hoisted_280 = { class: "sticky top-0 z-20 -mx-2 px-2 py-2 bg-gray-50/95 backdrop-blur-sm mb-2" }
+const _hoisted_280 = { class: "patch-list-return sticky top-0 z-20 -mx-2 px-2 py-2 bg-gray-50/95 backdrop-blur-sm mb-2" }
 const _hoisted_281 = ["onClick"]
 const _hoisted_282 = { class: "classic-local-links" }
 const _hoisted_283 = ["onClick"]
@@ -12679,7 +12679,7 @@ return function render(_ctx, _cache) {
                 ref: "chatContainer",
                 onClick: $event => (showChatModelSelector = false),
                 onScroll: handleChatScroll,
-                class: _normalizeClass(["flex-1 overflow-y-auto overflow-x-hidden px-2 pt-14 md:pt-16 pb-52 md:pb-60 relative z-0 space-y-12 md:space-y-14", !settings.useCharacterBackground || !currentCharacter?.avatar ? 'chat-ambient' : '']),
+                class: _normalizeClass(["chat-message-scroll flex-1 overflow-y-auto overflow-x-hidden px-2 pt-14 md:pt-16 pb-52 md:pb-60 relative z-0 space-y-12 md:space-y-14", !settings.useCharacterBackground || !currentCharacter?.avatar ? 'chat-ambient' : '']),
                 style: _normalizeStyle(isAnyMessageEditing ? { paddingBottom: 'max(13rem, calc(var(--keyboard-inset, 0px) + 24px))' } : (isInputBarHidden ? { paddingTop: '44px', paddingBottom: '16px' } : null))
               }, [
                 (!currentCharacter)
@@ -21918,15 +21918,15 @@ return function render(_ctx, _cache) {
             ], -1 /* CACHED */)),
             _createElementVNode("span", _hoisted_7, [
               _cache[1] || (_cache[1] = _createTextVNode("RP ", -1 /* CACHED */)),
-              _createElementVNode("em", null, _toDisplayString(localBrand ? 'Local' : 'HUB'), 1 /* TEXT */),
-              (localBrand && open)
+              _createElementVNode("em", null, _toDisplayString(localWordmark ? 'Local' : 'HUB'), 1 /* TEXT */),
+              (localWordmark && open)
                 ? (_openBlock(), _createElementBlock("span", _hoisted_8, "红花玲 · ⚡️"))
                 : _createCommentVNode("v-if", true),
-              localBrand
+              localWordmark
                 ? (_openBlock(), _createElementBlock("small", _hoisted_9, "Based on RP-Hub"))
                 : _createCommentVNode("v-if", true)
             ]),
-            (!localBrand)
+            (!localWordmark)
               ? (_openBlock(), _createElementBlock("span", _hoisted_10))
               : _createCommentVNode("v-if", true)
           ]),

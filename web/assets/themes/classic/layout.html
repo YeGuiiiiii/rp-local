@@ -212,7 +212,7 @@
                 </div>
 
                 <!-- Chat Messages -->
-                <div ref="chatContainer" @click="showChatModelSelector = false" @scroll="handleChatScroll" class="flex-1 overflow-y-auto overflow-x-hidden px-2 pt-14 md:pt-16 pb-52 md:pb-60 relative z-0 space-y-12 md:space-y-14" :class="!settings.useCharacterBackground || !currentCharacter?.avatar ? 'chat-ambient' : ''" :style="isAnyMessageEditing ? { paddingBottom: 'max(13rem, calc(var(--keyboard-inset, 0px) + 24px))' } : (isInputBarHidden ? { paddingTop: '44px', paddingBottom: '16px' } : null)">
+                <div ref="chatContainer" @click="showChatModelSelector = false" @scroll="handleChatScroll" class="chat-message-scroll flex-1 overflow-y-auto overflow-x-hidden px-2 pt-14 md:pt-16 pb-52 md:pb-60 relative z-0 space-y-12 md:space-y-14" :class="!settings.useCharacterBackground || !currentCharacter?.avatar ? 'chat-ambient' : ''" :style="isAnyMessageEditing ? { paddingBottom: 'max(13rem, calc(var(--keyboard-inset, 0px) + 24px))' } : (isInputBarHidden ? { paddingTop: '44px', paddingBottom: '16px' } : null)">
                     <div v-if="!currentCharacter" class="chat-empty">
                         <div class="chat-empty__icon">
                             <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -844,9 +844,9 @@
                 </embedded-view-content>
             </div>
 
-            <div v-if="currentView === 'patchlist'" class="management-view">
+            <div v-if="currentView === 'patchlist'" class="management-view patch-list-view">
             <div class="max-w-3xl mx-auto">
-                <div class="sticky top-0 z-20 -mx-2 px-2 py-2 bg-gray-50/95 backdrop-blur-sm mb-2">
+                <div class="patch-list-return sticky top-0 z-20 -mx-2 px-2 py-2 bg-gray-50/95 backdrop-blur-sm mb-2">
                     <button type="button" @click="currentView = 'chat'" class="inline-flex items-center gap-2 px-3 py-2 rounded-xl border border-gray-200 bg-white text-sm font-semibold text-gray-700 hover:bg-gray-100">返回聊天</button>
                 </div>
                 <div class="relative overflow-hidden bg-white rounded-2xl border border-gray-200 shadow-sm p-5">
