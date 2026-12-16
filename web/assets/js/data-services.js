@@ -2047,7 +2047,13 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
             if (!ref) return;
             chatDisplayViews.set(raw, pendingChatPanels.get(ref).view);
         }
-        if (window && chatDisplayViews.get(raw)?.key !== scopedStorageKey('chat', scopeId)) return;
+        const view = window && chatDisplayViews.get(raw);
+        if (window && view?.key !== scopedStorageKey('chat', scopeId)) return;
+        const openedVersion = view?.version;
+        // 仅本视图成功发布的保存会更新 view.version。读取可能排在它的写事务之后；
+        // 分块边界也可能移动，必须按新位置重组仍在屏幕上的页。外部改写和导出不重试。
+        const republished = () => window && window.current() && chatDisplayViews.get(raw) === view
+            && view.version !== openedVersion;
         for (let i = 0; i < raw.length; i++) {
             const row = Vue.toRaw(raw[i]), token = panelRef(row);
             if (!token) continue;
@@ -2067,8 +2073,15 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
         for (const [base, entries] of pages) {
             const { size, version } = entries[0].slot;
             if (window && !window.current()) return;
-            const page = await readChatPage(scopeId, { start: base, limit: size, expected: version });
+            let page;
+            try {
+                page = await readChatPage(scopeId, { start: base, limit: size, expected: version });
+            } catch (error) {
+                if (error?.name === 'StorageConflictError' && republished()) return resolveChatPanels(scopeId, history, window);
+                throw error;
+            }
             if (window && !window.current()) return;
+            if (republished()) return resolveChatPanels(scopeId, history, window);
             for (const { slot, token, row, i } of entries) {
                 const blocks = page.value[slot.index - base]?.uiTemplateBlocks;
                 if (!blocks || slot.version !== version) throw storageWriteError('StorageDataError', '聊天面板不完整，请重新读取');

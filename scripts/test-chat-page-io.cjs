@@ -35,6 +35,7 @@ const site = 'https://sta1n156.github.io/RP-Hub/';
         page.setDefaultTimeout(10000);
         const errors = [];
         page.on('pageerror', e => errors.push(e.message));
+        page.on('console', m => { if (m.text().includes('[聊天] 历史面板读取失败')) errors.push(m.text()); });
         await page.goto(site);
         await page.waitForFunction(() => window.__rpDataReady && !document.querySelector('.entry-transition'));
         const report = await page.evaluate(async measure => {
@@ -226,6 +227,28 @@ const site = 'https://sta1n156.github.io/RP-Hub/';
         assert.equal(answer, '分页后的回复');
         for (const text of ['第一段已修改', '楼层 252', '追加', '继续之前的话题']) assert.ok(sent.includes(text), 'model context omitted: ' + text);
         assert.ok(!sent.includes('面板-0-'));
+        // Start the jump inside the directory put callback. Its read queues behind the
+        // write, while the active view still has the previous page version and offsets.
+        const race = await page.evaluate(async () => {
+            const proto = IDBObjectStore.prototype, put = proto.put;
+            qa.chatHistory[0].extra.nested[0] = 'during-save';
+            let jumped = false;
+            proto.put = function (v, key) {
+                const req = put.call(this, v, key);
+                if (!jumped && key === 'rp_hub_chat_paged') {
+                    jumped = true;
+                    qa.chatFloor.jump(151);
+                }
+                return req;
+            };
+            try {
+                await s.setScopedStoredValue('chat', 'paged', s.snapshotChatHistory('paged', qa.chatHistory), { clone: false });
+            } finally { proto.put = put; }
+            return jumped;
+        });
+        assert.ok(race);
+        await page.waitForFunction(() => qa.chatHistory[150].uiTemplateBlocks.bottom[0] === panel(150)
+            && qa.displayedChatMessages.some(row => row.index === 150));
         const shortening = await page.evaluate(async () => {
             const snapshot = rows => s.snapshotChatHistory('paged', rows);
             const save = payload => s.setScopedStoredValue('chat', 'paged', payload, { clone: false });
@@ -253,6 +276,6 @@ const site = 'https://sta1n156.github.io/RP-Hub/';
         });
         assert.deepEqual(shortening, [403, 403, 'StorageConflictError', 399, '两处改动', 420000, true, true, true, 5, true]);
         assert.deepEqual(errors, []);
-        console.log('PASS: paged chat IO, old floor search, release, edit and append');
+        console.log('PASS: paged chat IO, old floor search, release, edit, append and jump during commit');
     } finally { await browser.close(); }
 })().catch(err => { console.error(err); process.exitCode = 1; });
