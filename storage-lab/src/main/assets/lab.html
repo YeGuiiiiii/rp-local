@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>RP 存储实验室</title>
+    <style>
+        :root { color-scheme:light; font:16px/1.6 system-ui,sans-serif; color:#183735; background:#f4f6f1 }
+        body { max-width:32rem; margin:auto; padding:clamp(24px,7vw,60px) 24px }
+        header { display:flex; align-items:center; gap:10px; font-weight:650; letter-spacing:.05em }
+        header svg { width:38px; height:38px; color:#246758 }
+        header small { margin-left:auto; color:#4f6965 }
+        h1 { font-size:1.7rem; line-height:1.25; margin:.35rem 0 }
+        p { margin:0 0 1rem; color:#455d59 }
+        main { background:white; margin:28px 0 22px; padding:24px; border:1px solid #dce4df; border-radius:20px }
+        button { width:100%; padding:13px; margin-top:12px; color:#1d514a; background:#e8f1ed; border:0; border-radius:12px; font:inherit; font-weight:600 }
+        button.primary { background:#195a50; color:white }
+        button:disabled { opacity:.5 }
+        [hidden] { display:none }
+        output { display:block; font-size:.95rem; overflow-wrap:anywhere; margin-top:16px }
+        output[data-error=true] { color:#a1391e }
+        footer { font-size:.9rem; color:#526764 }
+    </style>
+    <script src="lab-store.js"></script>
+    <script src="lab-bridge.js"></script>
+    <script src="lab-migrate.js"></script>
+</head>
+<body>
+    <header><svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><ellipse cx="20" cy="9" rx="14" ry="5"/><path d="M6 9v21a14 5 0 0 0 28 0V9M6 19a14 5 0 0 0 28 0"/></svg>RP 存储实验室 <small>离线 · 245</small></header>
+    <main>
+        <small>当前使用</small>
+        <h1 id="state">正在检查副本…</h1>
+        <p id="hint"></p>
+        <button class="primary" id="seed" hidden>生成一份测试存档</button>
+        <button class="primary" id="open" hidden>打开角色库</button>
+        <button id="move" hidden></button>
+        <button id="check" hidden>检查当前副本</button>
+        <button id="cancel" hidden>取消复制</button>
+        <output id="report" aria-live="polite"></output>
+    </main>
+    <footer>只在本应用内测试。返回此页后可复制主库，包含角色卡、封面、聊天和记忆。独立图库和网页偏好不在复制范围内。每次切换都会保留原副本。</footer>
+    <script src="lab-page.js"></script>
+</body>
+</html>

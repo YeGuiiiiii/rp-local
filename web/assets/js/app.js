@@ -20886,6 +20886,31 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             await nextTick();
             _initComplete = true;
             window.rphubHandleBack = shellGoBack;
+            if (window.location?.origin === 'https://storage-lab.invalid') {
+                let leavingLab = false;
+                window.rpLabBack = async () => {
+                    if (leavingLab || shellGoBack() || storageOperations?.current()) return;
+                    if (isConversationBusy.value || isClassicBatchExtracting.value || _characterWriteBarrier > 0) {
+                        showToast('请等当前操作结束再返回实验室', 'info');
+                        return;
+                    }
+                    leavingLab = true;
+                    const root = document.getElementById('app');
+                    root.inert = true;
+                    try {
+                        await flushPendingChatHistorySave();
+                        await _b1MemoryQueue;
+                        const saved = await saveConfigAndCardsNow();
+                        if (!saved?.ok) throw saved?.error || Error('保存失败');
+                        await getMainDb().idle?.();
+                        window.location.replace('lab.html');
+                    } catch (error) {
+                        root.inert = false;
+                        leavingLab = false;
+                        showToast('未能确认保存，请重试后再返回实验室', 'error');
+                    }
+                };
+            }
             window.addEventListener('rp:notice', shellNotice);
             window.addEventListener('rp:startup-finished', finishStartup, { once: true });
             window.__rpHasSavedChat = !!(currentCharacter.value && chatHistory.value.length);

@@ -131,6 +131,9 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
     const STORAGE_PREFIX = 'rp_hub_';
     const LEGACY_STORAGE_PREFIX = String.fromCharCode(115, 105, 108, 108, 121, 95, 116, 97, 118, 101, 114, 110, 95);
     const DB_VERSION = 2;
+    // Only the offline, separately packaged lab serves this origin. Never fall back to a
+    // second writable copy when its native bridge fails. Other origins use the original DB.
+    const storageLab = window.location?.origin === 'https://storage-lab.invalid';
     const LOCAL_MIRROR_KEY = '__rp_local_mirror_revision';
     const initialReads = new Map();
     const pendingCardReads = new Map();
@@ -144,6 +147,7 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
     let writesPaused = false;
 
     const openAppDB = (name, version = DB_VERSION) => new Promise((resolve, reject) => {
+        if (storageLab && name === DB_NAME) return resolve(window.RPLab.openMain());
         const request = indexedDB.open(name, version);
         let settled = false;
         const fail = error => { settled = true; clearTimeout(timer); reject(error); };
@@ -178,7 +182,7 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
             } catch (error) {
                 console.warn('IndexedDB list check failed:', error);
             }
-            await recoverCompactionIfNeeded(dbList);
+            if (!storageLab) await recoverCompactionIfNeeded(dbList);
             await window.RPStreamImport.recover(mainDb);
             try {
                 if (navigator.storage && typeof navigator.storage.persist === 'function') {
@@ -189,7 +193,7 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
             } catch (_) {}
             try {
                 const legacyInfo = dbList?.find(item => item?.name === LEGACY_DB_NAME);
-                const shouldOpenLegacy = !dbList || !!legacyInfo;
+                const shouldOpenLegacy = !storageLab && (!dbList || !!legacyInfo);
                 if (shouldOpenLegacy) {
                     const legacyVersion = Math.max(1, Number(legacyInfo?.version) || 1);
                     legacyDb = await openAppDB(LEGACY_DB_NAME, legacyVersion);
@@ -2626,6 +2630,7 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
         }
     };
     const compactDatabase = async (options = {}) => {
+        if (storageLab) throw storageWriteError('NotSupportedError', '实验副本不执行原库压缩');
         if (compactingPromise) throw storageWriteError('InvalidStateError', '存储压缩正在进行中');
         const onProgress = options.onProgress;
         const onStage = options.onStage;
