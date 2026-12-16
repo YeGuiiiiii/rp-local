@@ -2,8 +2,12 @@
 
 ## 2026-12-16 第四批：正式版存储稳定性
 
-- **U66 源码认领：RFLinggg（Codex），分支 `codex/storage-stability-phase2`，基线 `955ead5`（2.9.245 正式版源码，含主线 `2f821b0`）。** 优化大档备份与恢复的内存占用，细化实际保存目标的空间判断、失败前后采样和读写进度，验证失败保护及重试。沿用 IndexedDB、v8 备份和未知扩展字段。
-- **U66 待现场验证：** 报告设备的低存储导出、恢复、目录授权及重启后数据，需真机和失败阶段记录。
+- ~~**U66 源码认领：RFLinggg（Codex），分支 `codex/storage-stability-phase2`，基线 `955ead5`（2.9.245 正式版源码，含主线 `2f821b0`）。** 优化大档备份与恢复的内存占用，细化实际保存目标的空间判断、失败前后采样和读写进度，验证失败保护及重试。沿用 IndexedDB、v8 备份和未知扩展字段。~~
+- 认领 `44a0c3b`，源码 `b58f254`。手动和安卓每日备份按块写入附件，恢复时分块解码；流式导入按档位拆分过大的来源块。保留 v8 结构、分组和旧接口。导出只累计已确认的 UTF-8 字节，收尾失败不会显示完成。安卓按实际打开文件判定目录和可用空间，云端等无法确认时保留未知；低空间提示允许继续尝试。写失败先采样再清理，最近 20 条脱敏记录区分操作前与失败时的空间、目标和进度。
+- `node scripts/build-stream.cjs`、`node scripts/compile-ui.cjs`（61 个组件）、`node scripts/check-resources.mjs`（202 个资源、0 错误）、`git -c core.whitespace=cr-at-eol diff --cached --check` 通过（worker 源沿用 CRLF）。隔离编译 ECJ Java 8、D8 --min-api 21、Apktool b 和两份 DEX 的 `dexdump -c` 校验通过。模拟 Android 系统接口的 OutputTest 通过 15 项，包括默认目录回退、云端、管道、零空间和查询失败。
+- `node scripts/test-low-storage-reliability.cjs` 两种皮肤共 12 场景通过。模拟第二块磁盘满、旧桥保存失败、关闭失败、截断 JSON、损坏 ZIP、事务中止和重试，原记录可回读。分别运行 `node scripts/test-<名称>.cjs`，storage-operations、backup-transfer、stream-import、backup-simple、backup-recovery、eviction-backup-recovery、cloud-backup 全通过。
+- Edge 148 隔离样本：原版 245 和 U66 双向导入，应用重新加载后 8 MiB Blob、MIME 和 4 MiB 未知字段逐字节核对一致。新旧编解码路径中单次附件读取上限从 8 MiB 降为 192 KiB，单次解码从 11,184,812 降为 262,144 个 Base64 字符；首块写失败即停止读取。单项 JSON 和目标数据仍需内存，页面 JS 堆峰值有波动，不能推算整机内存降幅。
+- **U66 待现场验证：** 报告设备的实际低剩余空间、下载与自选目录授权、写满后重试、恢复及重启回读。请保留系统余量、失败阶段、诊断和 WebView 版本。未合并主线、未发布 APK 或更新服务器。
 
 ## 2026-12-16 2.9.245 本地双版构建
 
