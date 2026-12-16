@@ -16,6 +16,7 @@
                 current = null;
                 clearTimeout(pending.timer);
                 try {
+                    if (data.startsWith('!')) return pending.resolve(data);
                     if (data.startsWith(':')) return pending.resolve(data.slice(1));
                     if (data.startsWith('+')) {
                         const split = data.indexOf('\n');
@@ -24,7 +25,8 @@
                     }
                     const reply = JSON.parse(data);
                     if (reply.error) {
-                        const text = reply.error === 'QuotaExceededError' ? '实验库剩余空间不足' : '实验库读写或完整性检查失败';
+                        const text = reply.error === 'QuotaExceededError' ? '实验库剩余空间不足'
+                            : reply.error === 'StorageConflictError' ? '读取期间副本已变化，请重试' : '实验库读写或完整性检查失败';
                         throw Object.assign(Error(text), { name: reply.error });
                     }
                     if (!Object.hasOwn(reply, 'value')) throw Error('实验库响应不完整');
@@ -40,7 +42,10 @@
                     fail(Error('未收到实验库回执，请重开核对保存状态'));
                 }, 30000);
                 current = { resolve: ok, reject: fail, timer: timeout };
-                port.postMessage(command.op === 'append' ? ':' + command.data : JSON.stringify(command));
+                if (command.op === 'writeWindow') {
+                    const { data, ...header } = command;
+                    port.postMessage('~' + JSON.stringify(header) + '\n' + data);
+                } else port.postMessage(command.op === 'append' ? ':' + command.data : JSON.stringify(command));
             }));
         }
         window.addEventListener('message', receive);

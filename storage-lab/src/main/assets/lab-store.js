@@ -5,6 +5,7 @@
     const CHUNK = 49152;
     const utf8 = new TextEncoder();
     const decoder = new TextDecoder('utf-8', { fatal: true });
+    const wireDecoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
     const queues = new WeakMap();
     const error = (name, message) => Object.assign(new Error(message), { name });
     const invalid = () => error('StorageDataError', '实验库存档或传输数据不完整');
@@ -153,34 +154,129 @@
         const hex = Array.from(hash, b => b.toString(16).padStart(2, '0')).join('');
         if (receipt.sha256 !== hex) throw invalid();
     }
-    async function get(send, key) {
-        const info = await send({ op: 'get', key });
-        if (info === null) return undefined;
-        if (!Number.isSafeInteger(info?.bytes) || info.bytes <= 0) throw invalid();
-        const bytes = new Uint8Array(info.bytes);
-        for (let offset = 0; offset < bytes.length;) {
-            const frame = offset === 0 && info.first !== undefined ? info.first : await send({ op: 'read' });
-            const chunk = unbase64(frame); // Native verifies SHA-256 before the last reply.
-            if (chunk.length !== Math.min(CHUNK, bytes.length - offset)) throw invalid();
-            bytes.set(chunk, offset);
-            offset += chunk.length;
+    // This cache never exposes a mutable object. A hit saves bridge traffic only:
+    // Store still checks the actual file/SQL fragments and their hash before replying.
+    function readCache() {
+        const entries = new Map();
+        let total = 0;
+        function drop(key) {
+            total -= entries.get(key)?.bytes || 0;
+            entries.delete(key);
         }
-        await verify(bytes, info);
-        return decode(bytes);
+        return {
+            clear() { entries.clear(); total = 0; },
+            get: key => entries.get(key),
+            remember(key, record) {
+                drop(key);
+                if (!record || record.bytes > 3 * 1024 * 1024) return;
+                entries.set(key, record);
+                total += record.bytes;
+                while (total > 4 * 1024 * 1024 || entries.size > 128) drop(entries.keys().next().value);
+            }
+        };
+    }
+    function checkVersion(ctx, version) {
+        if (typeof version !== 'string' || !version || version.length > 128) throw invalid();
+        if (ctx.version && ctx.version !== version) throw error('StorageConflictError', '读取期间副本已变化，请重试');
+        ctx.version = version;
+    }
+
+    // One reply contains a prefix of the requested keys. Only the last value can
+    // span further windows. Frame lengths measure UTF-16 code units on both ends.
+    function unpack(text, queries, cached, ctx, partial) {
+        if (typeof text !== 'string' || !text.startsWith('!')) throw invalid();
+        const split = text.indexOf('\n');
+        if (split < 2 || split > 8192) throw invalid();
+        const { items, version } = JSON.parse(text.slice(1, split));
+        if (ctx) checkVersion(ctx, version);
+        if (!Array.isArray(items) || !items.length || items.length > (partial ? 1 : queries.length)) throw invalid();
+        let pos = split + 1, remaining = 4 * CHUNK;
+        const records = items.map((meta, i) => {
+            if (!partial && queries[i].count) {
+                if (meta !== 0 && meta !== 1) throw invalid();
+                return meta;
+            }
+            if (meta === null && !partial) return null;
+            if (!Number.isSafeInteger(meta?.bytes) || meta.bytes < 1 || meta.bytes > 0x7fffffff
+                || !/^[0-9a-f]{64}$/.test(meta.sha256)) throw invalid();
+            const { bytes, sha256, frames } = meta;
+            if (meta.same === true) {
+                const hit = cached[i];
+                if (partial || frames || !hit || hit.bytes !== bytes || hit.sha256 !== sha256) throw invalid();
+                return { ...hit, hit: true };
+            }
+            if (!Array.isArray(frames) || !frames.length || frames.length > 4) throw invalid();
+            const record = partial || { bytes, sha256, data: new Uint8Array(bytes), offset: 0 };
+            if (record.bytes !== bytes || record.sha256 !== sha256) throw invalid();
+            for (const length of frames) {
+                if (!Number.isInteger(length) || !length || length > CHUNK || length < -65536) throw invalid();
+                const frame = text.slice(pos, pos + Math.abs(length));
+                pos += Math.abs(length);
+                const chunk = length < 0 ? unbase64(frame) : utf8.encode(frame);
+                if (remaining < CHUNK || chunk.length !== Math.min(CHUNK, bytes - record.offset)) throw invalid();
+                record.data.set(chunk, record.offset);
+                record.offset += chunk.length;
+                remaining -= chunk.length;
+            }
+            if (record.offset < bytes && (i !== items.length - 1 || remaining >= CHUNK)) throw invalid();
+            return record;
+        });
+        if (pos !== text.length) throw invalid();
+        return records;
+    }
+
+    async function readGroup(send, queries, ctx) {
+        const cached = queries.map(q => !q.count && ctx?.cache.get(q.key));
+        const command = ctx ? { op: 'readBatch', version: ctx.version, items: queries.map((q, i) =>
+            cached[i] ? { ...q, known: cached[i].sha256 } : q) } : { op: 'fetch', items: queries };
+        const records = unpack(await send(command), queries, cached, ctx);
+        const last = records.at(-1);
+        while (last?.offset < last?.bytes) unpack(await send({ op: 'readMore' }), queries, cached, ctx, last);
+        const start = performance.now();
+        await Promise.all(records.map(r => r?.data && !r.hit ? verify(r.data, r) : undefined));
+        if (ctx) ctx.stats.hashMs += performance.now() - start;
+        return records.map((record, i) => {
+            if (queries[i].count) return record;
+            ctx?.cache.remember(queries[i].key, record);
+            if (!record) return null;
+            const t = performance.now();
+            const value = decode(record.data);
+            if (ctx) {
+                ctx.stats.decodedBytes += record.bytes;
+                ctx.stats.decodedMs += performance.now() - t;
+                if (record.hit) ctx.stats.cacheHits++;
+            }
+            return { value, bytes: record.bytes, sha256: record.sha256 };
+        });
+    }
+    async function getVerified(send, key) {
+        return (await readGroup(send, [{ key }]))[0];
+    }
+    async function get(send, key) { return (await getVerified(send, key))?.value; }
+    async function putEncoded(send, key, bytes) {
+        let receipt;
+        for (let offset = 0; offset < bytes.length; offset += CHUNK * 4) {
+            const chunk = bytes.subarray(offset, offset + CHUNK * 4);
+            const command = { op: 'writeWindow', key, bytes: bytes.length, offset };
+            try { command.data = wireDecoder.decode(chunk); }
+            catch (split) { command.data = base64(chunk); command.base64 = true; }
+            receipt = await send(command);
+            if (offset + chunk.length < bytes.length && receipt !== null) throw invalid();
+        }
+        await verify(bytes, receipt);
+        return receipt;
     }
     async function put(send, key, snapshot) {
-        const bytes = await snapshot();
-        await send({ op: 'put', key, bytes: bytes.length });
-        for (let offset = 0; offset < bytes.length; offset += CHUNK)
-            await send({ op: 'append', data: base64(bytes.subarray(offset, offset + CHUNK)) });
-        await verify(bytes, await send({ op: 'seal' }));
+        await putEncoded(send, key, await snapshot());
         return key;
     }
-    async function allKeys(send) {
+    async function allKeys(send, ctx) {
         const keys = new Set();
         let after = null;
         for (;;) {
-            const page = await send({ op: 'keys', after });
+            const result = await send(ctx ? { op: 'readKeys', after, version: ctx.version } : { op: 'keys', after });
+            if (ctx) checkVersion(ctx, result?.version);
+            const page = ctx ? result.keys : result;
             if (!Array.isArray(page)) throw invalid();
             if (!page.length) return [...keys].sort(); // IDB strings sort by UTF-16, SQLite may sort by UTF-8.
             for (const key of page) {
@@ -193,15 +289,17 @@
 
     function queueFor(call) {
         if (typeof call !== 'function') throw new TypeError('缺少实验库存储桥');
-        if (!queues.has(call)) queues.set(call, { tail: Promise.resolve() });
+        if (!queues.has(call)) queues.set(call, { tail: Promise.resolve(), cache: readCache(),
+            stats: { decodedBytes: 0, decodedMs: 0, hashMs: 0, cacheHits: 0, bridgeMs: 0 } });
         return queues.get(call);
     }
     function schedule(queue, job) {
         const result = queue.tail.then(job);
-        queue.tail = result.then(() => {}, () => {}); // A rejected job must not poison subsequent transactions.
+        queue.tail = result.then(() => {}, () => queue.cache.clear()); // A rejection must not poison the queue.
         return result;
     }
     async function nativeTransaction(call, write, work) {
+        if (write) queueFor(call).cache.clear();
         await call({ op: 'begin', write });
         try {
             const result = await work();
@@ -230,6 +328,16 @@
                 get(key) {
                     checkKey(key);
                     return step(() => get(call, key));
+                },
+                getVerified(key) {
+                    checkKey(key);
+                    return step(() => getVerified(call, key));
+                },
+                putEncoded(bytes, key) {
+                    if (!write) throw error('ReadOnlyError', '只读事务不能写入');
+                    checkKey(key);
+                    if (!(bytes instanceof Uint8Array) || !bytes.length) throw invalid();
+                    return step(() => putEncoded(call, key, bytes));
                 },
                 put(value, key) {
                     if (!write) throw error('ReadOnlyError', '只读事务不能写入');
@@ -269,6 +377,7 @@
 
     function transaction(db, queue, call, mode) {
         const write = mode === 'readwrite';
+        const ctx = write ? null : { version: null, cache: queue.cache, stats: queue.stats };
         const tx = Object.assign(new Signals(), { db, mode });
         const pending = [];
         let cancelled = false, finishing = false, active = true;
@@ -277,31 +386,31 @@
             if (finishing) throw error('InvalidStateError', '事务已结束或正在提交');
             cancelled = true;
         };
-        function enqueue(operation, mutation = false) {
+        function enqueue(operation, mutation = false, query) {
             if (!active || cancelled || finishing) throw error('TransactionInactiveError', '实验库事务已失效');
             if (mutation && !write) throw error('ReadOnlyError', '只读事务不能写入');
             const request = Object.assign(new Signals(), { source: store, transaction: tx, readyState: 'pending' });
-            pending.push({ request, operation });
+            pending.push({ request, operation, query });
             return request;
         }
         const store = {
             name: 'store', transaction: tx,
             get(key) {
                 checkKey(key);
-                return enqueue(send => get(send, key));
+                return enqueue(send => get(send, key), false, { key });
             },
             count(key) {
-                if (key === undefined) return enqueue(async send => (await allKeys(send)).length);
+                if (key === undefined) return enqueue(async send => (await allKeys(send, ctx)).length);
                 checkKey(key);
                 return enqueue(async send => {
                     const count = await send({ op: 'count', key });
                     if (count !== 0 && count !== 1) throw invalid();
                     return count;
-                });
+                }, false, { key, count: true });
             },
             getAllKeys() {
                 if (arguments.length) throw error('NotSupportedError', '实验库只支持完整键清单');
-                return enqueue(allKeys);
+                return enqueue(send => allKeys(send, ctx));
             },
             put(value, key) {
                 checkKey(key);
@@ -324,26 +433,50 @@
 
         async function send(command) {
             if (cancelled) throw aborted();
+            const start = performance.now();
             const result = await call(command);
+            queue.stats.bridgeMs += performance.now() - start;
             if (cancelled) throw aborted();
             return result;
         }
         let index = 0;
+        function grouped() {
+            const queries = [];
+            let cost = 0, knownBytes = 0;
+            for (let i = index; i < pending.length && queries.length < 32; i++) {
+                const q = pending[i].query;
+                if (!q) break;
+                cost += JSON.stringify(q).length + 80; // digest, comma and envelope
+                if (!q.count) knownBytes += ctx.cache.get(q.key)?.bytes || 0;
+                if (queries.length && (cost > 64000 || knownBytes > CHUNK * 4)) break;
+                queries.push(q);
+            }
+            return queries;
+        }
+        async function succeed(value) {
+            if (cancelled) throw aborted();
+            const { request } = pending[index];
+            pending[index++] = null;
+            request.result = value;
+            request.readyState = 'done';
+            active = true;
+            request.emit('success');
+            await Promise.resolve();
+            active = false;
+            if (cancelled) throw aborted();
+            // The stream importer pumps reads while an IndexedDB staging request is pending.
+            if (index % 16 === 0 && index < pending.length)
+                await new Promise(resolve => setTimeout(resolve, 0));
+        }
         async function drain() {
             while (index < pending.length) {
-                const { request, operation } = pending[index];
-                request.result = await operation(send);
-                if (cancelled) throw aborted();
-                pending[index++] = null; // Release the serialized value before the next record.
-                request.readyState = 'done';
-                active = true;
-                request.emit('success');
-                await Promise.resolve();
-                active = false;
-                if (cancelled) throw aborted();
-                // The stream importer pumps reads while an IndexedDB staging request is pending.
-                if (index % 16 === 0 && index < pending.length)
-                    await new Promise(resolve => setTimeout(resolve, 0));
+                const { operation, query } = pending[index];
+                if (ctx && query) {
+                    const queries = grouped();
+                    const results = await readGroup(send, queries, ctx);
+                    for (let i = 0; i < results.length; i++)
+                        await succeed(queries[i].count ? results[i] : results[i]?.value);
+                } else await succeed(await operation(send));
             }
             if (cancelled) throw aborted();
             finishing = true;
@@ -351,10 +484,17 @@
         async function run() {
             try {
                 if (cancelled) throw aborted();
-                await nativeTransaction(call, write, drain);
+                if (write) await nativeTransaction(call, true, drain);
+                else await drain();
                 tx.emit('complete');
             } catch (cause) {
                 finishing = true;
+                queue.cache.clear();
+                if (!write) {
+                    // A multi-window response may still own the native snapshot.
+                    try { await call({ op: 'rollback' }); }
+                    catch (failure) { console.error('实验库读取中止失败', failure); }
+                }
                 tx.error = cause || aborted();
                 for (let i = index; i < pending.length; i++) {
                     const { request } = pending[i];
@@ -378,7 +518,9 @@
         const db = {
             name: 'RPHubDB', version: 2, isStorageLab: true,
             objectStoreNames: { contains: name => name === 'store' },
-            close() { closed = true; },
+            close() { closed = true; queue.cache.clear(); },
+            clearReadCache: () => queue.cache.clear(),
+            readStats: () => ({ ...queue.stats }),
             idle: () => queue.tail,
             transaction(names, mode = 'readonly') {
                 if (closed) throw error('InvalidStateError', 'database is closing');

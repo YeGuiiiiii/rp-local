@@ -15,7 +15,7 @@ async function replay(test) {
     let jvm = open(root);
     try {
         const page = await browser.newPage({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
-        const stats = { op: {}, maxFrame: 0 };
+        const stats = { op: {}, maxFrame: 0, maxWindow: 0, maxBatch: 0, fallbackFrames: 0 };
         const errors = [];
         page.on('pageerror', error => errors.push(error.message));
         await page.route('**/*', async route => {
@@ -33,13 +33,37 @@ async function replay(test) {
             return route.fulfill({ path: file });
         });
         await page.exposeFunction('labTestCall', async raw => {
-            const command = raw.startsWith(':') ? { op: 'append', data: raw.slice(1) } : JSON.parse(raw);
+            const split = raw.indexOf('\n');
+            const command = raw.startsWith('~') ? { ...JSON.parse(raw.slice(1, split)), data: raw.slice(split + 1) }
+                : raw.startsWith(':') ? { op: 'append', data: raw.slice(1) } : JSON.parse(raw);
             const op = command.op;
             stats.op[op] = (stats.op[op] || 0) + 1;
             const size = data => Buffer.byteLength(data, 'base64');
+            if (op === 'writeWindow') {
+                const bytes = command.base64 ? size(command.data) : Buffer.byteLength(command.data);
+                if (split < 2 || split >= 8192 || bytes > 4 * 49152) throw Error('Oversized write window');
+                stats.maxWindow = Math.max(stats.maxWindow, bytes);
+            } else if (raw.length > 70000) throw Error('Oversized request');
+            if (op === 'readBatch') stats.maxBatch = Math.max(stats.maxBatch, command.items.length);
             if (op === 'append') stats.maxFrame = Math.max(stats.maxFrame, size(command.data));
             try {
                 const value = await jvm.call(command);
+                if (typeof value === 'string' && value.startsWith('!')) {
+                    let pos = value.indexOf('\n') + 1, bytes = 0;
+                    for (const item of JSON.parse(value.slice(1, pos - 1)).items) {
+                        for (const n of item?.frames || []) {
+                            const text = value.slice(pos, pos + Math.abs(n));
+                            pos += Math.abs(n);
+                            const length = n < 0 ? size(text) : Buffer.byteLength(text);
+                            if (n < 0) stats.fallbackFrames++;
+                            stats.maxFrame = Math.max(stats.maxFrame, length);
+                            bytes += length;
+                        }
+                    }
+                    if (pos !== value.length || bytes > 4 * 49152) throw Error('Invalid read window');
+                    stats.maxWindow = Math.max(stats.maxWindow, bytes);
+                    return value;
+                }
                 if (op === 'read') {
                     stats.maxFrame = Math.max(stats.maxFrame, size(value));
                     return ':' + value;
@@ -50,7 +74,7 @@ async function replay(test) {
                     return '+' + JSON.stringify(value) + '\n' + first;
                 }
                 return JSON.stringify({ value });
-            } catch (e) { return JSON.stringify({ error: e.message }); }
+            } catch (e) { return JSON.stringify({ error: e.message.includes('Store$StaleRead') ? 'StorageConflictError' : e.message }); }
         });
         await page.addInitScript(() => {
             if (window !== top) return;

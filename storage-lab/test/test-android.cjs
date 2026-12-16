@@ -1,7 +1,9 @@
-// Run on a freshly installed disposable emulator only. Uses this project's debug WebView.
+// Dedicated disposable emulator only. The normal run expects a fresh lab;
+// --check-upgrade <prior-run.json> reopens its returned copy after an APK upgrade.
 const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
-const { seed, measure, verifyAndExport, edit } = require('./test-runtime.cjs');
+const { readFileSync } = require('node:fs');
+const { seed, installTimer, measure, verifyAndExport, edit, mediaProbe, migrate } = require('./test-runtime.cjs');
 const serial = process.env.RP_TEST_EMULATOR;
 assert.match(serial || '', /^emulator-\d+$/);
 const pkg = 'com.rphub.local.storage_lab';
@@ -69,14 +71,42 @@ async function start(restart) {
     await ready(false);
     return evaluate(() => RPLab.current());
 }
+async function checkUpgrade(reportPath) {
+    const prior = JSON.parse(readFileSync(reportPath, 'utf8').replace(/^\uFEFF/, ''));
+    assert.match(prior.changed?.checksum || '', /^[a-f0-9]{64}$/);
+    assert.equal(prior.returned?.checksum, prior.changed.checksum, 'Prior run did not verify the returned copy');
+    assert.equal(prior.returned.sqlite, false);
+    const pointer = await start(false);
+    assert.match(pointer, /^RPHubReturn_[a-f0-9]{32}$/, 'Upgrade must reopen the returned copy');
+    // The previous app left the native copy intact. Read every old record through
+    // the new protocol, without switching authority away from the returned DB.
+    const native = await evaluate(() => RPLab.batch(false, async db => {
+        const keys = await db.keys();
+        let bytes = 0;
+        for (const key of keys) bytes += (await db.getVerified(key)).bytes;
+        return { records: keys.length, bytes };
+    }));
+    assert.deepEqual(native, { records: prior.back.records, bytes: prior.back.bytes });
+    await go(true);
+    assert.equal(await evaluate(() => RPHubStorage.getMainDb().name), pointer);
+    await evaluate(installTimer);
+    const returned = await evaluate(verifyAndExport, true);
+    assert.equal(returned.sqlite, false);
+    assert.equal(returned.checksum, prior.changed.checksum, 'Upgrade changed the previously verified data');
+    console.log(JSON.stringify({ upgrade: 'passed', source: 'RPHubReturn', native, priorChecksum: prior.changed.checksum, returned }));
+}
 async function run() {
     assert.equal(adb('shell', 'getprop', 'ro.kernel.qemu'), '1');
+    if (process.argv.length === 4 && process.argv[2] === '--check-upgrade') return checkUpgrade(process.argv[3]);
+    assert.equal(process.argv.length, 2, 'Usage: test-android.cjs [--check-upgrade <prior-run.json>]');
     assert.equal(await start(false), 'fresh', 'Only test a fresh, isolated lab');
     const device = await evaluate(() => navigator.userAgent);
     await evaluate(() => RPLabMigration.initialize());
     await go(true);
     const fixture = await evaluate(seed);
-    const idbMedianMs = await evaluate(measure);
+    assert.ok(fixture.separateCover && fixture.coverBytes > 65536 && fixture.chatParts >= 3 && fixture.memoryParts >= 2);
+    await evaluate(installTimer);
+    const { medianMs: idbMedianMs, samples: idbSamples } = await evaluate(measure);
     const original = await evaluate(verifyAndExport, false);
     assert.equal(original.sqlite, false);
     console.error('Web source verified', idbMedianMs);
@@ -93,10 +123,12 @@ async function run() {
     }));
     assert.equal(await start(true), 'RPHubDB');
     assert.deepEqual(await evaluate(() => RPLab.batch(false, native => native.keys())), []);
-    const forward = await evaluate(() => RPLabMigration.forward());
+    await evaluate(installTimer);
+    const forward = await evaluate(migrate, 'forward');
     assert.equal(await start(true), 'sqlite');
     await go(true);
-    const sqliteMedianMs = await evaluate(measure);
+    await evaluate(installTimer);
+    const { medianMs: sqliteMedianMs, samples: sqliteSamples } = await evaluate(measure);
     const migrated = await evaluate(verifyAndExport, false);
     assert.equal(migrated.sqlite, true);
     assert.equal(migrated.checksum, original.checksum);
@@ -106,6 +138,8 @@ async function run() {
     assert.equal(edits.staleMemory, 'conflict');
     const changed = await evaluate(verifyAndExport, true);
     assert.notEqual(original.checksum, changed.checksum);
+    const media = await evaluate(mediaProbe);
+    assert.ok(media.coverBytes > 2 * 1024 * 1024);
     // The completed v8 progress sheet gets Back before the announcement, even when covered.
     assert.equal(await evaluate(() => document.getElementById('app').__vue_app__._container._vnode.component.setupState.backupTask.active), true);
     adb('shell', 'input', 'keyevent', '4');
@@ -139,13 +173,15 @@ async function run() {
     await ready(false);
     const savedOnBack = await evaluate(() => RPLab.batch(false, async db => (await db.get('rp_hub_settings')).temperature));
     assert.equal(savedOnBack, 0.683);
-    const back = await evaluate(() => RPLabMigration.back());
+    await evaluate(installTimer);
+    const back = await evaluate(migrate, 'back');
     assert.match(await start(true), /^RPHubReturn_[a-f0-9]{32}$/);
     await go(true);
+    await evaluate(installTimer);
     const returned = await evaluate(verifyAndExport, true);
     assert.equal(returned.sqlite, false);
     assert.equal(returned.checksum, changed.checksum);
     console.log(JSON.stringify({ device, fixture, idbMedianMs, sqliteMedianMs, forward, back, original, migrated,
-        edits, changed, returned, interrupted: 'rolled back', savedOnBack }));
+        edits, changed, returned, interrupted: 'rolled back', savedOnBack, media, idbSamples, sqliteSamples }));
 }
 run().finally(disconnect).catch(err => { console.error(err); process.exitCode = 1; });

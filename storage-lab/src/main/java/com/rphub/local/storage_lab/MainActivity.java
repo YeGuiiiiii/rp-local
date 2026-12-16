@@ -88,17 +88,23 @@ public final class MainActivity extends Activity {
 
     private String answer(String text) {
         try {
-            if (text == null || text.length() > 70000) throw new IOException("Invalid frame");
+            if (text == null || text.length() > (text.startsWith("~") ? 8192 + 262144 : 70000))
+                throw new IOException("Invalid frame");
             if (store == null) {
                 File base = getNoBackupFilesDir();
                 sql = new AndroidSql(new File(base, "lab.db"));
                 store = new Store(sql, new File(base, "media"));
             }
-            // Base64 is already a complete ASCII frame. Avoid quoting and re-parsing it via
-            // Android's JSON implementation. A hit includes its first frame in the same reply.
-            JSONObject request = text.startsWith(":")
+            // Parse only the small control header, never a whole card or image as Android JSON.
+            JSONObject request;
+            if (text.startsWith("~")) {
+                int sep = text.indexOf('\n');
+                if (sep < 2 || sep >= 8192) throw new IOException("Invalid write header");
+                request = new JSONObject(text.substring(1, sep)).put("op", "writeWindow").put("data", text.substring(sep + 1));
+            } else request = text.startsWith(":")
                     ? new JSONObject().put("op", "append").put("data", text.substring(1)) : new JSONObject(text);
             Object result = store.handle(request);
+            if (result instanceof String && ((String) result).startsWith("!")) return (String) result;
             if ("read".equals(request.optString("op"))) return ":" + result;
             if ("get".equals(request.optString("op")) && result != null)
                 return "+" + result + "\n" + store.handle(new JSONObject().put("op", "read"));
@@ -106,6 +112,7 @@ public final class MainActivity extends Activity {
         } catch (Exception e) {
             // Closing the failed connection also releases a transaction if COMMIT itself failed.
             releaseStore();
+            if (e instanceof Store.StaleRead) return "{\"error\":\"StorageConflictError\"}";
             if (e instanceof SQLiteFullException || String.valueOf(e.getMessage()).contains("ENOSPC"))
                 return "{\"error\":\"QuotaExceededError\"}";
             return "{\"error\":\"StorageDataError\"}";

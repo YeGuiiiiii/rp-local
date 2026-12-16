@@ -2,6 +2,93 @@
 // here includes Edge, Playwright and pipe overhead; these are not phone timings.
 const assert = require('node:assert/strict');
 
+// This helper runs in the page, on both the original and candidate APK. Discover
+// the one lab port with an untimed source query, not by counting unrelated window
+// traffic. The desktop harness also uses a second JS port for its native end.
+async function installTimer() {
+    if (window !== top || location.origin !== 'https://storage-lab.invalid') throw Error('Not a lab page');
+    const proto = MessagePort.prototype, send = proto.postMessage;
+    let labPort;
+    try {
+        proto.postMessage = function (text, ...args) {
+            if (text === '{"op":"source"}') labPort = this;
+            return send.call(this, text, ...args);
+        };
+        await RPLab.current();
+    } finally { proto.postMessage = send; }
+    if (!labPort) throw Error('Lab bridge not found');
+    const utf8 = new TextEncoder();
+    const round = n => Number(n.toFixed(2));
+    // UTF-8 application messages, including JSON/Base64; excludes OS transport
+    // overhead. Do not retain or report keys, arguments, frames or response text.
+    const size = text => typeof text === 'string' ? (/[^\x00-\x7f]/.test(text) ? utf8.encode(text).length : text.length)
+        : text?.byteLength || 0;
+    const names = new Set(['source', 'select', 'staging', 'begin', 'commit', 'rollback', 'keys',
+        'count', 'get', 'read', 'readBatch', 'getBatch', 'readMore', 'readKeys', 'fetch',
+        'put', 'append', 'seal', 'delete']);
+    const opName = text => {
+        if (typeof text !== 'string') return 'binary';
+        if (text.startsWith(':')) return 'append';
+        if (text.startsWith('~')) return 'writeWindow';
+        const name = /"op":"([A-Za-z]+)"/.exec(text.slice(0, 96))?.[1];
+        return names.has(name) ? name : 'other';
+    };
+    window.__labTime = async (work, clear = false) => {
+        const db = window.RPHubStorage?.getMainDb();
+        await db?.idle?.();
+        if (clear) await db?.clearReadCache?.();
+        const before = { ...db?.readStats?.() };
+        const sample = { roundTrips: 0, toNativeBytes: 0, toWebBytes: 0, op: {} };
+        let sent = 0;
+        // Some WebViews run the bridge's promise continuations before dispatching
+        // the next event listener. Count in the actual handler, before it resumes
+        // the transaction; otherwise the final reply can fall outside the sample.
+        const receive = labPort.onmessage;
+        if (typeof receive !== 'function') throw Error('Lab bridge receiver not found');
+        try {
+            labPort.onmessage = function (event) {
+                if (sample.roundTrips < sent) {
+                    sample.roundTrips++;
+                    sample.toWebBytes += size(event.data);
+                }
+                return receive.call(this, event);
+            };
+            proto.postMessage = function (text, ...args) {
+                if (this === labPort) {
+                    const op = opName(text);
+                    sample.op[op] = (sample.op[op] || 0) + 1;
+                    sample.toNativeBytes += size(text);
+                    sent++;
+                }
+                return send.call(this, text, ...args);
+            };
+            const started = performance.now();
+            const value = await work();
+            await db?.idle?.();
+            sample.ms = round(performance.now() - started);
+            if (sent !== sample.roundTrips) throw Error(`Incomplete lab bridge measurement: ${sent} sent, ${sample.roundTrips} received`);
+            const after = db?.readStats?.();
+            if (after) {
+                sample.debug = {};
+                for (const key of ['decodedBytes', 'decodedMs', 'hashMs', 'cacheHits', 'bridgeMs']) {
+                    if (Number.isFinite(after[key]) && Number.isFinite(before[key]))
+                        sample.debug[key] = round(after[key] - before[key]);
+                }
+            }
+            return { value, sample };
+        } finally {
+            proto.postMessage = send;
+            labPort.onmessage = receive;
+        }
+    };
+}
+
+async function migrate(direction) {
+    const { value, sample } = await window.__labTime(() => RPLabMigration[direction]());
+    if (!sample.roundTrips || !sample.toNativeBytes || !sample.toWebBytes) throw Error('Missing migration evidence');
+    return { ...value, transfer: sample };
+}
+
 async function seed() {
     const s = RPHubStorage;
     const png = document.createElement('canvas').toDataURL();
@@ -53,26 +140,35 @@ async function seed() {
 }
 
 async function measure() {
-    const s = RPHubStorage, samples = {};
-    async function time(key, fn) {
-        const start = performance.now();
-        const result = await fn();
-        (samples[key] ||= []).push(performance.now() - start);
+    const s = RPHubStorage, samples = {}, medianMs = {};
+    async function time(key, fn, check) {
+        const readings = [];
+        let result;
+        for (let n = 0; n < 6; n++) {
+            // First call after page startup, then five consecutive repeats. Clear
+            // only the optional lab read cache, never WebView or OS disk caches.
+            const { value, sample } = await window.__labTime(fn, n === 0);
+            if (!check(value)) throw Error('分页、按需读取或封面与样本不符: ' + key);
+            readings.push(sample);
+            result = value;
+        }
+        const [first, ...warm] = readings;
+        const median = field => warm.map(item => item[field]).sort((a, b) => a - b)[2];
+        medianMs[key] = median('ms');
+        samples[key] = { first, warm, medianMs: medianMs[key], medianRoundTrips: median('roundTrips') };
         return result;
     }
-    for (let n = 0; n < 3; n++) {
-        const card = await time('cardAndCover', async () => s.readCharacter((await s.readCharacterDirectory())[0]));
-        const tail = await time('last20', () => s.readChatPage('lab', { limit: 20 }));
-        const across = await time('acrossPage', () => s.readChatPage('lab', { start: 255, limit: 2, expected: tail.version }));
-        const history = await time('historyWindow', () => s.getScopedStoredValue('chat', 'lab', { chatWindow: 20 }));
-        const memory = await time('deferredMemory', () => s.readMemoryState('lab', { deferChunks: true }));
-        if (card.avatar.length < 65536 || tail.start !== 556 || tail.value.at(-1).id !== 'row-575'
-            || across.value.map(row => row.id).join() !== 'row-255,row-256' || history.length !== 576
-            || !s.isPendingChatPanel(history[2].uiTemplateBlocks) || memory.length !== 3 || !memory.deferred)
-            throw Error('分页、按需读取或封面与样本不符');
-    }
-    return Object.fromEntries(Object.entries(samples).map(([key, times]) =>
-        [key, Number(times.sort((a, b) => a - b)[1].toFixed(2))]));
+    await time('cardAndCover', async () => s.readCharacter((await s.readCharacterDirectory())[0]),
+        card => card.avatar.length >= 65536);
+    const tail = await time('last20', () => s.readChatPage('lab', { limit: 20 }),
+        t => t.start === 556 && t.value.at(-1).id === 'row-575');
+    await time('acrossPage', () => s.readChatPage('lab', { start: 255, limit: 2, expected: tail.version }),
+        range => range.value.map(row => row.id).join() === 'row-255,row-256');
+    await time('historyWindow', () => s.getScopedStoredValue('chat', 'lab', { chatWindow: 20 }),
+        rows => rows.length === 576 && s.isPendingChatPanel(rows[2].uiTemplateBlocks));
+    await time('deferredMemory', () => s.readMemoryState('lab', { deferChunks: true }),
+        memory => memory.length === 3 && memory.deferred);
+    return { medianMs, samples };
 }
 
 async function verifyAndExport(edited) {
@@ -109,10 +205,10 @@ async function verifyAndExport(edited) {
         writeBackupChunk: (_, text) => { chunks.push(Uint8Array.from(atob(text), c => c.charCodeAt(0))); return 'OK'; },
         finishBackupWrite: () => { finished++; return 'OK'; }, abortBackupWrite: () => 'OK' };
     state.backupScope = { chat: true, summary: true, uiRuntime: true, tokenUsage: true, localData: true, secrets: false };
-    const start = performance.now();
-    try { await state.exportAllData(); }
+    let transfer;
+    try { ({ sample: transfer } = await window.__labTime(() => state.exportAllData())); }
     finally { window.AndroidBridge = oldBridge; }
-    const backupMs = Number((performance.now() - start).toFixed(2));
+    const backupMs = transfer.ms;
     check(finished === 1, state.backupTask?.error || '备份未完成');
     const file = new Blob(chunks), raw = JSON.parse(await file.text());
     check(raw.version === 8 && !raw.entries.some(e => e.key.startsWith('__rp_')), '导出格式或分块展开错误');
@@ -124,7 +220,7 @@ async function verifyAndExport(edited) {
         values.get('rp_hub_chat_' + fork), values.get('rp_hub_classic_memories_lab'),
         values.get('rp_hub_classic_memories_' + fork)]) === checksum, 'v8 回读与当前角色、聊天、分支或记忆不一致');
     await db.idle?.();
-    return { sqlite: !!db.isStorageLab, checksum, backupMs, backupBytes: file.size, chunks: chunks.length };
+    return { sqlite: !!db.isStorageLab, checksum, backupMs, backupBytes: file.size, chunks: chunks.length, transfer };
 }
 
 async function edit() {
@@ -137,9 +233,8 @@ async function edit() {
     if (!history[2].uiTemplateBlocks.bottom[0].startsWith('<p>面板-2-')) throw Error('旧楼面板没有恢复');
     history[2].content = '第三楼已编辑';
     const snapshot = s.snapshotChatHistory('lab', history);
-    const started = performance.now();
-    await s.setScopedStoredValue('chat', 'lab', snapshot, { clone: false });
-    const editMs = Number((performance.now() - started).toFixed(2));
+    const { sample: transfer } = await window.__labTime(() => s.setScopedStoredValue('chat', 'lab', snapshot, { clone: false }));
+    const editMs = transfer.ms;
     const after = (await s.readChatBaseline('rp_hub_chat_lab')).directory;
     if (after.revision !== before.revision || after.seq !== before.seq + 1) throw Error('单楼编辑未走增量保存');
     await reveal(348);
@@ -153,24 +248,68 @@ async function edit() {
     const result = await s.commitMemoryState(base, next);
     if (result.status !== 'committed') throw result.error || Error('记忆未提交');
     const staleMemory = (await s.commitMemoryState(base, [])).status;
-    return { editMs, staleChat, staleMemory };
+    return { editMs, staleChat, staleMemory, transfer };
 }
 
-module.exports = { seed, measure, verifyAndExport, edit };
+// Separate sample after the ordinary v8 checks. Test only this disposable lab
+// key; never overwrite an existing record. All reads wait for transaction end.
+async function mediaProbe() {
+    const db = RPHubStorage.getMainDb(), key = '__rp_card_image__:perf';
+    if (!db.isStorageLab) throw Error('Media probe requires the isolated SQLite backend');
+    function request(write, work) {
+        return new Promise((resolve, reject) => {
+            const tx = db.transaction('store', write ? 'readwrite' : 'readonly');
+            const req = work(tx.objectStore('store'));
+            tx.oncomplete = () => resolve(req.result);
+            tx.onabort = () => reject(tx.error || Error('Media transaction aborted'));
+        });
+    }
+    const count = () => request(false, store => store.count(key));
+    if (await count()) throw Error('The isolated media fixture key already exists');
+    const png = document.createElement('canvas').toDataURL();
+    const bytes = Uint8Array.from(atob(png.split(',')[1]), c => c.charCodeAt(0));
+    const cover = RPHubCardUtils.injectPngTextChunk(bytes, 'fixture', '0123456789abcdef'.repeat(131072));
+    const avatar = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(new Blob([cover], { type: 'image/png' }));
+    });
+    const payload = { uuid: 'perf', avatar };
+    const put = () => request(true, store => store.put(payload, key));
+    const get = () => request(false, store => store.get(key));
+    const { sample: write } = await window.__labTime(put);
+    try {
+        const first = await window.__labTime(get, true);
+        if (first.value?.avatar !== avatar || !first.sample.roundTrips) throw Error('First media read failed');
+        first.value.avatar = ''; // A cached read must return an independent object.
+        const repeat = await window.__labTime(get);
+        if (repeat.value?.avatar !== avatar) throw Error('Repeated media read failed');
+        return { coverBytes: cover.length, dataUrlBytes: avatar.length, write, first: first.sample, repeat: repeat.sample };
+    } finally {
+        await request(true, store => store.delete(key));
+        if (await count()) throw Error('Temporary media fixture still present');
+    }
+}
+
+module.exports = { seed, installTimer, measure, verifyAndExport, edit, mediaProbe, migrate };
 if (require.main === module) require('./browser.cjs').run(async ({ page, home, app, stats, reopen }) => {
     await home();
     await page.evaluate(() => RPLabMigration.initialize());
     await app();
     const fixture = await page.evaluate(seed);
     assert.ok(fixture.separateCover && fixture.coverBytes > 65536 && fixture.chatParts >= 3 && fixture.memoryParts >= 2);
-    const idbMedianMs = await page.evaluate(measure);
+    await page.evaluate(installTimer);
+    const { medianMs: idbMedianMs, samples: idbSamples } = await page.evaluate(measure);
     const original = await page.evaluate(verifyAndExport, false);
     assert.equal(original.sqlite, false);
     await home();
-    const forward = await page.evaluate(() => RPLabMigration.forward());
+    await page.evaluate(installTimer);
+    const forward = await page.evaluate(migrate, 'forward');
     await reopen();
     await app();
-    const sqliteMedianMs = await page.evaluate(measure);
+    await page.evaluate(installTimer);
+    const { medianMs: sqliteMedianMs, samples: sqliteSamples } = await page.evaluate(measure);
     const migrated = await page.evaluate(verifyAndExport, false);
     assert.equal(migrated.sqlite, true);
     assert.equal(migrated.checksum, original.checksum);
@@ -179,13 +318,19 @@ if (require.main === module) require('./browser.cjs').run(async ({ page, home, a
     assert.equal(edits.staleMemory, 'conflict');
     const changed = await page.evaluate(verifyAndExport, true);
     assert.notEqual(changed.checksum, original.checksum);
+    const media = await page.evaluate(mediaProbe);
+    assert.ok(media.coverBytes > 2 * 1024 * 1024);
     await home();
-    const back = await page.evaluate(() => RPLabMigration.back());
+    await page.evaluate(installTimer);
+    const back = await page.evaluate(migrate, 'back');
     await reopen();
     await app();
+    await page.evaluate(installTimer);
     const returned = await page.evaluate(verifyAndExport, true);
     assert.equal(returned.sqlite, false);
     assert.equal(returned.checksum, changed.checksum);
-    assert.ok(stats.op.append > 0 && stats.op.read > 0 && stats.maxFrame <= 49152);
-    console.log(JSON.stringify({ fixture, forward, back, idbMedianMs, sqliteMedianMs, original, migrated, edits, changed, returned, stats }));
+    assert.ok((stats.op.append > 0 || stats.op.writeWindow > 0)
+        && (stats.op.read > 0 || stats.op.readBatch > 0) && stats.maxFrame <= 49152);
+    console.log(JSON.stringify({ fixture, forward, back, idbMedianMs, sqliteMedianMs, original, migrated, edits, changed,
+        returned, media, idbSamples, sqliteSamples, stats }));
 });

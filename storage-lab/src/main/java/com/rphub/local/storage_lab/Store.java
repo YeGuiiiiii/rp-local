@@ -18,6 +18,13 @@ final class Store {
     }
 
     private static final int FRAME = 48 * 1024;
+    private static final int WINDOW = 4;
+    private static final int MAX_KEYS = 32;
+    private final String instance = UUID.randomUUID().toString();
+    private long writes;
+    private String readVersion;
+    private boolean automatic;
+    private final Deque<byte[]> parts = new ArrayDeque<>();
     private final Sql db;
     private final File media;
     private final Set<String> before = new HashSet<>(), created = new HashSet<>();
@@ -122,14 +129,31 @@ final class Store {
         }
     }
 
-    private void append(String data) throws Exception {
-        check(data.length() <= 65536 && cursor < size, "Unexpected payload");
-        byte[] bytes = Base64.getDecoder().decode(data);
+    private void append(byte[] bytes) throws Exception {
+        check(cursor < size, "Unexpected payload");
         check(bytes.length == Math.min(FRAME, size - cursor), "Incorrect frame size");
         if (out != null) out.write(bytes);
         else db.execute("INSERT INTO parts(k,i,payload) VALUES(?,?,?)", key, (long)(cursor / FRAME), bytes);
         digest.update(bytes);
         cursor += bytes.length;
+    }
+
+    // The first window opens the record and the last seals it. The enclosing
+    // transaction still commits separately, after the page has checked the receipt.
+    private JSONObject writeWindow(JSONObject req) throws Exception {
+        check(writable, "Read-only transaction");
+        String k = validKey(req.getString("key"));
+        long n = req.getLong("bytes"), offset = req.getLong("offset");
+        if (key == null && offset == 0) prepare(k, n);
+        check(k.equals(key) && expected == null && n == size && offset == cursor, "Invalid write position");
+        String text = req.getString("data");
+        check(text.length() <= WINDOW * 65536, "Oversized payload");
+        byte[] data = req.optBoolean("base64") ? Base64.getDecoder().decode(text) : text.getBytes(StandardCharsets.UTF_8);
+        check(data.length == Math.min(FRAME * WINDOW, size - cursor), "Incorrect window size");
+        if (data.length <= FRAME) append(data);
+        else for (int i = 0; i < data.length; i += FRAME)
+            append(Arrays.copyOfRange(data, i, Math.min(i + FRAME, data.length)));
+        return cursor == size ? seal() : null;
     }
 
     private JSONObject metadata(String hash) throws Exception {
@@ -160,20 +184,35 @@ final class Store {
             File src = path((String)row[2]);
             check(src.isFile() && src.length() == size, "Missing or truncated media");
             in = new FileInputStream(src);
+        } else if (size > FRAME * WINDOW) {
+            // A bad catalog size must not trigger a huge JS allocation after
+            // just four valid fragments. Check the physical extent first.
+            Object[] extent = db.query("SELECT COUNT(*),SUM(length(payload)) FROM parts WHERE k=?", k).get(0);
+            check(Long.parseLong((String) extent[0]) == (size - 1) / FRAME + 1
+                    && Long.parseLong((String) extent[1]) == size, "Invalid record extent");
         }
         return metadata(expected);
     }
 
-    private String read() throws Exception {
+    private byte[] readFrame() throws Exception {
         int n = Math.min(FRAME, size - cursor);
         byte[] bytes;
         if (in != null) {
             bytes = new byte[n];
             new DataInputStream(in).readFully(bytes);
         } else {
-            List<Object[]> rows = db.query("SELECT payload FROM parts WHERE k=? AND i=?", key, Integer.toString(cursor / FRAME));
-            check(rows.size() == 1, "Missing fragment");
-            bytes = (byte[]) rows.get(0)[0];
+            if (parts.isEmpty()) {
+                int first = cursor / FRAME;
+                int last = first + Math.min(WINDOW, (size - cursor - 1) / FRAME + 1);
+                List<Object[]> rows = db.query("SELECT i,payload FROM parts WHERE k=? AND i>=? AND i<? ORDER BY i",
+                        key, Integer.toString(first), Integer.toString(last));
+                check(rows.size() == last - first, "Missing fragment");
+                for (Object[] row : rows) {
+                    check(Integer.parseInt((String) row[0]) == first++, "Unexpected fragment");
+                    parts.add((byte[]) row[1]);
+                }
+            }
+            bytes = parts.remove();
             check(bytes.length == n, "Truncated fragment");
         }
         cursor += n;
@@ -183,7 +222,83 @@ final class Store {
             check(expected.equals(hex(digest.digest())), "Checksum mismatch");
             key = expected = null;
         }
-        return Base64.getEncoder().encodeToString(bytes);
+        return bytes;
+    }
+
+    // A page has one Store and a single serial queue. A callback may enqueue another
+    // batch after the first read. Reject a changed snapshot, including a reopened Store.
+    private void beginRead(JSONObject request) throws Exception {
+        check(!active, "Nested read");
+        db.begin();
+        automatic = active = true;
+        writable = false;
+        readVersion = instance + ":" + writes + ":" + db.query("PRAGMA data_version").get(0)[0];
+        if (!request.isNull("version") && !readVersion.equals(request.getString("version")))
+            throw new StaleRead();
+    }
+
+    static final class StaleRead extends IOException {
+        StaleRead() { super("Read snapshot changed"); }
+    }
+
+    // Lengths are UTF-16 code units. Negative lengths denote a Base64 frame: a 48 KiB
+    // boundary may bisect UTF-8. Never silently insert a replacement character.
+    private static int pack(StringBuilder data, byte[] frame) {
+        String text = new String(frame, StandardCharsets.UTF_8);
+        // Decoding a split code point produces U+FFFD. Also use the lossless
+        // fallback for a literal U+FFFD rather than guessing which case it is.
+        if (text.indexOf('\uFFFD') == -1) {
+            data.append(text);
+            return text.length();
+        }
+        String encoded = Base64.getEncoder().encodeToString(frame);
+        data.append(encoded);
+        return -encoded.length();
+    }
+
+    private String readBatch(JSONObject req, boolean more) throws Exception {
+        JSONArray queries = more ? null : req.getJSONArray("items");
+        int count = more ? 1 : queries.length();
+        check(count > 0 && count <= MAX_KEYS, "Invalid batch");
+        JSONArray results = new JSONArray();
+        StringBuilder data = new StringBuilder();
+        int remaining = FRAME * WINDOW;
+        for (int i = 0; i < count && remaining >= FRAME; i++) {
+            JSONObject meta;
+            if (more) {
+                check(key != null && expected != null, "Unexpected continuation");
+                meta = metadata(expected);
+            } else {
+                JSONObject item = queries.getJSONObject(i);
+                String k = validKey(item.getString("key"));
+                if (item.optBoolean("count")) {
+                    results.put(db.query("SELECT k FROM records WHERE k=?", k).size());
+                    continue;
+                }
+                meta = get(k);
+                if (meta == null) { results.put(JSONObject.NULL); continue; }
+                if (automatic && expected.equals(item.optString("known")) && size <= 3 * 1024 * 1024) {
+                    // A digest match alone is not proof that the media or SQLite parts
+                    // still exist and are intact. Verify disk bytes even on a cache hit.
+                    while (key != null) readFrame();
+                    results.put(meta.put("same", true));
+                    continue;
+                }
+            }
+            JSONArray frames = new JSONArray();
+            while (key != null && remaining >= FRAME) {
+                byte[] frame = readFrame();
+                remaining -= frame.length;
+                frames.put(pack(data, frame));
+            }
+            results.put(meta.put("frames", frames));
+        }
+        JSONObject header = new JSONObject().put("items", results);
+        if (automatic) {
+            header.put("version", readVersion);
+            if (key == null) finish(true);
+        }
+        return "!" + header + "\n" + data;
     }
 
     private JSONArray keys(JSONObject req) throws Exception {
@@ -224,6 +339,8 @@ final class Store {
         try {
             if (commit && !created.isEmpty()) db.syncDirectory(media);
             active = false;
+            automatic = false;
+            if (commit && writable) writes++;
             db.end(commit);
             for (String name : commit ? before : created) collect(name);
         } finally {
@@ -237,6 +354,7 @@ final class Store {
             if (out != null) out.close();
         } finally {
             in = null; out = null; key = expected = file = null;
+            parts.clear();
             if (active) finish(false);
         }
     }
@@ -245,6 +363,16 @@ final class Store {
         try {
             String op = req.getString("op");
             if (op.equals("rollback")) { abort(); return null; }
+            if (op.equals("readBatch")) {
+                beginRead(req);
+                return readBatch(req, false);
+            }
+            if (op.equals("readKeys")) {
+                beginRead(req);
+                JSONObject page = new JSONObject().put("version", readVersion).put("keys", keys(req));
+                finish(true);
+                return page;
+            }
             if (op.equals("begin")) {
                 check(!active, "Transaction already active");
                 writable = req.getBoolean("write");
@@ -253,13 +381,21 @@ final class Store {
                 return null;
             }
             check(active, "No transaction");
+            if (op.equals("writeWindow")) return writeWindow(req);
             if (key != null) {
-                if (expected != null && op.equals("read")) return read();
-                if (expected == null && op.equals("append")) { append(req.getString("data")); return null; }
+                if (expected != null && op.equals("readMore")) return readBatch(req, true);
+                if (expected != null && !automatic && op.equals("read")) return Base64.getEncoder().encodeToString(readFrame());
+                if (expected == null && op.equals("append")) {
+                    String data = req.getString("data");
+                    check(data.length() <= 65536, "Oversized payload");
+                    append(Base64.getDecoder().decode(data));
+                    return null;
+                }
                 if (expected == null && op.equals("seal")) return seal();
                 throw new IOException("Record still in progress");
             }
             if (op.equals("commit")) { finish(true); return null; }
+            if (op.equals("fetch")) return readBatch(req, false);
             if (op.equals("source")) return source();
             if (op.equals("staging")) {
                 check(source().equals("sqlite"), "Not staging a return");
