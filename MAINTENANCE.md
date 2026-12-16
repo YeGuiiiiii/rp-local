@@ -2,7 +2,12 @@
 
 ## 2026-12-16 酒馆实验版同步到 2.9.247
 
-- **U-TAVERN-247 认领：RFLinggg（Codex），分支 `codex/tavern-compat-247`，基线 `c3f0fe5`（已交付的 2.9.247 普通版）。** 将酒馆角色卡、世界书、正则和 JSONL 兼容迁到最新本地版本，核对 247 行为和实验包覆盖升级。
+- ~~**U-TAVERN-247 认领：RFLinggg（Codex），分支 `codex/tavern-compat-247`，基线 `c3f0fe5`（已交付的 2.9.247 普通版）。** 将酒馆角色卡、世界书、正则和 JSONL 兼容迁到最新本地版本，核对 247 行为和实验包覆盖升级。~~
+- 认领提交 `71b75c6`，功能提交 `3809fd5`。迁入 V2/V3 角色卡、多开场、世界书、正则和 JSONL 导入。保留 2.9.247 的 CSS 层、角色迁移 UI 变量及图库清理，以及之前的长聊天分页和备份读写改进。
+- 2.9.247-tavern.1（58201）本地交付，沿用酒馆实验版独立包名 com.rphub.local2.tavernlab 和实验签名。成品 8,840,945 字节，SHA-256 03390dc488c00936af7b68395799dc3508ea9104003fab44f1a1ca07caddfca7。签名 v1/v2/v3、对齐、CRC、202 个网页文件检查通过。排除签名，与 247 普通包仅版本与资源清单及 9 个预期网页文件不同，两个 DEX 逐字节一致。
+- 运行 UI 编译、资源检查、发布预检 6 项及更新镜像单测 7 项，全部通过。成品解包运行 test-tavern-compat、test-chat-page-io、test-card-css-layers、test-version-migration-ui、test-gallery-reroll-cleanup、test-chat-opening、test-history-message-editor 和 test-low-storage-reliability，8 组回归通过。候选切换保留 301 条记录及旧分页的未加载面板。
+- Android 14 模拟器从 2.9.244-tavern.1 覆盖安装，原卡片、剧情分支及候选回复可读回，与模拟器原有 2.9.247-S 并装。通过系统文件选择器导入新的酒馆 JSONL，切换候选后冷启动读回。APK、摘要、说明与记录位于本地交付目录。
+- **待实体机验证：** 覆盖安装、实际角色卡与聊天导入以及常用模型续聊。实验分支用于本地试包。
 
 ## 2.9.247 本地双版构建
 
