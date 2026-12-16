@@ -15,7 +15,7 @@ const card = {
         keys: ['harbor'], secondary_keys: ['night'], selective: true, content: 'HARBOR_LORE',
         extensions: { selectiveLogic: 0, scan_depth: 1, position: 1, matchWholeWords: true, fixture: 'round-trip' }
     }, {
-        comment: '[initvar] 初始档案', enabled: false, content: '已建档: false\n铜币: 1\n背包: {}'
+        comment: '[initvar] 初始档案', enabled: false, content: '玩家_已建档: false\n铜币: 1\n背包: {}'
     }, {
         comment: '当前档案', constant: true, enabled: true, content: 'CURRENT_VARIABLES_{{format_message_variable::stat_data}}', position: 'before_char'
     }] },
@@ -117,7 +117,7 @@ async function runLayout(browser, skin) {
         };
         const nearMiss = await send('harbormaster night');
         assert.match(nearMiss, /夜间开场 巡港人 \[STATUS:入港\]/);
-        assert.match(nearMiss, /CURRENT_VARIABLES_\{"已建档":false,"铜币":1,"背包":\{\}\}/);
+        assert.match(nearMiss, /CURRENT_VARIABLES_\{"玩家_已建档":false,"铜币":1,"背包":\{\}\}/);
         assert.doesNotMatch(nearMiss, /日间开场|HARBOR_LORE|<strong>/);
         for (const marker of ['CHARACTER_DESCRIPTION', 'SCENE_DESCRIPTION', 'EXAMPLE_DIALOGUE']) assert.ok(nearMiss.includes(marker));
         assert.doesNotMatch(await send('harbor dawn'), /HARBOR_LORE/);
@@ -127,8 +127,36 @@ async function runLayout(browser, skin) {
         assert.match(triggered, /BOTH_MODE_TOKEN/);
         await send('模拟变量更新');
         const updatedState = await page.evaluate(() => qa.currentCharacter.uiTemplates.find(RPHubTavernRuntime.isInitialTemplate).variableState);
-        assert.deepEqual(updatedState, { 已建档: false, 铜币: 3, 背包: { 钥匙: { 数量: 1 } } });
+        assert.deepEqual(updatedState, { 玩家_已建档: false, 铜币: 3, 背包: { 钥匙: { 数量: 1 } } });
         if (skin === 'journal') {
+            const profileSave = await page.evaluate(async () => {
+                const character = qa.currentCharacter;
+                const [template] = character.uiTemplates;
+                const scope = RPHubStoryBranches.getStoryBranchScopeId(character.uuid, qa.currentStoryBranch.id);
+                const profilePath = '角色卡数据/' + character.storageFolder + '/角色卡.json';
+                const savedProfile = () => RPLocalStore.read(profilePath).uiTemplates[0].runtimeByCharacter[scope]?.variableState.玩家_已建档;
+                const writeText = RPLocalFiles.writeText;
+                let failWrite = true;
+                RPLocalFiles.writeText = (name, data) => name === profilePath && failWrite
+                    ? JSON.stringify({ ok: false, error: '测试时暂时无法写入档案' }) : writeText(name, data);
+                try {
+                    const updates = [{ id: template.id, variables: { 玩家_已建档: true } }];
+                    RPHubUiTemplateUtils.applyUiTemplateUpdateListToTemplate(template, updates, { source: 'vista-ui' });
+                    const { variableState, changeLog } = template;
+                    template.runtimeByCharacter[scope] = JSON.parse(JSON.stringify({ variableState, changeLog }));
+                    character.uiTemplates = [...character.uiTemplates];
+                    await triggerSlash('继续旅程');
+                    const queuedAfterFailure = !!qa.pendingCardInteraction;
+                    const savedAfterFailure = savedProfile();
+                    failWrite = false;
+                    await triggerSlash('继续旅程');
+                    return { queuedAfterFailure, savedAfterFailure, savedAfterRetry: savedProfile(), command: qa.pendingCardInteraction };
+                } finally {
+                    RPLocalFiles.writeText = writeText;
+                    qa.clearPendingCardInteraction();
+                }
+            });
+            assert.deepEqual(profileSave, { queuedAfterFailure: false, savedAfterFailure: false, savedAfterRetry: true, command: '继续旅程' });
             const checked = await page.evaluate(async () => {
                 const runtime = RPHubTavernRuntime;
                 const state = { record: {}, items: [1] };

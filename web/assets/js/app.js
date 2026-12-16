@@ -20838,10 +20838,55 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             });
         };
 
-        // Expose triggerSlash for character cards (Defined early)
+        const getTavernChatVariables = () => currentStoryBranch.value?.sillyTavern?.chat_metadata?.variables || {};
+        const getTavernInitialTemplate = () => currentCharacter.value?.uiTemplates?.find(template =>
+            template.enabled !== false && tavernRuntime.isInitialTemplate(template));
+        let pendingTavernProfileSave = null;
+        // Vista writes the branch snapshot after adding the change log entry.
+        watch(() => getTavernInitialTemplate()?.changeLog?.[0], change => {
+            if (_isApplyingCharacterScopedData || storyBranchSwitching.value || change?.source !== 'vista-ui'
+                || change.changes?.玩家_已建档?.to !== true) return;
+            const scope = getCurrentStoryBranchScopeId();
+            if (!scope) return;
+            const character = currentCharacter.value;
+            const isCurrent = () => character === currentCharacter.value && scope === getCurrentStoryBranchScopeId();
+            let saving = null;
+            const profileSave = {
+                isCurrent,
+                save() {
+                    if (saving) return saving;
+                    debouncedCharacterSave.cancel();
+                    showToast('正在保存酒馆档案…', 'info');
+                    saving = saveCharactersNow({ force: true }).then(() => {
+                        if (pendingTavernProfileSave === profileSave) {
+                            pendingTavernProfileSave = null;
+                            if (isCurrent()) showToast('酒馆档案已保存', 'success', 5000);
+                        }
+                        return true;
+                    }, error => {
+                        saving = null;
+                        if (isCurrent()) showToast('酒馆档案保存失败：' + error.message, 'error', 5000);
+                        return false;
+                    });
+                    return saving;
+                }
+            };
+            pendingTavernProfileSave = profileSave;
+            profileSave.save();
+        }, { flush: 'post' });
+
+        // Expose the card command after any new player profile has reached storage.
         window.triggerSlash = async (text) => {
             const command = String(text || '').trim();
             if (!command) return;
+            if (getTavernInitialTemplate()) {
+                const scope = getCurrentStoryBranchScopeId();
+                await nextTick();
+                if (scope !== getCurrentStoryBranchScopeId() || storyBranchSwitching.value) return;
+                const profileSave = pendingTavernProfileSave;
+                if (profileSave?.isCurrent()
+                    && (!await profileSave.save() || !profileSave.isCurrent() || storyBranchSwitching.value)) return;
+            }
 
             if (isConversationBusy.value) {
                 showToast('正在生成中，请稍后...', 'warning');
@@ -20853,9 +20898,6 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             inputBox.value?.focus();
         };
 
-        const getTavernChatVariables = () => currentStoryBranch.value?.sillyTavern?.chat_metadata?.variables || {};
-        const getTavernInitialTemplate = () => currentCharacter.value?.uiTemplates?.find(template =>
-            template.enabled !== false && tavernRuntime.isInitialTemplate(template));
         const getTavernPromptVariables = () => {
             const messageVariables = tavernRuntime.findMessageVariables(chatHistory.value);
             const template = getTavernInitialTemplate();
