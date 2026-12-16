@@ -2,7 +2,11 @@
 
 ## 2.9.246 本地双版构建
 
-- **U67 本地构建认领：RFLinggg（Codex），分支 `codex/dual-246`，基线 `bec3cbb`（含 U66 `b58f254`）。** 构建原签名 2.9.246 / 580、2.9.246-S / 581。核对版本、证书、双版差异、原生存储接口和成品回放。双包本地交付，S 版仅供本地使用。
+- ~~**U67 本地构建认领：RFLinggg（Codex），分支 `codex/dual-246`，基线 `bec3cbb`（含 U66 `b58f254`）。** 构建原签名 2.9.246 / 580、2.9.246-S / 581。核对版本、证书、双版差异、原生存储接口和成品回放。双包本地交付，S 版仅供本地使用。~~
+- 认领 `decffb5`，版本提交 `2d7041b`。沿用 245 功能和 v8 备份结构，两版均含 U66 的附件分块读写、按实际文件检查空间、失败前后采样和进度保护。未合并主线、未打标签、未上传安装包、未更新服务器。
+- `node scripts/build-stream.cjs`、`node scripts/compile-ui.cjs`（61 组件）、`node scripts/check-resources.mjs`、`git diff --check` 通过。`python -B -m unittest discover` 分别指定 `-s scripts -p test_release_preflight.py` 和 `-s scripts/update-server -p test_sync.py`，6 项与 7 项通过。
+- 独立目录运行 `python build-both.py`、`python verify/verify-apks.py` 和 `python replay/replay.py <正式包> <本地私用包>`。两包同为 com.rphub.local2，原证书、v1/v2/v3、4 字节对齐、ZIP CRC、包内版本与网页 202/204 项逐字节核对通过。相对各自 245 仅版本、两个 DEX 和 U66 相关资源共 10 项变更。两版间排除签名后共 8 项版本和审卡差异。DEX 回读确认新增存储接口和写失败清理前采样。
+- 最终安装包解出的页面在 Edge 以合成数据和模拟接口回放 17/17 通过。每版各 12 个低存储场景，两种编解码路径下 8 MiB 附件与 4 MiB 扩展字段恢复、重新加载后回读一致。另验聊天分页、保存时跳楼、旧楼编辑、记忆、卡体、合并保存、缓存限额及两种布局的下载和审卡入口。正式版 8,832,753 字节，SHA256 `3b7ec320cc8b493b9f7f2aee053553964352404c4b7dfcd42bab275839a2bd15`。交付目录双包哈希均已回读。
 - **U67 待真机验证：** 从上一版分别覆盖安装，检查原存档、低剩余空间备份与恢复、目录授权及应用重启后的数据。
 
 ## 2026-12-16 第四批：正式版存储稳定性
