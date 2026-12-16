@@ -2513,6 +2513,15 @@
                                                 </span>
                                                 <span class="settings-toggle-status flex-none text-xs font-bold">{{ settings.freezeGeneratedImages ? '已开启' : '已关闭' }}</span>
                                             </button>
+                                            <button type="button" class="settings-control settings-toggle-row mt-2.5 flex items-center justify-between gap-3 text-left"
+                                                :aria-pressed="settings.removeOldGalleryImageOnReroll === true"
+                                                @click="toggleRerollGalleryCleanup()">
+                                                <span class="min-w-0 flex-1">
+                                                    <span class="block text-sm font-bold text-gray-700">重新生图后删除图库旧图</span>
+                                                    <span class="mt-0.5 block text-[11px] leading-snug text-gray-400">手动重生成单张图片并保存成功后，删除这张被替换的图库旧图。</span>
+                                                </span>
+                                                <span class="settings-toggle-status flex-none text-xs font-bold">{{ settings.removeOldGalleryImageOnReroll === true ? '已开启' : '已关闭' }}</span>
+                                            </button>
                                         </div>
 
                                         <!-- Image Size -->

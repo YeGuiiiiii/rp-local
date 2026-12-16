@@ -2179,11 +2179,12 @@
                             要自己挑迁移目标卡？<button type="button" class="font-bold text-primary-600" @click="$emit('switch-mode', 'migrate')">切到版本迁移</button>
                         </p>
                         <p v-if="mode === 'migrate'" class="rounded-lg bg-amber-50 px-3 py-2 text-[11px] leading-relaxed text-amber-700">
-                            图库只复制不移动；迁移失败时旧卡与旧图都还在。记忆按分支覆盖写入，变量按模板名匹配。
+                            图库会复制到新卡。记忆、UI 变量和变更记录随对应分支迁移。
                         </p>
                         <section v-if="report" class="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-xs text-emerald-800 space-y-1">
                             <p class="font-bold">迁移结果</p>
                             <p>分支 {{ report.branches }} · 消息 {{ report.messages }} · 记忆 {{ report.memories }} · 变量 {{ report.templates }}</p>
+                            <p v-if="report.uiMigrationFailed" class="text-amber-700">UI 变量或变更记录未完整写入，旧卡已保留。</p>
                             <p>图片：复制 {{ report.images.copied }} · 跳过 {{ report.images.skipped }} · 失败 {{ report.images.failed < 0 ? '未知' : report.images.failed }}</p>
                             <p v-if="report.addedBranches.length">新增分支：{{ report.addedBranches.join('、') }}</p>
                             <p v-if="report.skippedBranches">按「跳过」策略略过 {{ report.skippedBranches }} 个分支</p>

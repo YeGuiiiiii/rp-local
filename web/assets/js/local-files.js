@@ -268,7 +268,7 @@
         const record = read(indexPath);
         return record && call('exists', record.file) ? { ...record, url: imageUrl(record.file) } : null;
     };
-    const saveImage = async (identity, blob, owner) => {
+    const saveImage = async (identity, blob, owner, { trackFailure = true } = {}) => {
         if (!bridge || !owner) return null;
         const indexPath = await imagePath(identity, owner);
         if (!indexPath) return null;
@@ -281,15 +281,30 @@
             reader.onerror = () => reject(reader.error);
             reader.readAsDataURL(blob);
         });
-        await ordered('image:' + indexPath, () => {
-            call('writeImage', file, base64);
+        await ordered(trackFailure ? 'image:' + indexPath : [], () => {
+            if (call('writeImage', file, base64) !== true) throw new Error('图片文件未保存');
             write(indexPath, { file, bytes: blob.size, type: blob.type, savedAt: Date.now() });
         });
         return { url: imageUrl(file), file };
     };
+    const removeSavedImage = async (identity, owner, expected, guard) => {
+        const folder = folderOf(owner);
+        if (!bridge || !folder || /[\/\\]/.test(folder) || folder === '.' || folder === '..') return false;
+        const indexPath = await imagePath(identity, owner);
+        const stem = indexPath.replace('/.索引/', '/').slice(0, -'.json'.length);
+        return ordered([], () => {
+            const record = read(indexPath);
+            if (!record?.file || record.file !== expected.file || record.savedAt !== expected.savedAt
+                || !record.file.startsWith(stem) || !/^\.(webp|png|jpg|gif)$/.test(record.file.slice(stem.length))
+                || !call('exists', record.file) || !guard()) return false;
+            if (!call('remove', record.file)) throw new Error('图库旧图删除失败');
+            try { call('remove', indexPath); } catch (error) { console.warn('图库旧图索引清理失败:', error); }
+            return true;
+        });
+    };
     window.RPLocalStore = Object.freeze({
         available: !!bridge, call, read, write, safeName, hash, imageUrl, assignFolders,
-        initialize, ownerOf, findImage, saveImage,
+        initialize, ownerOf, findImage, saveImage, removeSavedImage,
         readRevision: () => read('个人数据/同步版本.json'),
         saveRevision: revision => ordered('revision', () => write('个人数据/同步版本.json', revision)),
         save: (key, value) => ordered('record:' + key, async () => {

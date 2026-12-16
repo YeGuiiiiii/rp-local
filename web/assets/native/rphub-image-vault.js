@@ -42,7 +42,8 @@
         return url.origin + url.pathname + '?' + pairs.map(pair => pair.join('=')).join('&');
     };
     const identity = (request, owner) => owner?.identity
-        ? owner.identity + '\n' + (new URL(request, location.href).searchParams.get('tag') || '')
+        ? owner.identity + (owner.revision ? '\nreroll:' + owner.revision : '')
+            + '\n' + (new URL(request, location.href).searchParams.get('tag') || '')
         : canonical(request);
     const blobUrl = (key, blob) => {
         if (!urls.has(key)) urls.set(key, URL.createObjectURL(blob));
@@ -70,9 +71,11 @@
             const file = await local().findImage(key, owner);
             if (file) return file;
         }
-        const record = await transaction('readonly', store => store.get(key))
-            || await transaction('readonly', store => store.get(canonical(request)))
-            || await transaction('readonly', store => store.get(legacyKey(request)));
+        let record = await transaction('readonly', store => store.get(key));
+        if (!record && !owner?.revision) {
+            record = await transaction('readonly', store => store.get(canonical(request)))
+                || await transaction('readonly', store => store.get(legacyKey(request)));
+        }
         if (!record?.b) return null;
         const blob = record.compressed ? record.b : await compress(record.b);
         const file = await local()?.saveImage(key, blob, owner);
@@ -86,15 +89,22 @@
         }
         return file || { url: blobUrl(key, blob), bytes: blob.size };
     }
-    function remember(request, source, owner) {
+    function remember(request, source, owner, { verify = false } = {}) {
         const key = identity(request, owner);
         if (pending.has(key)) return pending.get(key);
         const task = (async () => {
             const saved = await lookup(request, owner);
             if (saved) return saved;
-            const response = await fetch(source, { cache: 'force-cache' });
-            if (!response.ok) throw new Error('图片下载失败：HTTP ' + response.status);
-            let original = await response.blob();
+            const controller = verify ? new AbortController() : null;
+            const timer = controller && setTimeout(() => controller.abort(), 30000);
+            let original;
+            try {
+                const response = await fetch(source, { cache: 'force-cache', signal: controller?.signal });
+                if (!response.ok) throw new Error('图片下载失败：HTTP ' + response.status);
+                original = await response.blob();
+            } finally {
+                clearTimeout(timer);
+            }
             if (!original.type.startsWith('image/')) {
                 const bytes = new Uint8Array(await original.slice(0, 16).arrayBuffer());
                 const mime = bytes[0] === 137 && bytes[1] === 80 ? 'image/png'
@@ -105,8 +115,17 @@
                 original = new Blob([original], { type: mime });
             }
             if (!original.size || original.size > 32 * 1024 * 1024) throw new Error('图片大小异常');
+            if (verify) {
+                const url = URL.createObjectURL(original);
+                try {
+                    const image = new Image();
+                    image.src = url;
+                    await image.decode();
+                } finally { URL.revokeObjectURL(url); }
+            }
             const blob = await compress(original);
-            const file = await local()?.saveImage(key, blob, owner);
+            // A failed candidate never becomes the chat image, so it need not block later data exports.
+            const file = await local()?.saveImage(key, blob, owner, { trackFailure: !verify });
             if (!file) await transaction('readwrite', store => store.put({
                 k: key, b: blob, n: blob.size, a: Date.now(), t: Date.now(),
                 compressed: true, owner: owner?.uuid || '', g: new URL(request, location.href).searchParams.get('tag') || '',
@@ -116,8 +135,38 @@
         pending.set(key, task);
         return task;
     }
+    async function findSaved(request, owner) {
+        if (!owner?.identity || !owner.uuid) return null;
+        const key = identity(request, owner);
+        await pending.get(key);
+        if (local()?.available) {
+            const file = await local().findImage(key, owner);
+            return file ? { key, ...file } : null;
+        }
+        const record = await transaction('readonly', store => store.get(key));
+        return record?.b && record.owner === owner.uuid ? { key, savedAt: record.t, bytes: record.b.size } : null;
+    }
+    async function removeSaved(entry, owner, guard) {
+        if (entry.file) return local()?.removeSavedImage(entry.key, owner, entry, guard);
+        let removed = false;
+        await transaction('readwrite', store => {
+            const get = store.get(entry.key);
+            get.onsuccess = () => {
+                const record = get.result;
+                if (record?.owner !== owner.uuid || record.t !== entry.savedAt || record.b?.size !== entry.bytes || !guard()) return;
+                store.delete(entry.key);
+                removed = true;
+            };
+        });
+        if (removed && urls.has(entry.key)) {
+            URL.revokeObjectURL(urls.get(entry.key));
+            urls.delete(entry.key);
+        }
+        return removed;
+    }
     async function restore(card, request, owner) {
-        const saved = await lookup(request, owner);
+        const inFlight = owner?.revision ? pending.get(identity(request, owner)) : null;
+        const saved = await inFlight?.catch(() => null) || await lookup(request, owner);
         if (!saved || !card.isConnected) return false;
         const image = card.querySelector('img');
         if (!image) return false;
@@ -144,7 +193,7 @@
     }, true);
     window.RPHubImageVault = Object.freeze({
         available: () => !!indexedDB,
-        remember, restore, compress,
+        remember, restore, compress, findSaved, removeSaved,
         attach: (card, request, owner) => restore(card, request, owner),
         resolve: async (request, owner) => {
             const item = await lookup(request, owner);

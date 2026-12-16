@@ -214,15 +214,35 @@
                 if (event.key === 'ArrowLeft') move(-1);
                 if (event.key === 'ArrowRight') move(1);
             };
-            onMounted(() => { if (props.active) refreshCounts(); window.addEventListener('keydown', keys); });
+            const refreshAlbum = () => {
+                refreshCounts();
+                if (selected.value && !saving.value) {
+                    exitSelect();
+                    open(selected.value);
+                }
+            };
+            const onImagesChanged = event => {
+                if (!props.active) return;
+                if (selectedId.value === event.detail) refreshAlbum();
+                else refreshCounts();
+            };
+            onMounted(() => {
+                if (props.active) refreshAlbum();
+                window.addEventListener('keydown', keys);
+                window.addEventListener('rp-gallery-images-changed', onImagesChanged);
+            });
             watch(() => props.active, value => {
-                if (value) refreshCounts();
+                if (value) refreshAlbum();
                 else previewIndex.value = -1;
             });
             watch(() => props.characters.map(card => card.uuid + ':' + card.storageFolder).join('|'), () => {
                 if (props.active) refreshCounts();
             });
-            onBeforeUnmount(() => { sequence++; endPress(); releaseUrls(); window.removeEventListener('keydown', keys); });
+            onBeforeUnmount(() => {
+                sequence++; endPress(); releaseUrls();
+                window.removeEventListener('keydown', keys);
+                window.removeEventListener('rp-gallery-images-changed', onImagesChanged);
+            });
             expose({ back, open, selectedId });
             return { search, selected, albums, photos, counts, loading, error, limit, preview, previewIndex, zoomed, saving, open, back, move, save, coverLoaded,
                 selectMode, picked, notice, isPicked, togglePick, selectAll, exitSelect, startPress, movePress, endPress, onPhotoClick, batchSave, batchRemove,
