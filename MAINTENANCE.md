@@ -2,7 +2,10 @@
 
 ## U70 角色卡外链样式兼容
 
-- **U70 认领**（RFLinggg / Codex，分支 `codex/card-style-compat`，基线 `95851b9` / 2.9.247 正式版）。对照 RP-Hub 原版和本地版正则、HTML、CSS 三段。复现角色卡正文的外链样式丢失，让可读外链样式沿用逐条消息的 CSS 隔离；验证同一规则顺序、既有 @layer、正文与交互保留，以及失败和长聊天场景。
+- ~~**U70 认领**（RFLinggg / Codex，分支 `codex/card-style-compat`，基线 `95851b9` / 2.9.247 正式版）。对照 RP-Hub 原版和本地版正则、HTML、CSS 三段。复现角色卡正文的外链样式丢失，让可读外链样式沿用逐条消息的 CSS 隔离；验证同一规则顺序、既有 @layer、正文与交互保留，以及失败和长聊天场景。~~
+- 源码修复 `880df15`。比对 [RP-Hub 原版](https://github.com/STA1N156/RP-Hub/tree/9124647ff45842e55c95048d34433ec54485e6da)，确认正则执行逻辑一致。247 把正文样式送进构造型样式表解析时丢弃了 `@import`。修复后内联及外链共用消息样式隔离；外链去重、限时、限量，失败保留正文、内联样式与已声明的层顺序。样式返回时只更新该消息的样式节点。
+- `node scripts/test-card-css-imports.cjs`、`node scripts/test-card-css-layers.cjs`、`node scripts/test-text-cache-budget.cjs`、`node scripts/test-high-floor-perf.cjs` 通过。原卡在经典、蝶栖、玥玥经典用实际两份样式快照离线回放：各导入 24 条正则、只请求两份样式，正文纸底及对白恢复，挂载样式前后开场 iframe 和消息外节点保持。网页构建、资源检查和 `git diff --check` 通过。
+- `node scripts/test-history-message-editor.cjs` 通过。源码留在认领分支，尚未合并主线、构建或发布 APK。
 - **U70 待真机验证。** 使用包含修复的版本，在报告者原聊天中查看正文、面板、下拉查看旧楼和切回会话。
 
 ## 2.9.247 正式发布与软件内更新
