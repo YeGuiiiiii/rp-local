@@ -1,0 +1,11 @@
+RP-local 2.9.248 Android 正式版
+
+包名 com.rphub.local2
+安装序号 584
+文件名 RP-local-2.9.248.apk
+字节数 10328168
+SHA-256 38de8ed4a177957a31afb8ef65e2cb66103bef8ea239190f9d432265bfab5510
+签名证书 SHA-256 5c60d5df0a803e825a7dab9477942c23415d7daea14854d94e4de8bc8c24b57b
+构建源码 31754b435cfa842e7afc4ba2f2416ad4b5d3f00a
+
+原签名 v1/v2/v3、zipalign、ZIP CRC、两份 DEX 校验与 206 项网页资源逐字节核对通过。Android 13 通知权限已在包内清单核对。签名 APK 解出的网页通过后台回复、内联 CSS 层和外链 CSS 导入回归。用原卡样式快照在经典、蝶栖与玥玥经典布局验证正文恢复。实体机覆盖安装单独记录。
