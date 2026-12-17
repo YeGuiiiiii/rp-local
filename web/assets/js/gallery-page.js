@@ -20,6 +20,14 @@
             let sequence = 0;
             const urls = new Set();
             const releaseUrls = () => { urls.forEach(url => URL.revokeObjectURL(url)); urls.clear(); };
+            // 读取结果可能在用户已经切换相簿后才回来。那些结果没有机会进入
+            // photos，但它们创建的 Object URL 仍会占着内存，所以单独回收过期批次。
+            const releaseResultUrls = result => {
+                (result || []).forEach(photo => {
+                    if (!photo?.url || !urls.delete(photo.url)) return;
+                    try { URL.revokeObjectURL(photo.url); } catch (_) { /* 忽略回收失败 */ }
+                });
+            };
             const local = window.RPLocalStore;
             const selected = computed(() => props.characters.find(card => card.uuid === selectedId.value));
             const albums = computed(() => props.characters.filter(card =>
@@ -77,7 +85,7 @@
                 limit.value = 48;
                 try {
                     const result = local.available ? nativeList(card) : await readBrowserPhotos(card);
-                    if (token !== sequence) return;
+                    if (token !== sequence) { releaseResultUrls(result); return; }
                     photos.value = result;
                     counts.value[card.uuid] = result.length;
                 } catch (failure) { error.value = failure.message || '图片读取失败'; }
@@ -109,6 +117,9 @@
             const notice = ref('');
             let pressTimer = null, pressStart = null, longPressed = null;
             const isPicked = name => picked.value.indexOf(name) >= 0;
+            const enterSelectMode = () => {
+                if (photos.value.length) selectMode.value = true;
+            };
             const enterSelect = photo => {
                 selectMode.value = true;
                 if (!isPicked(photo.name)) picked.value = [...picked.value, photo.name];
@@ -203,7 +214,10 @@
                     counts.value[card.uuid] = photos.value.length;
                     const failed = list.length - removed.size;
                     notice.value = '已删除 ' + removed.size + ' 张' + (failed ? '，失败 ' + failed + ' 张' : '');
-                    exitSelect();
+                    // 删除失败的项目继续保持选中，用户可以在修复权限或桥接后直接重试。
+                    // 成功项已经从列表移除，picked 只留下失败项。
+                    picked.value = list.filter(name => !removed.has(name));
+                    if (!failed) exitSelect();
                 } finally {
                     saving.value = false;
                 }
@@ -245,7 +259,7 @@
             });
             expose({ back, open, selectedId });
             return { search, selected, albums, photos, counts, loading, error, limit, preview, previewIndex, zoomed, saving, open, back, move, save, coverLoaded,
-                selectMode, picked, notice, isPicked, togglePick, selectAll, exitSelect, startPress, movePress, endPress, onPhotoClick, batchSave, batchRemove,
+                selectMode, picked, notice, isPicked, enterSelectMode, togglePick, selectAll, exitSelect, startPress, movePress, endPress, onPhotoClick, batchSave, batchRemove,
                 gallerySurface, previewSurface, glassPointer: glass.pointer, glassReset: glass.reset };
         },
         template: `
@@ -253,6 +267,7 @@
             <mascot-header v-if="!selected" title="画廊" :active="active" :count="characters.length+' 本相簿'" pose="album"></mascot-header>
             <header v-else class="shell-page-header yy-album-heading">
               <div class="shell-album-title"><button type="button" class="shell-icon-button" aria-label="返回画廊" @click="back"><icon name="ArrowLeft"/></button><div><h1>{{selected.name}}</h1></div></div>
+              <button v-if="!selectMode && photos.length" type="button" class="shell-gallery-action" @click="enterSelectMode"><icon name="CheckCheck"/>选择</button>
               <span class="shell-count">{{selectMode?'已选 '+picked.length+' 张':photos.length+' 张'}}</span>
             </header>
             <label v-if="!selected" class="shell-search"><icon name="Search"/><input v-model="search" type="search" aria-label="搜索角色相簿" placeholder="搜索角色相簿"></label>
@@ -283,7 +298,7 @@
               </div>
               <div v-if="selectMode" class="shell-gallery-actions">
                 <span class="shell-gallery-count">已选 {{picked.length}} 张</span>
-                <button type="button" class="shell-gallery-action" @click="selectAll"><icon name="CheckCheck"/>全选</button>
+                <button type="button" class="shell-gallery-action" aria-label="全选" title="全选当前已加载" @click="selectAll"><icon name="CheckCheck"/>全选当前已加载</button>
                 <button type="button" class="shell-gallery-action" :disabled="!picked.length||saving" @click="batchSave"><icon name="Download"/>{{saving?'保存中':'下载'}}</button>
                 <button type="button" class="shell-gallery-action is-danger" :disabled="!picked.length||saving" @click="batchRemove"><icon name="Trash2"/>删除</button>
                 <button type="button" class="shell-gallery-action" @click="exitSelect">取消</button>
