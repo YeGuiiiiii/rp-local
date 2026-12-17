@@ -2,7 +2,11 @@
 
 ## 2.9.248 正式发布与软件内更新
 
-- **R248 发布认领**（RFLinggg / Codex，分支 `codex/release-2.9.248`，基线 `95851b9`）。集成 U69 安卓后台回复提醒与 U70 角色卡正文样式修复。构建 2.9.248（584），核对原签名、包内回放、Git 主线与标签、GitHub 正式附件、更新服务器及软件内更新。公开附件仅含正式 APK 和校验文件。
+- ~~**R248 发布认领**（RFLinggg / Codex，分支 `codex/release-2.9.248`，基线 `95851b9`）。集成 U69 安卓后台回复提醒与 U70 角色卡正文样式修复。构建 2.9.248（584），核对原签名、包内回放、Git 主线与标签、GitHub 正式附件、更新服务器及软件内更新。公开附件仅含正式 APK 和校验文件。~~
+- 认领 `45eb63c`，主线合入 U69 `e22341a` 和 U70 `880df15`，构建源码 `31754b4`。开启「后台回复提醒」后，切到后台的聊天在回复生成并保存成功时发出通知。正文样式可以加载服务器允许读取的外链 CSS，规则按楼层隔离。
+- `node scripts/compile-ui.cjs`（62 个组件）、`node scripts/check-resources.mjs`（206 项）、`git diff --check`、`node scripts/test-api-scheduling.cjs` 均通过。原证书 v1/v2/v3、包名、版本、对齐、CRC、两份 DEX 和包内网页逐字节核对通过。对签名包解出的网页执行 `node scripts/test-reply-notifications.cjs`、`node scripts/test-card-css-imports.cjs` 和 `node scripts/test-card-css-layers.cjs`，并用原卡样式快照回放三套皮肤，均通过。
+- `python -B -m unittest discover` 的 `-s scripts -p test_release_preflight.py`（6 项）与 `-s scripts/update-server -p test_sync.py`（7 项）均通过。`python -X utf8 -B scripts/check-release.py 2.9.248 --latest v2.9.247` 通过。`main` 包含标签 `v2.9.248` 对应的 `84645c7`。[GitHub 正式发布](https://github.com/YeGuiiiiii/rp-local/releases/tag/v2.9.248) 仅含正式 APK 和 SHA256SUMS，两个附件均完整回读。
+- 软件内更新在北京时间 20:23:10 切换至 2.9.248 / 584。服务器拉取较慢，使用 `rpctl publish` 校验已从 GitHub 回读的同一份正式包并切换，随后 `rpctl sync` 成功且定时器正常。公网清单、完整下载与 GitHub 和本地一致，10,328,168 字节，SHA-256 `38de8ed4a177957a31afb8ef65e2cb66103bef8ea239190f9d432265bfab5510`。用实际 APK 中的更新控制器访问公网清单，582 和 583 能发现 584，模拟下载桥参数正确，584 和 585 显示已是最新。
 - **R248 待真机验证。** 由玲覆盖安装后检查旧存档、锁屏通知及原聊天的正文与面板。
 
 ## U69 安卓后台回复提醒
