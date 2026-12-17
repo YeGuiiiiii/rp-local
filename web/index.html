@@ -2699,6 +2699,7 @@
                     <div class="settings-card" v-if="settingsSection==='reading'">
                         <div class="settings-card__body space-y-6">
                             <section class="ct-settings" ><strong>聊天界面</strong>
+                                <reply-notification-setting></reply-notification-setting>
 <label class="settings-toggle-row group"><span>聊天悬浮球<small>拖动贴边 · 自动阅读、定位楼层与搜索</small></span><span class="relative inline-flex flex-none"><input type="checkbox" class="settings-toggle-input sr-only" v-model="settings.chatBallEnabled"><span class="settings-toggle"></span></span></label>
 <div v-if="settings.chatBallEnabled" class="cb-shape-block">
   <div class="cb-shape-head"><span>悬浮球外形</span><span>{{chatBall.shapeLabel}}</span></div>

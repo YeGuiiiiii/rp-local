@@ -5477,6 +5477,7 @@
 
     invoke-static {p0, v0}, Lcom/rphub/app/CardNight;->install(Landroid/app/Activity;Landroid/webkit/WebView;)V
     invoke-static {p0, v0}, Lcom/rphub/app/AppUpdates;->install(Landroid/app/Activity;Landroid/webkit/WebView;)V
+    invoke-static {p0, v0}, Lcom/rphub/app/ReplyNotifications;->install(Landroid/app/Activity;Landroid/webkit/WebView;)V
 
     .line 345
     iget-object v0, p0, Lcom/rphub/app/MainActivity;->webView:Landroid/webkit/WebView;
@@ -5619,6 +5620,7 @@
 
     .line 1410
     invoke-super {p0}, Landroid/app/Activity;->onDestroy()V
+    invoke-static {p0}, Lcom/rphub/app/ReplyNotifications;->destroy(Landroid/app/Activity;)V
 
     .line 1411
     invoke-direct {p0}, Lcom/rphub/app/MainActivity;->stopKeepAliveService()V
@@ -5737,6 +5739,7 @@
 
     .line 1541
     invoke-super {p0}, Landroid/app/Activity;->onResume()V
+    invoke-static {p0}, Lcom/rphub/app/ReplyNotifications;->resume(Landroid/app/Activity;)V
 
     .line 1543
     sget v0, Landroid/os/Build$VERSION;->SDK_INT:I
@@ -5753,6 +5756,40 @@
     invoke-virtual {v0, v1}, Landroid/os/Handler;->post(Ljava/lang/Runnable;)Z
 
     :cond_0
+    return-void
+.end method
+
+.method public onRequestPermissionsResult(I[Ljava/lang/String;[I)V
+    .locals 0
+
+    invoke-super {p0, p1, p2, p3}, Landroid/app/Activity;->onRequestPermissionsResult(I[Ljava/lang/String;[I)V
+
+    invoke-static {p0, p1, p3}, Lcom/rphub/app/ReplyNotifications;->permissionResult(Landroid/app/Activity;I[I)V
+
+    return-void
+.end method
+
+.method protected onStart()V
+    .locals 1
+
+    invoke-super {p0}, Landroid/app/Activity;->onStart()V
+
+    const/4 v0, 0x1
+
+    invoke-static {p0, v0}, Lcom/rphub/app/ReplyNotifications;->setVisible(Landroid/app/Activity;Z)V
+
+    return-void
+.end method
+
+.method protected onStop()V
+    .locals 1
+
+    invoke-super {p0}, Landroid/app/Activity;->onStop()V
+
+    const/4 v0, 0x0
+
+    invoke-static {p0, v0}, Lcom/rphub/app/ReplyNotifications;->setVisible(Landroid/app/Activity;Z)V
+
     return-void
 .end method
 
