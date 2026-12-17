@@ -1778,6 +1778,7 @@ return function render(_ctx, _cache) {
     const _component_secret_input = _resolveComponent("secret-input")
     const _component_image_provider_settings = _resolveComponent("image-provider-settings")
     const _component_custom_select = _resolveComponent("custom-select")
+    const _component_reply_notification_setting = _resolveComponent("reply-notification-setting")
     const _component_modal_shell = _resolveComponent("modal-shell")
     const _component_ui_templates_view = _resolveComponent("ui-templates-view")
     const _component_resource_batch_actions = _resolveComponent("resource-batch-actions")
@@ -5926,6 +5927,7 @@ return function render(_ctx, _cache) {
                       _createElementVNode("div", _hoisted_518, [
                         _createElementVNode("section", _hoisted_519, [
                           _cache[196] || (_cache[196] = _createElementVNode("strong", null, "聊天界面", -1 /* CACHED */)),
+                          _createVNode(_component_reply_notification_setting),
                           _createElementVNode("label", _hoisted_520, [
                             _cache[177] || (_cache[177] = _createElementVNode("span", null, [
                               _createTextVNode("聊天悬浮球"),
@@ -11906,6 +11908,7 @@ return function render(_ctx, _cache) {
     const _component_image_provider_settings = _resolveComponent("image-provider-settings")
     const _component_custom_select = _resolveComponent("custom-select")
     const _component_update_panel = _resolveComponent("update-panel")
+    const _component_reply_notification_setting = _resolveComponent("reply-notification-setting")
     const _component_modal_shell = _resolveComponent("modal-shell")
     const _component_ui_templates_view = _resolveComponent("ui-templates-view")
     const _component_resource_batch_actions = _resolveComponent("resource-batch-actions")
@@ -16134,6 +16137,7 @@ return function render(_ctx, _cache) {
                         (showSection('appearance'))
                           ? (_openBlock(), _createElementBlock("section", _hoisted_546, [
                               _cache[206] || (_cache[206] = _createElementVNode("strong", null, "聊天界面", -1 /* CACHED */)),
+                              _createVNode(_component_reply_notification_setting),
                               _createElementVNode("label", _hoisted_547, [
                                 _cache[187] || (_cache[187] = _createElementVNode("span", null, [
                                   _createTextVNode("聊天悬浮球"),
@@ -19982,6 +19986,7 @@ return function render(_ctx, _cache) {
                       _createElementVNode("div", _hoisted_1052, [
                         _createElementVNode("section", _hoisted_1053, [
                           _cache[416] || (_cache[416] = _createElementVNode("strong", null, "聊天界面", -1 /* CACHED */)),
+                          _createVNode(_component_reply_notification_setting),
                           _createElementVNode("label", _hoisted_1054, [
                             _cache[397] || (_cache[397] = _createElementVNode("span", null, [
                               _createTextVNode("聊天悬浮球"),
@@ -28148,6 +28153,74 @@ return function render(_ctx, _cache) {
         ])
       ])
     ]))
+  }
+}
+})();
+window.RPCompiledRenders.ReplyNotificationSetting = (function () {
+const _Vue = Vue
+const { createElementVNode: _createElementVNode, createCommentVNode: _createCommentVNode, createTextVNode: _createTextVNode } = _Vue
+
+const _hoisted_1 = {
+  key: 0,
+  class: "reply-notification-setting"
+}
+const _hoisted_2 = { class: "settings-toggle-row group" }
+const _hoisted_3 = ["id"]
+const _hoisted_4 = { class: "relative inline-flex flex-none" }
+const _hoisted_5 = ["aria-describedby", "checked", "onChange"]
+const _hoisted_6 = {
+  key: 0,
+  class: "flex flex-wrap items-center justify-between gap-2 px-4 pb-2"
+}
+const _hoisted_7 = { role: "status" }
+const _hoisted_8 = ["onClick"]
+const _hoisted_9 = ["onClick"]
+
+return function render(_ctx, _cache) {
+  with (_ctx) {
+    const { createElementVNode: _createElementVNode, createTextVNode: _createTextVNode, toDisplayString: _toDisplayString, openBlock: _openBlock, createElementBlock: _createElementBlock, createCommentVNode: _createCommentVNode } = _Vue
+
+    return status
+      ? (_openBlock(), _createElementBlock("div", _hoisted_1, [
+          _createElementVNode("label", _hoisted_2, [
+            _createElementVNode("span", null, [
+              _cache[0] || (_cache[0] = _createTextVNode("后台回复提醒", -1 /* CACHED */)),
+              _createElementVNode("small", { id: helpId }, "切出应用后，回复生成并保存完成时提醒。不显示聊天内容。", 8 /* PROPS */, _hoisted_3)
+            ]),
+            _createElementVNode("span", _hoisted_4, [
+              _createElementVNode("input", {
+                class: "settings-toggle-input sr-only",
+                type: "checkbox",
+                role: "switch",
+                "aria-label": "后台回复提醒",
+                "aria-describedby": helpId,
+                checked: status.enabled,
+                onChange: toggle
+              }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_5),
+              _cache[1] || (_cache[1] = _createElementVNode("span", {
+                class: "settings-toggle",
+                "aria-hidden": "true"
+              }, null, -1 /* CACHED */))
+            ])
+          ]),
+          (status.enabled && status.access !== 'ready')
+            ? (_openBlock(), _createElementBlock("div", _hoisted_6, [
+                _createElementVNode("small", _hoisted_7, _toDisplayString(status.access === 'permission' ? '需要允许系统通知。' : '系统已关闭此通知。'), 1 /* TEXT */),
+                (status.access === 'permission')
+                  ? (_openBlock(), _createElementBlock("button", {
+                      key: 0,
+                      type: "button",
+                      onClick: $event => (setEnabled(true))
+                    }, "允许通知", 8 /* PROPS */, _hoisted_8))
+                  : (_openBlock(), _createElementBlock("button", {
+                      key: 1,
+                      type: "button",
+                      onClick: openSettings
+                    }, "打开系统通知设置", 8 /* PROPS */, _hoisted_9))
+              ]))
+            : _createCommentVNode("v-if", true)
+        ]))
+      : _createCommentVNode("v-if", true)
   }
 }
 })();

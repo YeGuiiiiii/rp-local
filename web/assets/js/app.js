@@ -13717,6 +13717,18 @@ const app = createApp({
         // Confirmation Dialog
         const yieldToUi = () => new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
 
+        // Replies must not wait for a frame after the app goes into the background.
+        const yieldForChatPaint = () => document.hidden ? Promise.resolve() : new Promise(resolve => {
+            const fallback = setTimeout(() => {
+                cancelAnimationFrame(frame);
+                resolve();
+            }, 100);
+            const frame = requestAnimationFrame(() => {
+                clearTimeout(fallback);
+                setTimeout(resolve, 0);
+            });
+        });
+
         const confirmAction = (message, callback) => {
             confirmMessage.value = message;
             confirmCallback.value = callback;
@@ -15867,7 +15879,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             };
             startTimer(); // Start timer immediately upon request initiation
             // 组装上下文是一段较长的同步计算，先让刚发出的气泡和等待动画画到屏幕上。
-            await yieldToUi();
+            await yieldForChatPaint();
 
 
             // --- Advanced World Info Processing ---
@@ -16457,7 +16469,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                     continuationToolCall.status = 'done';
                 }
                 collapseActiveNativeReasoning();
-                await saveChatHistoryNow();
+                const chatSaved = await saveChatHistoryNow();
                 isThinking.value = false;
                 isGenerating.value = false;
                 isReceiving.value = false;
@@ -16473,6 +16485,13 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 }
 
                 wasCancelled ||= requestSignal.aborted;
+                const replyNotifications = window.RPReplyNotifications;
+                if (replyNotifications && chatSaved === true && !wasCancelled && !generationFailed && !toolResponse
+                    && assistantMessage && (!continuingAssistantMessage || continuationContentStarted)) {
+                    try {
+                        if (messageCot(assistantMessage).main.trim()) replyNotifications.notifyReplyComplete();
+                    } catch { /* A notification must not affect a saved reply. */ }
+                }
                 const activeToolContinued = !wasCancelled && !generationFailed && toolResponse
                     ? await handleActiveToolCallFromAssistant(assistantMessage, toolResponse, requestToolUis, requestTools, activeToolDepth)
                     : false;
@@ -17435,7 +17454,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                     const score = cosineSimilarity(queryVector, getSummaryEmbedding(live));
                     if (score >= SUMMARY_RECALL_MIN_SIMILARITY) selected.push({ ...live, score });
                     if (index > 0 && index % 256 === 0) {
-                        await yieldToUi();
+                        await yieldForChatPaint();
                         if (!isCurrent()) return [];
                     }
                 }
@@ -21801,6 +21820,7 @@ app.component('ShellChatMenu', window.RPAppShell.ChatMenu);
 app.component('ImageDownloadSheet', window.RPAppShell.ImageDownloadSheet);
 app.component('CardNightSelect', window.RPAppShell.CardNightSelect);
 app.component('ImageProviderSettings', window.RPAppShell.ImageProviderSettings);
+app.component('ReplyNotificationSetting', window.RPAppShell.ReplyNotificationSetting);
 app.component('BackupPage', window.RPAppShell.BackupPage);
 app.component('ResourceBatchActions', window.RPAppShell.ResourceBatchActions);
 app.component('ShellAdvanced', window.RPAppShell.Advanced);

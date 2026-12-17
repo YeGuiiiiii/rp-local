@@ -1,6 +1,65 @@
 (function () {
     'use strict';
     const { ref, computed, onMounted, onBeforeUnmount, watch, h, nextTick } = Vue;
+    const ReplyNotificationSetting = {
+        setup() {
+            const status = ref(null);
+            const helpId = Vue.useId();
+            const stateEvent = 'rplocal-reply-notifications-change';
+            const refresh = () => {
+                try {
+                    const bridge = window.RPReplyNotifications;
+                    if (!bridge?.getReplyNotificationState || !bridge.setReplyNotificationsEnabled ||
+                        !bridge.openReplyNotificationSettings) {
+                        status.value = null;
+                        return;
+                    }
+                    const value = JSON.parse(bridge.getReplyNotificationState());
+                    status.value = typeof value?.enabled === 'boolean' && ['ready', 'permission', 'blocked'].includes(value.access)
+                        ? value : null;
+                } catch { status.value = null; }
+            };
+            const setEnabled = enabled => {
+                try { window.RPReplyNotifications?.setReplyNotificationsEnabled(enabled); }
+                finally { refresh(); }
+            };
+            const toggle = event => {
+                try { setEnabled(event.target.checked); }
+                finally { event.target.checked = status.value?.enabled === true; }
+            };
+            const openSettings = () => {
+                try { window.RPReplyNotifications?.openReplyNotificationSettings(); }
+                finally { refresh(); }
+            };
+            onMounted(() => {
+                window.addEventListener(stateEvent, refresh);
+                window.addEventListener('focus', refresh);
+                document.addEventListener('visibilitychange', refresh);
+                refresh();
+            });
+            onBeforeUnmount(() => {
+                window.removeEventListener(stateEvent, refresh);
+                window.removeEventListener('focus', refresh);
+                document.removeEventListener('visibilitychange', refresh);
+            });
+            return { status, helpId, toggle, setEnabled, openSettings };
+        },
+        template: `<div v-if="status" class="reply-notification-setting">
+          <label class="settings-toggle-row group">
+            <span>后台回复提醒<small :id="helpId">切出应用后，回复生成并保存完成时提醒。不显示聊天内容。</small></span>
+            <span class="relative inline-flex flex-none">
+              <input class="settings-toggle-input sr-only" type="checkbox" role="switch" aria-label="后台回复提醒"
+                :aria-describedby="helpId" :checked="status.enabled" @change="toggle">
+              <span class="settings-toggle" aria-hidden="true"></span>
+            </span>
+          </label>
+          <div v-if="status.enabled && status.access !== 'ready'" class="flex flex-wrap items-center justify-between gap-2 px-4 pb-2">
+            <small role="status">{{status.access === 'permission' ? '需要允许系统通知。' : '系统已关闭此通知。'}}</small>
+            <button v-if="status.access === 'permission'" type="button" @click="setEnabled(true)">允许通知</button>
+            <button v-else type="button" @click="openSettings">打开系统通知设置</button>
+          </div>
+        </div>`
+    };
     const ImageProviderSettings = {
         props: { api: Object },
         emits: ['remove'],
@@ -1066,5 +1125,5 @@
             </transition>
           </teleport>`
     };
-    window.RPAppShell = Object.freeze({ Icon, ReturnChat, ResourceBatchActions, ThemeMascot, PersonaAvatar, PokeMascot, MascotHeader, Dock, ChatMenu, CardNightSelect, ImageProviderSettings, BackupPage, CompetitionList, CompetitionDetail, Advanced, Settings, Utilities, UpdatePanel, UpdateNotice, ImageDownloadSheet, ReleaseAnnouncement });
+    window.RPAppShell = Object.freeze({ Icon, ReturnChat, ResourceBatchActions, ThemeMascot, PersonaAvatar, PokeMascot, MascotHeader, Dock, ChatMenu, CardNightSelect, ImageProviderSettings, ReplyNotificationSetting, BackupPage, CompetitionList, CompetitionDetail, Advanced, Settings, Utilities, UpdatePanel, UpdateNotice, ImageDownloadSheet, ReleaseAnnouncement });
 })();
