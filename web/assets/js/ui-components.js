@@ -280,7 +280,7 @@
         { view: 'worldinfo', label: '世界书', icon: 'M12 6.25v13m0-13C10.83 5.48 9.25 5 7.5 5S4.17 5.48 3 6.25v13C4.17 18.48 5.75 18 7.5 18s3.33.48 4.5 1.25m0-13C13.17 5.48 14.75 5 16.5 5S19.83 5.48 21 6.25v13C19.83 18.48 18.25 18 16.5 18s-3.33.48-4.5 1.25' },
         { view: 'regex', label: '正则', icon: 'M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4' },
         { view: 'tools', label: '工具', icon: 'M14.7 6.3a1 1 0 000 1.4l1.6 1.6a1 1 0 001.4 0l3.77-3.77a6 6 0 01-7.94 7.94l-6.91 6.91a2.12 2.12 0 01-3-3l6.91-6.91a6 6 0 017.94-7.94L14.7 6.3z' },
-        { view: 'native-gallery', id: 'rphub-gallery-nav', label: '图片管理', icon: 'M4 5a2 2 0 012-2h12a2 2 0 012 2v14a2 2 0 01-2 2H6a2 2 0 01-2-2V5zm3 3h4v4H7V8zm0 6h10m-10 3h7' },
+                { view: 'image-management', id: 'rphub-gallery-nav', label: '图片管理', icon: 'M4 5a2 2 0 012-2h12a2 2 0 012 2v14a2 2 0 01-2 2H6a2 2 0 01-2-2V5zm3 3h4v4H7V8zm0 6h10m-10 3h7' },
         { view: 'patchlist', label: '补丁清单', icon: 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4' },
         { view: 'backup', label: '数据与备份', icon: 'M4 7c0-1.66 3.58-3 8-3s8 1.34 8 3-3.58 3-8 3-8-1.34-8-3zm0 0v10c0 1.66 3.58 3 8 3s8-1.34 8-3V7m-16 5c0 1.66 3.58 3 8 3s8-1.34 8-3' },
         { view: 'lighthouse', label: '灯塔', icon: 'M12 2v3M9 8h6l1.5 13h-9L9 8zM10 8V6.5a2 2 0 014 0V8' }
@@ -342,14 +342,6 @@
             sections.forEach(section => { section.offset = order; order += section.items.length + 1; });
             const footerOrder = order;
             const selectView = view => {
-                // 图片库入口改由 Vue 正常渲染，避免 MutationObserver 在抽屉打开后
-                // 克隆插入节点，导致 Android WebView 在约半秒后重排/重绘掉帧。
-                if (view === 'native-gallery' && window.RPHubImageGallery?.open) {
-                    emit('close');
-                    try { window.RPHubImageGallery.open(); }
-                    catch (error) { console.warn('打开图片库失败', error); }
-                    return;
-                }
                 // 2.8.49：灯塔改走原生独立窗口（顶层文档 = 第一方 cookie）。
                 // 内嵌 iframe 属第三方上下文，站点 cookie 是 SameSite=Strict，
                 // Chromium 在跨站 iframe 里把 site-for-cookies 置空 ⇒ Strict cookie

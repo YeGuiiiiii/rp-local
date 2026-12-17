@@ -300,7 +300,8 @@
             const trigger = ref(null), highlighted = ref(''), origin = ref({ x: 0, y: 0 });
             const destinations = [
                 { view: 'lighthouse', name: '灯塔', icon: 'Lighthouse', dx: -22, dy: -116 },
-                { view: 'square', name: '万相广场', icon: 'Globe2', dx: -108, dy: -54 }
+                { view: 'square', name: '万相广场', icon: 'Globe2', dx: -108, dy: -54 },
+                { view: 'image-workbench', name: '生图台', icon: 'Image', dx: -112, dy: -143 }
             ];
             const choices = computed(() => destinations.map(item => ({
                 ...item,
@@ -365,12 +366,12 @@
                 window.removeEventListener('blur', close);
                 document.removeEventListener('visibilitychange', hidden);
             });
-            return { trigger, highlighted, origin, choices, press, move, release, cancel, click, close,
+            const dockActive = computed(() => props.active === 'image-management' ? 'advanced' : props.active);
+            return { trigger, highlighted, origin, choices, press, move, release, cancel, click, close, dockActive,
                 nightNavigation: computed(() => theme.variant.value.navigationNightArt),
                 navigation: view => theme.variant.value.navigation + view + '.webp',
                 trapFocus: useDialogFocus(() => props.online, '#shell-online-wheel'), tabs: [
                 { view: 'characters', name: '角色卡', icon: 'Users' },
-                { view: 'album', name: '画廊', icon: 'Images' },
                 { view: 'advanced', name: '高级', icon: 'SlidersHorizontal' },
                 { view: 'settings', name: '设置', icon: 'UserRound' }
             ] };
@@ -383,10 +384,10 @@
             </button>
             <transition name="shell-dock-fold">
             <div v-if="!folded" class="shell-dock-row">
-              <nav class="shell-dock" aria-label="主导航" :style="{'--dock-index':Math.max(0,tabs.findIndex(tab=>tab.view===active))}">
+              <nav class="shell-dock" aria-label="主导航" :style="{'--dock-index':Math.max(0,tabs.findIndex(tab=>tab.view===dockActive)), '--dock-count':tabs.length}">
                 <span class="shell-dock-indicator" aria-hidden="true"></span>
                 <button v-for="tab in tabs" :key="tab.view" type="button"
-                  :class="{'is-active':active===tab.view}" :aria-current="active===tab.view?'page':null"
+                  :class="{'is-active':dockActive===tab.view}" :aria-current="active===tab.view?'page':dockActive===tab.view?'location':null"
                   :aria-label="tab.name" :title="tab.name" @click="$emit('navigate',tab.view)">
                   <img v-if="nightNavigation" :src="navigation(tab.view)" alt="" class="shell-dock-night-art" data-rphub-no-save>
                   <img v-else :src="navigation(tab.view)" alt="" class="shell-dock-art" data-rphub-no-save>
@@ -568,7 +569,6 @@
         setup(props) {
             const card = computed(() => props.characters?.[props.selected]);
             const plugins = computed(() => [
-                { name: '图片本地保存', icon: 'Images', view: 'album', installed: !!window.RPHubImageVault },
                 { name: '向量缓存', icon: 'Database', view: 'cache', installed: !!window.RPHubEmbeddingCache },
                 { name: '用量统计', icon: 'ChartNoAxesCombined', view: 'usage', installed: true }
             ]);
@@ -590,6 +590,9 @@
             </div>
             <div class="shell-section-heading"><h2>预设与工具</h2><span>软件通用</span></div>
             <div class="shell-action-grid">
+              <button type="button" @click="$emit('navigate','image-management')">
+                <span class="shell-action-icon"><icon name="Images"/></span><strong>图片管理</strong>
+              </button>
               <button type="button" @click="$emit('navigate','presets')"><span class="shell-action-icon"><icon name="NotebookPen"/></span><strong>预设管理</strong></button>
               <button type="button" @click="$emit('navigate','tools')"><span class="shell-action-icon"><icon name="Wrench"/></span><strong>工具管理</strong></button>
             </div>
@@ -603,6 +606,75 @@
                 <span class="shell-row-icon"><icon :name="plugin.icon"/></span><span>{{plugin.name}}</span><small>{{plugin.installed?'已接入':'不可用'}}</small><icon name="ChevronRight"/>
               </button>
             </div>
+          </main>`
+    };
+    const ImageManagement = {
+        components: { Icon },
+        props: { characters: { type: Array, default: () => [] } },
+        emits: ['back'],
+        setup(props, { expose }) {
+            const activeTab = ref('album');
+            const galleryPage = ref(null);
+            const historyHost = ref(null);
+            const historyError = ref('');
+            const tabs = [
+                { id: 'album', label: '角色相册', icon: 'Images' },
+                { id: 'history', label: '聊天图片历史', icon: 'Image' }
+            ];
+            const mountHistory = () => {
+                if (activeTab.value !== 'history' || !historyHost.value?.isConnected) return;
+                try {
+                    historyError.value = window.RPHubImageGallery?.mount?.(historyHost.value) ? '' : '聊天图片历史暂不可用';
+                } catch (_) {
+                    historyError.value = '聊天图片历史打开失败';
+                }
+            };
+            const closeHistory = () => {
+                if (historyHost.value) window.RPHubImageGallery?.close?.(historyHost.value);
+            };
+            const selectTab = tab => {
+                if (activeTab.value === tab) return;
+                activeTab.value = tab;
+                if (tab === 'history') nextTick(mountHistory);
+                else closeHistory();
+            };
+            const onTabKey = event => {
+                const keys = ['ArrowLeft', 'ArrowRight', 'Home', 'End'];
+                if (!keys.includes(event.key)) return;
+                event.preventDefault();
+                const next = event.key === 'Home' ? 'album' : event.key === 'End' ? 'history'
+                    : activeTab.value === 'album' ? 'history' : 'album';
+                selectTab(next);
+                event.currentTarget.querySelector('#image-tab-' + next)?.focus();
+            };
+            const back = () => activeTab.value === 'album'
+                ? galleryPage.value?.back?.() === true
+                : !!historyHost.value && window.RPHubImageGallery?.back?.(historyHost.value) === true;
+            onBeforeUnmount(closeHistory);
+            expose({ back });
+            return { tabs, activeTab, galleryPage, historyHost, historyError, selectTab, onTabKey, mountHistory };
+        },
+        template: `
+          <main class="shell-page shell-image-management">
+            <header class="shell-page-header shell-image-management-header">
+              <button type="button" class="shell-icon-button" aria-label="返回" @click="$emit('back')"><icon name="ArrowLeft"/></button>
+              <h1>图片管理</h1>
+            </header>
+            <div class="shell-image-management-tabs" role="tablist" aria-label="图片管理分类" @keydown="onTabKey">
+              <button v-for="tab in tabs" :key="tab.id" type="button" role="tab" :id="'image-tab-' + tab.id"
+                :aria-controls="'image-panel-' + tab.id" :aria-selected="activeTab===tab.id" :tabindex="activeTab===tab.id ? 0 : -1"
+                :class="{'is-active':activeTab===tab.id}" @click="selectTab(tab.id)">
+                <icon :name="tab.icon"/><span>{{tab.label}}</span>
+              </button>
+            </div>
+            <section v-show="activeTab==='album'" id="image-panel-album" class="shell-image-management-panel" role="tabpanel" aria-labelledby="image-tab-album">
+              <gallery-page ref="galleryPage" :characters="characters" :active="activeTab==='album'" embedded></gallery-page>
+            </section>
+            <section v-show="activeTab==='history'" id="image-panel-history" class="shell-image-management-panel shell-image-history-panel" role="tabpanel" aria-labelledby="image-tab-history">
+              <p v-if="historyError" class="shell-error" role="alert">{{historyError}}</p>
+              <button v-if="historyError" type="button" class="shell-button" @click="mountHistory">重新打开</button>
+              <div ref="historyHost" class="shell-image-history-host"></div>
+            </section>
           </main>`
     };
     const PersonaAvatar = {
@@ -1125,5 +1197,5 @@
             </transition>
           </teleport>`
     };
-    window.RPAppShell = Object.freeze({ Icon, ReturnChat, ResourceBatchActions, ThemeMascot, PersonaAvatar, PokeMascot, MascotHeader, Dock, ChatMenu, CardNightSelect, ImageProviderSettings, ReplyNotificationSetting, BackupPage, CompetitionList, CompetitionDetail, Advanced, Settings, Utilities, UpdatePanel, UpdateNotice, ImageDownloadSheet, ReleaseAnnouncement });
+    window.RPAppShell = Object.freeze({ Icon, ReturnChat, ResourceBatchActions, ThemeMascot, PersonaAvatar, PokeMascot, MascotHeader, Dock, ChatMenu, CardNightSelect, ImageProviderSettings, ReplyNotificationSetting, BackupPage, CompetitionList, CompetitionDetail, Advanced, ImageManagement, Settings, Utilities, UpdatePanel, UpdateNotice, ImageDownloadSheet, ReleaseAnnouncement });
 })();

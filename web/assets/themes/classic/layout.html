@@ -3533,7 +3533,11 @@
             </div><div v-if="currentView === 'cache'" class="management-view shell-settings-detail">
                 <settings-page-header title="向量缓存" @menu="shellGoBack"></settings-page-header>
                 <shell-utilities section="cache"></shell-utilities>
-            </div><gallery-page ref="galleryPage" v-show="currentView === 'album'" :characters="characters" :active="currentView === 'album'"></gallery-page><shell-advanced v-if="currentView === 'advanced'" :characters="characters" :selected="currentCharacterIndex" :busy="isConversationBusy" @navigate="navigateWorkspace" @event="openCompetition"></shell-advanced><competition-detail v-if="currentView === 'competition' &amp;&amp; selectedCompetition" :event="selectedCompetition" @back="shellGoBack" @visit="navigateWorkspace({view:'lighthouse',url:$event})"></competition-detail></div>
+            </div>
+            <shell-image-management ref="imageManagement" v-if="currentView === 'image-management'" :characters="characters" @back="shellGoBack"></shell-image-management>
+            <shell-advanced v-if="currentView === 'advanced'" :characters="characters" :selected="currentCharacterIndex" :busy="isConversationBusy" @navigate="navigateWorkspace" @event="openCompetition"></shell-advanced>
+            <competition-detail v-if="currentView === 'competition' &amp;&amp; selectedCompetition" :event="selectedCompetition" @back="shellGoBack" @visit="navigateWorkspace({view:'lighthouse',url:$event})"></competition-detail>
+        </div>
 
         <button v-if="currentView === 'worldinfo' &amp;&amp; worldInfoScrolled" type="button" class="settings-icon-button worldinfo-top-button" aria-label="返回世界书顶部" title="返回顶部" @click="scrollWorldInfoTop"><shell-icon name="ChevronUp"></shell-icon></button>
 

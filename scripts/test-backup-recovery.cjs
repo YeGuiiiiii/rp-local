@@ -360,7 +360,8 @@ async function gallery(browser, mode) {
             await page.mouse.up();
             assert.equal(await photo.getAttribute('aria-pressed'), 'true');
             await photo.click();
-            assert.equal(await photo.getAttribute('aria-pressed'), null, 'A subsequent click still deselects');
+            assert.equal(await photo.getAttribute('aria-pressed'), 'false', 'A subsequent click still deselects');
+            await page.locator('.shell-gallery-actions').getByRole('button', { name: '取消', exact: true }).click();
             const touch = await page.context().newCDPSession(page);
             const bounds = await photo.boundingBox();
             const point = { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
@@ -374,15 +375,16 @@ async function gallery(browser, mode) {
             await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
             assert.equal(await photo.getAttribute('aria-pressed'), 'true', 'Lifting a finger leaves the photo selected');
             await photo.press('Space');
-            assert.equal(await photo.getAttribute('aria-pressed'), null, 'Keyboard selection still works');
+            assert.equal(await photo.getAttribute('aria-pressed'), 'false', 'Keyboard selection still works');
         } else {
             await page.mouse.move(1, 1);
             await page.mouse.up();
-            await page.getByRole('button', { name: '全选', exact: true }).click();
+            await page.getByRole('button', { name: '全选当前已加载', exact: true }).click();
             page.once('dialog', dialog => dialog.accept());
             await page.locator('.shell-gallery-actions').getByRole('button', { name: '删除', exact: true }).click();
             assert.match(await page.locator('.shell-gallery-notice').textContent(), /已删除 1 张，失败 1 张/);
             assert.equal(await page.locator('.shell-photo-cell').count(), 1);
+            assert.equal(await photo.getAttribute('aria-pressed'), 'true', 'The failed photo is still selected for retry');
             assert.match(await photo.locator('img').getAttribute('src'), /\/photo\.png$/);
         }
     } finally { await page.context().close(); }

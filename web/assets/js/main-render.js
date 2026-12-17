@@ -12,11 +12,11 @@ const _hoisted_3 = ["innerHTML"]
 const _hoisted_4 = ["title"]
 const _hoisted_5 = ["data-view", "inert"]
 const _hoisted_6 = {
-  key: 3,
+  key: 4,
   class: "management-view shell-settings-detail"
 }
 const _hoisted_7 = {
-  key: 4,
+  key: 5,
   class: "chat-view-root flex flex-col h-full relative"
 }
 const _hoisted_8 = ["onClick"]
@@ -502,27 +502,27 @@ const _hoisted_275 = {
 }
 const _hoisted_276 = ["onClick"]
 const _hoisted_277 = {
-  key: 6,
-  class: "h-full overflow-hidden flex flex-col bg-gray-50 relative"
-}
-const _hoisted_278 = {
   key: 7,
   class: "h-full overflow-hidden flex flex-col bg-gray-50 relative"
 }
-const _hoisted_279 = {
+const _hoisted_278 = {
   key: 8,
   class: "h-full overflow-hidden flex flex-col bg-gray-50 relative"
 }
-const _hoisted_280 = {
+const _hoisted_279 = {
   key: 9,
   class: "h-full overflow-hidden flex flex-col bg-gray-50 relative"
 }
-const _hoisted_281 = {
+const _hoisted_280 = {
   key: 10,
   class: "h-full overflow-hidden flex flex-col bg-gray-50 relative"
 }
-const _hoisted_282 = {
+const _hoisted_281 = {
   key: 11,
+  class: "h-full overflow-hidden flex flex-col bg-gray-50 relative"
+}
+const _hoisted_282 = {
+  key: 12,
   class: "management-view"
 }
 const _hoisted_283 = { class: "max-w-3xl mx-auto" }
@@ -531,7 +531,7 @@ const _hoisted_285 = ["onClick"]
 const _hoisted_286 = { class: "relative overflow-hidden bg-white rounded-2xl border border-gray-200 shadow-sm p-5" }
 const _hoisted_287 = ["onClick"]
 const _hoisted_288 = {
-  key: 12,
+  key: 13,
   class: "management-view backup-management"
 }
 const _hoisted_289 = { class: "backup-maintenance" }
@@ -574,7 +574,7 @@ const _hoisted_309 = {
   class: "flex-shrink-0 px-2 py-1 rounded-lg bg-white border border-gray-200 text-gray-400 text-xs"
 }
 const _hoisted_310 = {
-  key: 13,
+  key: 14,
   class: "h-full overflow-hidden flex flex-col bg-gray-50 relative"
 }
 const _hoisted_311 = ["onClick"]
@@ -1043,7 +1043,7 @@ const _hoisted_613 = {
   class: "text-xs text-gray-400"
 }
 const _hoisted_614 = {
-  key: 16,
+  key: 17,
   class: "management-view"
 }
 const _hoisted_615 = ["onClick"]
@@ -1143,7 +1143,7 @@ const _hoisted_679 = { class: "flex shrink-0 gap-2.5 pt-2 border-t border-gray-1
 const _hoisted_680 = ["onClick"]
 const _hoisted_681 = ["onClick"]
 const _hoisted_682 = {
-  key: 17,
+  key: 18,
   class: "management-view resource-management"
 }
 const _hoisted_683 = ["onClick"]
@@ -1183,7 +1183,7 @@ const _hoisted_702 = { class: "sortable-item-buttons" }
 const _hoisted_703 = ["onClick"]
 const _hoisted_704 = ["onClick"]
 const _hoisted_705 = {
-  key: 18,
+  key: 19,
   class: "management-view"
 }
 const _hoisted_706 = { class: "bg-white/70 backdrop-blur-sm p-1 rounded-2xl border border-gray-200 shadow-sm mb-4 overflow-hidden" }
@@ -1218,7 +1218,7 @@ const _hoisted_724 = ["onUpdate:modelValue", "onChange"]
 const _hoisted_725 = { class: "sortable-item-buttons" }
 const _hoisted_726 = ["onClick"]
 const _hoisted_727 = {
-  key: 19,
+  key: 20,
   class: "management-view"
 }
 const _hoisted_728 = {
@@ -1751,12 +1751,12 @@ const _hoisted_1041 = ["onClick", "disabled"]
 
 return function render(_ctx, _cache) {
   with (_ctx) {
-    const { createTextVNode: _createTextVNode, resolveDynamicComponent: _resolveDynamicComponent, withCtx: _withCtx, openBlock: _openBlock, createBlock: _createBlock, createCommentVNode: _createCommentVNode, toDisplayString: _toDisplayString, renderList: _renderList, Fragment: _Fragment, createElementBlock: _createElementBlock, createElementVNode: _createElementVNode, normalizeClass: _normalizeClass, TransitionGroup: _TransitionGroup, createVNode: _createVNode, resolveComponent: _resolveComponent, vShow: _vShow, withDirectives: _withDirectives, normalizeStyle: _normalizeStyle, Transition: _Transition, withModifiers: _withModifiers, withKeys: _withKeys, vModelText: _vModelText, vModelCheckbox: _vModelCheckbox, vModelSelect: _vModelSelect, createStaticVNode: _createStaticVNode } = _Vue
+    const { createTextVNode: _createTextVNode, resolveDynamicComponent: _resolveDynamicComponent, withCtx: _withCtx, openBlock: _openBlock, createBlock: _createBlock, createCommentVNode: _createCommentVNode, toDisplayString: _toDisplayString, renderList: _renderList, Fragment: _Fragment, createElementBlock: _createElementBlock, createElementVNode: _createElementVNode, normalizeClass: _normalizeClass, TransitionGroup: _TransitionGroup, createVNode: _createVNode, resolveComponent: _resolveComponent, normalizeStyle: _normalizeStyle, Transition: _Transition, withModifiers: _withModifiers, withKeys: _withKeys, vModelText: _vModelText, withDirectives: _withDirectives, vShow: _vShow, vModelCheckbox: _vModelCheckbox, vModelSelect: _vModelSelect, createStaticVNode: _createStaticVNode } = _Vue
 
     const _component_shell_chat_menu = _resolveComponent("shell-chat-menu")
     const _component_shell_dock = _resolveComponent("shell-dock")
     const _component_stream_import_panel = _resolveComponent("stream-import-panel")
-    const _component_gallery_page = _resolveComponent("gallery-page")
+    const _component_shell_image_management = _resolveComponent("shell-image-management")
     const _component_shell_advanced = _resolveComponent("shell-advanced")
     const _component_competition_detail = _resolveComponent("competition-detail")
     const _component_shell_settings = _resolveComponent("shell-settings")
@@ -1883,16 +1883,17 @@ return function render(_ctx, _cache) {
         "data-view": currentView,
         inert: isNavigationOpen || onlineOpen
       }, [
-        _withDirectives(_createVNode(_component_gallery_page, {
-          ref: "galleryPage",
-          characters: characters,
-          active: currentView === 'album'
-        }, null, 8 /* PROPS */, ["characters", "active"]), [
-          [_vShow, currentView === 'album']
-        ]),
+        (currentView === 'image-management')
+          ? (_openBlock(), _createBlock(_component_shell_image_management, {
+              key: 0,
+              ref: "imageManagement",
+              characters: characters,
+              onBack: shellGoBack
+            }, null, 8 /* PROPS */, ["characters", "onBack"]))
+          : _createCommentVNode("v-if", true),
         (currentView === 'advanced')
           ? (_openBlock(), _createBlock(_component_shell_advanced, {
-              key: 0,
+              key: 1,
               characters: characters,
               selected: currentCharacterIndex,
               busy: isConversationBusy,
@@ -1902,7 +1903,7 @@ return function render(_ctx, _cache) {
           : _createCommentVNode("v-if", true),
         (currentView === 'competition' && selectedCompetition)
           ? (_openBlock(), _createBlock(_component_competition_detail, {
-              key: 1,
+              key: 2,
               event: selectedCompetition,
               onBack: shellGoBack,
               onVisit: $event => (navigateWorkspace({view:'lighthouse',url:$event}))
@@ -1910,7 +1911,7 @@ return function render(_ctx, _cache) {
           : _createCommentVNode("v-if", true),
         (currentView === 'settings')
           ? (_openBlock(), _createBlock(_component_shell_settings, {
-              key: 2,
+              key: 3,
               user: user,
               onSection: openSettingsSection,
               onNavigate: navigateWorkspace
@@ -3937,7 +3938,7 @@ return function render(_ctx, _cache) {
         _createCommentVNode(" Characters Management "),
         hasOpenedCharacterManager
           ? _withDirectives((_openBlock(), _createElementBlock("div", {
-              key: 5,
+              key: 6,
               class: _normalizeClass(["management-view", { 'character-management--deck': useCharacterDeck && filteredCharacters.length }]),
               "data-rphub-save-skip": ""
             }, [
@@ -4526,7 +4527,7 @@ return function render(_ctx, _cache) {
         _createCommentVNode(" [rphub 2.8.95] 备份体积分析结果弹窗：toast 是单行胶囊，表格只能放这里 "),
         (showBackupSizeModal && backupSizeReport)
           ? (_openBlock(), _createElementBlock("div", {
-              key: 14,
+              key: 15,
               role: "dialog",
               "aria-modal": "true",
               "aria-label": "备份体积分析",
@@ -4673,7 +4674,7 @@ return function render(_ctx, _cache) {
         _createCommentVNode(" Settings View "),
         (currentView === 'settings-detail')
           ? (_openBlock(), _createElementBlock("div", {
-              key: 15,
+              key: 16,
               class: "management-view settings-view shell-settings-detail",
               "data-section": settingsSection
             }, [
@@ -8121,7 +8122,7 @@ return function render(_ctx, _cache) {
         _createCommentVNode(" World Info View "),
         (currentView === 'worldinfo')
           ? (_openBlock(), _createElementBlock("div", {
-              key: 20,
+              key: 21,
               ref: "worldInfoViewport",
               class: "management-view worldinfo-view resource-management",
               onScrollPassive: onWorldInfoScroll
@@ -11917,7 +11918,7 @@ return function render(_ctx, _cache) {
     const _component_pagination_controls = _resolveComponent("pagination-controls")
     const _component_shell_utilities = _resolveComponent("shell-utilities")
     const _component_persona_avatar = _resolveComponent("persona-avatar")
-    const _component_gallery_page = _resolveComponent("gallery-page")
+    const _component_shell_image_management = _resolveComponent("shell-image-management")
     const _component_shell_advanced = _resolveComponent("shell-advanced")
     const _component_competition_detail = _resolveComponent("competition-detail")
     const _component_memory_backfill_modal = _resolveComponent("memory-backfill-modal")
@@ -20584,16 +20585,17 @@ return function render(_ctx, _cache) {
               _createVNode(_component_shell_utilities, { section: "cache" })
             ]))
           : _createCommentVNode("v-if", true),
-        _withDirectives(_createVNode(_component_gallery_page, {
-          ref: "galleryPage",
-          characters: characters,
-          active: currentView === 'album'
-        }, null, 8 /* PROPS */, ["characters", "active"]), [
-          [_vShow, currentView === 'album']
-        ]),
+        (currentView === 'image-management')
+          ? (_openBlock(), _createBlock(_component_shell_image_management, {
+              key: 19,
+              ref: "imageManagement",
+              characters: characters,
+              onBack: shellGoBack
+            }, null, 8 /* PROPS */, ["characters", "onBack"]))
+          : _createCommentVNode("v-if", true),
         (currentView === 'advanced')
           ? (_openBlock(), _createBlock(_component_shell_advanced, {
-              key: 19,
+              key: 20,
               characters: characters,
               selected: currentCharacterIndex,
               busy: isConversationBusy,
@@ -20603,7 +20605,7 @@ return function render(_ctx, _cache) {
           : _createCommentVNode("v-if", true),
         (currentView === 'competition' && selectedCompetition)
           ? (_openBlock(), _createBlock(_component_competition_detail, {
-              key: 20,
+              key: 21,
               event: selectedCompetition,
               onBack: shellGoBack,
               onVisit: $event => (navigateWorkspace({view:'lighthouse',url:$event}))
@@ -28685,7 +28687,7 @@ return function render(_ctx, _cache) {
                   _createElementVNode("nav", {
                     class: "shell-dock",
                     "aria-label": "主导航",
-                    style: _normalizeStyle({'--dock-index':Math.max(0,tabs.findIndex(tab=>tab.view===active))})
+                    style: _normalizeStyle({'--dock-index':Math.max(0,tabs.findIndex(tab=>tab.view===dockActive)), '--dock-count':tabs.length})
                   }, [
                     _cache[0] || (_cache[0] = _createElementVNode("span", {
                       class: "shell-dock-indicator",
@@ -28695,8 +28697,8 @@ return function render(_ctx, _cache) {
                       return (_openBlock(), _createElementBlock("button", {
                         key: tab.view,
                         type: "button",
-                        class: _normalizeClass({'is-active':active===tab.view}),
-                        "aria-current": active===tab.view?'page':null,
+                        class: _normalizeClass({'is-active':dockActive===tab.view}),
+                        "aria-current": active===tab.view?'page':dockActive===tab.view?'location':null,
                         "aria-label": tab.name,
                         title: tab.name,
                         onClick: $event => ($emit('navigate',tab.view))
@@ -29200,11 +29202,13 @@ const _hoisted_6 = ["onClick"]
 const _hoisted_7 = { class: "shell-action-icon" }
 const _hoisted_8 = ["onClick"]
 const _hoisted_9 = { class: "shell-action-icon" }
-const _hoisted_10 = { class: "shell-section-heading" }
-const _hoisted_11 = ["onClick"]
-const _hoisted_12 = { class: "shell-row-list" }
-const _hoisted_13 = ["disabled", "onClick"]
-const _hoisted_14 = { class: "shell-row-icon" }
+const _hoisted_10 = ["onClick"]
+const _hoisted_11 = { class: "shell-action-icon" }
+const _hoisted_12 = { class: "shell-section-heading" }
+const _hoisted_13 = ["onClick"]
+const _hoisted_14 = { class: "shell-row-list" }
+const _hoisted_15 = ["disabled", "onClick"]
+const _hoisted_16 = { class: "shell-row-icon" }
 
 return function render(_ctx, _cache) {
   with (_ctx) {
@@ -29234,49 +29238,58 @@ return function render(_ctx, _cache) {
           ], 8 /* PROPS */, _hoisted_3))
         }), 128 /* KEYED_FRAGMENT */))
       ]),
-      _cache[4] || (_cache[4] = _createElementVNode("div", { class: "shell-section-heading" }, [
+      _cache[5] || (_cache[5] = _createElementVNode("div", { class: "shell-section-heading" }, [
         _createElementVNode("h2", null, "预设与工具"),
         _createElementVNode("span", null, "软件通用")
       ], -1 /* CACHED */)),
       _createElementVNode("div", _hoisted_5, [
         _createElementVNode("button", {
           type: "button",
-          onClick: $event => ($emit('navigate','presets'))
+          onClick: $event => ($emit('navigate','image-management'))
         }, [
           _createElementVNode("span", _hoisted_7, [
+            _createVNode(_component_icon, { name: "Images" })
+          ]),
+          _cache[0] || (_cache[0] = _createElementVNode("strong", null, "图片管理", -1 /* CACHED */))
+        ], 8 /* PROPS */, _hoisted_6),
+        _createElementVNode("button", {
+          type: "button",
+          onClick: $event => ($emit('navigate','presets'))
+        }, [
+          _createElementVNode("span", _hoisted_9, [
             _createVNode(_component_icon, { name: "NotebookPen" })
           ]),
-          _cache[0] || (_cache[0] = _createElementVNode("strong", null, "预设管理", -1 /* CACHED */))
-        ], 8 /* PROPS */, _hoisted_6),
+          _cache[1] || (_cache[1] = _createElementVNode("strong", null, "预设管理", -1 /* CACHED */))
+        ], 8 /* PROPS */, _hoisted_8),
         _createElementVNode("button", {
           type: "button",
           onClick: $event => ($emit('navigate','tools'))
         }, [
-          _createElementVNode("span", _hoisted_9, [
+          _createElementVNode("span", _hoisted_11, [
             _createVNode(_component_icon, { name: "Wrench" })
           ]),
-          _cache[1] || (_cache[1] = _createElementVNode("strong", null, "工具管理", -1 /* CACHED */))
-        ], 8 /* PROPS */, _hoisted_8)
+          _cache[2] || (_cache[2] = _createElementVNode("strong", null, "工具管理", -1 /* CACHED */))
+        ], 8 /* PROPS */, _hoisted_10)
       ]),
-      _createElementVNode("div", _hoisted_10, [
-        _cache[3] || (_cache[3] = _createElementVNode("h2", null, "灯塔赛事", -1 /* CACHED */)),
+      _createElementVNode("div", _hoisted_12, [
+        _cache[4] || (_cache[4] = _createElementVNode("h2", null, "灯塔赛事", -1 /* CACHED */)),
         _createElementVNode("button", {
           type: "button",
           class: "competition-lighthouse-link",
           onClick: $event => ($emit('navigate','lighthouse'))
         }, [
           _createVNode(_component_icon, { name: "Lighthouse" }),
-          _cache[2] || (_cache[2] = _createTextVNode("逛灯塔", -1 /* CACHED */)),
+          _cache[3] || (_cache[3] = _createTextVNode("逛灯塔", -1 /* CACHED */)),
           _createVNode(_component_icon, { name: "ArrowUpRight" })
-        ], 8 /* PROPS */, _hoisted_11)
+        ], 8 /* PROPS */, _hoisted_13)
       ]),
       _createVNode(_component_competition_list, {
         onSelect: $event => ($emit('event',$event))
       }, null, 8 /* PROPS */, ["onSelect"]),
-      _cache[5] || (_cache[5] = _createElementVNode("div", { class: "shell-section-heading" }, [
+      _cache[6] || (_cache[6] = _createElementVNode("div", { class: "shell-section-heading" }, [
         _createElementVNode("h2", null, "已接入功能")
       ], -1 /* CACHED */)),
-      _createElementVNode("div", _hoisted_12, [
+      _createElementVNode("div", _hoisted_14, [
         (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(plugins, (plugin) => {
           return (_openBlock(), _createElementBlock("button", {
             key: plugin.view,
@@ -29284,14 +29297,118 @@ return function render(_ctx, _cache) {
             disabled: !plugin.installed,
             onClick: $event => ($emit('navigate',plugin.view))
           }, [
-            _createElementVNode("span", _hoisted_14, [
+            _createElementVNode("span", _hoisted_16, [
               _createVNode(_component_icon, { name: plugin.icon }, null, 8 /* PROPS */, ["name"])
             ]),
             _createElementVNode("span", null, _toDisplayString(plugin.name), 1 /* TEXT */),
             _createElementVNode("small", null, _toDisplayString(plugin.installed?'已接入':'不可用'), 1 /* TEXT */),
             _createVNode(_component_icon, { name: "ChevronRight" })
-          ], 8 /* PROPS */, _hoisted_13))
+          ], 8 /* PROPS */, _hoisted_15))
         }), 128 /* KEYED_FRAGMENT */))
+      ])
+    ]))
+  }
+}
+})();
+window.RPCompiledRenders.ImageManagement = (function () {
+const _Vue = Vue
+const { createVNode: _createVNode, createElementVNode: _createElementVNode, createCommentVNode: _createCommentVNode } = _Vue
+
+const _hoisted_1 = { class: "shell-page shell-image-management" }
+const _hoisted_2 = { class: "shell-page-header shell-image-management-header" }
+const _hoisted_3 = ["onClick"]
+const _hoisted_4 = ["onKeydown"]
+const _hoisted_5 = ["id", "aria-controls", "aria-selected", "tabindex", "onClick"]
+const _hoisted_6 = {
+  id: "image-panel-album",
+  class: "shell-image-management-panel",
+  role: "tabpanel",
+  "aria-labelledby": "image-tab-album"
+}
+const _hoisted_7 = {
+  id: "image-panel-history",
+  class: "shell-image-management-panel shell-image-history-panel",
+  role: "tabpanel",
+  "aria-labelledby": "image-tab-history"
+}
+const _hoisted_8 = {
+  key: 0,
+  class: "shell-error",
+  role: "alert"
+}
+const _hoisted_9 = ["onClick"]
+const _hoisted_10 = {
+  ref: "historyHost",
+  class: "shell-image-history-host"
+}
+
+return function render(_ctx, _cache) {
+  with (_ctx) {
+    const { resolveComponent: _resolveComponent, createVNode: _createVNode, createElementVNode: _createElementVNode, renderList: _renderList, Fragment: _Fragment, openBlock: _openBlock, createElementBlock: _createElementBlock, toDisplayString: _toDisplayString, normalizeClass: _normalizeClass, vShow: _vShow, withDirectives: _withDirectives, createCommentVNode: _createCommentVNode } = _Vue
+
+    const _component_icon = _resolveComponent("icon")
+    const _component_gallery_page = _resolveComponent("gallery-page")
+
+    return (_openBlock(), _createElementBlock("main", _hoisted_1, [
+      _createElementVNode("header", _hoisted_2, [
+        _createElementVNode("button", {
+          type: "button",
+          class: "shell-icon-button",
+          "aria-label": "返回",
+          onClick: $event => ($emit('back'))
+        }, [
+          _createVNode(_component_icon, { name: "ArrowLeft" })
+        ], 8 /* PROPS */, _hoisted_3),
+        _cache[0] || (_cache[0] = _createElementVNode("h1", null, "图片管理", -1 /* CACHED */))
+      ]),
+      _createElementVNode("div", {
+        class: "shell-image-management-tabs",
+        role: "tablist",
+        "aria-label": "图片管理分类",
+        onKeydown: onTabKey
+      }, [
+        (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(tabs, (tab) => {
+          return (_openBlock(), _createElementBlock("button", {
+            key: tab.id,
+            type: "button",
+            role: "tab",
+            id: 'image-tab-' + tab.id,
+            "aria-controls": 'image-panel-' + tab.id,
+            "aria-selected": activeTab===tab.id,
+            tabindex: activeTab===tab.id ? 0 : -1,
+            class: _normalizeClass({'is-active':activeTab===tab.id}),
+            onClick: $event => (selectTab(tab.id))
+          }, [
+            _createVNode(_component_icon, { name: tab.icon }, null, 8 /* PROPS */, ["name"]),
+            _createElementVNode("span", null, _toDisplayString(tab.label), 1 /* TEXT */)
+          ], 10 /* CLASS, PROPS */, _hoisted_5))
+        }), 128 /* KEYED_FRAGMENT */))
+      ], 40 /* PROPS, NEED_HYDRATION */, _hoisted_4),
+      _withDirectives(_createElementVNode("section", _hoisted_6, [
+        _createVNode(_component_gallery_page, {
+          ref: "galleryPage",
+          characters: characters,
+          active: activeTab==='album',
+          embedded: ""
+        }, null, 8 /* PROPS */, ["characters", "active"])
+      ], 512 /* NEED_PATCH */), [
+        [_vShow, activeTab==='album']
+      ]),
+      _withDirectives(_createElementVNode("section", _hoisted_7, [
+        historyError
+          ? (_openBlock(), _createElementBlock("p", _hoisted_8, _toDisplayString(historyError), 1 /* TEXT */))
+          : _createCommentVNode("v-if", true),
+        historyError
+          ? (_openBlock(), _createElementBlock("button", {
+              key: 1,
+              type: "button",
+              class: "shell-button",
+              onClick: mountHistory
+            }, "重新打开", 8 /* PROPS */, _hoisted_9))
+          : _createCommentVNode("v-if", true),
+        _createElementVNode("div", _hoisted_10, null, 512 /* NEED_PATCH */)
+      ], 512 /* NEED_PATCH */), [
+        [_vShow, activeTab==='history']
       ])
     ]))
   }
@@ -30849,60 +30966,66 @@ const _hoisted_2 = {
 }
 const _hoisted_3 = { class: "shell-album-title" }
 const _hoisted_4 = ["onClick"]
-const _hoisted_5 = { class: "shell-count" }
-const _hoisted_6 = {
+const _hoisted_5 = ["onClick"]
+const _hoisted_6 = { class: "shell-count" }
+const _hoisted_7 = {
   key: 2,
   class: "shell-search"
 }
-const _hoisted_7 = ["onUpdate:modelValue"]
-const _hoisted_8 = {
+const _hoisted_8 = ["onUpdate:modelValue"]
+const _hoisted_9 = {
   key: 3,
   role: "alert",
   class: "shell-error"
 }
-const _hoisted_9 = { class: "shell-album-grid" }
-const _hoisted_10 = ["onClick", "aria-label"]
-const _hoisted_11 = { class: "shell-album-cover" }
-const _hoisted_12 = { class: "shell-album-aperture image-glass" }
-const _hoisted_13 = {
+const _hoisted_10 = { class: "shell-album-grid" }
+const _hoisted_11 = ["onClick", "aria-label"]
+const _hoisted_12 = { class: "shell-album-cover" }
+const _hoisted_13 = { class: "shell-album-aperture image-glass" }
+const _hoisted_14 = {
   key: 0,
   class: "shell-empty"
 }
-const _hoisted_14 = {
+const _hoisted_15 = {
   key: 0,
   role: "status"
 }
-const _hoisted_15 = {
+const _hoisted_16 = {
   key: 1,
   class: "shell-empty"
 }
-const _hoisted_16 = {
+const _hoisted_17 = {
   key: 2,
-  class: "shell-gallery-notice"
+  class: "shell-gallery-notice",
+  role: "status"
 }
-const _hoisted_17 = ["onPointermovePassive", "onPointerup", "onPointercancel", "onPointerleave"]
-const _hoisted_18 = ["onPointerdown", "onClick", "aria-pressed", "aria-label"]
-const _hoisted_19 = ["src"]
-const _hoisted_20 = {
+const _hoisted_18 = ["onPointermovePassive", "onPointerup", "onPointercancel", "onPointerleave"]
+const _hoisted_19 = ["onPointerdown", "onClick", "aria-pressed", "aria-label"]
+const _hoisted_20 = ["src"]
+const _hoisted_21 = {
   key: 3,
   class: "shell-gallery-actions"
 }
-const _hoisted_21 = { class: "shell-gallery-count" }
-const _hoisted_22 = ["onClick"]
+const _hoisted_22 = { class: "shell-gallery-count" }
 const _hoisted_23 = ["disabled", "onClick"]
 const _hoisted_24 = ["disabled", "onClick"]
-const _hoisted_25 = ["onClick"]
+const _hoisted_25 = ["disabled", "onClick"]
 const _hoisted_26 = ["onClick"]
-const _hoisted_27 = ["onClick"]
-const _hoisted_28 = ["onClick", "onPointermovePassive", "onPointerleave"]
-const _hoisted_29 = ["onClick"]
-const _hoisted_30 = ["disabled", "onClick"]
-const _hoisted_31 = { class: "shell-photo-glass image-glass" }
-const _hoisted_32 = ["src", "onClick"]
-const _hoisted_33 = ["disabled", "onClick"]
-const _hoisted_34 = ["onClick"]
-const _hoisted_35 = ["disabled", "onClick"]
-const _hoisted_36 = {
+const _hoisted_27 = {
+  key: 4,
+  class: "shell-error",
+  role: "alert"
+}
+const _hoisted_28 = ["disabled", "onClick"]
+const _hoisted_29 = ["onClick", "onPointermovePassive", "onPointerleave"]
+const _hoisted_30 = ["onClick"]
+const _hoisted_31 = ["disabled", "onClick"]
+const _hoisted_32 = { class: "shell-photo-glass image-glass" }
+const _hoisted_33 = ["src", "onClick"]
+const _hoisted_34 = ["disabled", "onClick"]
+const _hoisted_35 = ["onClick"]
+const _hoisted_36 = ["disabled", "onClick"]
+const _hoisted_37 = {
   key: 0,
   role: "alert",
   class: "shell-viewer-error"
@@ -30910,20 +31033,20 @@ const _hoisted_36 = {
 
 return function render(_ctx, _cache) {
   with (_ctx) {
-    const { resolveComponent: _resolveComponent, openBlock: _openBlock, createBlock: _createBlock, createCommentVNode: _createCommentVNode, createVNode: _createVNode, createElementVNode: _createElementVNode, toDisplayString: _toDisplayString, createElementBlock: _createElementBlock, vModelText: _vModelText, withDirectives: _withDirectives, renderList: _renderList, Fragment: _Fragment, normalizeClass: _normalizeClass, createTextVNode: _createTextVNode, withModifiers: _withModifiers, Teleport: _Teleport } = _Vue
+    const { resolveComponent: _resolveComponent, openBlock: _openBlock, createBlock: _createBlock, createCommentVNode: _createCommentVNode, createVNode: _createVNode, createElementVNode: _createElementVNode, toDisplayString: _toDisplayString, createTextVNode: _createTextVNode, createElementBlock: _createElementBlock, vModelText: _vModelText, withDirectives: _withDirectives, renderList: _renderList, Fragment: _Fragment, normalizeClass: _normalizeClass, withModifiers: _withModifiers, Teleport: _Teleport } = _Vue
 
     const _component_mascot_header = _resolveComponent("mascot-header")
     const _component_icon = _resolveComponent("icon")
     const _component_character_cover = _resolveComponent("character-cover")
     const _component_theme_mascot = _resolveComponent("theme-mascot")
 
-    return (_openBlock(), _createElementBlock("main", {
+    return (_openBlock(), _createElementBlock("section", {
       ref: "gallerySurface",
       class: "shell-page shell-gallery",
       onPointermovePassive: glassPointer,
       onPointerleave: glassReset
     }, [
-      (!selected)
+      (!selected && !embedded)
         ? (_openBlock(), _createBlock(_component_mascot_header, {
             key: 0,
             title: "画廊",
@@ -30931,41 +31054,54 @@ return function render(_ctx, _cache) {
             count: characters.length+' 本相簿',
             pose: "album"
           }, null, 8 /* PROPS */, ["active", "count"]))
-        : (_openBlock(), _createElementBlock("header", _hoisted_2, [
-            _createElementVNode("div", _hoisted_3, [
-              _createElementVNode("button", {
-                type: "button",
-                class: "shell-icon-button",
-                "aria-label": "返回画廊",
-                onClick: back
-              }, [
-                _createVNode(_component_icon, { name: "ArrowLeft" })
-              ], 8 /* PROPS */, _hoisted_4),
-              _createElementVNode("div", null, [
-                _createElementVNode("h1", null, _toDisplayString(selected.name), 1 /* TEXT */)
-              ])
-            ]),
-            _createElementVNode("span", _hoisted_5, _toDisplayString(selectMode?'已选 '+picked.length+' 张':photos.length+' 张'), 1 /* TEXT */)
-          ])),
+        : selected
+          ? (_openBlock(), _createElementBlock("header", _hoisted_2, [
+              _createElementVNode("div", _hoisted_3, [
+                _createElementVNode("button", {
+                  type: "button",
+                  class: "shell-icon-button",
+                  "aria-label": "返回相簿列表",
+                  onClick: back
+                }, [
+                  _createVNode(_component_icon, { name: "ArrowLeft" })
+                ], 8 /* PROPS */, _hoisted_4),
+                _createElementVNode("div", null, [
+                  _createElementVNode("h1", null, _toDisplayString(selected.name), 1 /* TEXT */)
+                ])
+              ]),
+              (!selectMode && photos.length)
+                ? (_openBlock(), _createElementBlock("button", {
+                    key: 0,
+                    type: "button",
+                    class: "shell-gallery-action",
+                    onClick: enterSelectMode
+                  }, [
+                    _createVNode(_component_icon, { name: "CheckCheck" }),
+                    _cache[0] || (_cache[0] = _createTextVNode("选择", -1 /* CACHED */))
+                  ], 8 /* PROPS */, _hoisted_5))
+                : _createCommentVNode("v-if", true),
+              _createElementVNode("span", _hoisted_6, _toDisplayString(hasMore?'已加载 ':'') + _toDisplayString(photos.length) + " 张", 1 /* TEXT */)
+            ]))
+          : _createCommentVNode("v-if", true),
       (!selected)
-        ? (_openBlock(), _createElementBlock("label", _hoisted_6, [
+        ? (_openBlock(), _createElementBlock("label", _hoisted_7, [
             _createVNode(_component_icon, { name: "Search" }),
             _withDirectives(_createElementVNode("input", {
               "onUpdate:modelValue": $event => ((search) = $event),
               type: "search",
               "aria-label": "搜索角色相簿",
               placeholder: "搜索角色相簿"
-            }, null, 8 /* PROPS */, _hoisted_7), [
+            }, null, 8 /* PROPS */, _hoisted_8), [
               [_vModelText, search]
             ])
           ]))
         : _createCommentVNode("v-if", true),
       error
-        ? (_openBlock(), _createElementBlock("p", _hoisted_8, _toDisplayString(error), 1 /* TEXT */))
+        ? (_openBlock(), _createElementBlock("p", _hoisted_9, _toDisplayString(error), 1 /* TEXT */))
         : _createCommentVNode("v-if", true),
       (!selected)
         ? (_openBlock(), _createElementBlock(_Fragment, { key: 4 }, [
-            _createElementVNode("div", _hoisted_9, [
+            _createElementVNode("div", _hoisted_10, [
               (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(albums, (card) => {
                 return (_openBlock(), _createElementBlock("button", {
                   key: card.uuid,
@@ -30974,8 +31110,8 @@ return function render(_ctx, _cache) {
                   onClick: $event => (open(card)),
                   "aria-label": '打开相簿：'+card.name
                 }, [
-                  _createElementVNode("div", _hoisted_11, [
-                    _createElementVNode("div", _hoisted_12, [
+                  _createElementVNode("div", _hoisted_12, [
+                    _createElementVNode("div", _hoisted_13, [
                       _createVNode(_component_icon, { name: "Images" }),
                       (card.avatar)
                         ? (_openBlock(), _createBlock(_component_character_cover, {
@@ -30993,11 +31129,11 @@ return function render(_ctx, _cache) {
                   ]),
                   _createElementVNode("strong", null, _toDisplayString(card.name), 1 /* TEXT */),
                   _createElementVNode("small", null, _toDisplayString(counts[card.uuid] === null?'读取失败':counts[card.uuid] === undefined?'本地相簿':counts[card.uuid]+' 张图片'), 1 /* TEXT */)
-                ], 8 /* PROPS */, _hoisted_10))
+                ], 8 /* PROPS */, _hoisted_11))
               }), 128 /* KEYED_FRAGMENT */))
             ]),
             (!albums.length)
-              ? (_openBlock(), _createElementBlock("div", _hoisted_13, [
+              ? (_openBlock(), _createElementBlock("div", _hoisted_14, [
                   _createVNode(_component_theme_mascot, {
                     class: "yy-empty-mascot",
                     pose: "confused",
@@ -31009,21 +31145,21 @@ return function render(_ctx, _cache) {
               : _createCommentVNode("v-if", true)
           ], 64 /* STABLE_FRAGMENT */))
         : (_openBlock(), _createElementBlock(_Fragment, { key: 5 }, [
-            loading
-              ? (_openBlock(), _createElementBlock("p", _hoisted_14, "正在读取本地图片…"))
-              : (!photos.length && !error)
-                ? (_openBlock(), _createElementBlock("div", _hoisted_15, [
+            (loading && !photos.length)
+              ? (_openBlock(), _createElementBlock("p", _hoisted_15, "正在读取本地图片…"))
+              : (!photos.length && !readError)
+                ? (_openBlock(), _createElementBlock("div", _hoisted_16, [
                     _createVNode(_component_theme_mascot, {
                       class: "yy-empty-mascot",
                       pose: "album",
                       alt: "抱着相簿的陈玥"
                     }),
-                    _cache[0] || (_cache[0] = _createElementVNode("h2", null, "相簿还是空的", -1 /* CACHED */)),
-                    _cache[1] || (_cache[1] = _createElementVNode("p", null, "这张角色卡生成并保存的图片会出现在这里。", -1 /* CACHED */))
+                    _cache[1] || (_cache[1] = _createElementVNode("h2", null, "相簿还是空的", -1 /* CACHED */)),
+                    _cache[2] || (_cache[2] = _createElementVNode("p", null, "这张角色卡生成并保存的图片会出现在这里。", -1 /* CACHED */))
                   ]))
                 : _createCommentVNode("v-if", true),
             notice
-              ? (_openBlock(), _createElementBlock("p", _hoisted_16, _toDisplayString(notice), 1 /* TEXT */))
+              ? (_openBlock(), _createElementBlock("p", _hoisted_17, _toDisplayString(notice), 1 /* TEXT */))
               : _createCommentVNode("v-if", true),
             _createElementVNode("div", {
               class: _normalizeClass(["shell-photo-grid", {'is-selecting':selectMode}]),
@@ -31032,7 +31168,7 @@ return function render(_ctx, _cache) {
               onPointercancel: endPress,
               onPointerleave: endPress
             }, [
-              (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(photos.slice(0,limit), (photo, index) => {
+              (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(photos, (photo, index) => {
                 return (_openBlock(), _createElementBlock("button", {
                   key: photo.name,
                   type: "button",
@@ -31046,7 +31182,7 @@ return function render(_ctx, _cache) {
                     src: photo.url,
                     alt: "",
                     loading: "lazy"
-                  }, null, 8 /* PROPS */, _hoisted_19),
+                  }, null, 8 /* PROPS */, _hoisted_20),
                   _createElementVNode("small", null, _toDisplayString(Math.round(photo.bytes/1024)) + " KB", 1 /* TEXT */),
                   selectMode
                     ? (_openBlock(), _createElementBlock("span", {
@@ -31056,20 +31192,21 @@ return function render(_ctx, _cache) {
                         _createVNode(_component_icon, { name: "Check" })
                       ], 2 /* CLASS */))
                     : _createCommentVNode("v-if", true)
-                ], 42 /* CLASS, PROPS, NEED_HYDRATION */, _hoisted_18))
+                ], 42 /* CLASS, PROPS, NEED_HYDRATION */, _hoisted_19))
               }), 128 /* KEYED_FRAGMENT */))
-            ], 42 /* CLASS, PROPS, NEED_HYDRATION */, _hoisted_17),
+            ], 42 /* CLASS, PROPS, NEED_HYDRATION */, _hoisted_18),
             selectMode
-              ? (_openBlock(), _createElementBlock("div", _hoisted_20, [
-                  _createElementVNode("span", _hoisted_21, "已选 " + _toDisplayString(picked.length) + " 张", 1 /* TEXT */),
+              ? (_openBlock(), _createElementBlock("div", _hoisted_21, [
+                  _createElementVNode("span", _hoisted_22, "已选 " + _toDisplayString(picked.length) + " 张", 1 /* TEXT */),
                   _createElementVNode("button", {
                     type: "button",
                     class: "shell-gallery-action",
+                    disabled: saving,
                     onClick: selectAll
                   }, [
                     _createVNode(_component_icon, { name: "CheckCheck" }),
-                    _cache[2] || (_cache[2] = _createTextVNode("全选", -1 /* CACHED */))
-                  ], 8 /* PROPS */, _hoisted_22),
+                    _cache[3] || (_cache[3] = _createTextVNode("全选当前已加载", -1 /* CACHED */))
+                  ], 8 /* PROPS */, _hoisted_23),
                   _createElementVNode("button", {
                     type: "button",
                     class: "shell-gallery-action",
@@ -31078,7 +31215,7 @@ return function render(_ctx, _cache) {
                   }, [
                     _createVNode(_component_icon, { name: "Download" }),
                     _createTextVNode(_toDisplayString(saving?'保存中':'下载'), 1 /* TEXT */)
-                  ], 8 /* PROPS */, _hoisted_23),
+                  ], 8 /* PROPS */, _hoisted_24),
                   _createElementVNode("button", {
                     type: "button",
                     class: "shell-gallery-action is-danger",
@@ -31086,33 +31223,26 @@ return function render(_ctx, _cache) {
                     onClick: batchRemove
                   }, [
                     _createVNode(_component_icon, { name: "Trash2" }),
-                    _cache[3] || (_cache[3] = _createTextVNode("删除", -1 /* CACHED */))
-                  ], 8 /* PROPS */, _hoisted_24),
+                    _cache[4] || (_cache[4] = _createTextVNode("删除", -1 /* CACHED */))
+                  ], 8 /* PROPS */, _hoisted_25),
                   _createElementVNode("button", {
                     type: "button",
                     class: "shell-gallery-action",
                     onClick: exitSelect
-                  }, "取消", 8 /* PROPS */, _hoisted_25)
+                  }, "取消", 8 /* PROPS */, _hoisted_26)
                 ]))
               : _createCommentVNode("v-if", true),
-            (limit<photos.length)
-              ? (_openBlock(), _createElementBlock("button", {
-                  key: 4,
-                  type: "button",
-                  class: "shell-button",
-                  onClick: $event => (limit+=48)
-                }, "加载更多图片", 8 /* PROPS */, _hoisted_26))
+            readError
+              ? (_openBlock(), _createElementBlock("p", _hoisted_27, _toDisplayString(readError), 1 /* TEXT */))
               : _createCommentVNode("v-if", true),
-            error
+            (readError || hasMore)
               ? (_openBlock(), _createElementBlock("button", {
                   key: 5,
                   type: "button",
                   class: "shell-button",
-                  onClick: $event => (open(selected))
-                }, [
-                  _createVNode(_component_icon, { name: "RefreshCw" }),
-                  _cache[4] || (_cache[4] = _createTextVNode("重新读取", -1 /* CACHED */))
-                ], 8 /* PROPS */, _hoisted_27))
+                  disabled: loading,
+                  onClick: loadMore
+                }, _toDisplayString(loading?'正在读取…':readError?'重新读取':'加载更多图片'), 9 /* TEXT, PROPS */, _hoisted_28))
               : _createCommentVNode("v-if", true)
           ], 64 /* STABLE_FRAGMENT */)),
       (_openBlock(), _createBlock(_Teleport, { to: "body" }, [
@@ -31136,8 +31266,8 @@ return function render(_ctx, _cache) {
                   onClick: back
                 }, [
                   _createVNode(_component_icon, { name: "X" })
-                ], 8 /* PROPS */, _hoisted_29),
-                _createElementVNode("span", null, _toDisplayString(previewIndex+1) + " / " + _toDisplayString(photos.length), 1 /* TEXT */),
+                ], 8 /* PROPS */, _hoisted_30),
+                _createElementVNode("span", null, _toDisplayString(previewIndex+1) + " / " + _toDisplayString(photos.length) + _toDisplayString(hasMore?'+':''), 1 /* TEXT */),
                 _createElementVNode("button", {
                   type: "button",
                   class: "shell-icon-button",
@@ -31147,17 +31277,17 @@ return function render(_ctx, _cache) {
                   onClick: save
                 }, [
                   _createVNode(_component_icon, { name: "Download" })
-                ], 8 /* PROPS */, _hoisted_30)
+                ], 8 /* PROPS */, _hoisted_31)
               ]),
               _createElementVNode("div", {
                 class: _normalizeClass(["shell-photo-stage", {'is-zoomed':zoomed}])
               }, [
-                _createElementVNode("div", _hoisted_31, [
+                _createElementVNode("div", _hoisted_32, [
                   _createElementVNode("img", {
                     src: preview.url,
                     alt: "生成的图片",
                     onClick: $event => (zoomed=!zoomed)
-                  }, null, 8 /* PROPS */, _hoisted_32)
+                  }, null, 8 /* PROPS */, _hoisted_33)
                 ])
               ], 2 /* CLASS */),
               _createElementVNode("footer", null, [
@@ -31169,7 +31299,7 @@ return function render(_ctx, _cache) {
                   onClick: $event => (move(-1))
                 }, [
                   _createVNode(_component_icon, { name: "ChevronLeft" })
-                ], 8 /* PROPS */, _hoisted_33),
+                ], 8 /* PROPS */, _hoisted_34),
                 _createElementVNode("button", {
                   type: "button",
                   class: "shell-icon-button",
@@ -31177,21 +31307,21 @@ return function render(_ctx, _cache) {
                   onClick: $event => (zoomed=!zoomed)
                 }, [
                   _createVNode(_component_icon, { name: "Expand" })
-                ], 8 /* PROPS */, _hoisted_34),
+                ], 8 /* PROPS */, _hoisted_35),
                 _createElementVNode("button", {
                   type: "button",
                   class: "shell-icon-button",
-                  disabled: previewIndex===photos.length-1,
+                  disabled: loading || (previewIndex===photos.length-1 && !hasMore),
                   "aria-label": "下一张图片",
                   onClick: $event => (move(1))
                 }, [
                   _createVNode(_component_icon, { name: "ChevronRight" })
-                ], 8 /* PROPS */, _hoisted_35)
+                ], 8 /* PROPS */, _hoisted_36)
               ]),
-              error
-                ? (_openBlock(), _createElementBlock("p", _hoisted_36, _toDisplayString(error), 1 /* TEXT */))
+              (error || readError)
+                ? (_openBlock(), _createElementBlock("p", _hoisted_37, _toDisplayString(error || readError), 1 /* TEXT */))
                 : _createCommentVNode("v-if", true)
-            ], 40 /* PROPS, NEED_HYDRATION */, _hoisted_28))
+            ], 40 /* PROPS, NEED_HYDRATION */, _hoisted_29))
           : _createCommentVNode("v-if", true)
       ]))
     ], 40 /* PROPS, NEED_HYDRATION */, _hoisted_1))

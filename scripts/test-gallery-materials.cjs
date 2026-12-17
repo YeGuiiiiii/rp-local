@@ -84,10 +84,10 @@ const portrait = fs.readFileSync(path.join(root, 'dist/app-icon.png'));
   try {
     const { page, context } = await load();
     assert.equal(await page.evaluate(() => __sensorListeners.size), 0);
-    await page.evaluate(() => { RPThemePacks.set('vampire'); __qa.navigateWorkspace('album'); });
+    await page.evaluate(() => { RPThemePacks.set('vampire'); __qa.navigateWorkspace('image-management'); });
     assert.equal(await page.evaluate(() => __sensorListeners.size), 1, JSON.stringify(await page.evaluate(() => ({
       hidden: document.hidden, reduced: matchMedia('(prefers-reduced-motion:reduce)').matches, view: __qa.currentView,
-      active: __qa.galleryPage.$.props.active
+      active: !!document.querySelector('.shell-gallery')
     }))));
     const aperture = page.locator('.shell-album-aperture').first();
     await page.waitForFunction(width => document.querySelector('.shell-album-cover img')?.naturalWidth === width,
@@ -106,10 +106,9 @@ const portrait = fs.readFileSync(path.join(root, 'dist/app-icon.png'));
     assert.equal(await aperture.evaluate(el => getComputedStyle(el, '::before').pointerEvents), 'none');
     await page.evaluate(() => __qa.navigateWorkspace('settings'));
     assert.equal(await page.evaluate(() => __sensorListeners.size), 0);
-    const stopped = await page.locator('.shell-gallery').evaluate(el => el.style.getPropertyValue('--glass-x'));
     await sensor(page, -25);
-    assert.equal(await page.locator('.shell-gallery').evaluate(el => el.style.getPropertyValue('--glass-x')), stopped);
-    await page.evaluate(() => __qa.navigateWorkspace('album'));
+    assert.equal(await page.locator('.shell-gallery').count(), 0);
+    await page.evaluate(() => __qa.navigateWorkspace('image-management'));
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.waitForFunction(() => __sensorListeners.size === 0);
     assert.equal(await page.evaluate(() => __sensorListeners.size), 0);
@@ -130,7 +129,7 @@ const portrait = fs.readFileSync(path.join(root, 'dist/app-icon.png'));
       await page.evaluate(mode => RPThemePacks.set(mode), mode);
       for (const width of [360, 390, 1280]) {
         await page.setViewportSize({ width, height: 900 });
-        await page.evaluate(() => __qa.navigateWorkspace('album'));
+        await page.evaluate(() => __qa.navigateWorkspace('image-management'));
         await capture(page, `albums-${mode}-${width}`);
         await page.getByRole('button', { name: '打开相簿：大梦未觉', exact: true }).click();
         await capture(page, `photos-${mode}-${width}`);
@@ -159,7 +158,7 @@ const portrait = fs.readFileSync(path.join(root, 'dist/app-icon.png'));
         await page.getByRole('button', { name: '下一张图片', exact: true }).click();
         await page.getByRole('button', { name: '上一张图片', exact: true }).click();
         await page.getByRole('button', { name: '关闭大图', exact: true }).click();
-        await page.getByRole('button', { name: '返回画廊', exact: true }).click();
+        await page.getByRole('button', { name: '返回相簿列表', exact: true }).click();
       }
     }
     await page.setViewportSize({ width: 390, height: 844 });
@@ -179,7 +178,7 @@ const portrait = fs.readFileSync(path.join(root, 'dist/app-icon.png'));
     assert.equal(await page.evaluate(() => RPHubThemeKit.scheme), 'night');
     assert.equal(await page.getByRole('switch', { name: '倾斜反光', exact: true }).isChecked(), true);
     await page.locator('label.shell-form-row').filter({ has: page.getByRole('switch', { name: '倾斜反光', exact: true }) }).click();
-    await page.evaluate(() => __qa.navigateWorkspace('album'));
+    await page.evaluate(() => __qa.navigateWorkspace('image-management'));
     assert.equal(await page.evaluate(() => __sensorListeners.size), 0);
     assert.equal(await page.getByRole('button', { name: '启用倾斜反光', exact: true }).count(), 0);
     await page.reload();
@@ -196,16 +195,16 @@ const portrait = fs.readFileSync(path.join(root, 'dist/app-icon.png'));
     await capture(page, 'appearance-toggle-off-390');
     await page.getByRole('switch', { name: '倾斜反光', exact: true }).focus();
     await page.getByRole('switch', { name: '倾斜反光', exact: true }).press('Space');
-    await page.evaluate(() => __qa.navigateWorkspace('album'));
+    await page.evaluate(() => __qa.navigateWorkspace('image-management'));
     assert.equal(await page.evaluate(() => __sensorListeners.size), 1);
     const denied = await load('denied');
-    await denied.page.evaluate(() => __qa.navigateWorkspace('album'));
+    await denied.page.evaluate(() => __qa.navigateWorkspace('image-management'));
     assert.equal(await denied.page.evaluate(() => window.__permissionRequests || 0), 0);
     await denied.page.getByRole('searchbox', { name: '搜索角色相簿', exact: true }).click();
     await denied.page.waitForFunction(() => RPGalleryMotion.permission === 'denied');
     assert.equal(await denied.page.evaluate(() => __sensorListeners.size), 0);
     const granted = await load('granted');
-    await granted.page.evaluate(() => __qa.navigateWorkspace('album'));
+    await granted.page.evaluate(() => __qa.navigateWorkspace('image-management'));
     await granted.page.getByRole('searchbox', { name: '搜索角色相簿', exact: true }).click();
     await granted.page.waitForFunction(() => RPGalleryMotion.permission === 'available');
     assert.equal(await granted.page.evaluate(() => __sensorListeners.size), 1);

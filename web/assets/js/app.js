@@ -361,7 +361,7 @@ const app = createApp({
         const syncUiPack = () => { uiPack.value = window.RPThemePacks.current; };
         window.addEventListener('rp-ui-theme-change', syncUiPack);
         onBeforeUnmount(() => window.removeEventListener('rp-ui-theme-change', syncUiPack));
-        const shellRoots = ['characters', 'album', 'advanced', 'settings'];
+        const shellRoots = ['characters', 'advanced', 'settings'];
         // 内嵌网页视图：侧滑返回走系统手势，很容易误触，离开前要求再返回一次。
         // [rphub 2.9.224] 生图台也纳入二次返回保护：Android 侧滑很容易误触，
         //   离开会丢提示词、轮询却继续跑（站点照样扣额度）、回来结果被清空。
@@ -450,10 +450,10 @@ const app = createApp({
                 ], { duration: reduced ? 90 : rootChange ? 160 : 180, easing: 'cubic-bezier(.22,1,.36,1)' });
             });
         }, { flush: 'pre' });
-        const shellRoot = computed(() => shellRoots.includes(currentView.value));
+        const shellRoot = computed(() => shellRoots.includes(currentView.value) || currentView.value === 'image-management');
         const onlineOpen = ref(false);
         const dockFolded = ref(localStorage.getItem('rp-dock-folded') === '1');
-        const galleryPage = ref(null);
+        const imageManagement = ref(null);
         const settingsSection = ref('persona');
         // [2.9.212] 设置页按节展示：一屏一节，顶部 chip 切换；「全部设置」保留旧的一页式兜底。
         const settingTitles = {
@@ -501,7 +501,8 @@ const app = createApp({
         };
         const navigateWorkspace = target => {
             if (streamImportPanel.value?.isOpen) return;
-            const view = typeof target === 'string' ? target : target.view;
+            const requestedView = typeof target === 'string' ? target : target.view;
+            const view = requestedView === 'album' || requestedView === 'native-gallery' ? 'image-management' : requestedView;
             if (view === 'appearance') { openSettingsSection('appearance'); return; }
             onlineOpen.value = false;
             isNavigationOpen.value = false;
@@ -558,6 +559,7 @@ const app = createApp({
             if (isNavigationOpen.value) { isNavigationOpen.value = false; return true; }
             if (globalConfirmModal.value.show) { globalConfirmModal.value.onCancel?.(); return true; }
             if (showConfirmModal.value) { showConfirmModal.value = false; return true; }
+            if (window.RPHubImageGallery?.back?.()) return true;
             for (const modal of [showCharacterEditor, showCharacterExportModal, showAddCharacterMenu,
                 showPresetEditor, showRegexEditor, showWorldInfoEditor, showUiTemplateEditor,
                 showModelSelector, showChatModelSelector, showStoryBranchModal, showAutoImageGenModal, showExportModal, showActiveToolEditor,
@@ -570,7 +572,7 @@ const app = createApp({
             if (currentView.value === 'chat' && chatFind.mode) { chatFind.close(); return true; }
             if (currentView.value === 'chat' && chatFloor.windowed) { chatFloor.exitWindow(); return true; }
             if (currentView.value === 'chat' && chatBall.expanded) { chatBall.close(); return true; }
-            if (currentView.value === 'album' && galleryPage.value?.back()) return true;
+            if (currentView.value === 'image-management' && imageManagement.value?.back?.()) return true;
             if (resourceBatch.active) { resourceBatch.reset(); return true; }
             if (currentView.value === 'backup') {
                 if (backupRenameId.value) { cancelRenameBackupFile(); return true; }
@@ -21447,7 +21449,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 });
             },
             toggleNavigation, closeNavigation, navigateWorkspace, shellRoot, shellParent, selectedCompetition, openCompetition, classicUi, uiPack,
-            onlineOpen, dockFolded, foldDock, galleryPage, shellGoBack, streamImportPanel, backupTask, backupProfiles, backupProfile,
+            onlineOpen, dockFolded, foldDock, imageManagement, shellGoBack, streamImportPanel, backupTask, backupProfiles, backupProfile,
             showAnnouncement, openAnnouncement, closeAnnouncement,
             prepareStreamImport, restoreRphubBinaryDeep, showVueConfirmModal,
             settingsSection, settingTitles, settingsSectionKeys, showAllSettings, showSection,
@@ -21824,6 +21826,7 @@ app.component('ReplyNotificationSetting', window.RPAppShell.ReplyNotificationSet
 app.component('BackupPage', window.RPAppShell.BackupPage);
 app.component('ResourceBatchActions', window.RPAppShell.ResourceBatchActions);
 app.component('ShellAdvanced', window.RPAppShell.Advanced);
+app.component('ShellImageManagement', window.RPAppShell.ImageManagement);
 app.component('ShellSettings', window.RPAppShell.Settings);
 app.component('UpdatePanel', window.RPAppShell.UpdatePanel);
 app.component('UpdateNotice', window.RPAppShell.UpdateNotice);

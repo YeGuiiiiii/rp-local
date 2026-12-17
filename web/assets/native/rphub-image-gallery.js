@@ -3,12 +3,8 @@
  *
  * 定位：把散落在消息里的图片、以及每次生图的结果，收成一份可浏览 / 可清理 / 可导出的索引。
  *
- * 三条硬约束（决定了本模块的形态）：
- *   1. 不存原图副本。落盘的只有 240px 缩略图，原图按需从远端 URL 拉取。
- *   2. 不碰官方数据。独立 IndexedDB（RPHubGalleryDB），与官方 RPHubDB 完全隔离，
- *      官方备份 / 清库 / 升级都不牵连本库。
- *   3. 不碰官方 Vue 组件。设置页卡片与图库浮层都由本模块自绘，
- *      通过 MutationObserver 维持注入，官方改版最多丢入口、不会白屏。
+ * 聊天图片索引使用独立的 RPHubGalleryDB。每条保留最长边 240px 的缩略图，
+ * 以及原图可用时的来源地址。主页面通过 mount 把列表挂入标签页。
  *
  * 生图历史的实际含义：官方每次重载都会按 data-image-request 重新 POST 生成，
  * 且重 roll 会覆盖消息里的 tag（app.js:2167）。本模块把每次成功的结果连同 tag
@@ -30,108 +26,125 @@
     var NAV_ITEM_ID = 'rphub-gallery-nav';
     var OVERLAY_ID = 'rphub-gallery-overlay';
     var STYLE_ID = 'rphub-gallery-style';
-    // 官方 advancedItems 里用的是 24x24 线性图标风格，这里保持同一套描边宽度。
+    // 为旧布局中单独加载图库模块的场景保留导航兜底。
     var ICON_PATH = 'M4 5a2 2 0 012-2h12a2 2 0 012 2v14a2 2 0 01-2 2H6a2 2 0 01-2-2V5zm3 3h4v4H7V8zm0 6h10m-10 3h7';
 
-    var dbPromise = null;
-    var records = null;          // 内存缓存，null = 未加载
-    var loadPromise = null;      // 读取中的 promise：多个入口同时调用只打一次库
-    var knownIds = new Set();    // 已入库 id：去重靠内存集合，避免并发采集时的查库竞态
-    var collectQueue = [];
-    var collecting = false;
-    var lastError = '';          // 最近一次采集错误，直接显示在图库空态里
-    var stats = { done: 0, thumbFailed: 0, noSrc: 0 };
-    var selectedIds = null;      // null = 未进入多选
-    var observerTimer = null;
-
-    /* ============================================================
-     * 一、IndexedDB（原生 API，绕开官方 setStoredValue）
-     * ============================================================ */
+    const PAGE_SIZE = 48;
+    const DB_TIMEOUT = 10000;
+    let dbPromise = null, records = null, loadPromise = null;
+    const knownIds = new Set();
+    const collectQueue = [];
+    let collecting = false;
+    let lastError = '';
+    const stats = { done: 0, thumbFailed: 0, noSrc: 0 };
+    let observerTimer = null, repaintTimer = null;
+    let gallery = null;
 
     function openDb() {
         if (dbPromise) return dbPromise;
-        dbPromise = new Promise(function (resolve, reject) {
-            var request = indexedDB.open(DB_NAME, DB_VERSION);
-            request.onupgradeneeded = function (event) {
-                var db = event.target.result;
+        const attempt = new Promise((resolve, reject) => {
+            const request = indexedDB.open(DB_NAME, DB_VERSION);
+            let expired = false;
+            const timer = setTimeout(() => {
+                expired = true;
+                reject(new Error('打开聊天图片库超时'));
+            }, DB_TIMEOUT);
+            request.onupgradeneeded = () => {
+                const db = request.result;
                 if (!db.objectStoreNames.contains(STORE)) {
-                    var store = db.createObjectStore(STORE, { keyPath: 'id' });
+                    const store = db.createObjectStore(STORE, { keyPath: 'id' });
                     store.createIndex('byCreatedAt', 'createdAt');
                     store.createIndex('byKind', 'kind');
                 }
             };
-            request.onsuccess = function (event) { resolve(event.target.result); };
-            request.onerror = function (event) { reject(event.target.error); };
+            request.onsuccess = () => {
+                clearTimeout(timer);
+                const db = request.result;
+                if (expired) { db.close(); return; }
+                const disconnect = () => {
+                    if (dbPromise !== attempt) return;
+                    dbPromise = null;
+                    records = null;
+                    knownIds.clear();
+                };
+                db.onversionchange = () => { db.close(); disconnect(); };
+                db.onclose = disconnect;
+                resolve(db);
+            };
+            request.onerror = () => { clearTimeout(timer); reject(request.error); };
         });
-        return dbPromise;
+        dbPromise = attempt;
+        attempt.catch(() => { if (dbPromise === attempt) dbPromise = null; });
+        return attempt;
     }
 
-    function dbAll() {
-        return openDb().then(function (db) {
-            return new Promise(function (resolve, reject) {
-                var request = db.transaction([STORE], 'readonly').objectStore(STORE).getAll();
-                request.onsuccess = function () { resolve(request.result || []); };
-                request.onerror = function () { reject(request.error); };
-            });
+    // 等事务完成再报成功，写请求成功后仍可能因配额或落盘失败而中止。
+    async function transaction(mode, work) {
+        const db = await openDb();
+        return new Promise((resolve, reject) => {
+            const tx = db.transaction(STORE, mode);
+            const timer = setTimeout(() => {
+                try { tx.abort(); } catch (_) {}
+                reject(new Error('聊天图片库操作超时'));
+            }, DB_TIMEOUT);
+            tx.onabort = () => { clearTimeout(timer); reject(tx.error || new Error('聊天图片库操作已中止')); };
+            let result;
+            tx.oncomplete = () => { clearTimeout(timer); resolve(result?.()); };
+            try { result = work(tx.objectStore(STORE)); }
+            catch (error) {
+                clearTimeout(timer);
+                tx.abort();
+                reject(error);
+            }
         });
     }
 
-    function dbPut(record) {
-        return openDb().then(function (db) {
-            return new Promise(function (resolve, reject) {
-                var request = db.transaction([STORE], 'readwrite').objectStore(STORE).put(record);
-                request.onsuccess = function () { resolve(record); };
-                request.onerror = function () { reject(request.error); };
-            });
+    function readRecords(ids) {
+        return transaction('readonly', store => {
+            const gets = ids.map(id => store.get(id));
+            return () => gets.map(get => get.result);
         });
     }
 
-    function dbDelete(id) {
-        return openDb().then(function (db) {
-            return new Promise(function (resolve, reject) {
-                var request = db.transaction([STORE], 'readwrite').objectStore(STORE).delete(id);
-                request.onsuccess = function () { resolve(true); };
-                request.onerror = function () { reject(request.error); };
-            });
+    function isVisibleRecord(record) {
+        return record && !record.removed && !window.RPImagePolicy.isUiUrl(record.originUrl);
+    }
+
+    function listSummaries() {
+        return transaction('readonly', store => {
+            const list = [];
+            const request = store.openCursor();
+            request.onsuccess = () => {
+                const cursor = request.result;
+                if (!cursor) return;
+                if (isVisibleRecord(cursor.value)) list.push(summarize(cursor.value));
+                cursor.continue();
+            };
+            return () => list.sort((a, b) => b.createdAt - a.createdAt || a.id.localeCompare(b.id));
         });
+    }
+
+    function summarize(record) {
+        return {
+            id: record.id, kind: record.kind, source: record.source,
+            characterId: String(record.characterId || ''), characterName: String(record.characterName || ''),
+            bytes: record.thumb?.size || 0, createdAt: Number(record.createdAt) || 0
+        };
     }
 
     function loadRecords() {
         if (records) return Promise.resolve(records);
-        if (loadPromise) return loadPromise;
-        // IDB 在某些 WebView 状态下会「不报错也不回调」（存储被禁用 / 无痕 / file 协议），
-        // 裸等会让图库永久停在「读取中」。这里给一个上限，超时按空库处理，功能降级但不卡死。
-        loadPromise = withTimeout(dbAll(), 4000, []).then(function (list) {
-            list.sort(function (a, b) { return (b.createdAt || 0) - (a.createdAt || 0); });
-            records = list.filter(function (item) { return !window.RPImagePolicy.isUiUrl(item.originUrl); });
-            records.forEach(function (item) { knownIds.add(item.id); });
-            return records;
-        }).catch(function (error) {
-            console.warn('[图库] 读取失败:', error);
-            records = [];
-            return records;
-        }).then(function (value) {
-            loadPromise = null;
-            return value;
-        });
+        if (!loadPromise) {
+            loadPromise = listSummaries().then(list => { records = list; return list; })
+                .finally(() => { loadPromise = null; });
+        }
         return loadPromise;
     }
 
-    function withTimeout(promise, ms, fallback) {
-        var timer = null;
-        var timeout = new Promise(function (resolve) {
-            timer = setTimeout(function () { resolve(fallback); }, ms);
-        });
-        // Promise.race 比「在 then 里判断 settled」更可靠：即便上游同步抛错也能落到 fallback。
-        return Promise.race([
-            Promise.resolve().then(function () { return promise; }),
-            timeout
-        ]).then(function (value) {
-            if (timer) clearTimeout(timer);
-            return value === undefined ? fallback : value;
-        }, function () {
-            if (timer) clearTimeout(timer);
-            return fallback;
+    function inspectRecords() {
+        return transaction('readonly', store => {
+            const request = store.getAll();
+            return () => (request.result || []).filter(isVisibleRecord).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
         });
     }
 
@@ -344,35 +357,36 @@
         return meta;
     }
 
-    function enqueue(task) {
-        collectQueue.push(task);
+    function enqueue(id, task) {
+        if (knownIds.has(id)) return;
+        knownIds.add(id);
+        collectQueue.push({ id, task });
         drainQueue();
     }
 
-    function drainQueue() {
-        if (collecting) return;
-        var task = collectQueue.shift();
-        if (!task) return;
+    async function drainQueue() {
+        if (collecting || !collectQueue.length) return;
+        const { id, task } = collectQueue.shift();
         collecting = true;
-        // task() 若同步抛错（例如非法 URL 让 fetch 直接抛），不包一圈的话
-        // collecting 会永远停在 true，整个队列从此停摆且不留任何错误——最难查的一种。
-        var running;
         try {
-            running = Promise.resolve(task());
-        } catch (error) {
-            running = Promise.reject(error);
-        }
-        running.catch(function (error) {
-            lastError = String(error && error.message ? error.message : error);
-            console.warn('[图库] 采集失败:', lastError);
-        }).then(function () {
-            collecting = false;
+            const exists = await transaction('readonly', store => {
+                const request = store.getKey(id);
+                return () => request.result !== undefined;
+            });
+            if (exists) return;
+            const record = await task();
+            await transaction('readwrite', store => { store.add(record); });
             stats.done++;
-            // 图库开着的时候每收一张就刷新，用户点了进来立刻能看到东西，不用手动重开。
-            if (document.getElementById(OVERLAY_ID)) renderGrid();
-            // 串行 + 小间隔：一次性解码几十张大图会直接把 WebView 打爆。
-            setTimeout(drainQueue, 60);
-        });
+            if (!record.thumb) stats.thumbFailed++;
+            if (records && !records.some(item => item.id === id) && isVisibleRecord(record)) records.unshift(summarize(record));
+            scheduleRepaint();
+        } catch (error) {
+            knownIds.delete(id);
+            lastError = String(error?.message || error);
+            console.warn('[图库] 采集失败:', lastError);
+        } finally {
+            setTimeout(() => { collecting = false; drainQueue(); }, 60);
+        }
     }
 
     function recordUploadedImage(message, messageIndex, imageIndex, ctx) {
@@ -380,11 +394,9 @@
         var dataUrl = attachment && attachment.dataUrl;
         if (!dataUrl || String(dataUrl).indexOf('data:image/') !== 0) return;
         var id = 'up:' + ctx.chatId + ':' + messageIndex + ':' + imageIndex + ':' + shortHash(dataUrl);
-        if (knownIds.has(id)) return;
-        knownIds.add(id);
-        enqueue(function () {
-            return makeThumb(dataUrl).then(function (thumb) {
-                return dbPut({
+        enqueue(id, async function () {
+            const thumb = await makeThumb(dataUrl);
+            return {
                     id: id,
                     kind: 'upload',
                     thumb: thumb.blob,
@@ -401,11 +413,7 @@
                     messageIndex: messageIndex,
                     imageIndex: imageIndex,
                     createdAt: Date.now()
-                });
-            }).then(function (record) {
-                if (!record.thumb) stats.thumbFailed++;
-                if (records && !records.some(function (item) { return item.id === record.id; })) records.unshift(record);
-            });
+            };
         });
     }
 
@@ -427,11 +435,9 @@
         // 重 roll 会改写 tag（app.js:2167）并产生新 job id，因此旧图天然保留。
         var ctx = currentContext();
         var id = 'gen:' + shortHash(meta.tag) + ':' + ctx.chatId + ':' + (card.dataset.imageJobId || '');
-        if (knownIds.has(id)) return;
-        knownIds.add(id);
-        enqueue(function () {
-            return makeThumb(src).then(function (thumb) {
-                return dbPut({
+        enqueue(id, async function () {
+            const thumb = await makeThumb(src);
+            return {
                     id: id,
                     kind: 'gen',
                     thumb: thumb.blob,
@@ -448,12 +454,7 @@
                     messageIndex: -1,
                     imageIndex: -1,
                     createdAt: Date.now()
-                });
-            }).then(function (record) {
-                if (!record.thumb) stats.thumbFailed++;
-                if (records && !records.some(function (item) { return item.id === record.id; })) records.unshift(record);
-                refreshCardSummary();
-            });
+            };
         });
     }
 
@@ -522,11 +523,9 @@
 
     function recordContentImage(url, messageIndex, imageIndex, ctx) {
         var id = 'ct:' + ctx.chatId + ':' + messageIndex + ':' + shortHash(url);
-        if (knownIds.has(id)) return;
-        knownIds.add(id);
-        enqueue(function () {
-            return makeThumb(url).then(function (thumb) {
-                return dbPut({
+        enqueue(id, async function () {
+            const thumb = await makeThumb(url);
+            return {
                     id: id,
                     kind: 'gen',
                     source: 'content',
@@ -543,12 +542,7 @@
                     messageIndex: messageIndex,
                     imageIndex: imageIndex,
                     createdAt: Date.now()
-                });
-            }).then(function (record) {
-                if (!record.thumb) stats.thumbFailed++;
-                if (records && !records.some(function (item) { return item.id === record.id; })) records.unshift(record);
-                refreshCardSummary();
-            });
+            };
         });
     }
 
@@ -564,9 +558,7 @@
         collectTimer = setTimeout(function () {
             collectTimer = null;
             try {
-                collectUploadedFromHistory();
-                collectContentImagesFromHistory();
-                collectGeneratedFromDom();
+                collect();
             } catch (error) {
                 console.warn('[图库] 采集调度失败:', error);
             }
@@ -579,67 +571,61 @@
 
     function ensureStyle() {
         if (document.getElementById(STYLE_ID)) return;
-        var style = document.createElement('style');
+        const style = document.createElement('style');
         style.id = STYLE_ID;
-        style.textContent = [
-            '#' + OVERLAY_ID + '{position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;',
-            'background:var(--c-bg,#f9fafb);color:var(--c-text,#1f2937);}',
-            '#' + OVERLAY_ID + ' *{box-sizing:border-box;}',
-            '.rphub-gal-head{display:flex;align-items:center;gap:10px;padding:14px 16px;',
-            'border-bottom:1px solid var(--c-border,#e5e7eb);background:var(--c-surface,#fff);flex:0 0 auto;}',
-            '.rphub-gal-title{font-weight:700;font-size:15px;flex:1;min-width:0;}',
-            '.rphub-gal-close,.rphub-gal-act{border:1px solid var(--c-border,#e5e7eb);background:var(--c-surface,#fff);',
-            'color:var(--c-text,#1f2937);border-radius:10px;padding:7px 12px;font-size:13px;font-weight:600;cursor:pointer;}',
-            '.rphub-gal-body{flex:1;min-height:0;overflow-y:auto;padding:12px 16px 28px;}',
-            '.rphub-gal-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;}',
-            '.rphub-gal-pick{flex:none;max-width:46%;min-width:0;border:1px solid var(--c-border,#e5e7eb);',
-            'background:var(--c-surface,#fff);color:var(--c-text,#1f2937);border-radius:10px;',
-            'padding:6px 8px;font-size:12px;font-weight:600;cursor:pointer;}',
-            '@media(min-width:640px){.rphub-gal-grid{grid-template-columns:repeat(5,1fr);}}',
-            '.rphub-gal-headtext{display:flex;flex-direction:column;gap:1px;min-width:0;}',
-            '.rphub-gal-dot{width:7px;height:7px;border-radius:50%;background:var(--primary-500,#6366f1);',
-            'box-shadow:0 0 0 3px color-mix(in srgb,var(--primary-500,#6366f1) 18%,transparent);display:inline-block;}',
-            '.rphub-gal-sub{font-size:11px;color:var(--c-text-2,#6b7280);}',
-            '.rphub-gal-item{position:relative;padding-top:100%;border-radius:14px;overflow:hidden;',
-            'background:var(--c-surface,#fff);border:1px solid var(--c-border,#e5e7eb);cursor:pointer;',
-            'touch-action:pan-y;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;}',
-            '.rphub-gal-item img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;',
-            'pointer-events:none;-webkit-user-drag:none;user-select:none;-webkit-touch-callout:none;}',
-            '.rphub-gal-item.is-picked{outline:3px solid var(--primary-500,#6366f1);outline-offset:-3px;}',
-            '.rphub-gal-tick{display:none;position:absolute;top:6px;right:6px;z-index:3;width:22px;height:22px;',
-            'border-radius:50%;background:#fff;color:#e5342b;font-size:14px;font-weight:900;',
-            'line-height:20px;text-align:center;border:1.5px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.3);}',
-            '.rphub-gal-item.is-picked .rphub-gal-tick{display:block;}',
-            '.rphub-gal-ring{position:absolute;inset:0;border-radius:10px;pointer-events:none;z-index:2;display:none;',
-            'background:radial-gradient(circle at center,rgba(255,255,255,.10),rgba(0,0,0,.16));}',
-            '.rphub-gal-item.is-holding .rphub-gal-ring{display:block;box-shadow:inset 0 0 0 3px rgba(229,52,43,.75);}',
-            '.rphub-gal-grid.is-selecting .rphub-gal-item:not(.is-picked){opacity:.42;}',
-            '.rphub-gal-item.is-picked{box-shadow:0 0 0 2.5px #e5342b;}',
-            '.rphub-gal-badge{position:absolute;left:6px;bottom:6px;right:6px;font-size:10px;line-height:1.3;',
-            'color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.7);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}',
-            '.rphub-gal-empty{padding:48px 16px;text-align:center;color:var(--c-text-2,#6b7280);font-size:13px;line-height:1.9;}',
-            '.rphub-gal-foot{flex:0 0 auto;padding:10px 16px;border-top:1px solid var(--c-border,#e5e7eb);',
-            'background:var(--c-surface,#fff);font-size:12px;color:var(--c-text-2,#6b7280);}',
-            '.rphub-gal-count{flex:1;font-weight:700;color:var(--primary-500,#6366f1);font-size:12px;}',
-            '.rphub-gal-foot:has(.rphub-gal-count){display:flex;align-items:center;gap:8px;padding:8px 12px;',
-            'border-top:0;background:color-mix(in srgb,var(--primary-500,#6366f1) 7%,transparent);',
-            'border-radius:16px;margin:0 10px 10px;}',
-            '.rphub-gal-btn{border:1px solid color-mix(in srgb,var(--primary-500,#6366f1) 25%,transparent);',
-            'background:transparent;color:var(--primary-500,#6366f1);border-radius:999px;padding:6px 12px;',
-            'font-size:12px;font-weight:700;cursor:pointer;}',
-            '.rphub-gal-btn:active{background:color-mix(in srgb,var(--primary-500,#6366f1) 14%,transparent);}',
-            '.rphub-gal-btn.is-danger{color:#dc2626;border-color:rgba(220,38,38,.3);}',
-            '.rphub-gal-btn[disabled]{opacity:.4;pointer-events:none;}',
-            '.rphub-gal-exit{border:1px solid rgba(220,38,38,.32);background:rgba(220,38,38,.06);color:#dc2626;',
-            'border-radius:999px;padding:6px 12px;font-size:12px;font-weight:700;cursor:pointer;}',
-            '.rphub-gal-viewer{position:fixed;inset:0;z-index:2147483001;background:rgba(0,0,0,.92);',
-            'display:flex;flex-direction:column;}',
-            '.rphub-gal-viewer img{flex:1;min-height:0;width:100%;object-fit:contain;}',
-            '.rphub-gal-viewer-bar{display:flex;gap:8px;padding:12px 16px;flex-wrap:wrap;justify-content:center;}',
-            '.rphub-gal-viewer-bar button{border:1px solid rgba(255,255,255,.28);background:rgba(255,255,255,.1);',
-            'color:#fff;border-radius:10px;padding:8px 14px;font-size:13px;font-weight:600;cursor:pointer;}',
-            '#rphub-gallery-card .rphub-gal-stat{margin-top:6px;font-size:12px;color:var(--c-text-2,#6b7280);}'
-        ].join('');
+        style.textContent = `
+            #rphub-gallery-overlay {
+                display:flex; flex-direction:column; min-height:0; min-width:0; flex:1;
+                background:var(--shell-bg,var(--c-canvas,#f9fafb)); color:var(--shell-text,var(--c-text,#1f2937));
+            }
+            #rphub-gallery-overlay:not(.rphub-gal-embedded) {position:fixed; inset:0; z-index:2147483000;}
+            #rphub-gallery-overlay [hidden] {display:none !important;}
+            .rphub-gal-head,.rphub-gal-foot {
+                flex:none; padding:10px 12px; background:var(--shell-surface,var(--c-surface,#fff));
+                border-color:var(--shell-line,var(--c-border,#e5e7eb));
+            }
+            .rphub-gal-head {border-bottom-width:1px;}
+            .rphub-gal-head h2 {margin:0 0 8px; font-size:1rem; font-weight:700;}
+            .rphub-gal-filters {display:flex; gap:6px; flex-wrap:wrap; align-items:center;}
+            .rphub-gal-filters select {min-width:0; flex:1 1 92px; width:0;}
+            .rphub-gal-btn,.rphub-gal-filters select {
+                min-height:40px; padding:6px 9px; border:1px solid var(--shell-line,var(--c-border,#e5e7eb));
+                border-radius:8px; background:var(--shell-surface,var(--c-surface,#fff));
+                color:var(--shell-text,var(--c-text,#1f2937)); font:inherit; font-size:.8125rem;
+            }
+            .rphub-gal-btn:disabled {opacity:.45; cursor:default;}
+            .rphub-gal-btn.is-danger {color:var(--c-danger,#ba3740);}
+            .rphub-gal-body {flex:1; min-height:0; overflow:auto; padding:10px 12px 18px;}
+            .rphub-gal-grid {display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,82px),1fr)); gap:8px;}
+            @media(min-width:640px){.rphub-gal-grid{grid-template-columns:repeat(auto-fill,minmax(134px,1fr));}}
+            .rphub-gal-item {
+                position:relative; display:grid; place-items:center; aspect-ratio:1; min-width:0; overflow:hidden;
+                border:1px solid var(--shell-line,var(--c-border,#e5e7eb)); border-radius:9px;
+                background:var(--shell-surface,var(--c-surface,#fff)); touch-action:pan-y; user-select:none;
+                -webkit-user-select:none; -webkit-touch-callout:none;
+            }
+            .rphub-gal-item img {position:absolute; inset:0; width:100%; height:100%; object-fit:contain; pointer-events:none;}
+            .rphub-gal-item.is-picked,.rphub-gal-item:focus-visible,.rphub-gal-item.is-holding {
+                outline:2px solid var(--shell-accent,var(--c-accent,#5564dc)); outline-offset:-2px;
+            }
+            .rphub-gal-tick {display:none; position:absolute; top:5px; right:5px; border-radius:50%; background:#fff; color:#205c48; width:22px; height:22px; font-weight:800;}
+            .rphub-gal-item.is-picked .rphub-gal-tick {display:grid; place-items:center;}
+            .rphub-gal-placeholder {font-size:.75rem; padding:5px; color:var(--shell-muted,var(--c-text-2,#6b7280));}
+            .rphub-gal-search-status {padding:20px 4px; text-align:center; font-size:.8125rem; line-height:1.6;}
+            .rphub-gal-body > .rphub-gal-btn {display:block; margin:12px auto 0;}
+            .rphub-gal-foot {border-top-width:1px; font-size:.75rem; color:var(--shell-muted,var(--c-text-2,#6b7280));}
+            .rphub-gal-actions {display:flex; gap:6px; flex-wrap:wrap; align-items:center;}
+            .rphub-gal-count {font-weight:650; margin-right:4px;}
+            .rphub-gal-viewer {
+                position:fixed; inset:0; width:100%; height:100%; max-width:none; max-height:none; margin:0; padding:0;
+                border:0; background:#17181b; color:#fff;
+            }
+            .rphub-gal-viewer[open] {display:flex; flex-direction:column;}
+            .rphub-gal-viewer img {flex:1; min-height:0; width:100%; object-fit:contain;}
+            .rphub-gal-viewer-note {text-align:center; font-size:.8125rem; padding:0 10px; overflow-wrap:anywhere;}
+            .rphub-gal-viewer-bar {display:flex; gap:6px; padding:10px 12px max(12px,env(safe-area-inset-bottom)); flex-wrap:wrap; justify-content:center;}
+            .rphub-gal-viewer-bar .rphub-gal-btn {background:#33343a; color:#fff; border-color:#606168;}
+        `;
         (document.head || document.documentElement).appendChild(style);
     }
 
@@ -647,35 +633,17 @@
      * 八、导航抽屉入口
      * ============================================================ */
 
-    function cardSummaryText(list) {
-        if (!list || !list.length) return '还没有收录图片。打开聊天或生成图片后会自动收录。';
-        var gen = list.filter(function (item) { return item.kind === 'gen'; }).length;
-        var up = list.length - gen;
-        var bytes = 0;
-        list.forEach(function (item) { bytes += (item.thumb && item.thumb.size) || 0; });
-        return '已收录 ' + list.length + ' 张（生图 ' + gen + ' · 上传 ' + up + '）· 缩略图占用 ' + formatBytes(bytes);
-    }
-
     function formatBytes(bytes) {
-        var value = Number(bytes) || 0;
-        if (value < 1024) return value + ' B';
-        if (value < 1024 * 1024) return (value / 1024).toFixed(0) + ' KB';
-        return (value / 1024 / 1024).toFixed(1) + ' MB';
-    }
-
-    function refreshCardSummary() {
-        var stat = document.querySelector('#' + NAV_ITEM_ID + ' .rphub-gal-stat');
-        if (!stat) return;
-        loadRecords().then(function (list) {
-            if (stat.isConnected) stat.textContent = cardSummaryText(list);
-        });
+        if (bytes < 1024) return bytes + ' B';
+        if (bytes < 1024 * 1024) return Math.round(bytes / 1024) + ' KB';
+        return (bytes / 1024 / 1024).toFixed(1) + ' MB';
     }
 
     // 2.8.118 places the gallery before backup and repairs its position after a menu rerender.
     var NAV_ANCHOR_LABELS = ['数据与备份', '数据备份', '灯塔', '在线时长'];
 
     function mountNavItem() {
-        if (!window.RPThemePacks || window.RPThemePacks.current !== 'classic') return;
+        if (window.RPLocalWorkspace || window.RPThemePacks?.current !== 'classic') return;
         var existing = document.getElementById(NAV_ITEM_ID);
         // 导航项现在由 Vue 渲染并带有同一 id；位置正确时不再克隆插入。
         if (existing && existing.classList.contains('app-navigation-item')) return;
@@ -724,596 +692,519 @@
      * 九、图库浮层
      * ============================================================ */
 
-    // 顶栏下拉框选中的角色卡；空串 = 全部。
-    var activeCharacterId = '';
-
-    function filteredRecords(list) {
-        // 不再按生图 / 上传分档（上传图占比极低），只按顶栏选中的角色卡过滤。
-        var all = list || [];
-        if (!activeCharacterId) return all;
-        return all.filter(function (record) {
-            return String(record.characterId || '') === activeCharacterId;
-        });
+    function sourceOf(record) {
+        if (record.kind === 'upload') return 'upload';
+        return record.source === 'content' ? 'content' : 'gen';
     }
 
-    // 选项按收录张数从多到少排，常用的角色排前面。
-    function characterOptions(list) {
-        var order = [];
-        var map = Object.create(null);
-        (list || []).forEach(function (record) {
-            var key = String(record.characterId || '');
-            var bucket = map[key];
-            if (!bucket) {
-                bucket = map[key] = {
-                    key: key,
-                    name: String(record.characterName || '').trim() || '未关联角色',
-                    count: 0
-                };
-                order.push(bucket);
-            }
-            bucket.count++;
-        });
-        order.sort(function (a, b) { return b.count - a.count; });
-        return order;
+    function filtered(state, list = records || []) {
+        return list.filter(record => (!state.source.value || sourceOf(record) === state.source.value)
+            && (!state.character.value || ':' + record.characterId === state.character.value));
     }
 
-    function escapeHtml(text) {
-        return String(text).replace(/[&<>"']/g, function (ch) {
-            return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch];
-        });
-    }
-
-    // 每次渲染重建选项：新收录的图会带出新角色卡，被删空的角色也要从列表里退场。
-    function syncCharacterPicker(list) {
-        var pick = document.querySelector('.rphub-gal-head .rphub-gal-pick');
-        if (!pick) return;
-        var options = characterOptions(list);
-        if (activeCharacterId && !options.some(function (item) { return item.key === activeCharacterId; })) {
-            activeCharacterId = '';
+    function updateCharacterOptions(state, list) {
+        const groups = new Map();
+        for (const record of list) {
+            const key = ':' + record.characterId;
+            if (!groups.has(key)) groups.set(key, { name: record.characterName || '未关联角色', count: 0 });
+            groups.get(key).count++;
         }
-        var html = ['<option value="">全部角色（' + ((list && list.length) || 0) + ' 张）</option>'];
-        options.forEach(function (item) {
-            html.push('<option value="' + escapeHtml(item.key) + '">'
-                + escapeHtml(item.name) + '（' + item.count + ' 张）</option>');
-        });
-        pick.innerHTML = html.join('');
-        pick.value = activeCharacterId;
+        const options = [[ '', '全部角色' ], ...Array.from(groups).sort((a, b) => b[1].count - a[1].count)
+            .map(([key, value]) => [key, value.name + '（' + value.count + '）'])];
+        const signature = JSON.stringify(options);
+        if (signature === state.optionSignature) return;
+        const value = state.character.value;
+        state.character.replaceChildren(...options.map(([key, label]) => new Option(label, key)));
+        state.character.value = groups.has(value) ? value : '';
+        state.optionSignature = signature;
     }
 
-    function renderGrid() {
-        var grid = document.querySelector('#rphub-gal-body .rphub-gal-grid');
-        var empty = document.querySelector('#rphub-gal-body .rphub-gal-empty');
-        if (!grid) return;
-        loadRecords().then(function (list) {
-            syncCharacterPicker(list);
-            var items = filteredRecords(list);
-            // 先清空 DOM 再回收 URL：反过来的话正在显示的图会先变破图。
-            grid.innerHTML = '';
-            releaseObjectUrls();
-            if (empty) {
-                empty.style.display = items.length ? 'none' : 'block';
-                // 空的时候把「到底卡在哪一步」写出来，省得只能靠猜。
-                if (!items.length) empty.innerHTML = emptyStateHtml(list);
+    function releaseTiles(state) {
+        state.grid.replaceChildren();
+        for (const tile of state.tiles.values()) releaseTile(tile);
+        state.tiles.clear();
+    }
+
+    function releaseTile(tile) {
+        clearTimeout(tile.holdTimer);
+        if (tile.url) URL.revokeObjectURL(tile.url);
+        tile.button.remove();
+    }
+
+    function scheduleRepaint() {
+        if (!gallery || gallery.failed || repaintTimer) return;
+        repaintTimer = setTimeout(() => {
+            repaintTimer = null;
+            if (gallery && !gallery.failed) renderGrid(gallery);
+        }, 240);
+    }
+
+    async function renderGrid(state) {
+        const seq = ++state.renderSequence;
+        const current = () => gallery === state && state.root.isConnected && state.renderSequence === seq;
+        try {
+            const list = await loadRecords();
+            if (!current()) return;
+            updateCharacterOptions(state, list);
+            const matches = filtered(state, list);
+            const visible = matches.slice(0, state.limit);
+            const wanted = new Set(visible.map(item => item.id));
+            const added = visible.filter(item => !state.tiles.has(item.id));
+            const images = added.length ? await readRecords(added.map(item => item.id)) : [];
+            if (!current()) return;
+            for (const [id, tile] of state.tiles) {
+                if (wanted.has(id)) continue;
+                releaseTile(tile);
+                state.tiles.delete(id);
             }
-            items.forEach(function (record) {
-                grid.appendChild(buildItem(record));
-            });
-            updateFoot(list);
-        });
-    }
-
-    function emptyStateHtml(list) {
-        var state = getVueState();
-        if (!state) return '读不到应用状态，页面可能还没初始化完。<br>稍等几秒再打开一次。';
-        var history = currentHistory();
-        var uploads = 0;
-        var contentImages = 0;
-        var imageTags = 0;
-        history.forEach(function (message) {
-            if (!message) return;
-            if (Array.isArray(message.imageAttachments)) uploads += message.imageAttachments.length;
-            var content = String(message.content || '');
-            if (!content) return;
-            contentImages += matchAll(content, MD_IMAGE_PATTERN).length + matchAll(content, HTML_IMAGE_PATTERN).length;
-            var tagPattern = /image###/g;
-            while (tagPattern.exec(content) !== null) imageTags++;
-        });
-        var genCards = document.querySelectorAll('.generated-image-card').length;
-        var doneCards = document.querySelectorAll('.generated-image-card[data-image-job-state="done"]').length;
-        var loadingCards = document.querySelectorAll('.generated-image-card[data-image-job-state="loading"]').length;
-        var lines = ['当前会话 ' + history.length + ' 条消息 · 上传图 ' + uploads + ' · 正文图片 ' + contentImages
-            + ' · 生图标记 ' + imageTags + ' · 生图卡片 ' + genCards
-            + '（完成 ' + doneCards + ' / 加载中 ' + loadingCards + '）· 已收录 ' + ((list && list.length) || 0) + ' 张'];
-        lines.push('采集统计：入库 ' + stats.done + ' · 缩略图失败 ' + stats.thumbFailed + ' · 无图地址 ' + stats.noSrc
-            + ' · 队列 ' + collectQueue.length);
-        if (!history.length) {
-            lines.push('还没读到消息，可能仍在从本地库加载，稍后再打开一次。');
-        } else if (!uploads && !contentImages && !imageTags && !genCards) {
-            lines.push('这个会话里确实没有检出任何图片。如果聊天里明明有图却显示为 0，<br>把这一行发我，说明图片存的地方不在已知的几种形态里。');
-        } else if (!list || !list.length) {
-            var stuck = stats.done === 0 && (genCards > 0 || imageTags > 0);
-            lines.push(stuck
-                ? '检出了图片但采集没有推进：队列可能被某一张卡住，或缩略图连续失败。'
-                : '检出了图片但没能写入图库：' + (lastError || '未知原因'));
+            for (const image of images) {
+                if (isVisibleRecord(image)) state.tiles.set(image.id, buildTile(state, image));
+            }
+            let before = state.grid.firstElementChild;
+            for (const item of visible) {
+                const tile = state.tiles.get(item.id);
+                if (!tile) continue;
+                const button = tile.button;
+                if (button !== before) state.grid.insertBefore(button, before);
+                before = button.nextElementSibling;
+            }
+            state.failed = false;
+            state.status.textContent = matches.length ? '' : list.length
+                ? '当前筛选没有图片。' : '还没有收录图片。聊天生图、上传图和正文插图会出现在这里。';
+            state.status.hidden = !!matches.length;
+            state.more.hidden = visible.length >= matches.length;
+            state.retry.hidden = true;
+            updateActions(state, matches);
+        } catch (error) {
+            if (!current()) return;
+            console.warn('[图库] 读取失败:', error);
+            state.failed = true;
+            state.more.hidden = true;
+            state.retry.hidden = false;
+            state.status.hidden = false;
+            state.status.textContent = '聊天图片历史读取失败，请重试。';
+            updateActions(state);
         }
-        if (lastError && list && list.length) lines.push('最近一次采集错误：' + lastError);
-        return lines.join('<br>');
     }
 
-    // 缩略图是 Blob，每次显示都要 createObjectURL。renderGrid 会因为「每收一张就刷新」
-    // 被反复调用，不回收的话 URL 会一直堆着不放，长时间使用内存只涨不降。
-    var activeObjectUrls = [];
-
-    function trackObjectUrl(url) {
-        if (url) activeObjectUrls.push(url);
-        return url;
+    function updateActions(state, list = filtered(state)) {
+        const selecting = state.selected !== null;
+        const picked = state.selected?.size || 0;
+        for (const [id, tile] of state.tiles) {
+            const on = !!state.selected?.has(id);
+            tile.button.classList.toggle('is-picked', on);
+            if (selecting) tile.button.setAttribute('aria-pressed', String(on));
+            else tile.button.removeAttribute('aria-pressed');
+        }
+        state.actions.hidden = !selecting;
+        state.select.hidden = selecting;
+        state.select.disabled = state.busy || state.failed || !list.length;
+        state.source.disabled = state.busy;
+        state.character.disabled = state.busy;
+        const total = list.length;
+        const visible = Math.min(state.limit, total);
+        state.summary.textContent = state.failed ? '' : '共 ' + total + ' 张 · 已加载 ' + visible + ' 张 · 缩略图 ' + formatBytes(list.reduce((sum, item) => sum + item.bytes, 0));
+        state.count.textContent = '已选 ' + picked + ' 张';
+        state.pickFiltered.hidden = visible >= total;
+        state.pickLoaded.disabled = state.busy || state.failed || !state.tiles.size;
+        state.pickFiltered.disabled = state.busy || state.failed || !total;
+        for (const button of state.batchButtons) button.disabled = state.busy || !picked;
     }
 
-    function releaseObjectUrls() {
-        activeObjectUrls.forEach(function (url) {
-            try { URL.revokeObjectURL(url); } catch (error) { /* 忽略 */ }
-        });
-        activeObjectUrls = [];
-    }
-
-    function objectUrlForThumb(blob) {
-        return blob ? trackObjectUrl(URL.createObjectURL(blob)) : '';
-    }
-
-    function buildItem(record) {
-        var item = document.createElement('div');
-        item.className = 'rphub-gal-item' + (selectedIds && selectedIds.has(record.id) ? ' is-picked' : '');
-        item.dataset.id = record.id;
-        var img = document.createElement('img');
+    function buildTile(state, record) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'rphub-gal-item';
+        button.dataset.id = record.id;
+        const source = sourceOf(record);
+        const label = (source === 'upload' ? '聊天上传图' : source === 'content' ? '正文图片' : '生成图片')
+            + (record.tag ? '：' + record.tag : '');
+        button.setAttribute('aria-label', label);
+        const localUrl = record.thumb ? URL.createObjectURL(record.thumb) : '';
+        const placeholder = document.createElement('span');
+        placeholder.className = 'rphub-gal-placeholder';
+        placeholder.textContent = '缩略图不可用';
+        const img = document.createElement('img');
         img.loading = 'lazy';
-        img.alt = record.tag || '图片';
-        if (record.thumb) img.src = objectUrlForThumb(record.thumb);
-        // 缩略图没生成成功时回落到远端原图：宁可慢一点，也别在格子里显示空白。
-        else if (record.originUrl) img.src = resolveUrl(record.originUrl);
-        item.appendChild(img);
-        // [rphub 2.9.130] 勾选角标：白底圆形 + 红色对勾（真实元素，不依赖 SVG data URI）。
-        var tick = document.createElement('span');
+        img.decoding = 'async';
+        img.alt = '';
+        const url = localUrl || resolveUrl(record.originUrl);
+        if (url) {
+            img.onerror = () => { img.hidden = true; placeholder.hidden = false; };
+            img.src = url;
+            placeholder.hidden = true;
+            button.appendChild(img);
+        }
+        const tick = document.createElement('span');
         tick.className = 'rphub-gal-tick';
+        tick.setAttribute('aria-hidden', 'true');
         tick.textContent = '✓';
-        item.appendChild(tick);
-        // [rphub 2.9.130] 长按进度环：按住时边缘填色，给「还要不要松手」一个反馈。
-        var ring = document.createElement('span');
-        ring.className = 'rphub-gal-ring';
-        item.appendChild(ring);
-        // 标签文字已按用户要求移除；record.tag 仍保留在数据里，供预览页「复制配方」使用。
-        item.addEventListener('click', function () {
-            if (selectedIds) {
-                if (selectedIds.has(record.id)) selectedIds.delete(record.id);
-                else selectedIds.add(record.id);
-                item.classList.toggle('is-picked');
-                updateFoot(records || []);
-                return;
-            }
-            openViewer(record);
-        });
-        // [rphub 2.9.130] 长按与滑动分开判：
-        //   原来只有 touchstart 计时，touchmove 虽清了定时器，但滚动是浏览器接管的，
-        //   WebView 里常出现「手指在滑、480ms 到了照样触发」——于是长按变成拖动。
-        //   现在按住即显示进度环，位移超过 8px 立刻取消；松手/离开统一清理。
-        // [rphub 2.9.132] 用 touch 事件自己裁决，而不是交给浏览器。
-        //   上一版用 pointerdown + touch-action:manipulation：手指一动，浏览器就认为要滚动，
-        //   立刻发 pointercancel 把 480ms 的定时器掐掉 —— 表现就是「长按变拖动、永远选不中」。
-        //   现在：位移小于阈值时 preventDefault 压住滚动，让长按有机会到点；
-        //   一旦真拖动（超过阈值）就放手，滚动照常。
-        var HOLD_MS = 480, HOLD_SLOP = 9;
-        var holdTimer = null, holdStart = null, holdMoved = false;
-        var endHold = function (sideEffect) {
-            if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; }
-            holdStart = null;
-            item.classList.remove('is-holding');
+        button.append(placeholder, tick);
+        const tile = { button, url: localUrl, holdTimer: null };
+        let start = null, heldAt = 0;
+        const stop = () => {
+            clearTimeout(tile.holdTimer);
+            start = null;
+            button.classList.remove('is-holding');
         };
-        item.addEventListener('touchstart', function (event) {
-            if (selectedIds || event.touches.length !== 1) return;
-            var touch = event.touches[0];
-            holdMoved = false;
-            holdStart = { x: touch.clientX, y: touch.clientY };
-            item.classList.add('is-holding');
-            if (holdTimer) clearTimeout(holdTimer);
-            holdTimer = setTimeout(function () {
-                holdTimer = null;
-                item.classList.remove('is-holding');
-                if (holdMoved) return;
-                if (!selectedIds) { selectedIds = new Set(); }
-                selectedIds.add(record.id);
-                item.classList.add('is-picked');
-                if (navigator.vibrate) { try { navigator.vibrate(12); } catch (error) { /* 忽略 */ } }
-                updateFoot(records || []);
-            }, HOLD_MS);
-        }, { passive: true });
-        item.addEventListener('touchmove', function (event) {
-            if (!holdStart) return;
-            var touch = event.touches[0];
-            if (!touch) return;
-            var dx = Math.abs(touch.clientX - holdStart.x);
-            var dy = Math.abs(touch.clientY - holdStart.y);
-            if (dx > HOLD_SLOP || dy > HOLD_SLOP) {
-                holdMoved = true;
-                endHold();
-                return;                       // 真拖动：立刻放手，让页面正常滚
-            }
-            if (!holdMoved && event.cancelable) event.preventDefault();   // 尚未拖动：压住滚动，保住长按
-        }, { passive: false });
-        ['touchend', 'touchcancel'].forEach(function (name) {
-            item.addEventListener(name, function () { endHold(); }, { passive: true });
+        button.addEventListener('pointerdown', event => {
+            if (state.busy || state.selected || !event.isPrimary || event.button !== 0) return;
+            start = { x: event.clientX, y: event.clientY };
+            button.classList.add('is-holding');
+            tile.holdTimer = setTimeout(() => {
+                if (gallery !== state || !button.isConnected) return;
+                heldAt = Date.now();
+                stop();
+                state.selected = new Set([record.id]);
+                updateActions(state);
+            }, 480);
         });
-        return item;
+        button.addEventListener('pointermove', event => {
+            if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 9) stop();
+        });
+        for (const event of ['pointerup', 'pointercancel', 'pointerleave']) button.addEventListener(event, stop);
+        button.addEventListener('contextmenu', event => event.preventDefault());
+        button.addEventListener('click', event => {
+            if (state.busy || (event.detail && Date.now() - heldAt < 700)) return;
+            if (!state.selected) { openViewer(state, record, button); return; }
+            if (!state.selected.delete(record.id)) state.selected.add(record.id);
+            updateActions(state);
+        });
+        return tile;
     }
 
-    function updateFoot(list) {
-        var bar = document.querySelector('.rphub-gal-foot');
-        var gridEl = document.querySelector('#rphub-gal-body .rphub-gal-grid');
-        if (gridEl) gridEl.classList.toggle('is-selecting', !!selectedIds);
-        if (!bar) return;
-        var items = filteredRecords(list || []);
-        var exitBtn = document.querySelector('.rphub-gal-head .rphub-gal-exit');
-        if (exitBtn) exitBtn.hidden = !selectedIds;
-        var subEl = document.querySelector('.rphub-gal-head .rphub-gal-sub');
-        if (subEl) subEl.textContent = '已收录 ' + items.length + ' 张 · 长按可多选';
-        var picked = selectedIds ? selectedIds.size : 0;
-        // [rphub 2.9.133] 判定从「已选张数 > 0」改成「处于多选态」。
-        //   原来把选中的最后一张取消勾选，操作条整条消失，连「取消」都没了 —— 只剩再点一张才能退出。
-        //   现在 0 张时操作条仍在，只是存相册 / 打包 / 删除置灰。
-        if (selectedIds) {
-            var noPick = picked === 0;
-            bar.innerHTML = '<span class="rphub-gal-count">已选 ' + picked + ' 张</span>'
-                + '<button type="button" class="rphub-gal-btn" data-act="pickall">全选</button>'
-                + '<button type="button" class="rphub-gal-btn"' + (noPick ? ' disabled' : '') + ' data-act="saveall">存相册</button>'
-                + '<button type="button" class="rphub-gal-btn"' + (noPick ? ' disabled' : '') + ' data-act="export">打包导出</button>'
-                + '<button type="button" class="rphub-gal-btn is-danger"' + (noPick ? ' disabled' : '') + ' data-act="remove">删除</button>'
-                + '<button type="button" class="rphub-gal-btn" data-act="clearpick">取消</button>';
-            return;
-        }
-        var bytes = 0;
-        items.forEach(function (record) { bytes += (record.thumb && record.thumb.size) || 0; });
-        bar.textContent = '共 ' + items.length + ' 张 · 缩略图占用 ' + formatBytes(bytes)
-            + ' · 长按多选 · 往上翻聊天记录可收录更多';
+    function closeViewer(state, restoreFocus = true) {
+        const viewer = state.viewer;
+        if (!viewer) return false;
+        state.viewer = null;
+        viewer.dialog.close();
+        viewer.dialog.remove();
+        if (viewer.url) URL.revokeObjectURL(viewer.url);
+        if (restoreFocus && viewer.trigger.isConnected) viewer.trigger.focus({ preventScroll: true });
+        return true;
     }
 
-    function openViewer(record) {
-        var viewer = document.createElement('div');
-        viewer.className = 'rphub-gal-viewer';
-        // 预览自己持有一个临时 URL，关掉就释放；不要去共享 renderGrid 的那批。
-        var previewUrl = '';
-        var url;
-        if (record.kind === 'upload' && record.thumb) {
-            previewUrl = URL.createObjectURL(record.thumb);
-            url = previewUrl;
-        } else {
-            url = resolveUrl(record.originUrl);
-        }
-        var img = document.createElement('img');
-        img.alt = record.tag || '图片';
-        img.src = url;
-        viewer.appendChild(img);
-
-        var closeViewer = function () {
-            viewer.remove();
-            if (previewUrl) { try { URL.revokeObjectURL(previewUrl); } catch (error) { /* 忽略 */ } }
-        };
-        viewer.__rphubClose = closeViewer;
-
-        var bar = document.createElement('div');
+    function openViewer(state, record, trigger) {
+        closeViewer(state, false);
+        const dialog = document.createElement('dialog');
+        dialog.className = 'rphub-gal-viewer';
+        dialog.setAttribute('aria-label', '查看聊天图片');
+        const img = document.createElement('img');
+        img.alt = record.tag || '聊天图片';
+        const note = document.createElement('p');
+        note.className = 'rphub-gal-viewer-note';
+        note.setAttribute('role', 'status');
+        const bar = document.createElement('div');
         bar.className = 'rphub-gal-viewer-bar';
-        bar.innerHTML = [
-            '<button type="button" data-act="save">存到相册</button>',
-            record.tag ? '<button type="button" data-act="copy">复制配方</button>' : '',
-            '<button type="button" data-act="delete">删除</button>',
-            '<button type="button" data-act="close">关闭</button>'
-        ].join('');
-        viewer.appendChild(bar);
-        document.body.appendChild(viewer);
+        const thumb = record.thumb ? URL.createObjectURL(record.thumb) : '';
+        const original = resolveUrl(record.originUrl);
+        const upload = record.kind === 'upload';
+        let preview = upload ? thumb : original || thumb;
+        const hint = upload ? '图库只保留上传图的缩略图。' : '';
+        note.textContent = preview ? hint : '图片已不可用。';
+        if (preview) img.src = preview;
+        img.onerror = () => {
+            if (thumb && preview !== thumb) {
+                img.src = preview = thumb;
+                note.textContent = '原图不可用，正在显示缩略图。';
+            } else { img.hidden = true; note.textContent = '图片已不可用。'; }
+        };
+        const action = (label, fn) => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'rphub-gal-btn';
+            button.textContent = label;
+            button.addEventListener('click', () => fn(button));
+            bar.appendChild(button);
+            return button;
+        };
+        action(upload ? '保存缩略图' : '保存图片', async button => {
+            button.disabled = true;
+            try {
+                const fallback = thumb && preview === thumb;
+                await saveRecord(record, fallback);
+                note.textContent = saveLabel() + (fallback ? '（缩略图）' : '');
+            } catch (error) { note.textContent = error?.message || '图片保存失败。'; }
+            finally { button.disabled = false; }
+        }).disabled = !preview;
+        if (record.tag) action('复制配方', async () => {
+            try { await navigator.clipboard.writeText(record.tag); note.textContent = '已复制配方'; }
+            catch (_) { note.textContent = '复制失败，请检查剪贴板权限。'; }
+        });
+        action('从图库移除', () => { closeViewer(state); removeEntries(state, [record.id]); });
+        const closeButton = action('关闭', () => closeViewer(state));
+        img.hidden = !preview;
+        dialog.append(img, note, bar);
+        dialog.addEventListener('cancel', event => { event.preventDefault(); closeViewer(state); });
+        document.body.appendChild(dialog);
+        state.viewer = { dialog, url: thumb, trigger };
+        dialog.showModal();
+        closeButton.focus();
+    }
 
-        bar.addEventListener('click', function (event) {
-            var action = event.target && event.target.dataset ? event.target.dataset.act : '';
-            if (!action) return;
-            if (action === 'close') { closeViewer(); return; }
-            if (action === 'copy') {
-                copyText(record.tag);
-                return;
+    function saveLabel() {
+        return typeof window.AndroidBridge?.saveImageToGallery === 'function' ? '已提交到系统相册' : '已开始下载';
+    }
+
+    async function saveRecord(record, useThumb) {
+        const source = useThumb || record.kind === 'upload' ? record.thumb : resolveUrl(record.originUrl) || record.thumb;
+        if (!source) throw new Error('没有可保存的图片');
+        if (!window.RPImageDownload) throw new Error('当前环境不支持保存图片');
+        await window.RPImageDownload.save(source, { name: 'RP图片' });
+    }
+
+    function toast(message, error = false) {
+        window.dispatchEvent(new CustomEvent('rp:notice', { detail: { message, error } }));
+    }
+
+    async function runBatch(state, operation) {
+        if (state.busy) return;
+        state.busy = true;
+        updateActions(state);
+        try { await operation(); }
+        catch (error) { toast(error?.message || '操作失败，请重试', true); }
+        finally {
+            state.busy = false;
+            if (gallery === state) updateActions(state);
+        }
+    }
+
+    function removeEntries(state, ids) {
+        if (!ids.length) return;
+        return runBatch(state, async () => {
+            const message = '从图片库移除 ' + ids.length + ' 张图片？聊天消息和原图会保留。';
+            const confirmed = window.AndroidBridge?.isNativeApp?.() && typeof window.__rpConfirmAction === 'function'
+                ? await window.__rpConfirmAction(message, '从图库移除') : window.confirm(message);
+            if (!confirmed || gallery !== state) return;
+            const removed = new Set();
+            for (const id of ids) {
+                try {
+                    // 用无图片内容的标记防止定时采集把移除的记录加回来。
+                    await transaction('readwrite', store => { store.put({ id, removed: true }); });
+                    removed.add(id);
+                    state.selected?.delete(id);
+                } catch (error) { console.warn('[图库] 移除记录失败:', error); }
             }
-            if (action === 'save') {
-                saveRecordToAlbum(record);
-                return;
-            }
-            if (action === 'delete') {
-                deleteRecords([record.id]).then(function () {
-                    closeViewer();
-                    renderGrid();
-                    refreshCardSummary();
-                });
-            }
+            if (records) records = records.filter(record => !removed.has(record.id));
+            const failed = ids.length - removed.size;
+            if (!failed) state.selected = null;
+            toast('已移除 ' + removed.size + ' 张' + (failed ? '，失败 ' + failed + ' 张' : ''), !!failed);
+            if (gallery === state) await renderGrid(state);
+            else scheduleRepaint();
         });
     }
 
-    function copyText(text) {
-        if (!text) return;
-        try {
-            if (navigator.clipboard && navigator.clipboard.writeText) {
-                navigator.clipboard.writeText(text);
+    function saveSelected(state) {
+        const ids = Array.from(state.selected || []);
+        if (!ids.length) return;
+        return runBatch(state, async () => {
+            let done = 0, failed = 0;
+            for (const id of ids) {
+                try {
+                    const [record] = await readRecords([id]);
+                    if (!isVisibleRecord(record)) throw new Error('图片已不可用');
+                    await saveRecord(record);
+                    done++;
+                } catch (_) { failed++; }
+            }
+            toast(saveLabel() + ' ' + done + ' 张' + (failed ? '，失败 ' + failed + ' 张' : ''), !!failed);
+        });
+    }
+
+    function exportSelected(state) {
+        const ids = Array.from(state.selected || []);
+        if (!ids.length) return;
+        return runBatch(state, async () => {
+            if (typeof JSZip !== 'function') throw new Error('导出组件未就绪');
+            const zip = new JSZip();
+            let count = 0;
+            for (const id of ids) {
+                const [record] = await readRecords([id]);
+                if (!isVisibleRecord(record) || !record.thumb) continue;
+                const type = record.thumb.type;
+                const extension = type === 'image/png' ? 'png' : type === 'image/jpeg' ? 'jpg' : 'webp';
+                zip.file('image-' + ++count + '.' + extension, record.thumb);
+            }
+            if (!count) throw new Error('所选图片没有可导出的缩略图');
+            const name = 'rphub-gallery-' + Date.now() + '.zip';
+            if (typeof window.AndroidBridge?.saveFile === 'function') {
+                const base64 = await zip.generateAsync({ type: 'base64' });
+                window.AndroidBridge.saveFile(base64, name, 'application/zip');
             } else {
-                var input = document.createElement('textarea');
-                input.value = text;
-                document.body.appendChild(input);
-                input.select();
-                document.execCommand('copy');
-                input.remove();
+                const blob = await zip.generateAsync({ type: 'blob' });
+                const url = URL.createObjectURL(blob);
+                const anchor = document.createElement('a');
+                anchor.href = url;
+                anchor.download = name;
+                document.body.appendChild(anchor);
+                anchor.click();
+                anchor.remove();
+                setTimeout(() => URL.revokeObjectURL(url), 30000);
             }
-            toast('已复制配方');
-        } catch (error) {
-            toast('复制失败');
+            toast('已提交 ' + count + ' 张缩略图的导出' + (count < ids.length ? '，跳过 ' + (ids.length - count) + ' 张' : ''));
+        });
+    }
+
+    function selectAll(state, scope) {
+        state.selected = new Set(scope === 'loaded' ? state.tiles.keys() : filtered(state).map(record => record.id));
+        updateActions(state);
+    }
+
+    function closeGallery(host) {
+        if (!gallery || (host && host !== gallery.host)) return false;
+        const state = gallery;
+        gallery = null;
+        clearTimeout(repaintTimer);
+        repaintTimer = null;
+        closeViewer(state, false);
+        state.root.remove();
+        releaseTiles(state);
+        return true;
+    }
+
+    function backGallery(host) {
+        const state = gallery;
+        if (!state || (host ? state.host !== host : state.embedded)) return false;
+        if (closeViewer(state)) return true;
+        if (state.selected) {
+            state.selected = null;
+            updateActions(state);
+            state.select.focus();
+            return true;
         }
+        return !state.embedded && closeGallery();
     }
 
-    function toast(message) {
-        var el = document.createElement('div');
-        el.textContent = message;
-        el.style.cssText = 'position:fixed;left:50%;bottom:84px;transform:translateX(-50%);z-index:2147483002;'
-            + 'background:rgba(17,24,39,.92);color:#fff;padding:9px 16px;border-radius:999px;font-size:13px;'
-            + 'pointer-events:none;max-width:80vw;text-align:center;';
-        document.body.appendChild(el);
-        setTimeout(function () { el.remove(); }, 1800);
-    }
-
-    function saveRecordToAlbum(record) {
-        if (window.RPImageDownload) {
-            var source = record.kind === 'upload' ? record.thumb : resolveUrl(record.originUrl);
-            if (!source) { toast('没有可保存的图片'); return Promise.reject(new Error('没有可保存的图片')); }
-            return window.RPImageDownload.run(source, { name: 'RP图片' });
-        }
-        var bridge = window.AndroidBridge;
-        // 上传图走 base64 直传（缩略图本来就小），远端图直接给 URL 让原生去拉，
-        // 这里不需要再创建 objectURL。
-        var url = record.kind === 'upload' ? '' : resolveUrl(record.originUrl);
-        var name = 'rphub-' + Date.now() + '.png';
-        try {
-            if (bridge && typeof bridge.saveImageFromUrl === 'function' && record.kind !== 'upload') {
-                bridge.saveImageFromUrl(url, name, 'image/png');
-                toast('已保存到相册');
-                return Promise.resolve();
-            }
-            if (bridge && typeof bridge.saveImageToGallery === 'function' && record.thumb) {
-                return new Promise(function (resolve, reject) {
-                    var reader = new FileReader();
-                    reader.onload = function () {
-                        try {
-                            var base64 = String(reader.result || '').split(',')[1] || '';
-                            bridge.saveImageToGallery(base64, name, 'image/webp');
-                            toast('已保存到相册');
-                            resolve();
-                        } catch (err) { reject(err); }
-                    };
-                    reader.onerror = function () { reject(reader.error || new Error('读取图片失败')); };
-                    reader.readAsDataURL(record.thumb);
-                });
-            }
-        } catch (error) {
-            console.warn('[图库] 保存失败:', error);
-            return Promise.reject(error);
-        }
-        toast('当前环境不支持保存');
-        return Promise.reject(new Error('当前环境不支持保存'));
-    }
-
-    function deleteRecords(ids) {
-        return Promise.all(ids.map(function (id) { return dbDelete(id); })).then(function () {
-            if (records) {
-                records = records.filter(function (item) { return ids.indexOf(item.id) === -1; });
-            }
-            // 删过的 id 也从去重集合里摘掉，否则同一张图删了就再也收不回来。
-            ids.forEach(function (id) { knownIds.delete(id); });
-            if (selectedIds) {
-                ids.forEach(function (id) { selectedIds.delete(id); });
-            }
+    function createGallery(host, embedded) {
+        ensureStyle();
+        const root = document.createElement('div');
+        root.id = OVERLAY_ID;
+        root.setAttribute('data-rphub-no-save', '');
+        if (embedded) root.className = 'rphub-gal-embedded';
+        else { root.setAttribute('role', 'dialog'); root.setAttribute('aria-label', '聊天图片历史'); }
+        root.innerHTML = `
+            <div class="rphub-gal-head">
+              <h2 ${embedded ? 'hidden' : ''}>聊天图片历史</h2>
+              <div class="rphub-gal-filters">
+                <select class="rphub-gal-pick" aria-label="按角色卡筛选"><option value="">全部角色</option></select>
+                <select class="rphub-gal-source" aria-label="按图片来源筛选">
+                  <option value="">全部来源</option><option value="gen">生图</option>
+                  <option value="upload">聊天上传</option><option value="content">正文图片</option>
+                </select>
+                <button type="button" class="rphub-gal-btn" data-act="select" disabled>选择</button>
+                <button type="button" class="rphub-gal-btn" data-act="close" ${embedded ? 'hidden' : ''}>关闭</button>
+              </div>
+            </div>
+            <div class="rphub-gal-body" id="rphub-gal-body">
+              <p class="rphub-gal-search-status" role="status">正在读取聊天图片历史…</p>
+              <div class="rphub-gal-grid"></div>
+              <button type="button" class="rphub-gal-btn" data-act="more" hidden>加载更多图片</button>
+              <button type="button" class="rphub-gal-btn" data-act="retry" hidden>重新读取</button>
+            </div>
+            <div class="rphub-gal-foot">
+              <p class="rphub-gal-summary"></p>
+              <p class="rphub-gal-upload-hint" hidden>聊天上传图只保留缩略图。</p>
+              <div class="rphub-gal-actions" hidden>
+                <span class="rphub-gal-count" aria-live="polite"></span>
+                <button type="button" class="rphub-gal-btn" data-act="pickLoaded">全选当前已加载</button>
+                <button type="button" class="rphub-gal-btn" data-act="pickFiltered">全选筛选结果</button>
+                <button type="button" class="rphub-gal-btn" data-batch data-act="save">保存图片</button>
+                <button type="button" class="rphub-gal-btn" data-batch data-act="export">导出缩略图</button>
+                <button type="button" class="rphub-gal-btn is-danger" data-batch data-act="remove">从图库移除</button>
+                <button type="button" class="rphub-gal-btn" data-act="cancel">取消选择</button>
+              </div>
+            </div>`;
+        const query = selector => root.querySelector(selector);
+        const byAction = action => query('[data-act="' + action + '"]');
+        const state = {
+            host, embedded, root, tiles: new Map(), selected: null, limit: PAGE_SIZE, renderSequence: 0,
+            grid: query('.rphub-gal-grid'), body: query('.rphub-gal-body'), status: query('.rphub-gal-search-status'),
+            source: query('.rphub-gal-source'), character: query('.rphub-gal-pick'), summary: query('.rphub-gal-summary'),
+            actions: query('.rphub-gal-actions'), count: query('.rphub-gal-count'), uploadHint: query('.rphub-gal-upload-hint'),
+            select: byAction('select'), retry: byAction('retry'), more: byAction('more'),
+            pickLoaded: byAction('pickLoaded'), pickFiltered: byAction('pickFiltered'), batchButtons: root.querySelectorAll('[data-batch]')
+        };
+        const cancel = () => { state.selected = null; updateActions(state); state.select.focus(); };
+        const rerender = () => {
+            state.limit = PAGE_SIZE;
+            state.selected = null;
+            state.body.scrollTop = 0;
+            state.uploadHint.hidden = state.source.value !== 'upload';
+            renderGrid(state);
+        };
+        state.character.addEventListener('change', rerender);
+        state.source.addEventListener('change', rerender);
+        const actions = {
+            select: () => { state.selected = new Set(); updateActions(state); state.pickLoaded.focus(); },
+            close: () => closeGallery(host),
+            retry: () => {
+                state.retry.hidden = true;
+                state.status.textContent = '正在重新读取…';
+                renderGrid(state);
+            },
+            more: () => { state.limit += PAGE_SIZE; renderGrid(state); },
+            pickLoaded: () => selectAll(state, 'loaded'),
+            pickFiltered: () => selectAll(state, 'filtered'),
+            cancel,
+            save: () => saveSelected(state),
+            export: () => exportSelected(state),
+            remove: () => removeEntries(state, Array.from(state.selected || []))
+        };
+        root.addEventListener('click', event => {
+            const button = event.target.closest?.('button[data-act]');
+            if (button) actions[button.dataset.act]?.();
         });
-    }
-
-    function saveSelected() {
-        if (!selectedIds || !selectedIds.size) { toast('先长按选中图片'); return; }
-        var list = (records || []).filter(function (item) { return selectedIds.has(item.id); });
-        if (!list.length) return;
-        var done = 0, failed = 0;
-        var queue = Promise.resolve();
-        list.forEach(function (record) {
-            queue = queue.then(function () {
-                return Promise.resolve(saveRecordToAlbum(record)).then(function () { done += 1; })
-                    .catch(function () { failed += 1; });
-            });
+        root.addEventListener('keydown', event => {
+            if (event.key === 'Escape' && backGallery(embedded ? host : undefined)) event.preventDefault();
         });
-        toast('正在保存 ' + list.length + ' 张…');
-        queue.then(function () {
-            toast('已保存 ' + done + ' 张' + (failed ? '，失败 ' + failed + ' 张' : ''));
-        });
-    }
-
-    function removeSelected() {
-        if (!selectedIds || !selectedIds.size) { toast('先长按选中图片'); return; }
-        var ids = Array.from(selectedIds);
-        var msg = '删除选中的 ' + ids.length + ' 张图片？此操作不可撤销';
-        var ask = (window.AndroidBridge && typeof window.AndroidBridge.isNativeApp === 'function'
-            && window.AndroidBridge.isNativeApp() && typeof window.__rpConfirmAction === 'function')
-            ? window.__rpConfirmAction(msg, '删除图片')
-            : Promise.resolve(window.confirm(msg));
-        ask.then(function (ok) {
-            if (!ok) return;
-            return deleteRecords(ids).then(function () {
-                toast('已删除 ' + ids.length + ' 张');
-                renderGrid();
-            }).catch(function () { toast('删除失败'); });
-        });
-    }
-
-    function pickAllFiltered() {
-        var list = filteredRecords(records || []);
-        if (!list.length) return;
-        if (!selectedIds) selectedIds = new Set();
-        list.forEach(function (record) { selectedIds.add(record.id); });
-        renderGrid();
-    }
-
-    function exportSelected() {
-        if (!selectedIds || !selectedIds.size) { toast('先长按选中图片'); return; }
-        var list = (records || []).filter(function (item) { return selectedIds.has(item.id); });
-        if (!list.length) return;
-        if (typeof JSZip !== 'function') { toast('导出组件未就绪'); return; }
-        toast('正在打包 ' + list.length + ' 张…');
-        var zip = new JSZip();
-        var tasks = list.map(function (record, index) {
-            var name = 'image-' + String(index + 1).padStart(3, '0') + '.webp';
-            return fetchThumbBlob(record).then(function (blob) {
-                if (blob) zip.file(name, blob);
-            }).catch(function () { /* 单张失败不阻塞整体 */ });
-        });
-        Promise.all(tasks).then(function () {
-            return zip.generateAsync({ type: 'base64' });
-        }).then(function (base64) {
-            var bridge = window.AndroidBridge;
-            if (bridge && typeof bridge.saveFile === 'function') {
-                bridge.saveFile(base64, 'rphub-gallery-' + Date.now() + '.zip', 'application/zip');
-            } else {
-                toast('当前环境不支持导出');
-            }
-        }).catch(function (error) {
-            console.warn('[图库] 导出失败:', error);
-            toast('导出失败');
-        });
-    }
-
-    function fetchThumbBlob(record) {
-        if (record.thumb) return Promise.resolve(record.thumb);
-        return Promise.resolve(null);
+        host.appendChild(root);
+        gallery = state;
+        renderGrid(state);
+        scheduleCollect();
+        return root;
     }
 
     function openGallery() {
-        ensureStyle();
-        var existing = document.getElementById(OVERLAY_ID);
-        if (existing) { existing.remove(); releaseObjectUrls(); return; }
+        if (gallery && !gallery.embedded) { closeGallery(); return null; }
+        if (gallery?.embedded) return gallery.root;
+        return createGallery(document.body, false);
+    }
 
-        // 打开即扫一遍当前会话：图片本来就在消息里，不主动过一遍的话用户看到的是空库。
-        try {
-            collectUploadedFromHistory();
-            collectContentImagesFromHistory();
-            collectGeneratedFromDom();
-        } catch (error) { /* 采集失败不影响打开 */ }
-
-        var overlay = document.createElement('div');
-        overlay.id = OVERLAY_ID;
-        overlay.innerHTML = [
-            '<div class="rphub-gal-head">',
-            '  <div class="rphub-gal-headtext">',
-            '    <div class="rphub-gal-title"><span class="rphub-gal-dot"></span>图片库</div>',
-            '    <div class="rphub-gal-sub"></div>',
-            '  </div>',
-            '  <select class="rphub-gal-pick" aria-label="按角色卡筛选"></select>',
-            '  <button type="button" class="rphub-gal-exit" data-act="clearpick" hidden>退出多选</button>',
-            '  <button type="button" class="rphub-gal-act" data-act="export">导出</button>',
-            '  <button type="button" class="rphub-gal-close" data-act="close">关闭</button>',
-            '</div>',
-            '<div class="rphub-gal-body" id="rphub-gal-body">',
-            '  <div class="rphub-gal-grid"></div>',
-            '  <div class="rphub-gal-empty">正在读取…</div>',
-            '</div>',
-            '<div class="rphub-gal-foot"></div>'
-        ].join('');
-        document.body.appendChild(overlay);
-
-        overlay.addEventListener('click', function (event) {
-            var footAct = event.target && event.target.dataset ? event.target.dataset.act : '';
-            if (footAct) {
-                if (footAct === 'pickall') { pickAllFiltered(); return; }
-                if (footAct === 'saveall') { saveSelected(); return; }
-                if (footAct === 'remove') { removeSelected(); return; }
-                if (footAct === 'clearpick') { selectedIds = null; renderGrid(); return; }
-                if (footAct === 'export') { exportSelected(); return; }
-            }
-            var target = event.target;
-            if (!target || !target.dataset) return;
-            if (target.dataset.act === 'close') { overlay.remove(); releaseObjectUrls(); return; }
-        });
-
-        var pick = overlay.querySelector('.rphub-gal-pick');
-        if (pick) {
-            pick.addEventListener('change', function () {
-                activeCharacterId = pick.value || '';
-                renderGrid();
-            });
-        }
-
-        selectedIds = null;
-        loadRecords().then(function (list) {
-            renderGrid();
-            updateFoot(list);
-        });
+    function mountGallery(host) {
+        if (!host?.isConnected) return null;
+        if (gallery?.host === host && gallery.root.isConnected) return gallery.root;
+        closeGallery();
+        return createGallery(host, true);
     }
 
     /* ============================================================
      * 十、注入维持 + 启动
      * ============================================================ */
 
-    function isClassicSkinActive() {
-        return !!(window.RPThemePacks && window.RPThemePacks.current === 'classic');
+    function collect() {
+        collectUploadedFromHistory();
+        collectContentImagesFromHistory();
+        collectGeneratedFromDom();
     }
 
-    function tick() {
-        if (!isClassicSkinActive()) return;
-        try {
-            mountNavItem();
-            scheduleCollect();
-        } catch (error) {
-            console.warn('[图库] 注入失败:', error);
-        }
+    function isChatActive() {
+        return !document.hidden && getVueState()?.currentView === 'chat';
     }
 
     function start() {
-        ensureStyle();
-        tick();
-        // 启动那一刻 chatHistory 往往还没从 IndexedDB 载入，隔几秒再补一次。
-        setTimeout(tick, 1500);
-        setTimeout(tick, 4000);
-        // 切回经典皮肤时补挂载入口，避免现代皮肤空转观察器。
-        window.addEventListener('rp-ui-theme-change', function () {
-            if (isClassicSkinActive()) tick();
-        });
-        // 聊天页消息流高频变动：仅在经典皮肤启用观察器与兜底采集，避免现代皮肤每帧空扫。
-        var observer = new MutationObserver(function (records) {
-            if (observerTimer || !isClassicSkinActive()) return;
-            var needTick = !document.getElementById(NAV_ITEM_ID);
-            if (!needTick && records) {
-                for (var i = 0; i < records.length; i++) {
-                    var added = records[i].addedNodes;
-                    for (var j = 0; added && j < added.length; j++) {
-                        var n = added[j];
-                        if (n && n.nodeType === 1 && (n.tagName === 'IMG' || (n.querySelector && n.querySelector('img')))) {
-                            needTick = true;
-                            break;
-                        }
-                    }
-                    if (needTick) break;
-                }
-            }
-            if (!needTick) return;
-            observerTimer = setTimeout(function () {
-                observerTimer = null;
-                tick();
-            }, 800);
+        // 只在聊天页响应图片加载，避免图库自己的缩略图触发重复采集。
+        document.addEventListener('load', event => {
+            if (event.target instanceof HTMLImageElement && isChatActive()
+                && event.target.closest('.chat-view-root, .generated-image-card')) scheduleCollect();
+        }, true);
+        setInterval(() => { if (isChatActive()) scheduleCollect(); }, 12000);
+        window.addEventListener('rp-ui-theme-change', mountNavItem);
+        const observer = new MutationObserver(() => {
+            if (window.RPLocalWorkspace) { observer.disconnect(); return; }
+            if (observerTimer || !document.getElementById('app-navigation-panel') || document.getElementById(NAV_ITEM_ID)) return;
+            observerTimer = setTimeout(() => { observerTimer = null; mountNavItem(); }, 800);
         });
         observer.observe(document.body, { childList: true, subtree: true });
-        // 定时兜底：只靠 MutationObserver 的话，聊天区稳定不动时永远采不到上传图。
-        setInterval(function () {
-            if (document.hidden || !isClassicSkinActive()) return;
-            try {
-                collectUploadedFromHistory();
-                collectContentImagesFromHistory();
-                collectGeneratedFromDom();
-            } catch (error) {
-                console.warn('[图库] 定时采集失败:', error);
-            }
-        }, 12000);
-        console.info('[图库] 已加载');
     }
 
     if (document.readyState === 'loading') {
@@ -1325,26 +1216,27 @@
     // 供调试与后续扩展（导出、批量操作）使用
     window.RPHubImageGallery = Object.freeze({
         open: openGallery,
-        records: function () { return loadRecords(); },
-        collect: function () { collectUploadedFromHistory(); collectContentImagesFromHistory(); collectGeneratedFromDom(); },
+        mount: mountGallery,
+        close: closeGallery,
+        back: backGallery,
+        records: inspectRecords,
+        collect,
         stats: function () {
             return {
                 done: stats.done,
                 thumbFailed: stats.thumbFailed,
                 noSrc: stats.noSrc,
                 lastError: lastError,
-                objectUrls: activeObjectUrls.length
+                objectUrls: gallery ? Array.from(gallery.tiles.values()).filter(tile => tile.url).length + (gallery.viewer?.url ? 1 : 0) : 0
             };
         },
-        clear: function () {
-            return loadRecords().then(function (list) {
-                return Promise.all(list.map(function (item) { return dbDelete(item.id); }));
-            }).then(function () {
-                records = [];
-                knownIds.clear();
-                renderGrid();
-                refreshCardSummary();
-            });
+        async clear() {
+            const list = await loadRecords();
+            await transaction('readwrite', store => { for (const record of list) store.delete(record.id); });
+            const removed = new Set(list.map(record => record.id));
+            if (records) records = records.filter(record => !removed.has(record.id));
+            for (const id of removed) knownIds.delete(id);
+            if (gallery) { gallery.selected = null; renderGrid(gallery); }
         }
     });
 })();

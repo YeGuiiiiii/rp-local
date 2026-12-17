@@ -1,9 +1,74 @@
 (function () {
     'use strict';
     const { ref, computed, onMounted, onBeforeUnmount, watch } = Vue;
+    const PAGE_SIZE = 48;
+
+    const withBrowserPhotos = (mode, run) => new Promise((resolve, reject) => {
+        const request = indexedDB.open('RPHubImageVaultV1', 1);
+        let db, tx, finished = false;
+        const finish = (error, value) => {
+            if (finished) return;
+            finished = true;
+            clearTimeout(timer);
+            db?.close();
+            if (error) reject(error);
+            else resolve(value);
+        };
+        const timer = setTimeout(() => {
+            try { tx?.abort(); } catch (_) {}
+            finish(new Error('本地相册操作超时'));
+        }, 10000);
+        request.onupgradeneeded = () => {
+            const store = request.result.createObjectStore('images', { keyPath: 'k' });
+            store.createIndex('g', 'g');
+            store.createIndex('a', 'a');
+            request.result.createObjectStore('meta', { keyPath: 'k' });
+        };
+        request.onsuccess = () => {
+            db = request.result;
+            if (finished) { db.close(); return; }
+            let result;
+            try {
+                tx = db.transaction('images', mode);
+                tx.onabort = () => finish(tx.error || new Error('本地相册操作已中止'));
+                tx.oncomplete = () => finish(null, result);
+                run(tx.objectStore('images'), value => { result = value; });
+            } catch (error) { finish(error); }
+        };
+        request.onerror = () => finish(request.error);
+    });
+
+    const readBrowserPhotos = (owner, after) => withBrowserPhotos('readonly', (store, done) => {
+        const page = { entries: [], hasMore: false, next: null };
+        const request = store.openCursor(after === null ? null : IDBKeyRange.lowerBound(after, true));
+        request.onsuccess = () => {
+            const row = request.result;
+            if (!row) { done(page); return; }
+            const item = row.value;
+            if (item.b && item.owner === owner) {
+                if (page.entries.length === PAGE_SIZE) {
+                    page.hasMore = true;
+                    done(page);
+                    return;
+                }
+                page.entries.push({ name: item.k, blob: item.b, bytes: item.n || item.b.size });
+                page.next = row.primaryKey;
+            }
+            row.continue();
+        };
+    });
+
+    const removeBrowserPhoto = (owner, name) => withBrowserPhotos('readwrite', (store, done) => {
+        const request = store.get(name);
+        request.onsuccess = () => {
+            if (request.result?.owner !== owner) return;
+            store.delete(name);
+            done(true);
+        };
+    });
     const GalleryPage = {
         components: { Icon: window.RPAppShell.Icon, MascotHeader: window.RPAppShell.MascotHeader, ThemeMascot: window.RPAppShell.ThemeMascot, CharacterCover: window.RPHubComponents.CharacterCover },
-        props: { characters: { type: Array, default: () => [] }, active: Boolean },
+        props: { characters: { type: Array, default: () => [] }, active: Boolean, embedded: Boolean },
         setup(props, { expose }) {
             const search = ref('');
             const selectedId = ref('');
@@ -11,23 +76,18 @@
             const counts = ref({});
             const loading = ref(false);
             const error = ref('');
-            const limit = ref(48);
+            const readError = ref('');
+            const hasMore = ref(false);
             const previewIndex = ref(-1);
             const zoomed = ref(false);
             const saving = ref(false);
             const gallerySurface = ref(null), previewSurface = ref(null);
             const glass = window.RPGalleryGlass(() => props.active, () => [gallerySurface.value, previewSurface.value]);
             let sequence = 0;
+            let nativeEntries = [];
+            let nextKey = null;
             const urls = new Set();
             const releaseUrls = () => { urls.forEach(url => URL.revokeObjectURL(url)); urls.clear(); };
-            // 读取结果可能在用户已经切换相簿后才回来。那些结果没有机会进入
-            // photos，但它们创建的 Object URL 仍会占着内存，所以单独回收过期批次。
-            const releaseResultUrls = result => {
-                (result || []).forEach(photo => {
-                    if (!photo?.url || !urls.delete(photo.url)) return;
-                    try { URL.revokeObjectURL(photo.url); } catch (_) { /* 忽略回收失败 */ }
-                });
-            };
             const local = window.RPLocalStore;
             const selected = computed(() => props.characters.find(card => card.uuid === selectedId.value));
             const albums = computed(() => props.characters.filter(card =>
@@ -40,65 +100,77 @@
             const folder = card => card.storageFolder || local.safeName(card.importedName || card.name);
             const nativeList = card => local.call('list', '图片/' + folder(card))
                 .filter(item => !item.directory && /\.(webp|png|jpe?g|gif)$/i.test(item.name))
-                .sort((a, b) => (b.modified || 0) - (a.modified || 0) || a.name.localeCompare(b.name))
-                .map(item => ({ ...item, url: local.imageUrl(`图片/${folder(card)}/${item.name}`) }));
-            const readBrowserPhotos = card => new Promise((resolve, reject) => {
-                const request = indexedDB.open('RPHubImageVaultV1', 1);
-                request.onupgradeneeded = () => {
-                    const db = request.result;
-                    const store = db.createObjectStore('images', { keyPath: 'k' });
-                    store.createIndex('g', 'g'); store.createIndex('a', 'a');
-                    db.createObjectStore('meta', { keyPath: 'k' });
-                };
-                request.onsuccess = () => {
-                    const db = request.result;
-                    const tx = db.transaction('images', 'readonly');
-                    const get = tx.objectStore('images').getAll();
-                    get.onsuccess = () => {
-                        const records = get.result.filter(item => item.b && item.owner === card.uuid).map(item => {
-                            const url = URL.createObjectURL(item.b);
-                            urls.add(url);
-                            return { name: item.k, url, bytes: item.n || item.b.size };
-                        });
-                        resolve(records);
-                    };
-                    get.onerror = () => reject(get.error);
-                    tx.oncomplete = () => db.close();
-                };
-                request.onerror = () => reject(request.error);
-            });
-            const refreshCounts = () => {
-                if (!local.available) return;
-                for (const card of props.characters) {
-                    try { counts.value[card.uuid] = nativeList(card).length; }
-                    catch (_) { counts.value[card.uuid] = null; }
-                }
-            };
-            const open = async card => {
-                const token = ++sequence;
+                .sort((a, b) => (b.modified || 0) - (a.modified || 0) || a.name.localeCompare(b.name));
+            const resetPhotos = () => {
+                sequence++;
                 releaseUrls();
-                selectedId.value = card.uuid;
-                previewIndex.value = -1;
-                loading.value = true;
-                error.value = '';
+                nativeEntries = [];
+                nextKey = null;
                 photos.value = [];
-                limit.value = 48;
+                previewIndex.value = -1;
+                zoomed.value = false;
+                hasMore.value = false;
+                loading.value = false;
+                readError.value = '';
+                error.value = '';
+                notice.value = '';
+                endPress();
+                exitSelect();
+            };
+            const loadMore = async () => {
+                const card = selected.value;
+                if (!card || loading.value) return;
+                const token = sequence;
+                loading.value = true;
+                readError.value = '';
                 try {
-                    const result = local.available ? nativeList(card) : await readBrowserPhotos(card);
-                    if (token !== sequence) { releaseResultUrls(result); return; }
-                    photos.value = result;
-                    counts.value[card.uuid] = result.length;
-                } catch (failure) { error.value = failure.message || '图片读取失败'; }
-                finally { if (token === sequence) loading.value = false; }
+                    if (local.available) {
+                        if (!photos.value.length) nativeEntries = nativeList(card);
+                        const base = '图片/' + folder(card) + '/';
+                        const batch = nativeEntries.slice(photos.value.length, photos.value.length + PAGE_SIZE);
+                        photos.value = photos.value.concat(batch.map(item => ({ ...item, url: local.imageUrl(base + item.name) })));
+                        hasMore.value = photos.value.length < nativeEntries.length;
+                        counts.value[card.uuid] = nativeEntries.length;
+                    } else {
+                        const page = await readBrowserPhotos(card.uuid, nextKey);
+                        if (token !== sequence) return;
+                        // 只在结果仍属于当前相簿时，为本页创建对象 URL。
+                        const batch = page.entries.map(({ name, blob, bytes }) => {
+                            const url = URL.createObjectURL(blob);
+                            urls.add(url);
+                            return { name, url, bytes };
+                        });
+                        photos.value = photos.value.concat(batch);
+                        hasMore.value = page.hasMore;
+                        nextKey = page.next;
+                        counts.value[card.uuid] = page.hasMore ? undefined : photos.value.length;
+                    }
+                } catch (failure) {
+                    if (token === sequence) readError.value = failure.message || '图片读取失败';
+                } finally { if (token === sequence) loading.value = false; }
+            };
+            const open = card => {
+                if (!card) return;
+                resetPhotos();
+                selectedId.value = card.uuid;
+                if (gallerySurface.value) gallerySurface.value.scrollTop = 0;
+                return loadMore();
             };
             const back = () => {
-                if (preview.value) { previewIndex.value = -1; zoomed.value = false; return true; }
-                if (selectedId.value) { selectedId.value = ''; photos.value = []; sequence++; releaseUrls(); return true; }
+                if (preview.value) { previewIndex.value = -1; zoomed.value = false; error.value = ''; return true; }
+                if (selectMode.value) { exitSelect(); return true; }
+                if (selectedId.value) { selectedId.value = ''; resetPhotos(); return true; }
                 return false;
             };
-            const move = delta => {
-                previewIndex.value = Math.max(0, Math.min(photos.value.length - 1, previewIndex.value + delta));
+            const move = async delta => {
+                if (!preview.value) return;
+                const token = sequence, from = previewIndex.value;
+                const next = from + delta;
+                if (next >= photos.value.length && hasMore.value) await loadMore();
+                if (token !== sequence || previewIndex.value !== from || next < 0 || next >= photos.value.length) return;
+                previewIndex.value = next;
                 zoomed.value = false;
+                error.value = '';
             };
             const save = async () => {
                 if (!preview.value || saving.value) return;
@@ -128,10 +200,9 @@
                 picked.value = isPicked(photo.name)
                     ? picked.value.filter(name => name !== photo.name)
                     : [...picked.value, photo.name];
-                if (!picked.value.length) selectMode.value = false;
             };
             const selectAll = () => {
-                picked.value = photos.value.slice(0, limit.value).map(photo => photo.name);
+                picked.value = photos.value.map(photo => photo.name);
                 selectMode.value = true;
             };
             const exitSelect = () => { selectMode.value = false; picked.value = []; };
@@ -161,57 +232,52 @@
                 previewIndex.value = index;
                 zoomed.value = false;
             };
-            const removeBrowserPhoto = key => new Promise((resolve, reject) => {
-                const request = indexedDB.open('RPHubImageVaultV1', 1);
-                request.onsuccess = () => {
-                    const db = request.result;
-                    const tx = db.transaction('images', 'readwrite');
-                    tx.objectStore('images').delete(key);
-                    tx.oncomplete = () => { db.close(); resolve(true); };
-                    tx.onabort = () => { db.close(); reject(tx.error); };
-                };
-                request.onerror = () => reject(request.error);
-            });
             const batchSave = async () => {
                 if (!picked.value.length || saving.value) return;
                 saving.value = true; notice.value = '';
+                const token = sequence;
+                const native = typeof window.AndroidBridge?.saveImageToGallery === 'function';
                 const targetName = selected.value?.importedName || selected.value?.name;
                 let ok = 0, fail = 0;
-                for (const name of [...picked.value]) {
-                    const photo = photos.value.find(item => item.name === name);
-                    if (!photo) continue;
+                const chosen = new Set(picked.value);
+                for (const photo of photos.value.filter(item => chosen.has(item.name))) {
+                    if (token !== sequence) break;
                     try { await window.RPImageDownload.run(photo.url, { name: targetName }); ok += 1; }
                     catch (_) { fail += 1; }
                 }
                 saving.value = false;
-                notice.value = '已保存 ' + ok + ' 张' + (fail ? '，失败 ' + fail + ' 张' : '');
+                if (token !== sequence) return;
+                notice.value = (native ? '已提交到系统相册 ' : '已开始下载 ') + ok + ' 张' + (fail ? '，失败 ' + fail + ' 张' : '');
                 if (!fail) exitSelect();
             };
             const batchRemove = async () => {
                 if (!picked.value.length || saving.value || !selected.value) return;
                 const list = [...picked.value];
-                const confirmMsg = '删除选中的 ' + list.length + ' 张图片？此操作不可撤销';
-                const confirmed = window.AndroidBridge?.isNativeApp?.() && typeof window.__rpConfirmAction === 'function'
-                    ? await window.__rpConfirmAction(confirmMsg, '删除图片')
-                    : window.confirm(confirmMsg);
-                if (!confirmed) return;
                 const card = selected.value, token = sequence;
                 const base = '图片/' + folder(card), removed = new Set();
                 saving.value = true;
                 try {
+                    const confirmMsg = '从角色相册删除选中的 ' + list.length + ' 张本地图片？此操作不可撤销。';
+                    const confirmed = window.AndroidBridge?.isNativeApp?.() && typeof window.__rpConfirmAction === 'function'
+                        ? await window.__rpConfirmAction(confirmMsg, '删除本地图片') : window.confirm(confirmMsg);
+                    if (!confirmed || token !== sequence) return;
                     for (const name of list) {
                         try {
                             if (local.available) {
                                 local.call('remove', base + '/' + name);
                                 const stem = String(name || '').replace(/\.[^.]+$/, '');
                                 if (stem) { try { local.call('remove', base + '/.索引/' + stem + '.json'); } catch (_) {} }
-                            } else await removeBrowserPhoto(name);
+                            } else if (!await removeBrowserPhoto(card.uuid, name)) continue;
                             removed.add(name);
                         } catch (_) {}
                     }
                     if (token !== sequence) return;
+                    for (const photo of photos.value) {
+                        if (removed.has(photo.name) && urls.delete(photo.url)) URL.revokeObjectURL(photo.url);
+                    }
                     photos.value = photos.value.filter(photo => !removed.has(photo.name));
-                    counts.value[card.uuid] = photos.value.length;
+                    nativeEntries = nativeEntries.filter(photo => !removed.has(photo.name));
+                    counts.value[card.uuid] = local.available ? nativeEntries.length : hasMore.value ? undefined : photos.value.length;
                     const failed = list.length - removed.size;
                     notice.value = '已删除 ' + removed.size + ' 张' + (failed ? '，失败 ' + failed + ' 张' : '');
                     // 删除失败的项目继续保持选中，用户可以在修复权限或桥接后直接重试。
@@ -228,47 +294,36 @@
                 if (event.key === 'ArrowLeft') move(-1);
                 if (event.key === 'ArrowRight') move(1);
             };
-            const refreshAlbum = () => {
-                refreshCounts();
-                if (selected.value && !saving.value) {
-                    exitSelect();
-                    open(selected.value);
-                }
-            };
             const onImagesChanged = event => {
-                if (!props.active) return;
-                if (selectedId.value === event.detail) refreshAlbum();
-                else refreshCounts();
+                delete counts.value[event.detail];
+                if (props.active && selected.value?.uuid === event.detail && !saving.value) open(selected.value);
             };
             onMounted(() => {
-                if (props.active) refreshAlbum();
                 window.addEventListener('keydown', keys);
                 window.addEventListener('rp-gallery-images-changed', onImagesChanged);
             });
             watch(() => props.active, value => {
-                if (value) refreshAlbum();
-                else previewIndex.value = -1;
+                if (!value) resetPhotos();
+                else if (selected.value) open(selected.value);
             });
-            watch(() => props.characters.map(card => card.uuid + ':' + card.storageFolder).join('|'), () => {
-                if (props.active) refreshCounts();
-            });
+            watch(selected, card => { if (!card && selectedId.value) { selectedId.value = ''; resetPhotos(); } });
             onBeforeUnmount(() => {
                 sequence++; endPress(); releaseUrls();
                 window.removeEventListener('keydown', keys);
                 window.removeEventListener('rp-gallery-images-changed', onImagesChanged);
             });
             expose({ back, open, selectedId });
-            return { search, selected, albums, photos, counts, loading, error, limit, preview, previewIndex, zoomed, saving, open, back, move, save, coverLoaded,
+            return { search, selected, albums, photos, counts, loading, error, readError, hasMore, loadMore, preview, previewIndex, zoomed, saving, open, back, move, save, coverLoaded,
                 selectMode, picked, notice, isPicked, enterSelectMode, togglePick, selectAll, exitSelect, startPress, movePress, endPress, onPhotoClick, batchSave, batchRemove,
                 gallerySurface, previewSurface, glassPointer: glass.pointer, glassReset: glass.reset };
         },
         template: `
-          <main ref="gallerySurface" class="shell-page shell-gallery" @pointermove.passive="glassPointer" @pointerleave="glassReset">
-            <mascot-header v-if="!selected" title="画廊" :active="active" :count="characters.length+' 本相簿'" pose="album"></mascot-header>
-            <header v-else class="shell-page-header yy-album-heading">
-              <div class="shell-album-title"><button type="button" class="shell-icon-button" aria-label="返回画廊" @click="back"><icon name="ArrowLeft"/></button><div><h1>{{selected.name}}</h1></div></div>
+          <section ref="gallerySurface" class="shell-page shell-gallery" @pointermove.passive="glassPointer" @pointerleave="glassReset">
+            <mascot-header v-if="!selected && !embedded" title="画廊" :active="active" :count="characters.length+' 本相簿'" pose="album"></mascot-header>
+            <header v-else-if="selected" class="shell-page-header yy-album-heading">
+              <div class="shell-album-title"><button type="button" class="shell-icon-button" aria-label="返回相簿列表" @click="back"><icon name="ArrowLeft"/></button><div><h1>{{selected.name}}</h1></div></div>
               <button v-if="!selectMode && photos.length" type="button" class="shell-gallery-action" @click="enterSelectMode"><icon name="CheckCheck"/>选择</button>
-              <span class="shell-count">{{selectMode?'已选 '+picked.length+' 张':photos.length+' 张'}}</span>
+              <span class="shell-count">{{hasMore?'已加载 ':''}}{{photos.length}} 张</span>
             </header>
             <label v-if="!selected" class="shell-search"><icon name="Search"/><input v-model="search" type="search" aria-label="搜索角色相簿" placeholder="搜索角色相簿"></label>
             <p v-if="error" role="alert" class="shell-error">{{error}}</p>
@@ -282,11 +337,11 @@
               <div v-if="!albums.length" class="shell-empty"><theme-mascot class="yy-empty-mascot" pose="confused" alt="困惑的陈玥"></theme-mascot><h2>{{search?'没有匹配的相簿':'还没有角色相簿'}}</h2><p>{{search?'试试其他角色名':'导入角色卡后，相簿会显示在这里。'}}</p></div>
             </template>
             <template v-else>
-              <p v-if="loading" role="status">正在读取本地图片…</p>
-              <div v-else-if="!photos.length && !error" class="shell-empty"><theme-mascot class="yy-empty-mascot" pose="album" alt="抱着相簿的陈玥"></theme-mascot><h2>相簿还是空的</h2><p>这张角色卡生成并保存的图片会出现在这里。</p></div>
-              <p v-if="notice" class="shell-gallery-notice">{{notice}}</p>
+              <p v-if="loading && !photos.length" role="status">正在读取本地图片…</p>
+              <div v-else-if="!photos.length && !readError" class="shell-empty"><theme-mascot class="yy-empty-mascot" pose="album" alt="抱着相簿的陈玥"></theme-mascot><h2>相簿还是空的</h2><p>这张角色卡生成并保存的图片会出现在这里。</p></div>
+              <p v-if="notice" class="shell-gallery-notice" role="status">{{notice}}</p>
               <div class="shell-photo-grid" :class="{'is-selecting':selectMode}" @pointermove.passive="movePress" @pointerup="endPress" @pointercancel="endPress" @pointerleave="endPress">
-                <button v-for="(photo,index) in photos.slice(0,limit)" :key="photo.name" type="button"
+                <button v-for="(photo,index) in photos" :key="photo.name" type="button"
                   class="image-glass shell-photo-cell" :class="{'is-picked':isPicked(photo.name)}"
                   @pointerdown="startPress(photo, $event)" @click="onPhotoClick(photo, index, $event)"
                   :aria-pressed="selectMode ? isPicked(photo.name) : null"
@@ -298,23 +353,23 @@
               </div>
               <div v-if="selectMode" class="shell-gallery-actions">
                 <span class="shell-gallery-count">已选 {{picked.length}} 张</span>
-                <button type="button" class="shell-gallery-action" aria-label="全选" title="全选当前已加载" @click="selectAll"><icon name="CheckCheck"/>全选当前已加载</button>
+                <button type="button" class="shell-gallery-action" :disabled="saving" @click="selectAll"><icon name="CheckCheck"/>全选当前已加载</button>
                 <button type="button" class="shell-gallery-action" :disabled="!picked.length||saving" @click="batchSave"><icon name="Download"/>{{saving?'保存中':'下载'}}</button>
                 <button type="button" class="shell-gallery-action is-danger" :disabled="!picked.length||saving" @click="batchRemove"><icon name="Trash2"/>删除</button>
                 <button type="button" class="shell-gallery-action" @click="exitSelect">取消</button>
               </div>
-              <button v-if="limit<photos.length" type="button" class="shell-button" @click="limit+=48">加载更多图片</button>
-              <button v-if="error" type="button" class="shell-button" @click="open(selected)"><icon name="RefreshCw"/>重新读取</button>
+              <p v-if="readError" class="shell-error" role="alert">{{readError}}</p>
+              <button v-if="readError || hasMore" type="button" class="shell-button" :disabled="loading" @click="loadMore">{{loading?'正在读取…':readError?'重新读取':'加载更多图片'}}</button>
             </template>
             <teleport to="body">
               <div v-if="preview && active" ref="previewSurface" class="shell-photo-viewer" role="dialog" aria-modal="true" aria-label="查看图片" @click.self="back" @pointermove.passive="glassPointer" @pointerleave="glassReset">
-                <header><button type="button" class="shell-icon-button" aria-label="关闭大图" @click="back"><icon name="X"/></button><span>{{previewIndex+1}} / {{photos.length}}</span><button type="button" class="shell-icon-button" :disabled="saving" aria-label="保存图片到相册" title="保存图片到相册" @click="save"><icon name="Download"/></button></header>
+                <header><button type="button" class="shell-icon-button" aria-label="关闭大图" @click="back"><icon name="X"/></button><span>{{previewIndex+1}} / {{photos.length}}{{hasMore?'+':''}}</span><button type="button" class="shell-icon-button" :disabled="saving" aria-label="保存图片到相册" title="保存图片到相册" @click="save"><icon name="Download"/></button></header>
                 <div class="shell-photo-stage" :class="{'is-zoomed':zoomed}"><div class="shell-photo-glass image-glass"><img :src="preview.url" alt="生成的图片" @click="zoomed=!zoomed"></div></div>
-                <footer><button type="button" class="shell-icon-button" :disabled="previewIndex===0" aria-label="上一张图片" @click="move(-1)"><icon name="ChevronLeft"/></button><button type="button" class="shell-icon-button" aria-label="切换图片缩放" @click="zoomed=!zoomed"><icon name="Expand"/></button><button type="button" class="shell-icon-button" :disabled="previewIndex===photos.length-1" aria-label="下一张图片" @click="move(1)"><icon name="ChevronRight"/></button></footer>
-                <p v-if="error" role="alert" class="shell-viewer-error">{{error}}</p>
+                <footer><button type="button" class="shell-icon-button" :disabled="previewIndex===0" aria-label="上一张图片" @click="move(-1)"><icon name="ChevronLeft"/></button><button type="button" class="shell-icon-button" aria-label="切换图片缩放" @click="zoomed=!zoomed"><icon name="Expand"/></button><button type="button" class="shell-icon-button" :disabled="loading || (previewIndex===photos.length-1 && !hasMore)" aria-label="下一张图片" @click="move(1)"><icon name="ChevronRight"/></button></footer>
+                <p v-if="error || readError" role="alert" class="shell-viewer-error">{{error || readError}}</p>
               </div>
             </teleport>
-          </main>`
+          </section>`
     };
     window.RPGalleryPage = GalleryPage;
 })();
