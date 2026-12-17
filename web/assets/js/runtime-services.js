@@ -2,9 +2,253 @@
 
 // --- Message renderer ---
 (function () {
-    let nextInlineCssScope = 0;
+    const MAX_STYLE_IMPORT_BYTES = 256 * 1024;
+    const MAX_STYLE_IMPORT_CONCURRENT = 4;
+    const MAX_STYLE_IMPORT_PENDING = 32;
+    const MAX_STYLE_IMPORT_CACHE = 24;
+    const MAX_STYLE_IMPORT_CACHE_BYTES = 2 * 1024 * 1024;
+    const STYLE_IMPORT_TIMEOUT = 6000;
+    const STYLE_IMPORT_FRESHNESS = 5 * 60 * 1000;
+    const STYLE_IMPORT_RETRY_DELAY = 15000;
+    const styleImportCache = new Map();
+    const styleImportPending = new Map();
+    const styleImportQueue = [];
+    let styleImportCacheBytes = 0;
+    let activeStyleImports = 0;
+    let styleParseDocument;
 
-    // CSSOM parses rules; only split the top-level commas in its selector lists.
+    const parseStyleRules = text => {
+        // Detached documents preserve CSSImportRule and never load its stylesheet.
+        // A fresh CSSOM lets callers rewrite declarations without mutating another message.
+        try {
+            styleParseDocument ||= document.implementation.createHTMLDocument('');
+            const style = styleParseDocument.createElement('style');
+            style.textContent = text;
+            styleParseDocument.head.append(style);
+            try {
+                if (style.sheet) return Array.from(style.sheet.cssRules);
+            } finally { style.remove(); }
+        } catch (_) { /* Retain inline rendering when detached CSSOM is unavailable. */ }
+        try {
+            const sheet = new CSSStyleSheet();
+            sheet.replaceSync(text);
+            return Array.from(sheet.cssRules);
+        } catch (_) { return []; }
+    };
+
+    const resolveStyleUrl = (raw, base = document.baseURI) => {
+        if (typeof raw !== 'string' || !raw.trim() || raw.trimStart().startsWith('#')) return null;
+        try {
+            const url = new URL(raw, base);
+            if (url.protocol !== 'https:' || url.username || url.password) return null;
+            url.hash = '';
+            return url.href;
+        } catch (_) { return null; }
+    };
+
+    const fetchStyleImport = async (url, deadline) => {
+        const remaining = deadline - Date.now();
+        if (remaining <= 0) return null;
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), remaining);
+        let reader;
+        let complete = false;
+        try {
+            const response = await fetch(url, {
+                mode: 'cors', credentials: 'omit', referrerPolicy: 'no-referrer',
+                redirect: 'error', signal: controller.signal
+            });
+            const contentType = response.headers.get('content-type') || '';
+            const finalUrl = response.url ? resolveStyleUrl(response.url) : url;
+            if (!response.ok || !finalUrl || contentType.split(';', 1)[0].trim().toLowerCase() !== 'text/css'
+                || Number(response.headers.get('content-length')) > MAX_STYLE_IMPORT_BYTES
+                || typeof response.body?.getReader !== 'function') return null;
+            const decoder = new TextDecoder();
+            reader = response.body.getReader();
+            const parts = [];
+            let bytes = 0;
+            while (true) {
+                const { done, value } = await reader.read();
+                if (done) break;
+                bytes += value.byteLength;
+                if (bytes > MAX_STYLE_IMPORT_BYTES) return null;
+                const part = decoder.decode(value, { stream: true });
+                if (part) parts.push(part);
+            }
+            if (controller.signal.aborted || Date.now() > deadline) return null;
+            parts.push(decoder.decode());
+            complete = true;
+            return { value: { text: parts.join(''), url: finalUrl }, bytes };
+        } catch (_) { return null; }
+        finally {
+            clearTimeout(timer);
+            if (!complete) controller.abort();
+            if (reader) reader.releaseLock();
+        }
+    };
+
+    const removeStyleImportCacheEntry = key => {
+        styleImportCacheBytes -= styleImportCache.get(key)?.bytes || 0;
+        styleImportCache.delete(key);
+    };
+
+    const drainStyleImportQueue = () => {
+        while (activeStyleImports < MAX_STYLE_IMPORT_CONCURRENT && styleImportQueue.length) {
+            const { url, deadline, resolve } = styleImportQueue.shift();
+            activeStyleImports += 1;
+            fetchStyleImport(url, deadline).catch(() => null).then(result => {
+                const entry = {
+                    value: result?.value || null,
+                    bytes: result?.bytes || 0,
+                    expires: Date.now() + (result ? STYLE_IMPORT_FRESHNESS : STYLE_IMPORT_RETRY_DELAY)
+                };
+                styleImportCache.set(url, entry);
+                styleImportCacheBytes += entry.bytes;
+                while (styleImportCache.size > MAX_STYLE_IMPORT_CACHE
+                    || styleImportCacheBytes > MAX_STYLE_IMPORT_CACHE_BYTES) {
+                    removeStyleImportCacheEntry(styleImportCache.keys().next().value);
+                }
+                styleImportPending.delete(url);
+                activeStyleImports -= 1;
+                resolve(entry.value);
+                drainStyleImportQueue();
+            });
+        }
+    };
+
+    const loadStyleImport = raw => {
+        const url = resolveStyleUrl(raw);
+        if (!url || typeof fetch !== 'function' || typeof AbortController !== 'function'
+            || typeof TextDecoder !== 'function') return Promise.resolve(null);
+        const cached = styleImportCache.get(url);
+        if (cached) {
+            if (cached.expires > Date.now()) {
+                styleImportCache.delete(url);
+                styleImportCache.set(url, cached);
+                return Promise.resolve(cached.value);
+            }
+            removeStyleImportCacheEntry(url);
+        }
+        const pending = styleImportPending.get(url);
+        if (pending) return pending;
+        if (styleImportPending.size >= MAX_STYLE_IMPORT_PENDING) return Promise.resolve(null);
+        const request = new Promise(resolve => {
+            styleImportQueue.push({ url, deadline: Date.now() + STYLE_IMPORT_TIMEOUT, resolve });
+        });
+        styleImportPending.set(url, request);
+        drainStyleImportQueue();
+        return request;
+    };
+
+    const cssValueEscape = /\\(?:([0-9a-f]{1,6})(?:\r\n|[\t\n\f\r ])?|(\r\n|[\n\r\f])|([\s\S]))/iy;
+    const readCssValueEscape = (value, start) => {
+        cssValueEscape.lastIndex = start;
+        const match = cssValueEscape.exec(value);
+        if (!match) return { end: start + 1, text: '' };
+        if (!match[1]) return { end: cssValueEscape.lastIndex, text: match[3] || '' };
+        const cp = parseInt(match[1], 16);
+        const text = cp && cp <= 0x10ffff && (cp < 0xd800 || cp > 0xdfff)
+            ? String.fromCodePoint(cp) : '\uFFFD';
+        return { end: cssValueEscape.lastIndex, text };
+    };
+
+    const rebaseCssValueUrls = (value, base) => {
+        if (!base || !/url\(/i.test(value)) return value;
+        // CSSOM serializes URL values as url("..."). Also accept unquoted custom-property
+        // values, and leave lookalikes inside a CSS comment or string untouched.
+        const tokens = /\/\*[\s\S]*?\*\/|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|url\(/gi;
+        const whitespace = /[\t\n\f\r ]/;
+        let out = '';
+        let previous = 0;
+        let match;
+        while ((match = tokens.exec(value))) {
+            if (match[0].length !== 4 || !/^url\(/i.test(match[0])
+                || /[\w\\\u0080-\uffff-]/.test(value[match.index - 1] || '')) continue;
+            let end = tokens.lastIndex;
+            while (whitespace.test(value[end] || '')) end += 1;
+            const quote = value[end] === '"' || value[end] === "'" ? value[end++] : '';
+            let raw = '';
+            while (end < value.length && (quote ? value[end] !== quote : value[end] !== ')' && !whitespace.test(value[end]))) {
+                if (value[end] === '\\') {
+                    const escaped = readCssValueEscape(value, end);
+                    end = escaped.end;
+                    raw += escaped.text;
+                } else {
+                    raw += value[end++];
+                }
+            }
+            if (quote && value[end++] !== quote) continue;
+            while (whitespace.test(value[end] || '')) end += 1;
+            if (value[end] !== ')') continue;
+            tokens.lastIndex = end + 1;
+            // A fragment refers to an element in the current document; absolute URLs need no rebasing.
+            if (!raw.trim() || raw.trimStart().startsWith('#') || /^[a-z][\w+.-]*:/i.test(raw.trimStart())) continue;
+            try {
+                const url = new URL(raw, base);
+                if (url.protocol !== 'https:' || url.username || url.password) continue;
+                out += value.slice(previous, match.index) + 'url("' + url.href.replace(/["\\]/g, '\\$&') + '")';
+                previous = end + 1;
+            } catch (_) { /* Preserve an invalid URL for the CSS engine to discard. */ }
+        }
+        return out + value.slice(previous);
+    };
+
+    let nextInlineCssScope = 0;
+    const loaderTag = 'rphub-message-styles';
+    const stylesheetSourcesAttr = 'data-rphub-sheet-sources';
+    const MAX_STYLE_SOURCE_CHARS = 256 * 1024;
+    const MAX_IMPORTED_CHARS_PER_MESSAGE = 256 * 1024;
+    const MAX_IMPORTS_PER_MESSAGE = 12;
+    const MAX_STYLE_IMPORT_DEPTH = 3;
+    const importedRules = new WeakMap();
+    const newStyleScope = () => 'rphub-inline-style-' + (++nextInlineCssScope);
+    const isLayerBlock = rule => typeof CSSLayerBlockRule === 'function' && rule instanceof CSSLayerBlockRule;
+    const isLayerStatement = rule => typeof CSSLayerStatementRule === 'function' && rule instanceof CSSLayerStatementRule;
+    const isConditionalGroup = rule => rule.type === CSSRule.MEDIA_RULE || rule.type === CSSRule.SUPPORTS_RULE;
+    const isImport = rule => rule.type === CSSRule.IMPORT_RULE;
+
+    const makeSheets = sources => sources.map(({ text, media }) => ({
+        rules: parseStyleRules(text), media, base: '', imports: new Map()
+    }));
+
+    // Reuse fetched rules across messages, then rewrite them for the mounted message's scope.
+    const fillImports = async (sheet, depth, ancestors, budget, active) => {
+        if (!active() || depth >= MAX_STYLE_IMPORT_DEPTH) return;
+        await Promise.all(sheet.rules.filter(isImport).map(async rule => {
+            const url = resolveStyleUrl(rule.href, sheet.base || document.baseURI);
+            if (!url || ancestors.includes(url) || budget.remaining === 0) return;
+            budget.remaining--;
+            const file = await loadStyleImport(url);
+            if (!file || !active()) return;
+            let rules = importedRules.get(file);
+            if (!rules) {
+                rules = parseStyleRules(file.text);
+                importedRules.set(file, rules);
+            }
+            const child = { rules, base: file.url, chars: file.text.length, imports: new Map() };
+            sheet.imports.set(rule, child);
+            await fillImports(child, depth + 1, [...ancestors, url], budget, active);
+        }));
+    };
+
+    const capMessageImports = sheets => {
+        let remaining = MAX_IMPORTED_CHARS_PER_MESSAGE;
+        const visit = sheet => {
+            // Apply the size limit in source order, independent of which fetch finishes first.
+            for (const rule of sheet.rules) {
+                const child = sheet.imports.get(rule);
+                if (!child) continue;
+                if (child.chars > remaining) sheet.imports.delete(rule);
+                else {
+                    remaining -= child.chars;
+                    visit(child);
+                }
+            }
+        };
+        sheets.forEach(visit);
+    };
+
+    // CSSOM parses the rule grammar. Split only top-level commas in serialized selector lists.
     const splitCssList = (text) => {
         const parts = [];
         let start = 0, depth = 0, quote = '';
@@ -21,68 +265,32 @@
         return parts;
     };
 
-    const isolateInlineMessageCss = (html) => {
-        if (!/<style\b/i.test(html)) return html;
-        const parsed = document.createElement('template');
-        parsed.innerHTML = html;
-        const styles = [...parsed.content.querySelectorAll('style')];
-        if (!styles.length) return html;
-        const scope = `rphub-inline-style-${++nextInlineCssScope}`;
-        const root = `[data-rphub-css-scope="${scope}"]`;
-        const localRoot = '.rphub-inline-css-root';
-        const keyframes = new Map();
-        const isConditionalGroup = rule => rule.type === CSSRule.MEDIA_RULE || rule.type === CSSRule.SUPPORTS_RULE;
-        const isLayerBlock = rule => typeof CSSLayerBlockRule === 'function' && rule instanceof CSSLayerBlockRule;
-        const sheets = styles.map(style => {
-            const text = style.textContent;
-            const media = style.getAttribute('media');
-            style.remove();
-            try {
-                const sheet = new CSSStyleSheet();
-                sheet.replaceSync(text);
-                return { rules: sheet.cssRules, media };
-            } catch (_) { return null; }
-        }).filter(Boolean);
-        const collectNames = rules => {
-            for (const rule of rules) {
-                if (rule.type === CSSRule.KEYFRAMES_RULE) {
-                    if (!keyframes.has(rule.name)) keyframes.set(rule.name, `${scope}-animation-${keyframes.size}`);
-                } else if (isConditionalGroup(rule) || isLayerBlock(rule)) collectNames(rule.cssRules);
-            }
-        };
-        sheets.forEach(sheet => collectNames(sheet.rules));
-        const renameAnimations = declarations => {
-            const raw = declarations.getPropertyValue('animation-name');
-            if (!raw || !keyframes.size) return;
-            const names = splitCssList(raw);
-            const renamed = names.map(name => keyframes.get(name.replace(/^(['"])(.*)\1$/, '$2')) || name);
-            if (renamed.some((name, i) => name !== names[i])) {
-                declarations.setProperty('animation-name', renamed.join(', '), declarations.getPropertyPriority('animation-name'));
-            }
-        };
-        const splitLeadingCompound = selector => {
-            let depth = 0, quote = '';
-            for (let i = 0; i < selector.length; i += 1) {
-                const ch = selector[i];
-                if (ch === '\\') { i += 1; continue; }
-                if (quote) { if (ch === quote) quote = ''; continue; }
-                if (ch === '"' || ch === "'") { quote = ch; continue; }
-                if (ch === '(' || ch === '[') depth += 1;
-                else if (ch === ')' || ch === ']') depth = Math.max(0, depth - 1);
-                else if (depth === 0 && /[\s>+~]/.test(ch)) {
-                    return [selector.slice(0, i), selector.slice(i)];
-                }
-            }
-            return [selector, ''];
-        };
-        const splitPseudoElement = compound => {
-            const match = compound.match(/(::[a-zA-Z0-9_-]+(?:\([^)]*\))?|:before|:after|:first-line|:first-letter)$/i);
-            return match ? [compound.slice(0, match.index), match[0]] : [compound, ''];
-        };
-        // Only single-message host shells may be targeted as ancestors, and always anchored via :has([data-rphub-css-scope=...]).
-        const messageShellLead = /^(?:\.centered-message-shell|\.message-content-wrapper|\.msg-bubble-glass|\[data-role=(?:"(?:assistant|user)"|'(?:assistant|user)')\]|\[data-chat-index(?:=[^\]]*)?\])(?=$|[.#:\[])/i;
-        const markdownBodyLead = /^((?:\.markdown-body)+)(?=$|[.#:\[])/;
-        const scopeSelector = rawSelector => {
+    const splitLeadingCompound = selector => {
+        let depth = 0, quote = '';
+        for (let i = 0; i < selector.length; i += 1) {
+            const ch = selector[i];
+            if (ch === '\\') { i += 1; continue; }
+            if (quote) { if (ch === quote) quote = ''; continue; }
+            if (ch === '"' || ch === "'") { quote = ch; continue; }
+            if (ch === '(' || ch === '[') depth += 1;
+            else if (ch === ')' || ch === ']') depth = Math.max(0, depth - 1);
+            else if (depth === 0 && /[\s>+~]/.test(ch)) return [selector.slice(0, i), selector.slice(i)];
+        }
+        return [selector, ''];
+    };
+    const splitPseudoElement = compound => {
+        const match = compound.match(/(::[a-zA-Z0-9_-]+(?:\([^)]*\))?|:before|:after|:first-line|:first-letter)$/i);
+        return match ? [compound.slice(0, match.index), match[0]] : [compound, ''];
+    };
+    const localRootClass = 'rphub-inline-css-root';
+    const messageShellLead = /^(?:\.centered-message-shell|\.message-content-wrapper|\.msg-bubble-glass|\[data-role=(?:"(?:assistant|user)"|'(?:assistant|user)')\]|\[data-chat-index(?:=[^\]]*)?\])(?=$|[.#:\[])/i;
+    const markdownBodyLead = /^((?:\.markdown-body)+)(?=$|[.#:\[])/;
+    const leadingRoot = /^(?:(?:html\s+)?body|html|:root|:scope)(?=$|[\s.#:[>+~])/i;
+
+    const scopeFor = scope => {
+        const root = '[data-rphub-css-scope="' + scope + '"]';
+        const localRoot = '.' + localRootClass;
+        return rawSelector => {
             const selector = rawSelector.trim();
             if (!selector) return [];
             const [head, tail] = splitLeadingCompound(selector);
@@ -90,71 +298,200 @@
             if (mdMatch) {
                 const restHead = head.slice(mdMatch[1].length);
                 const mappedPrefix = mdMatch[1].replace(/\.markdown-body/g, localRoot);
-                const out = [`${root} > ${mappedPrefix}${restHead}${tail}`];
+                const out = [root + ' > ' + mappedPrefix + restHead + tail];
                 if (!tail) {
                     const [baseRest, pseudo] = splitPseudoElement(restHead);
-                    if (pseudo) out.push(`${mdMatch[1]}:has(> ${root})${baseRest}${pseudo}`);
+                    if (pseudo) out.push(mdMatch[1] + ':has(> ' + root + ')' + baseRest + pseudo);
                 }
                 return out;
             }
             if (messageShellLead.test(head)) {
+                // Single-message ancestors may be styled, but selectors cannot escape to siblings.
                 if (/^\s*[+~]/.test(tail)) return [];
                 const [headBase, headPseudo] = splitPseudoElement(head);
-                return [`${headBase}:has(${root})${headPseudo}${tail}`];
+                return [headBase + ':has(' + root + ')' + headPseudo + tail];
             }
-            // Keep document-root styles useful by giving them a local root. All targets still descend from the outer wrapper.
-            const leadingRoot = /^(?:(?:html\s+)?body|html|:root|:scope)(?=$|[\s.#:[>+~])/i;
-            const local = selector.replace(leadingRoot, localRoot);
-            return [`${root} ${local}`];
+            return [root + ' ' + selector.replace(leadingRoot, localRoot)];
         };
-        // Prefix the outer layer names so layer order is independent for each message.
-        const scopedLayerName = (name, inLayer) => inLayer ? name : `${scope}.${name}`;
-        const rewrite = (rules, inLayer = false) => Array.from(rules, rule => {
+    };
+
+    const withMedia = (css, condition) => {
+        if (!css || !condition || condition === 'all') return css;
+        // Serialize a parsed media query rather than concatenating raw markup.
+        try {
+            const sheet = new CSSStyleSheet();
+            sheet.media.mediaText = condition;
+            return sheet.media.length ? '@media ' + sheet.media.mediaText + ' { ' + css + ' }' : '';
+        } catch (_) { return ''; }
+    };
+    const safeCss = css => css.replace(/<\/style/gi, '\\3c /style');
+
+    const compileScoped = (sheets, scope, body) => {
+        const scopeSelector = scopeFor(scope);
+        const keyframes = new Map();
+        const collectNames = (sheet, rules, includeImports) => {
+            for (const rule of rules) {
+                if (rule.type === CSSRule.KEYFRAMES_RULE) {
+                    if (!keyframes.has(rule.name)) keyframes.set(rule.name, scope + '-animation-' + keyframes.size);
+                } else if (isConditionalGroup(rule) || isLayerBlock(rule)) {
+                    collectNames(sheet, rule.cssRules, includeImports);
+                } else if (includeImports && isImport(rule)) {
+                    const child = sheet.imports.get(rule);
+                    if (child) collectNames(child, child.rules, true);
+                }
+            }
+        };
+        // Reserve the inline IDs first so hydration does not change existing animations.
+        sheets.forEach(sheet => collectNames(sheet, sheet.rules, false));
+        if (sheets.some(sheet => sheet.imports.size)) sheets.forEach(sheet => collectNames(sheet, sheet.rules, true));
+        const renamedAnimation = declarations => {
+            const value = declarations.getPropertyValue('animation-name');
+            if (!value || !keyframes.size) return '';
+            const names = splitCssList(value);
+            const renamed = names.map(name => keyframes.get(name.replace(/^(['"])(.*)\1$/, '$2')) || name);
+            return renamed.some((name, i) => name !== names[i]) ? renamed.join(', ') : '';
+        };
+        body.querySelectorAll('[style]').forEach(el => {
+            if (!el.style) return;
+            const renamed = renamedAnimation(el.style);
+            if (renamed) el.style.setProperty('animation-name', renamed, el.style.getPropertyPriority('animation-name'));
+        });
+        let copy;
+        const serializeDeclarations = (declarations, base) => {
+            const updates = [];
+            const animation = renamedAnimation(declarations);
+            if (animation) updates.push(['animation-name', animation]);
+            if (base) for (const property of Array.from(declarations)) {
+                const value = declarations.getPropertyValue(property);
+                const rebased = rebaseCssValueUrls(value, base);
+                if (rebased !== value) updates.push([property, rebased]);
+            }
+            if (!updates.length) return declarations.cssText;
+            // Imported CSS rules are reused; never mutate them while giving a message its own names.
+            copy ||= document.createElement('span').style;
+            copy.cssText = declarations.cssText;
+            updates.forEach(([property, value]) => copy.setProperty(property, value, declarations.getPropertyPriority(property)));
+            return copy.cssText;
+        };
+        const scopedLayerName = (name, inLayer) => inLayer ? name : scope + '.' + name;
+        const layerBlock = (name, css, inLayer) => '@layer' + (name ? ' ' + scopedLayerName(name, inLayer) : '') + ' { ' + css + ' }';
+        const rewrite = (sheet, rules, inLayer = false) => Array.from(rules, rule => {
             if (rule.type === CSSRule.STYLE_RULE) {
                 const selectors = splitCssList(rule.selectorText).flatMap(scopeSelector);
-                if (!selectors.length) return '';
-                renameAnimations(rule.style);
-                return `${selectors.join(', ')} { ${rule.style.cssText} }`;
+                return selectors.length ? selectors.join(', ') + ' { ' + serializeDeclarations(rule.style, sheet.base) + ' }' : '';
             }
             if (rule.type === CSSRule.KEYFRAMES_RULE) {
-                return `@keyframes ${keyframes.get(rule.name)} { ${Array.from(rule.cssRules, step => step.cssText).join(' ')} }`;
+                const steps = Array.from(rule.cssRules, step => step.keyText + ' { ' + serializeDeclarations(step.style, sheet.base) + ' }');
+                return '@keyframes ' + keyframes.get(rule.name) + ' { ' + steps.join(' ') + ' }';
             }
-            if (isLayerBlock(rule)) {
-                const name = rule.name ? ' ' + scopedLayerName(rule.name, inLayer) : '';
-                return `@layer${name} { ${rewrite(rule.cssRules, true)} }`;
+            if (isImport(rule)) {
+                const child = sheet.imports.get(rule);
+                const hasLayer = typeof rule.layerName === 'string';
+                if (!child && !hasLayer) return '';
+                // A named import establishes layer order even before its stylesheet loads or if it fails.
+                let css = child ? rewrite(child, child.rules, inLayer || hasLayer) : '';
+                if (hasLayer) css = layerBlock(rule.layerName, css, inLayer);
+                if (rule.supportsText) css = '@supports (' + rule.supportsText + ') { ' + css + ' }';
+                return withMedia(css, rule.media.mediaText);
             }
-            if (typeof CSSLayerStatementRule === 'function' && rule instanceof CSSLayerStatementRule) {
+            if (isLayerBlock(rule)) return layerBlock(rule.name, rewrite(sheet, rule.cssRules, true), inLayer);
+            if (isLayerStatement(rule)) {
                 const names = Array.from(rule.nameList, name => scopedLayerName(name, inLayer));
-                return `@layer ${names.join(', ')};`;
+                return '@layer ' + names.join(', ') + ';';
             }
             if (isConditionalGroup(rule)) {
                 const prefix = rule.type === CSSRule.MEDIA_RULE ? '@media' : '@supports';
-                return `${prefix} ${rule.conditionText} { ${rewrite(rule.cssRules, inLayer)} }`;
+                return prefix + ' ' + rule.conditionText + ' { ' + rewrite(sheet, rule.cssRules, inLayer) + ' }';
             }
-            // Inline messages do not register document-wide at-rules; full HTML frames keep their own stylesheet.
+            // Full HTML frames own their stylesheets. Inline messages do not create document-wide at-rules.
             return '';
         }).join('\n');
-        parsed.content.querySelectorAll('[style]').forEach(el => { if (el.style) renameAnimations(el.style); });
-        const css = sheets.map(sheet => {
-            const text = rewrite(sheet.rules);
-            if (!sheet.media) return text;
-            // Read the media condition through CSSOM rather than embedding an attribute verbatim.
-            try {
-                const media = new CSSStyleSheet();
-                media.media.mediaText = sheet.media;
-                return media.media.length ? `@media ${media.media.mediaText} { ${text} }` : '';
-            } catch (_) { return ''; }
-        }).join('\n').trim();
-        if (!css) return parsed.innerHTML;
+        return safeCss(sheets.map(sheet => withMedia(rewrite(sheet, sheet.rules), sheet.media)).join('\n').trim());
+    };
+
+    const isStyleSourceList = data => Array.isArray(data) && data.length > 0
+        && data.every(item => typeof item?.text === 'string' && typeof item.media === 'string');
+
+    if (window.customElements && !customElements.get(loaderTag)) {
+        customElements.define(loaderTag, class extends HTMLElement {
+            #activation;
+            #scope;
+            #hydrated = false;
+
+            connectedCallback() {
+                // Defer until the parsers (including innerHTML) have placed this element's children.
+                const activation = this.#activation = {};
+                Promise.resolve().then(async () => {
+                    const active = () => this.isConnected && this.#activation === activation;
+                    if (!active() || this.#hydrated) return;
+                    const wrapper = this.parentElement;
+                    const body = wrapper?.lastElementChild;
+                    const style = this.firstElementChild;
+                    const encoded = this.getAttribute(stylesheetSourcesAttr);
+                    if (wrapper?.getAttribute('data-rphub-css-scope') !== (this.#scope || '')
+                        || !body?.classList.contains(localRootClass)
+                        || style?.localName !== 'style' || !encoded || encoded.length > MAX_STYLE_SOURCE_CHARS) return;
+                    const data = JSON.parse(encoded);
+                    if (!isStyleSourceList(data)) return;
+                    const sheets = makeSheets(data);
+                    // Cached HTML can be inserted into multiple floors. Give each mount its own scope
+                    // before compiling, so a newly loaded external stylesheet cannot restyle an older floor.
+                    if (!this.#scope) {
+                        this.#scope = newStyleScope();
+                        wrapper.setAttribute('data-rphub-css-scope', this.#scope);
+                        style.textContent = compileScoped(sheets, this.#scope, body);
+                    }
+                    const budget = { remaining: MAX_IMPORTS_PER_MESSAGE };
+                    await Promise.all(sheets.map(sheet => fillImports(sheet, 0, [], budget, active)));
+                    if (!active() || this.parentElement !== wrapper || wrapper.lastElementChild !== body
+                        || style.parentElement !== this) return;
+                    capMessageImports(sheets);
+                    // Replace just this stylesheet. Never rerender the text, mounted frames or active inputs.
+                    if (sheets.some(sheet => sheet.imports.size)) {
+                        style.textContent = compileScoped(sheets, this.#scope, body);
+                        this.#hydrated = true;
+                    }
+                }).catch(() => {}); // A blocked stylesheet must not affect message rendering.
+            }
+
+            disconnectedCallback() {
+                this.#activation = null;
+            }
+        });
+    }
+
+    const isolateInlineMessageCss = html => {
+        if (!/<style\b/i.test(html)) return html;
+        const parsed = document.createElement('template');
+        parsed.innerHTML = html;
+        const styles = [...parsed.content.querySelectorAll('style')];
+        if (!styles.length) return html;
+        const data = styles.map(style => {
+            const source = { text: style.textContent, media: style.getAttribute('media') || '' };
+            style.remove();
+            return source;
+        });
+        const sheets = makeSheets(data);
+        const importSources = sheets.some(sheet => sheet.rules.some(isImport)) ? JSON.stringify(data) : '';
+        const loadImports = importSources && importSources.length <= MAX_STYLE_SOURCE_CHARS && window.customElements?.get(loaderTag);
+        const scope = loadImports ? '' : newStyleScope();
+        const css = loadImports ? '' : compileScoped(sheets, scope, parsed.content);
+        if (!css && !loadImports) return parsed.innerHTML;
         const wrapper = document.createElement('div');
         wrapper.setAttribute('data-rphub-css-scope', scope);
         wrapper.style.display = 'contents';
         const inner = document.createElement('div');
-        inner.className = localRoot.slice(1);
-        const style = document.createElement('style');
-        style.textContent = css.replace(/<\/style/gi, '\\3c /style');
+        inner.className = localRootClass;
         inner.append(parsed.content);
-        wrapper.append(style, inner);
+        const style = document.createElement('style');
+        style.textContent = css;
+        if (loadImports) {
+            const loader = document.createElement(loaderTag);
+            loader.hidden = true;
+            loader.setAttribute(stylesheetSourcesAttr, importSources);
+            loader.append(style);
+            wrapper.append(loader, inner);
+        } else wrapper.append(style, inner);
         return wrapper.outerHTML;
     };
 

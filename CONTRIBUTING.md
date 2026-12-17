@@ -50,6 +50,12 @@ git status --short
 - Android 真机行为需在真实设备验证；桌面浏览器和模拟器不能替代缺口、文件授权或覆盖升级测试。
 - 提交前按 [BUILDING.md](BUILDING.md) 执行对应检查。不要运行 `scripts/prepare.mjs`。
 
+## 角色卡正则与正文样式
+
+- 先固定 RP-Hub 原版提交，用同一条回复分别比较导入的规则、展示替换结果、发送给模型的文本和最终外观。替换结果已有预期标签与样式时，在渲染阶段修复；保留 `processRegex` 的匹配和执行顺序。
+- 正文内联样式与 `@import` 共用 `runtime-services.js` 的消息作用域；完整 HTML 开场和面板沿用原有 iframe。外链用可直接读取的 HTTPS `text/css` 地址，跨域服务器须放行 CORS。请求失败时，保留正文和内联样式。
+- 改动这条链路时跑 `node scripts/test-card-css-imports.cjs` 和 `node scripts/test-card-css-layers.cjs`。用不含原卡素材的合成样本固定重现条件，同时检查相邻消息和已有面板状态。
+
 ## 提交身份
 
 提交使用真实邮箱或 GitHub noreply 邮箱。Windows 长路径可执行 `git config core.longpaths true`。
