@@ -12,6 +12,9 @@
 ## U71 图片管理入口整合与图库稳定性
 
 - **U71 认领**（RFLinggg / Codex，分支 `codex/gallery-management`，基线 `9b549c4` / 2.9.248）。将底部独立「画廊」与高级菜单「图片管理」整合为同一页面，以「角色相册 / 聊天图片历史」标签切换；在线入口「生图台」保持独立。同步修复大图库读取、对象 URL 回收、全选范围、批量删除失败保留、加载状态和选择入口。
+- 认领 `465e3d8`，源码与回归 `70eca91`。现代和经典布局共用图片管理页，返回依次处理预览、多选、相簿和来处页面。角色相册每批读取 48 张，浏览器通过游标继续读取现有图片库。聊天历史先读取目录，再按批读取缩略图，支持角色与来源筛选，加载失败可重试。两页均有明确的选择入口和选择范围，移除失败项保留选中。聊天历史移除只记录图库状态，原聊天与图片来源保留，再次采集会跳过已移除项。保存文案以提交给系统相册或开始下载为准。
+- `node scripts/compile-ui.cjs`（63 个组件）、`node scripts/check-resources.mjs`（206 个资源，0 项错误）、`git -c core.whitespace=cr-at-eol diff --cached --check` 均通过。Edge 执行 `test-gallery-management.cjs`、`test-gallery-materials.cjs`、`test-gallery-capture.cjs`、`test-back-navigation.cjs` 和 `test-ui-boundaries.cjs`；`test-backup-recovery.cjs long-press delete-failure` 两项均通过。100 张聊天图片样本首批读取并显示 48 张，继续加载后保留已有缩略图地址，离开标签后释放。已有 `test-shell.cjs` 的「生图设置」标题断言在候选与原版 `9b549c4` 同样失败。
+- **U71 待真机验证。** 检查 Android 系统返回、原有相册和聊天图片回读、保存到系统相册。当前为开发分支源码，未构建 APK 或进入正式发布流程。
 
 ## U69 安卓后台回复提醒
 
