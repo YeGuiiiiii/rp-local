@@ -49,9 +49,11 @@ const sourceFor = id => [
                 __qa.characterSearchQuery = '';
                 __qa.navigateWorkspace('characters');
             });
-            const emptyButton = page.getByRole('button', { name: '打开紫临工坊', exact: true });
+            const emptyButton = page.getByRole('button', { name: '打开角色卡工坊', exact: true });
             await emptyButton.waitFor();
             await emptyButton.click();
+            const workshops = page.getByRole('dialog', { name: '角色卡工坊', exact: true });
+            await workshops.getByRole('button', { name: '紫临工坊', exact: true }).click();
             await page.waitForFunction(() => __qa.currentView === 'zilin');
             assert.match(await page.evaluate(() => __qa.zilinUrl), /cyn-workbench\/index\.html/);
 
@@ -64,7 +66,7 @@ const sourceFor = id => [
             });
             const searchButton = page.getByRole('button', { name: '打开生图台', exact: true });
             await searchButton.waitFor();
-            assert.equal(await page.getByRole('button', { name: '打开紫临工坊', exact: true }).count(), 0,
+            assert.equal(await page.getByRole('button', { name: '打开角色卡工坊', exact: true }).count(), 0,
                 'Search misses must retain the original image-workbench action');
             await searchButton.click();
             await page.waitForFunction(() => __qa.currentView === 'image-workbench');
@@ -73,7 +75,7 @@ const sourceFor = id => [
             const layoutSection = page.locator('details').filter({ hasText: '独立模型配图' });
             assert.equal(await layoutSection.getByRole('button', { name: '获取模型', exact: true }).count(), 1,
                 'Every layout template must expose the independent-image model fetch button');
-            report.emptyStates.push({ skin: await page.evaluate(() => RPThemePacks.current), empty: 'zilin', searchMiss: 'image-workbench',
+            report.emptyStates.push({ skin: await page.evaluate(() => RPThemePacks.current), empty: 'workshops → zilin', searchMiss: 'image-workbench',
                 independentModelButton: true });
             await context.close();
         }

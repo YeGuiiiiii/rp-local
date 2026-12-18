@@ -1569,13 +1569,14 @@
                             class="px-6 py-2.5 bg-gray-100 text-gray-700 rounded-xl font-bold hover:bg-gray-200 transition-colors">
                             清除检索
                         </button>
-                        <button @click="characters.length === 0 ? navigateWorkspace('zilin') : navigateWorkspace('image-workbench')"
+                        <button @click="navigateWorkspace(characters.length === 0 ? 'character-workshops' : 'image-workbench')"
+                            :aria-haspopup="characters.length === 0 ? 'dialog' : null"
                             class="px-6 py-2.5 bg-primary-50 text-primary-600 rounded-xl font-bold hover:bg-primary-100 transition-colors flex items-center justify-center">
                             <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                                     d="M13 10V3L4 14h7v7l9-11h-7z"></path>
                             </svg>
-                            {{ characters.length === 0 ? '打开紫临工坊' : '打开生图台' }}
+                            {{ characters.length === 0 ? '打开角色卡工坊' : '打开生图台' }}
                         </button>
                     </div>
                 </div>
@@ -1626,7 +1627,7 @@
             </div>
 
             <!-- Generator View -->
-            <div v-if="currentView === 'generator'" class="h-full overflow-hidden flex flex-col bg-gray-50 relative">
+            <div v-if="currentView === 'generator'" id="rphub-original-workshop" class="h-full overflow-hidden flex flex-col bg-gray-50 relative">
                 <embedded-view-content title="角色卡工坊" :src="generatorUrl" :loading="isGeneratorLoading"
                     loading-text="加载角色卡工坊中..." @back="shellGoBack" @load="onGeneratorLoad">
                 </embedded-view-content>
@@ -3863,8 +3864,9 @@
 
 
         <image-download-sheet></image-download-sheet>
+        <shell-workshop-picker :show="showWorkshopPicker" @close="showWorkshopPicker = false" @select="navigateWorkspace"></shell-workshop-picker>
         <release-announcement :show="showAnnouncement" @close="closeAnnouncement" @event="openCompetition"></release-announcement>
-        <update-notice :blocked="showUserSetupModal || showAnnouncement || backupTask.active"></update-notice>
+        <update-notice :blocked="showUserSetupModal || showAnnouncement || backupTask.active || showWorkshopPicker"></update-notice>
         <user-setup-modal :show="showUserSetupModal" :name="tempUserSetup.name"
             :description="tempUserSetup.description" :person="tempUserSetup.person"
             @update:name="tempUserSetup.name = $event"
@@ -3884,7 +3886,7 @@
 
         <add-character-modal :show="showAddCharacterMenu" @close="showAddCharacterMenu = false"
             @create="createNewCharacter(); showAddCharacterMenu = false"
-            @generate="showAddCharacterMenu = false; navigateWorkspace('generator')"
+            @generate="showAddCharacterMenu = false; navigateWorkspace('character-workshops')"
             @import-character="importCharacter($event); showAddCharacterMenu = false"></add-character-modal>
 
         <character-editor-modal :show="showCharacterEditor" :character="editingCharacter.data" :avatar-loading="characterAvatarLoading"

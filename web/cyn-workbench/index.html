@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>CYN角色卡协作台v1.0.1</title>
+<script src="./model-policy.js"></script>
 <script>
 // marked.js 和 DOMPurify 延迟到实验台首次打开时才加载
 var _markedLoaded=false;
@@ -16541,6 +16542,10 @@ function addModelToLibrary(model,profileId,silent){
 
   var prof=getProfileById(profileId);
   if(!prof)return false;
+  if(CYNModelPolicy.isRestricted(prof.url,model)){
+    if(!silent)toast(CYNModelPolicy.message,"error");
+    return false;
+  }
 
   if(isModelInLibrary(model,prof.id)){
     if(!silent)toast("模型已在本地模型库","info");
@@ -16585,11 +16590,15 @@ function setCurrentModel(model,profileId){
   ensureModelStore();
 
   model=String(model||"").trim();
-  if(!model)return;
+  if(!model)return false;
 
   saveApiProfileFromUI();
 
   var prof=profileId?getProfileById(profileId):getActiveApiProfile();
+  if(prof&&CYNModelPolicy.isRestricted(prof.url,model)){
+    toast(CYNModelPolicy.message,"error");
+    return false;
+  }
 
   if(prof){
     S.opt.activeApiProfileId=prof.id;
@@ -16615,15 +16624,17 @@ function setCurrentModel(model,profileId){
   }
 
   toast("已选择当前模型："+model+"，已切换到对应API连接","success");
+  return true;
 }
 
-function groupModelLibrary(){
+function groupModelLibrary(includeRestricted){
   ensureModelStore();
 
   var groups={};
 
   S.opt.modelLibrary.forEach(function(m){
     var prof=getProfileById(m.profileId);
+    if(!includeRestricted&&CYNModelPolicy.isRestricted(prof?prof.url:m.url,m.name))return;
     var pid=prof ? prof.id : (m.profileId||"unknown");
 
     if(!groups[pid]){
@@ -16721,6 +16732,7 @@ function openModelPicker(){
 
   function renderModelRow(item,profile,fromFavSection){
     var active=isActiveModel(item);
+    var restricted=CYNModelPolicy.isRestricted(profile.url,item.name);
     var bg=active
       ? 'var(--accent-soft)'
       : (fromFavSection?'rgba(245,158,11,.08)':'transparent');
@@ -16740,7 +16752,9 @@ function openModelPicker(){
     html+=esc(item.name);
     html+='</div>';
 
-    if(active){
+    if(restricted){
+      html+='<span class="chip chip-warn" style="font-size:8px;flex-shrink:0">仅限 RP-Hub</span>';
+    }else if(active){
       html+='<span class="chip chip-ok" style="font-size:8px;flex-shrink:0">当前</span>';
     }
 
@@ -16761,7 +16775,7 @@ function openModelPicker(){
     html+='</div>';
 
     html+='<button class="btn '+(active?'btn-p':'btn-o')+' btn-xs" data-mp-slot="current" data-mp-model="'+esc(item.name)+'" data-mp-pid="'+esc(item.profileId)+'" type="button">';
-    html+=active?'使用中':'使用';
+    html+=restricted?'使用受限':active?'使用中':'使用';
     html+='</button>';
 
     html+='<button class="btn '+(item.fav?'btn-p':'btn-g')+' btn-xs" data-mp-fav="'+esc(item.id)+'" type="button" title="'+(item.fav?'取消收藏':'收藏并置顶')+'">';
@@ -16784,7 +16798,7 @@ function openModelPicker(){
     var list=$("mp-list");
     if(!list)return;
 
-    var groups=groupModelLibrary();
+    var groups=groupModelLibrary(true);
     var html='';
     var hasAny=false;
 
@@ -16863,8 +16877,7 @@ function openModelPicker(){
         var model=row.getAttribute("data-mp-model");
         var pid=row.getAttribute("data-mp-pid");
 
-        setCurrentModel(model,pid);
-        closeModal("modal-diag");
+        if(setCurrentModel(model,pid))closeModal("modal-diag");
       });
     });
 
@@ -16875,8 +16888,7 @@ list.querySelectorAll("[data-mp-slot]").forEach(function(btn){
     var model=btn.getAttribute("data-mp-model");
     var pid=btn.getAttribute("data-mp-pid");
 
-    setCurrentModel(model,pid);
-    closeModal("modal-diag");
+    if(setCurrentModel(model,pid))closeModal("modal-diag");
   });
 });
 
@@ -45645,6 +45657,8 @@ function renderSettingsAPI(){
   var profiles=S.opt.apiProfiles||[];
   var active=getSettingsApiProfile();
   var currentProf=getProfileById(S.opt.currentModelProfileId||S.opt.activeApiProfileId);
+  var fetchedModels=active.models||[];
+  var availableModels=CYNModelPolicy.allowedModels(active.url,fetchedModels);
 
   var h='<div class="flex flex-col" style="gap:12px">';
 
@@ -45683,17 +45697,20 @@ h+='<div class="form-row"><label class="lbl">API 密钥</label><input class="inp
   h+='<button class="btn btn-p btn-sm flex-1" data-action="fetch-models" type="button">获取模型</button>';
   h+='</div>';
 
-  if(active.models && active.models.length){
-    h+='<div class="divider-label">已获取模型：'+active.models.length+' 个</div>';
+  if(availableModels.length){
+    h+='<div class="divider-label">已获取模型：'+availableModels.length+' 个</div>';
 
     h+='<div class="card-flat" style="padding:8px 10px">';
     h+='<input class="input input-sm" id="api-model-filter" type="text" placeholder="搜索已获取模型..." style="margin-bottom:8px">';
     h+='<div id="api-model-list" style="max-height:220px;overflow-y:auto;scrollbar-width:thin"></div>';
     h+='</div>';
-  }else{
+  }else if(!fetchedModels.length){
     h+='<div style="font-size:10px;color:var(--tx3);line-height:1.6;margin-top:8px">';
     h+='当前连接还没有获取过模型。点击「获取模型」后，可以用 ＋ 把需要的模型加入本地模型库。';
     h+='</div>';
+  }
+  if(fetchedModels.length!==availableModels.length){
+    h+='<div role="status" style="font-size:11px;color:var(--tx3);margin-top:8px">'+esc(CYNModelPolicy.message)+'</div>';
   }
 
   h+='</div>';
@@ -45708,6 +45725,9 @@ h+='<div class="form-row"><label class="lbl">API 密钥</label><input class="inp
   h+='<div class="summary-kv"><b>模型</b><span>'+esc(getCurrentModel()||"未选择")+'</span></div>';
   h+='<div class="summary-kv"><b>连接</b><span>'+esc(currentProf&&currentProf.name||"未命名连接")+'</span></div>';
   h+='</div>';
+  if(CYNModelPolicy.isRestricted(S.api.url,getCurrentModel())){
+    h+='<div role="status" style="font-size:11px;color:var(--err);margin-top:8px">'+esc(CYNModelPolicy.message)+'</div>';
+  }
   h+='<button class="btn btn-p btn-sm w-full" data-action="open-model-picker" type="button" style="margin-top:10px">从模型库选择当前模型</button>';
   h+='</div>';
 
@@ -45799,7 +45819,7 @@ h+='<div class="form-row"><label class="lbl">Max Tokens（留空=不限制）</l
     var q=($("api-model-filter")||{}).value||"";
     q=q.trim().toLowerCase();
 
-    var arr=(active.models||[]).filter(function(m){
+    var arr=availableModels.filter(function(m){
       if(!q)return true;
       return String(m||"").toLowerCase().indexOf(q)>=0;
     });
@@ -46086,12 +46106,16 @@ async function fetchModels(){
       return typeof m==="string"?m:m.id;
     }).filter(Boolean);
 
-    prof.models=models;
+    prof.models=CYNModelPolicy.allowedModels(prof.url,models);
     prof.modelsFetchedAt=Date.now();
 
     saveOpt();
 
-    toast("获取到 "+models.length+" 个模型。点击模型旁边 ＋ 可加入本地模型库。","success");
+    if(prof.models.length!==models.length){
+      toast("可用模型 "+prof.models.length+" 个。"+CYNModelPolicy.message,"info");
+    }else{
+      toast("获取到 "+models.length+" 个模型。点击模型旁边 ＋ 可加入本地模型库。","success");
+    }
     renderSettingsAPI();
   }catch(e){
     toast("获取模型列表失败："+(e&&e.message?e.message:"未知错误"),"error");

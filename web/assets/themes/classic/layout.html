@@ -784,11 +784,11 @@
                         <button v-if="characterSearchQuery" @click="characterSearchQuery = ''" class="px-6 py-2.5 bg-gray-100 text-gray-700 rounded-xl font-bold hover:bg-gray-200 transition-colors">
                             清除检索
                         </button>
-                        <button @click="characters.length === 0 ? navigateWorkspace('zilin') : navigateWorkspace('image-workbench')" class="px-6 py-2.5 bg-primary-50 text-primary-600 rounded-xl font-bold hover:bg-primary-100 transition-colors flex items-center justify-center">
+                        <button @click="navigateWorkspace(characters.length === 0 ? 'character-workshops' : 'image-workbench')" :aria-haspopup="characters.length === 0 ? 'dialog' : null" class="px-6 py-2.5 bg-primary-50 text-primary-600 rounded-xl font-bold hover:bg-primary-100 transition-colors flex items-center justify-center">
                             <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path>
                             </svg>
-                            {{ characters.length === 0 ? '打开紫临工坊' : '打开生图台' }}
+                            {{ characters.length === 0 ? '打开角色卡工坊' : '打开生图台' }}
                         </button>
                     </div>
                 </div>
@@ -816,7 +816,7 @@
             </div>
 
             <!-- Generator View -->
-            <div v-if="currentView === 'generator'" class="h-full overflow-hidden flex flex-col bg-gray-50 relative">
+            <div v-if="currentView === 'generator'" id="rphub-original-workshop" class="h-full overflow-hidden flex flex-col bg-gray-50 relative">
                 <embedded-view-content hide-header title="角色卡工坊" :src="generatorUrl" :loading="isGeneratorLoading" loading-text="加载角色卡工坊中..." @back="shellGoBack" @load="onGeneratorLoad">
                 </embedded-view-content>
             </div>
@@ -3547,14 +3547,15 @@
 
 
         <image-download-sheet></image-download-sheet>
-        <update-notice :blocked="showUserSetupModal || showAnnouncement || backupTask.active"></update-notice>
+        <shell-workshop-picker :show="showWorkshopPicker" @close="showWorkshopPicker = false" @select="navigateWorkspace"></shell-workshop-picker>
+        <update-notice :blocked="showUserSetupModal || showAnnouncement || backupTask.active || showWorkshopPicker"></update-notice>
         <release-announcement :show="showAnnouncement" @close="closeAnnouncement" @event="openCompetition"></release-announcement>
         <user-setup-modal :show="showUserSetupModal" :name="tempUserSetup.name" :description="tempUserSetup.description" :person="tempUserSetup.person" @update:name="tempUserSetup.name = $event" @update:description="tempUserSetup.description = $event" @update:person="tempUserSetup.person = $event" @save="saveUserSetup"></user-setup-modal>
         <action-confirm-modal :show="showConfirmModal" :message="confirmMessage" @confirm="handleConfirm" @cancel="handleCancel"></action-confirm-modal>
 
         <model-selector-modal :show="showModelSelector" :target="modelSelectionTarget" :search-query="modelSearchQuery" :active-tag="activeModelTag" :tags="modelTags" :models="filteredModels" :slot-models="[settings.qualityModel, settings.balancedModel, settings.fastModel, settings.slot4Model, settings.slot5Model]" :current-model="modelSelectionTarget === 'memoryEmbeddingModel' ? memorySettings.embeddingModel : (modelSelectionTarget === 'memoryClassicModel' ? memorySettings.classicModel : (modelSelectionTarget === 'independentImageModel' ? settings.independentImage.model : settings[modelSelectionTarget]))" @close="showModelSelector = false" @select="selectModel" @select-slots="selectQuickModels" @update:search-query="modelSearchQuery = $event" @update:active-tag="activeModelTag = $event"></model-selector-modal>
 
-        <add-character-modal :show="showAddCharacterMenu" @close="showAddCharacterMenu = false" @create="createNewCharacter(); showAddCharacterMenu = false" @generate="showAddCharacterMenu = false; navigateWorkspace('generator')" @import-character="importCharacter($event); showAddCharacterMenu = false"></add-character-modal>
+        <add-character-modal :show="showAddCharacterMenu" @close="showAddCharacterMenu = false" @create="createNewCharacter(); showAddCharacterMenu = false" @generate="showAddCharacterMenu = false; navigateWorkspace('character-workshops')" @import-character="importCharacter($event); showAddCharacterMenu = false"></add-character-modal>
 
         <character-editor-modal :show="showCharacterEditor" :character="editingCharacter.data" :avatar-loading="characterAvatarLoading" :editing="editingCharacter.id !== undefined" :tab="editorTab" @close="closeCharacterEditor" @save="saveCharacter" @avatar-upload="handleAvatarUpload" @update:tab="editorTab = $event" @update-field="editingCharacter.data[$event.field] = $event.value"></character-editor-modal>
 

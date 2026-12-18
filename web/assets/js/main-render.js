@@ -495,7 +495,7 @@ const _hoisted_271 = {
 }
 const _hoisted_272 = { class: "flex flex-col md:flex-row gap-3 justify-center" }
 const _hoisted_273 = ["onClick"]
-const _hoisted_274 = ["onClick"]
+const _hoisted_274 = ["onClick", "aria-haspopup"]
 const _hoisted_275 = {
   key: 3,
   class: "mt-8 flex justify-center"
@@ -503,6 +503,7 @@ const _hoisted_275 = {
 const _hoisted_276 = ["onClick"]
 const _hoisted_277 = {
   key: 7,
+  id: "rphub-original-workshop",
   class: "h-full overflow-hidden flex flex-col bg-gray-50 relative"
 }
 const _hoisted_278 = {
@@ -1787,6 +1788,7 @@ return function render(_ctx, _cache) {
     const _component_pagination_controls = _resolveComponent("pagination-controls")
     const _component_memory_backfill_modal = _resolveComponent("memory-backfill-modal")
     const _component_image_download_sheet = _resolveComponent("image-download-sheet")
+    const _component_shell_workshop_picker = _resolveComponent("shell-workshop-picker")
     const _component_release_announcement = _resolveComponent("release-announcement")
     const _component_update_notice = _resolveComponent("update-notice")
     const _component_user_setup_modal = _resolveComponent("user-setup-modal")
@@ -4214,7 +4216,8 @@ return function render(_ctx, _cache) {
                             }, " 清除检索 ", 8 /* PROPS */, _hoisted_273))
                           : _createCommentVNode("v-if", true),
                         _createElementVNode("button", {
-                          onClick: $event => (characters.length === 0 ? navigateWorkspace('zilin') : navigateWorkspace('image-workbench')),
+                          onClick: $event => (navigateWorkspace(characters.length === 0 ? 'character-workshops' : 'image-workbench')),
+                          "aria-haspopup": characters.length === 0 ? 'dialog' : null,
                           class: "px-6 py-2.5 bg-primary-50 text-primary-600 rounded-xl font-bold hover:bg-primary-100 transition-colors flex items-center justify-center"
                         }, [
                           _cache[88] || (_cache[88] = _createElementVNode("svg", {
@@ -4230,7 +4233,7 @@ return function render(_ctx, _cache) {
                               d: "M13 10V3L4 14h7v7l9-11h-7z"
                             })
                           ], -1 /* CACHED */)),
-                          _createTextVNode(" " + _toDisplayString(characters.length === 0 ? '打开紫临工坊' : '打开生图台'), 1 /* TEXT */)
+                          _createTextVNode(" " + _toDisplayString(characters.length === 0 ? '打开角色卡工坊' : '打开生图台'), 1 /* TEXT */)
                         ], 8 /* PROPS */, _hoisted_274)
                       ])
                     ]))
@@ -8501,12 +8504,17 @@ return function render(_ctx, _cache) {
         onRetry: startBatchMemoryExtraction
       }, null, 8 /* PROPS */, ["show", "progress", "onClose", "onStop", "onRetry"]),
       _createVNode(_component_image_download_sheet),
+      _createVNode(_component_shell_workshop_picker, {
+        show: showWorkshopPicker,
+        onClose: $event => (showWorkshopPicker = false),
+        onSelect: navigateWorkspace
+      }, null, 8 /* PROPS */, ["show", "onClose", "onSelect"]),
       _createVNode(_component_release_announcement, {
         show: showAnnouncement,
         onClose: closeAnnouncement,
         onEvent: openCompetition
       }, null, 8 /* PROPS */, ["show", "onClose", "onEvent"]),
-      _createVNode(_component_update_notice, { blocked: showUserSetupModal || showAnnouncement || backupTask.active }, null, 8 /* PROPS */, ["blocked"]),
+      _createVNode(_component_update_notice, { blocked: showUserSetupModal || showAnnouncement || backupTask.active || showWorkshopPicker }, null, 8 /* PROPS */, ["blocked"]),
       _createVNode(_component_user_setup_modal, {
         show: showUserSetupModal,
         name: tempUserSetup.name,
@@ -8542,7 +8550,7 @@ return function render(_ctx, _cache) {
         show: showAddCharacterMenu,
         onClose: $event => (showAddCharacterMenu = false),
         onCreate: $event => {createNewCharacter(); showAddCharacterMenu = false},
-        onGenerate: $event => {showAddCharacterMenu = false; navigateWorkspace('generator')},
+        onGenerate: $event => {showAddCharacterMenu = false; navigateWorkspace('character-workshops')},
         onImportCharacter: $event => {importCharacter($event); showAddCharacterMenu = false}
       }, null, 8 /* PROPS */, ["show", "onClose", "onCreate", "onGenerate", "onImportCharacter"]),
       _createVNode(_component_character_editor_modal, {
@@ -10097,7 +10105,7 @@ const _hoisted_267 = {
 }
 const _hoisted_268 = { class: "flex flex-col md:flex-row gap-3 justify-center" }
 const _hoisted_269 = ["onClick"]
-const _hoisted_270 = ["onClick"]
+const _hoisted_270 = ["onClick", "aria-haspopup"]
 const _hoisted_271 = {
   key: 3,
   class: "mt-8 flex justify-center"
@@ -10105,6 +10113,7 @@ const _hoisted_271 = {
 const _hoisted_272 = ["onClick"]
 const _hoisted_273 = {
   key: 2,
+  id: "rphub-original-workshop",
   class: "h-full overflow-hidden flex flex-col bg-gray-50 relative"
 }
 const _hoisted_274 = {
@@ -11923,6 +11932,7 @@ return function render(_ctx, _cache) {
     const _component_competition_detail = _resolveComponent("competition-detail")
     const _component_memory_backfill_modal = _resolveComponent("memory-backfill-modal")
     const _component_image_download_sheet = _resolveComponent("image-download-sheet")
+    const _component_shell_workshop_picker = _resolveComponent("shell-workshop-picker")
     const _component_update_notice = _resolveComponent("update-notice")
     const _component_release_announcement = _resolveComponent("release-announcement")
     const _component_user_setup_modal = _resolveComponent("user-setup-modal")
@@ -14279,7 +14289,8 @@ return function render(_ctx, _cache) {
                             }, " 清除检索 ", 8 /* PROPS */, _hoisted_269))
                           : _createCommentVNode("v-if", true),
                         _createElementVNode("button", {
-                          onClick: $event => (characters.length === 0 ? navigateWorkspace('zilin') : navigateWorkspace('image-workbench')),
+                          onClick: $event => (navigateWorkspace(characters.length === 0 ? 'character-workshops' : 'image-workbench')),
+                          "aria-haspopup": characters.length === 0 ? 'dialog' : null,
                           class: "px-6 py-2.5 bg-primary-50 text-primary-600 rounded-xl font-bold hover:bg-primary-100 transition-colors flex items-center justify-center"
                         }, [
                           _cache[89] || (_cache[89] = _createElementVNode("svg", {
@@ -14295,7 +14306,7 @@ return function render(_ctx, _cache) {
                               d: "M13 10V3L4 14h7v7l9-11h-7z"
                             })
                           ], -1 /* CACHED */)),
-                          _createTextVNode(" " + _toDisplayString(characters.length === 0 ? '打开紫临工坊' : '打开生图台'), 1 /* TEXT */)
+                          _createTextVNode(" " + _toDisplayString(characters.length === 0 ? '打开角色卡工坊' : '打开生图台'), 1 /* TEXT */)
                         ], 8 /* PROPS */, _hoisted_270)
                       ])
                     ]))
@@ -20633,7 +20644,12 @@ return function render(_ctx, _cache) {
         onRetry: startBatchMemoryExtraction
       }, null, 8 /* PROPS */, ["show", "progress", "onClose", "onStop", "onRetry"]),
       _createVNode(_component_image_download_sheet),
-      _createVNode(_component_update_notice, { blocked: showUserSetupModal || showAnnouncement || backupTask.active }, null, 8 /* PROPS */, ["blocked"]),
+      _createVNode(_component_shell_workshop_picker, {
+        show: showWorkshopPicker,
+        onClose: $event => (showWorkshopPicker = false),
+        onSelect: navigateWorkspace
+      }, null, 8 /* PROPS */, ["show", "onClose", "onSelect"]),
+      _createVNode(_component_update_notice, { blocked: showUserSetupModal || showAnnouncement || backupTask.active || showWorkshopPicker }, null, 8 /* PROPS */, ["blocked"]),
       _createVNode(_component_release_announcement, {
         show: showAnnouncement,
         onClose: closeAnnouncement,
@@ -20674,7 +20690,7 @@ return function render(_ctx, _cache) {
         show: showAddCharacterMenu,
         onClose: $event => (showAddCharacterMenu = false),
         onCreate: $event => {createNewCharacter(); showAddCharacterMenu = false},
-        onGenerate: $event => {showAddCharacterMenu = false; navigateWorkspace('generator')},
+        onGenerate: $event => {showAddCharacterMenu = false; navigateWorkspace('character-workshops')},
         onImportCharacter: $event => {importCharacter($event); showAddCharacterMenu = false}
       }, null, 8 /* PROPS */, ["show", "onClose", "onCreate", "onGenerate", "onImportCharacter"]),
       _createVNode(_component_character_editor_modal, {
@@ -21820,7 +21836,7 @@ const _hoisted_16 = {
   stroke: "currentColor",
   "aria-hidden": "true"
 }
-const _hoisted_17 = ["id", "aria-current", "disabled", "onClick"]
+const _hoisted_17 = ["id", "aria-current", "aria-haspopup", "disabled", "onClick"]
 const _hoisted_18 = { class: "app-navigation-icon" }
 const _hoisted_19 = {
   viewBox: "0 0 24 24",
@@ -22004,9 +22020,10 @@ return function render(_ctx, _cache) {
                     key: item.view,
                     type: "button",
                     id: item.id || null,
-                    class: _normalizeClass(["app-navigation-item", { 'is-current': item.view === currentView }]),
+                    class: _normalizeClass(["app-navigation-item", { 'is-current': item.view === activeView }]),
                     style: _normalizeStyle({ '--i': section.offset + itemIndex + 1 }),
-                    "aria-current": item.view === currentView ? 'page' : null,
+                    "aria-current": item.view === currentView ? 'page' : item.view === activeView ? 'location' : null,
+                    "aria-haspopup": item.view === 'character-workshops' ? 'dialog' : null,
                     disabled: item.requiresCharacter && !characterName,
                     onClick: $event => (selectView(item.view))
                   }, [
@@ -23230,6 +23247,7 @@ return function render(_ctx, _cache) {
             ]))], 8 /* PROPS */, _hoisted_5),
             _createElementVNode("button", {
               type: "button",
+              "aria-haspopup": "dialog",
               onClick: $event => ($emit('generate')),
               class: "choice-card"
             }, [...(_cache[3] || (_cache[3] = [
@@ -28659,7 +28677,7 @@ const _hoisted_8 = {
 }
 const _hoisted_9 = ["onClick"]
 const _hoisted_10 = ["onClick"]
-const _hoisted_11 = ["aria-label", "title", "onClick"]
+const _hoisted_11 = ["aria-label", "title", "aria-haspopup", "onClick"]
 
 return function render(_ctx, _cache) {
   with (_ctx) {
@@ -28783,6 +28801,7 @@ return function render(_ctx, _cache) {
                         class: _normalizeClass(["shell-online-choice", {'is-target':highlighted===item.view}]),
                         "aria-label": item.name,
                         title: item.name,
+                        "aria-haspopup": item.view==='character-workshops' ? 'dialog' : null,
                         style: _normalizeStyle({left:(item.x-32)+'px',top:(item.y-32)+'px','--from-x':(origin.x-item.x)+'px','--from-y':(origin.y-item.y)+'px'}),
                         onClick: $event => ($emit('navigate',item.view))
                       }, [
@@ -28798,6 +28817,68 @@ return function render(_ctx, _cache) {
         })
       ]))
     ], 64 /* STABLE_FRAGMENT */))
+  }
+}
+})();
+window.RPCompiledRenders.WorkshopPicker = (function () {
+const _Vue = Vue
+const { createVNode: _createVNode, createElementVNode: _createElementVNode } = _Vue
+
+const _hoisted_1 = ["onCancel", "onClick", "onKeydown"]
+const _hoisted_2 = { class: "shell-workshop-panel" }
+const _hoisted_3 = { class: "shell-workshop-header" }
+const _hoisted_4 = ["onClick"]
+const _hoisted_5 = { class: "shell-workshop-choices" }
+const _hoisted_6 = ["aria-label", "aria-describedby", "onClick"]
+const _hoisted_7 = ["id"]
+
+return function render(_ctx, _cache) {
+  with (_ctx) {
+    const { createElementVNode: _createElementVNode, resolveComponent: _resolveComponent, createVNode: _createVNode, renderList: _renderList, Fragment: _Fragment, openBlock: _openBlock, createElementBlock: _createElementBlock, toDisplayString: _toDisplayString, withModifiers: _withModifiers, Teleport: _Teleport, createBlock: _createBlock } = _Vue
+
+    const _component_icon = _resolveComponent("icon")
+
+    return (_openBlock(), _createBlock(_Teleport, { to: "body" }, [
+      _createElementVNode("dialog", {
+        ref: "dialog",
+        class: "shell-workshop-picker",
+        "aria-labelledby": "shell-workshop-title",
+        "data-rphub-no-save": "",
+        onCancel: _withModifiers($event => ($emit('close')), ["prevent"]),
+        onClick: _withModifiers($event => ($emit('close')), ["self"]),
+        onKeydown: trapFocus
+      }, [
+        _createElementVNode("div", _hoisted_2, [
+          _createElementVNode("header", _hoisted_3, [
+            _cache[0] || (_cache[0] = _createElementVNode("h2", { id: "shell-workshop-title" }, "角色卡工坊", -1 /* CACHED */)),
+            _createElementVNode("button", {
+              type: "button",
+              class: "shell-icon-button",
+              "aria-label": "关闭",
+              onClick: $event => ($emit('close'))
+            }, [
+              _createVNode(_component_icon, { name: "X" })
+            ], 8 /* PROPS */, _hoisted_4)
+          ]),
+          _createElementVNode("div", _hoisted_5, [
+            (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(choices, (item) => {
+              return (_openBlock(), _createElementBlock("button", {
+                key: item.view,
+                type: "button",
+                class: "shell-workshop-choice",
+                "aria-label": item.label,
+                "aria-describedby": 'workshop-description-' + item.view,
+                onClick: $event => ($emit('select',item.view))
+              }, [
+                _createVNode(_component_icon, { name: item.icon }, null, 8 /* PROPS */, ["name"]),
+                _createElementVNode("strong", null, _toDisplayString(item.label), 1 /* TEXT */),
+                _createElementVNode("small", { id: 'workshop-description-' + item.view }, _toDisplayString(item.detail), 9 /* TEXT, PROPS */, _hoisted_7)
+              ], 8 /* PROPS */, _hoisted_6))
+            }), 128 /* KEYED_FRAGMENT */))
+          ])
+        ])
+      ], 40 /* PROPS, NEED_HYDRATION */, _hoisted_1)
+    ]))
   }
 }
 })();

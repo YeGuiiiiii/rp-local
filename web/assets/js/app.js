@@ -452,6 +452,7 @@ const app = createApp({
         }, { flush: 'pre' });
         const shellRoot = computed(() => shellRoots.includes(currentView.value) || currentView.value === 'image-management');
         const onlineOpen = ref(false);
+        const showWorkshopPicker = ref(false);
         const dockFolded = ref(localStorage.getItem('rp-dock-folded') === '1');
         const imageManagement = ref(null);
         const settingsSection = ref('persona');
@@ -506,6 +507,11 @@ const app = createApp({
             if (view === 'appearance') { openSettingsSection('appearance'); return; }
             onlineOpen.value = false;
             isNavigationOpen.value = false;
+            if (view === 'character-workshops') {
+                showWorkshopPicker.value = true;
+                return;
+            }
+            showWorkshopPicker.value = false;
             if (view === 'lighthouse') {
                 lighthouseUrl.value = target.url || 'https://wxdt.duckdns.org/';
                 isLighthouseLoading.value = true;
@@ -559,6 +565,7 @@ const app = createApp({
             if (isNavigationOpen.value) { isNavigationOpen.value = false; return true; }
             if (globalConfirmModal.value.show) { globalConfirmModal.value.onCancel?.(); return true; }
             if (showConfirmModal.value) { showConfirmModal.value = false; return true; }
+            if (showWorkshopPicker.value) { showWorkshopPicker.value = false; return true; }
             if (window.RPHubImageGallery?.back?.()) return true;
             for (const modal of [showCharacterEditor, showCharacterExportModal, showAddCharacterMenu,
                 showPresetEditor, showRegexEditor, showWorldInfoEditor, showUiTemplateEditor,
@@ -1609,18 +1616,23 @@ const app = createApp({
             }
         });
 
+        const generatorOrigin = new URL('./character/index.html', location.href).origin;
+        // The iOS rplocal: scheme has no URL origin. Keep its existing message delivery for this frame.
+        const generatorTargetOrigin = generatorOrigin === 'null' ? '*' : generatorOrigin;
+        const getGeneratorFrame = () => currentView.value === 'generator'
+            ? document.querySelector('#rphub-original-workshop iframe') : null;
+        const isGeneratorMessage = event => event.source === getGeneratorFrame()?.contentWindow
+            && (generatorTargetOrigin === '*' || event.origin === generatorTargetOrigin);
         const syncSettingsToGenerator = () => {
-            const iframe = document.querySelector('iframe[src*="character"]');
-            if (iframe && iframe.contentWindow) {
-                try {
-                    const syncData = {
-                        type: 'SYNC_SETTINGS',
-                        settings: JSON.parse(JSON.stringify(settings))
-                    };
-                    iframe.contentWindow.postMessage(syncData, '*');
-                } catch (e) {
-                    console.error('Settings sync failed:', e);
-                }
+            const frame = getGeneratorFrame();
+            if (!frame?.contentWindow) return;
+            try {
+                frame.contentWindow.postMessage({
+                    type: 'SYNC_SETTINGS',
+                    settings: JSON.parse(JSON.stringify(settings))
+                }, generatorTargetOrigin);
+            } catch (error) {
+                console.error('Settings sync failed:', error);
             }
         };
 
@@ -1673,13 +1685,13 @@ const app = createApp({
             }
 
             if (event.data && event.data.type === 'WORKSHOP_READY') {
-                if (event.source !== document.querySelector('iframe[src*="character/index.html"]')?.contentWindow) return;
+                if (!isGeneratorMessage(event)) return;
                 syncSettingsToGenerator();
+                return;
             }
 
             if (event.data?.type === 'WORKSHOP_IMPORT_AND_PLAY') {
-                const iframe = document.querySelector('iframe[src*="character/index.html"]');
-                if (!iframe || event.source !== iframe.contentWindow || workshopImportPending) return;
+                if (!isGeneratorMessage(event) || workshopImportPending) return;
                 workshopImportPending = true;
                 try {
                     if (!event.data.card?.data || typeof event.data.card.data.name !== 'string' || !event.data.card.data.name.trim()) {
@@ -1691,7 +1703,7 @@ const app = createApp({
                     }
                 } catch (error) {
                     console.error('Workshop import failed:', error);
-                    event.source.postMessage({ type: 'WORKSHOP_IMPORT_RESULT', error: error.message || '导入失败，请重试' }, '*');
+                    event.source.postMessage({ type: 'WORKSHOP_IMPORT_RESULT', error: error.message || '导入失败，请重试' }, generatorTargetOrigin);
                     showToast(error.message || '导入失败，请重试', 'error');
                 } finally {
                     workshopImportPending = false;
@@ -21449,7 +21461,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 });
             },
             toggleNavigation, closeNavigation, navigateWorkspace, shellRoot, shellParent, selectedCompetition, openCompetition, classicUi, uiPack,
-            onlineOpen, dockFolded, foldDock, imageManagement, shellGoBack, streamImportPanel, backupTask, backupProfiles, backupProfile,
+            onlineOpen, showWorkshopPicker, dockFolded, foldDock, imageManagement, shellGoBack, streamImportPanel, backupTask, backupProfiles, backupProfile,
             showAnnouncement, openAnnouncement, closeAnnouncement,
             prepareStreamImport, restoreRphubBinaryDeep, showVueConfirmModal,
             settingsSection, settingTitles, settingsSectionKeys, showAllSettings, showSection,
@@ -21819,6 +21831,7 @@ app.component('PersonaAvatar', window.RPAppShell.PersonaAvatar);
 app.component('PokeMascot', window.RPAppShell.PokeMascot);
 app.component('ShellDock', window.RPAppShell.Dock);
 app.component('ShellChatMenu', window.RPAppShell.ChatMenu);
+app.component('ShellWorkshopPicker', window.RPAppShell.WorkshopPicker);
 app.component('ImageDownloadSheet', window.RPAppShell.ImageDownloadSheet);
 app.component('CardNightSelect', window.RPAppShell.CardNightSelect);
 app.component('ImageProviderSettings', window.RPAppShell.ImageProviderSettings);

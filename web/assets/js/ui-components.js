@@ -272,7 +272,7 @@
     ]);
     const onlineItems = Object.freeze([
         { view: 'image-workbench', label: '生图台', icon: 'M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z' },
-        { view: 'zilin', label: '紫临工坊', icon: 'M4 5a2 2 0 012-2h5v18H6a2 2 0 01-2-2V5zm10-2h5a2 2 0 012 2v5h-7V3zm0 18v-9h7v7a2 2 0 01-2 2h-5z' },
+        { view: 'character-workshops', label: '角色卡工坊', icon: 'M4 5a2 2 0 012-2h5v18H6a2 2 0 01-2-2V5zm10-2h5a2 2 0 012 2v5h-7V3zm0 18v-9h7v7a2 2 0 01-2 2h-5z' },
         { view: 'square', label: '万相广场', square: true }
     ]);
     const advancedItems = Object.freeze([
@@ -308,6 +308,8 @@
             const panel = ref(null);
             const position = ref({});
             const centered = ref(false);
+            const activeView = Vue.computed(() => ['generator', 'zilin'].includes(props.currentView)
+                ? 'character-workshops' : props.currentView);
             const localBrand = ref(false);
             const localWordmark = ref(false);
             const artReady = ref(false), artKey = ref(0);
@@ -362,7 +364,7 @@
             watch(() => props.open, async open => {
                 if (!open) { restoreFocus(); return; }
                 returnFocus = document.activeElement;
-                centered.value = onlineItems.some(item => item.view === props.currentView);
+                centered.value = onlineItems.some(item => item.view === activeView.value);
                 await nextTick();
                 if (!props.open || !panel.value) return;
                 const anchor = returnFocus?.getBoundingClientRect();
@@ -370,7 +372,7 @@
                     left: Math.max(12, Math.min(anchor?.left || 12, window.innerWidth - panel.value.offsetWidth - 12)) + 'px',
                     top: Math.max(12, Math.min((anchor?.bottom || 48) + 10, window.innerHeight - panel.value.offsetHeight - 12)) + 'px'
                 };
-                (panel.value.querySelector('[aria-current="page"]') || panel.value).focus({ preventScroll: true });
+                (panel.value.querySelector('[aria-current]') || panel.value).focus({ preventScroll: true });
             });
             const restoreFocus = () => {
                 if (props.open) return;
@@ -392,7 +394,7 @@
                     first?.focus();
                 }
             };
-            return { panel, position, centered, localBrand, localWordmark, artReady, artKey, artSource, artResult, sections, footerOrder, selectView, restoreFocus, trapFocus, isDark, toggleTheme };
+            return { panel, position, centered, activeView, localBrand, localWordmark, artReady, artKey, artSource, artResult, sections, footerOrder, selectView, restoreFocus, trapFocus, isDark, toggleTheme };
         },
         template: `
             <div class="app-navigation-layer" :class="{ 'is-open': open, 'app-navigation-layer--centered': centered }"
@@ -439,9 +441,10 @@
                             <div class="app-navigation-grid" :class="{ 'app-navigation-grid--online': section.label === '在线' }">
                                 <button v-for="(item, itemIndex) in section.items" :key="item.view" type="button"
                                     :id="item.id || null"
-                                    class="app-navigation-item" :class="{ 'is-current': item.view === currentView }"
+                                    class="app-navigation-item" :class="{ 'is-current': item.view === activeView }"
                                     :style="{ '--i': section.offset + itemIndex + 1 }"
-                                    :aria-current="item.view === currentView ? 'page' : null"
+                                    :aria-current="item.view === currentView ? 'page' : item.view === activeView ? 'location' : null"
+                                    :aria-haspopup="item.view === 'character-workshops' ? 'dialog' : null"
                                     :disabled="item.requiresCharacter && !characterName"
                                     @click="selectView(item.view)">
                                     <span class="app-navigation-icon">
@@ -1033,7 +1036,7 @@
                                 <span class="choice-card__icon"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg></span>
                                 <span class="choice-card__body"><span class="choice-card__title">新建角色卡</span><span class="choice-card__desc">从零开始创建一个角色卡</span></span>
                             </button>
-                            <button type="button" @click="$emit('generate')" class="choice-card">
+                            <button type="button" aria-haspopup="dialog" @click="$emit('generate')" class="choice-card">
                                 <span class="choice-card__icon"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 8a3 3 0 11-6 0 3 3 0 016 0zm-3 5c-4 0-7 2-7 5v1h8m5-6v6m-3-3h6"></path></svg></span>
                                 <span class="choice-card__body"><span class="choice-card__title">生成角色卡</span><span class="choice-card__desc">使用 AI 一键生成角色卡</span></span>
                             </button>

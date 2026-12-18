@@ -301,7 +301,8 @@
             const destinations = [
                 { view: 'lighthouse', name: '灯塔', icon: 'Lighthouse', dx: -22, dy: -116 },
                 { view: 'square', name: '万相广场', icon: 'Globe2', dx: -108, dy: -54 },
-                { view: 'image-workbench', name: '生图台', icon: 'Image', dx: -112, dy: -143 }
+                { view: 'image-workbench', name: '生图台', icon: 'Image', dx: -112, dy: -143 },
+                { view: 'character-workshops', name: '角色卡工坊', icon: 'NotebookPen', dx: -22, dy: -209 }
             ];
             const choices = computed(() => destinations.map(item => ({
                 ...item,
@@ -411,6 +412,7 @@
                   :style="{left:(origin.x-27)+'px',top:(origin.y-27)+'px'}"><icon name="X"/></button>
                 <button v-for="item in choices" :key="item.view" type="button" class="shell-online-choice"
                   :class="{'is-target':highlighted===item.view}" :aria-label="item.name" :title="item.name"
+                  :aria-haspopup="item.view==='character-workshops' ? 'dialog' : null"
                   :style="{left:(item.x-32)+'px',top:(item.y-32)+'px','--from-x':(origin.x-item.x)+'px','--from-y':(origin.y-item.y)+'px'}"
                   @click="$emit('navigate',item.view)">
                   <icon :name="item.icon"/><span>{{item.name}}</span>
@@ -418,6 +420,48 @@
               </section>
             </div>
             </transition>
+          </teleport>`
+    };
+    const WorkshopPicker = {
+        components: { Icon },
+        props: { show: Boolean },
+        emits: ['close', 'select'],
+        setup(props) {
+            const dialog = ref(null);
+            const choices = [
+                { view: 'generator', label: '原版工坊', detail: '生成并导入角色卡', icon: 'Wand2' },
+                { view: 'zilin', label: '紫临工坊', detail: '协作编写角色卡', icon: 'NotebookPen' }
+            ];
+            const sync = () => {
+                if (props.show && !dialog.value.open) dialog.value.showModal();
+                else if (!props.show && dialog.value.open) dialog.value.close();
+            };
+            watch(() => props.show, sync, { flush: 'post' });
+            onMounted(sync);
+            onBeforeUnmount(() => dialog.value?.close());
+            return { dialog, choices, trapFocus: useDialogFocus(() => props.show, '.shell-workshop-picker') };
+        },
+        template: `
+          <teleport to="body">
+            <dialog ref="dialog" class="shell-workshop-picker" aria-labelledby="shell-workshop-title" data-rphub-no-save
+              @cancel.prevent="$emit('close')" @click.self="$emit('close')" @keydown="trapFocus">
+              <div class="shell-workshop-panel">
+                <header class="shell-workshop-header">
+                  <h2 id="shell-workshop-title">角色卡工坊</h2>
+                  <button type="button" class="shell-icon-button" aria-label="关闭" @click="$emit('close')">
+                    <icon name="X"/>
+                  </button>
+                </header>
+                <div class="shell-workshop-choices">
+                  <button v-for="item in choices" :key="item.view" type="button" class="shell-workshop-choice"
+                    :aria-label="item.label" :aria-describedby="'workshop-description-' + item.view" @click="$emit('select',item.view)">
+                    <icon :name="item.icon"/>
+                    <strong>{{item.label}}</strong>
+                    <small :id="'workshop-description-' + item.view">{{item.detail}}</small>
+                  </button>
+                </div>
+              </div>
+            </dialog>
           </teleport>`
     };
     const ChatMenu = {
@@ -1197,5 +1241,5 @@
             </transition>
           </teleport>`
     };
-    window.RPAppShell = Object.freeze({ Icon, ReturnChat, ResourceBatchActions, ThemeMascot, PersonaAvatar, PokeMascot, MascotHeader, Dock, ChatMenu, CardNightSelect, ImageProviderSettings, ReplyNotificationSetting, BackupPage, CompetitionList, CompetitionDetail, Advanced, ImageManagement, Settings, Utilities, UpdatePanel, UpdateNotice, ImageDownloadSheet, ReleaseAnnouncement });
+    window.RPAppShell = Object.freeze({ Icon, ReturnChat, ResourceBatchActions, ThemeMascot, PersonaAvatar, PokeMascot, MascotHeader, Dock, WorkshopPicker, ChatMenu, CardNightSelect, ImageProviderSettings, ReplyNotificationSetting, BackupPage, CompetitionList, CompetitionDetail, Advanced, ImageManagement, Settings, Utilities, UpdatePanel, UpdateNotice, ImageDownloadSheet, ReleaseAnnouncement });
 })();
