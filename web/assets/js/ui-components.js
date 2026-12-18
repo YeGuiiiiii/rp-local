@@ -339,10 +339,6 @@
                     { view: 'appearance', label: '外观', icon: 'M12 3a9 9 0 1 0 0 18h1a2 2 0 0 0 1-4 2 2 0 0 1 1-4h2a4 4 0 0 0 4-4c0-4-4-6-9-6Z' }
                 ], extra: 'patchlist' }
             ];
-            // Running index for the opening cascade (--i in CSS).
-            let order = 0;
-            sections.forEach(section => { section.offset = order; order += section.items.length + 1; });
-            const footerOrder = order;
             const selectView = view => {
                 // 2.8.49：灯塔改走原生独立窗口（顶层文档 = 第一方 cookie）。
                 // 内嵌 iframe 属第三方上下文，站点 cookie 是 SameSite=Strict，
@@ -366,13 +362,17 @@
                 returnFocus = document.activeElement;
                 centered.value = onlineItems.some(item => item.view === activeView.value);
                 await nextTick();
-                if (!props.open || !panel.value) return;
-                const anchor = returnFocus?.getBoundingClientRect();
-                position.value = centered.value ? {} : {
-                    left: Math.max(12, Math.min(anchor?.left || 12, window.innerWidth - panel.value.offsetWidth - 12)) + 'px',
-                    top: Math.max(12, Math.min((anchor?.bottom || 48) + 10, window.innerHeight - panel.value.offsetHeight - 12)) + 'px'
-                };
-                (panel.value.querySelector('[aria-current]') || panel.value).focus({ preventScroll: true });
+                const menu = panel.value;
+                if (!props.open || !menu) return;
+                if (centered.value) {
+                    if (position.value.left) position.value = {};
+                } else {
+                    const anchor = returnFocus?.getBoundingClientRect();
+                    const left = Math.max(12, Math.min(anchor?.left || 12, window.innerWidth - menu.offsetWidth - 12)) + 'px';
+                    const top = Math.max(12, Math.min((anchor?.bottom || 48) + 10, window.innerHeight - menu.offsetHeight - 12)) + 'px';
+                    if (position.value.left !== left || position.value.top !== top) position.value = { left, top };
+                }
+                (menu.querySelector('[aria-current]') || menu).focus({ preventScroll: true });
             });
             const restoreFocus = () => {
                 if (props.open) return;
@@ -394,7 +394,7 @@
                     first?.focus();
                 }
             };
-            return { panel, position, centered, activeView, localBrand, localWordmark, artReady, artKey, artSource, artResult, sections, footerOrder, selectView, restoreFocus, trapFocus, isDark, toggleTheme };
+            return { panel, position, centered, activeView, localBrand, localWordmark, artReady, artKey, artSource, artResult, sections, selectView, restoreFocus, trapFocus, isDark, toggleTheme };
         },
         template: `
             <div class="app-navigation-layer" :class="{ 'is-open': open, 'app-navigation-layer--centered': centered }"
@@ -425,7 +425,7 @@
                     <nav class="app-navigation-content custom-scrollbar" aria-label="页面">
                         <section v-for="section in sections" :key="section.label" class="app-navigation-section">
                             <div class="classic-nav-section-heading">
-                                <h3 :style="{ '--i': section.offset }">{{ section.label }}</h3>
+                                <h3>{{ section.label }}</h3>
                                 <button v-if="section.extra" type="button" class="classic-patch-button"
                                     :aria-label="section.extra === 'patchlist' ? '补丁清单' : '小说生成'"
                                     :title="section.extra === 'patchlist' ? '补丁清单' : '小说生成'"
@@ -439,10 +439,9 @@
                                 </button>
                             </div>
                             <div class="app-navigation-grid" :class="{ 'app-navigation-grid--online': section.label === '在线' }">
-                                <button v-for="(item, itemIndex) in section.items" :key="item.view" type="button"
+                                <button v-for="item in section.items" :key="item.view" type="button"
                                     :id="item.id || null"
                                     class="app-navigation-item" :class="{ 'is-current': item.view === activeView }"
-                                    :style="{ '--i': section.offset + itemIndex + 1 }"
                                     :aria-current="item.view === currentView ? 'page' : item.view === activeView ? 'location' : null"
                                     :aria-haspopup="item.view === 'character-workshops' ? 'dialog' : null"
                                     :disabled="item.requiresCharacter && !characterName"
@@ -466,7 +465,7 @@
                             </div>
                         </section>
                     </nav>
-                    <footer class="app-navigation-user" :style="{ '--i': footerOrder }">
+                    <footer class="app-navigation-user">
                         <img v-if="user.avatar" :src="user.avatar" alt="">
                         <span v-else class="app-navigation-avatar">{{ (user.name || 'U').charAt(0).toUpperCase() }}</span>
                         <div><strong>{{ user.name }}</strong></div>

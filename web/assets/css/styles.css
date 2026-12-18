@@ -125,8 +125,8 @@ html:-webkit-full-screen #app .app-main {
 @keyframes view-in { from { opacity: 0; transform: translate3d(0, 10px, 0); } }
 
 /* Management pages enter softly; backwards fill leaves no transform behind once done.
-   The chat view shows at once so its background never flashes the bare canvas. */
-.management-view { animation: view-in var(--dur-4) var(--ease-out) backwards; }
+   Settings pages already use the shorter route animation. */
+.management-view:not(.settings-view) { animation: view-in var(--dur-4) var(--ease-out) backwards; }
 
 .fade-enter-active, .fade-leave-active { transition: opacity var(--dur-3) var(--ease-out); }
 .fade-enter-from, .fade-leave-to { opacity: 0; }
@@ -342,20 +342,6 @@ html:-webkit-full-screen #app .app-main {
     .app-navigation-item:hover .app-navigation-icon { transform: scale(1.08); }
     .app-navigation-item.is-current:hover { background: rgb(var(--primary-500) / 0.14); color: var(--c-accent-text); }
     .app-navigation-close:hover { background: rgb(var(--gray-500) / 0.12); color: var(--c-text); }
-}
-
-/* Panel springs open from its trigger; items follow in a short cascade. */
-.app-navigation-enter-active::before { transition: opacity var(--dur-3) ease; }
-.app-navigation-leave-active::before { transition: opacity var(--dur-2) ease; }
-.app-navigation-enter-from::before,
-.app-navigation-leave-to::before { opacity: 0; }
-.app-navigation-enter-active .app-navigation-panel { transition: transform var(--dur-4) var(--ease-out), opacity var(--dur-2) ease; }
-.app-navigation-leave-active .app-navigation-panel { transition: transform var(--dur-2) var(--ease-in), opacity var(--dur-2) ease; }
-.app-navigation-enter-from .app-navigation-panel { opacity: 0; transform: translateY(-10px) scale(0.94); }
-.app-navigation-leave-to .app-navigation-panel { opacity: 0; transform: translateY(-4px) scale(0.97); }
-.app-navigation-enter-active :is(.app-navigation-item, .app-navigation-section h3, .app-navigation-user) {
-    animation: rise-in 320ms var(--ease-out) backwards;
-    animation-delay: calc(40ms + var(--i, 0) * 14ms);
 }
 
 @media (max-width: 768px) {

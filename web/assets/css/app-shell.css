@@ -137,28 +137,14 @@ body.rphub-character-deck .app-navigation-item {
   backdrop-filter: none !important;
 }
 
-/* 2026-12-03 真机：面板改成启动时预挂载、打开只切 is-open 后，首帧不再现场新建，
-   闪帧消失。保留较轻的展开动画和菜单项级联，但不再使用 Vue 的 560ms 位移过渡，
-   避免图层在动画尾端集中销毁。 */
+/* 预挂载的抽屉只移动面板，避免菜单项各自动画造成的绘制和合成开销。 */
 @keyframes deck-nav-panel-in {
-  from { transform: translateY(-7px) scale(.985); }
-  to { transform: translateY(0) scale(1); }
+  from { transform: translateY(-5px); }
+  to { transform: none; }
 }
-@keyframes deck-nav-item-in {
-  from { opacity: .82; transform: translate3d(0, 6px, 0); }
-  to { opacity: 1; transform: none; }
-}
-body.rphub-character-deck .app-navigation-layer.is-open .app-navigation-panel {
-  animation: deck-nav-panel-in 180ms var(--ease-out) both;
-}
-body.rphub-character-deck .app-navigation-layer.is-open :is(.app-navigation-item, .app-navigation-section h3, .app-navigation-user) {
-  animation: deck-nav-item-in 180ms var(--ease-out) backwards;
-  animation-delay: calc(20ms + var(--i, 0) * 7ms);
-}
-@media (prefers-reduced-motion: reduce) {
-  body.rphub-character-deck .app-navigation-layer.is-open .app-navigation-panel,
-  body.rphub-character-deck .app-navigation-layer.is-open :is(.app-navigation-item, .app-navigation-section h3, .app-navigation-user) {
-    animation: none !important;
+@media (prefers-reduced-motion: no-preference) {
+  body.rphub-character-deck .app-navigation-layer.is-open .app-navigation-panel {
+    animation: deck-nav-panel-in 140ms var(--ease-out);
   }
 }
 .backup-reminder-note { margin: 4px 0 18px !important; }

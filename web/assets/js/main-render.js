@@ -21854,20 +21854,21 @@ const _hoisted_22 = {
   class: "app-navigation-status",
   "aria-label": "处理中"
 }
-const _hoisted_23 = ["src"]
-const _hoisted_24 = {
+const _hoisted_23 = { class: "app-navigation-user" }
+const _hoisted_24 = ["src"]
+const _hoisted_25 = {
   key: 1,
   class: "app-navigation-avatar"
 }
-const _hoisted_25 = ["aria-checked", "title", "onClick"]
-const _hoisted_26 = {
+const _hoisted_26 = ["aria-checked", "title", "onClick"]
+const _hoisted_27 = {
   key: 0,
   viewBox: "0 0 24 24",
   fill: "none",
   stroke: "currentColor",
   "aria-hidden": "true"
 }
-const _hoisted_27 = {
+const _hoisted_28 = {
   key: 1,
   viewBox: "0 0 24 24",
   fill: "none",
@@ -21877,7 +21878,7 @@ const _hoisted_27 = {
 
 return function render(_ctx, _cache) {
   with (_ctx) {
-    const { openBlock: _openBlock, createElementBlock: _createElementBlock, createCommentVNode: _createCommentVNode, createElementVNode: _createElementVNode, toDisplayString: _toDisplayString, createTextVNode: _createTextVNode, renderList: _renderList, Fragment: _Fragment, normalizeStyle: _normalizeStyle, withModifiers: _withModifiers, normalizeClass: _normalizeClass, withKeys: _withKeys } = _Vue
+    const { openBlock: _openBlock, createElementBlock: _createElementBlock, createCommentVNode: _createCommentVNode, createElementVNode: _createElementVNode, toDisplayString: _toDisplayString, createTextVNode: _createTextVNode, renderList: _renderList, Fragment: _Fragment, withModifiers: _withModifiers, normalizeClass: _normalizeClass, normalizeStyle: _normalizeStyle, withKeys: _withKeys } = _Vue
 
     return (_openBlock(), _createElementBlock("div", {
       class: _normalizeClass(["app-navigation-layer", { 'is-open': open, 'app-navigation-layer--centered': centered }]),
@@ -21980,9 +21981,7 @@ return function render(_ctx, _cache) {
               class: "app-navigation-section"
             }, [
               _createElementVNode("div", _hoisted_13, [
-                _createElementVNode("h3", {
-                  style: _normalizeStyle({ '--i': section.offset })
-                }, _toDisplayString(section.label), 5 /* TEXT, STYLE */),
+                _createElementVNode("h3", null, _toDisplayString(section.label), 1 /* TEXT */),
                 (section.extra)
                   ? (_openBlock(), _createElementBlock("button", {
                       key: 0,
@@ -22015,13 +22014,12 @@ return function render(_ctx, _cache) {
               _createElementVNode("div", {
                 class: _normalizeClass(["app-navigation-grid", { 'app-navigation-grid--online': section.label === '在线' }])
               }, [
-                (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(section.items, (item, itemIndex) => {
+                (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(section.items, (item) => {
                   return (_openBlock(), _createElementBlock("button", {
                     key: item.view,
                     type: "button",
                     id: item.id || null,
                     class: _normalizeClass(["app-navigation-item", { 'is-current': item.view === activeView }]),
-                    style: _normalizeStyle({ '--i': section.offset + itemIndex + 1 }),
                     "aria-current": item.view === currentView ? 'page' : item.view === activeView ? 'location' : null,
                     "aria-haspopup": item.view === 'character-workshops' ? 'dialog' : null,
                     disabled: item.requiresCharacter && !characterName,
@@ -22079,23 +22077,20 @@ return function render(_ctx, _cache) {
                     ((item.status === 'memory' && memoryProcessing) || (item.status === 'ui' && uiTemplateRunning))
                       ? (_openBlock(), _createElementBlock("i", _hoisted_22))
                       : _createCommentVNode("v-if", true)
-                  ], 14 /* CLASS, STYLE, PROPS */, _hoisted_17))
+                  ], 10 /* CLASS, PROPS */, _hoisted_17))
                 }), 128 /* KEYED_FRAGMENT */))
               ], 2 /* CLASS */)
             ]))
           }), 128 /* KEYED_FRAGMENT */))
         ]),
-        _createElementVNode("footer", {
-          class: "app-navigation-user",
-          style: _normalizeStyle({ '--i': footerOrder })
-        }, [
+        _createElementVNode("footer", _hoisted_23, [
           (user.avatar)
             ? (_openBlock(), _createElementBlock("img", {
                 key: 0,
                 src: user.avatar,
                 alt: ""
-              }, null, 8 /* PROPS */, _hoisted_23))
-            : (_openBlock(), _createElementBlock("span", _hoisted_24, _toDisplayString((user.name || 'U').charAt(0).toUpperCase()), 1 /* TEXT */)),
+              }, null, 8 /* PROPS */, _hoisted_24))
+            : (_openBlock(), _createElementBlock("span", _hoisted_25, _toDisplayString((user.name || 'U').charAt(0).toUpperCase()), 1 /* TEXT */)),
           _createElementVNode("div", null, [
             _createElementVNode("strong", null, _toDisplayString(user.name), 1 /* TEXT */)
           ]),
@@ -22109,14 +22104,14 @@ return function render(_ctx, _cache) {
             onClick: toggleTheme
           }, [
             (!isDark)
-              ? (_openBlock(), _createElementBlock("svg", _hoisted_26, [...(_cache[10] || (_cache[10] = [
+              ? (_openBlock(), _createElementBlock("svg", _hoisted_27, [...(_cache[10] || (_cache[10] = [
                   _createElementVNode("path", {
                     d: "M20.5 13.1A8.5 8.5 0 0110.9 3.5 8.5 8.5 0 1020.5 13.1Z",
                     "stroke-linecap": "round",
                     "stroke-linejoin": "round"
                   }, null, -1 /* CACHED */)
                 ]))]))
-              : (_openBlock(), _createElementBlock("svg", _hoisted_27, [...(_cache[11] || (_cache[11] = [
+              : (_openBlock(), _createElementBlock("svg", _hoisted_28, [...(_cache[11] || (_cache[11] = [
                   _createElementVNode("circle", {
                     cx: "12",
                     cy: "12",
@@ -22127,8 +22122,8 @@ return function render(_ctx, _cache) {
                     "stroke-linecap": "round"
                   }, null, -1 /* CACHED */)
                 ]))]))
-          ], 8 /* PROPS */, _hoisted_25)
-        ], 4 /* STYLE */)
+          ], 8 /* PROPS */, _hoisted_26)
+        ])
       ], 6 /* CLASS, STYLE */)
     ], 42 /* CLASS, PROPS, NEED_HYDRATION */, _hoisted_1))
   }
