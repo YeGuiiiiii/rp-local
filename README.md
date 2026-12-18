@@ -2,7 +2,7 @@
 
 [下载安装包](https://github.com/YeGuiiiiii/rp-local/releases/latest) · [贡献与鸣谢](#贡献与鸣谢) · [源码来源与署名](#源码来源与署名) · [构建说明](BUILDING.md) · [协作说明](CONTRIBUTING.md)
 
-当前安装包为 **2.9.252 / 592**：[下载 APK](https://github.com/YeGuiiiiii/rp-local/releases/download/v2.9.252/RP-local-2.9.252.apk) · [SHA256 校验文件](https://github.com/YeGuiiiiii/rp-local/releases/download/v2.9.252/SHA256SUMS-2.9.252.txt)。本版新增按接口保存的「仅发送自定义负面词」开关，并补齐软件内更新简报。发布及软件内更新验收见 [维护清单](MAINTENANCE.md)。
+当前安装包为 **2.9.253 / 594**：[下载 APK](https://github.com/YeGuiiiiii/rp-local/releases/download/v2.9.253/RP-local-2.9.253.apk) · [SHA256 校验文件](https://github.com/YeGuiiiiii/rp-local/releases/download/v2.9.253/SHA256SUMS-2.9.253.txt)。本版修复角色卡目录排序，收藏置顶，导入与主动打开的卡按操作先后提到前面。发布及软件内更新验收见 [维护清单](MAINTENANCE.md)。
 
 ## 贡献与鸣谢
 
