@@ -10232,7 +10232,7 @@ const app = createApp({
                 window.__rpBootStage = '读取角色卡目录';
                 const savedChars = await window.RPHubStorage.readCharacterDirectory();
                 if (savedChars) {
-                    // Migration: Ensure all characters have a UUID and createdAt
+                    // 旧卡没有导入日期时保持未知，避免启动时把它当成刚导入。
                     let migrated = false;
                     const legacyChatMigrations = [];
                     characters.value = savedChars.filter(char => char).map((char, index) => {
@@ -10250,11 +10250,6 @@ const app = createApp({
                             }).catch(error => {
                                 console.warn('旧索引聊天迁移未完成，已保留源键:', error);
                             }));
-                        }
-                        if (!char.createdAt) {
-                            // Use a slightly offset timestamp based on index to preserve some order for old cards
-                            char.createdAt = Date.now() - (savedChars.length - index) * 1000;
-                            migrated = true;
                         }
                         if (Object.prototype.hasOwnProperty.call(char, 'scenario')) {
                             delete char.scenario;
@@ -12721,15 +12716,20 @@ const app = createApp({
         };
 
         const filteredCharacters = computed(() => {
-            // [rphub 2.9.242] 收藏置顶不变；非收藏默认按最近游玩时间倒序，未玩过的卡按导入时间倒序排在后面。
-            let result = characters.value.map((char, originalIndex) => ({
-                char,
-                originalIndex,
-                _favTime: getCharacterFavoriteTime(char),
-                _playTime: Number(char?.lastPlayedAt) || 0,
-                _createdAt: Number(char?.createdAt) || 0,
-                _uuid: char.uuid || ''
-            }));
+            // 收藏置顶；其余卡片按导入（或新建）与最近游玩中较新的时间排序。
+            let result = characters.value.map((char, originalIndex) => {
+                const playedAt = Number(char?.lastPlayedAt) || 0;
+                const createdAt = Number(char?.createdAt) || 0;
+                return {
+                    char,
+                    originalIndex,
+                    _favTime: getCharacterFavoriteTime(char),
+                    _recentAt: Math.max(createdAt, playedAt),
+                    _playTime: playedAt,
+                    _createdAt: createdAt,
+                    _uuid: char.uuid || ''
+                };
+            });
 
             if (characterSearchQueryApplied.value) {
                 const query = characterSearchQueryApplied.value.toLowerCase();
@@ -12741,8 +12741,11 @@ const app = createApp({
 
             result.sort((a, b) => {
                 if (b._favTime !== a._favTime) return b._favTime - a._favTime;
+                if (!a._favTime && b._recentAt !== a._recentAt) return b._recentAt - a._recentAt;
                 if (b._playTime !== a._playTime) return b._playTime - a._playTime;
                 if (b._createdAt !== a._createdAt) return b._createdAt - a._createdAt;
+                // 缺少导入日期的旧卡仍按原目录位置倒序兜底。
+                if (!a._createdAt) return b.originalIndex - a.originalIndex;
                 return b._uuid.localeCompare(a._uuid);
             });
 
