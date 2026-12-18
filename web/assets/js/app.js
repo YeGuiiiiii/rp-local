@@ -13014,6 +13014,36 @@ const app = createApp({
             return wrapped;
         };
 
+        const captureLazyChatViewport = container => {
+            const history = chatHistory.value;
+            const length = history.length;
+            const target = findIndex.value;
+            const scope = getCurrentStoryBranchScopeId();
+            const atEnd = container.scrollHeight - container.scrollTop - container.clientHeight <= 2;
+            const top = container.getBoundingClientRect().top;
+            let anchor, offset;
+            if (!atEnd) {
+                for (const row of container.querySelectorAll('[data-chat-index]')) {
+                    const rect = row.getBoundingClientRect();
+                    if (rect.height && rect.bottom > top + 8) {
+                        anchor = row;
+                        offset = rect.top - top;
+                        break;
+                    }
+                }
+            }
+            return () => {
+                if (currentView.value !== 'chat' || chatContainer.value !== container || findIndex.value !== target
+                    || chatHistory.value !== history || history.length !== length || getCurrentStoryBranchScopeId() !== scope) return;
+                if (atEnd) {
+                    if (container.scrollHeight - container.scrollTop - container.clientHeight > 1) container.scrollTop = container.scrollHeight;
+                } else if (anchor && container.contains(anchor)) {
+                    const shift = anchor.getBoundingClientRect().top - container.getBoundingClientRect().top - offset;
+                    if (Math.abs(shift) > 1) container.scrollTop += shift;
+                }
+            };
+        };
+
         // [rphub 2.9.053] 懒加载 UI 改成「先读后写 + 迟滞回收」。
         //   原来在同一个循环里既 getBoundingClientRect 又改 innerHTML：改一次就强制重排，
         //   而块内容里常带大图（data URL），来回滑动会把已经渲染好的块反复拆掉重建。
@@ -13022,7 +13052,7 @@ const app = createApp({
         //   每趟最多回收 6 个、渲染 8 个，避免单帧做太多事。
         const processMobileLazyUiTemplates = () => {
             const container = chatContainer.value;
-            if (!container) return;
+            if (!container || currentView.value !== 'chat') return;
             const retention = getMobileUiTemplateRetention(chatHistory.value);
             const viewportHeight = window.innerHeight || 720;
             const nearMargin = 420;
@@ -13062,15 +13092,9 @@ const app = createApp({
 
             // 三、只写：先回收离得最远的几个，再补渲染最靠近视口的几个。
             const hasUiWork = demoteQueue.length > 0 || renderQueue.length > 0;
-            // [rphub 2.9.058] 占位符换成真实面板时高度会变（几十像素 → 几百像素）。
-            //   只要这些节点在视口上方，下面的内容就会被整体顶下去；只按 scrollTop 记忆
-            //   是补不回来的。这里以「距底距离」为准，写完立刻把视口钉回原位。
-            const distanceFromBottom = container.scrollHeight - container.scrollTop;
+            // 非贴底阅读按可见楼层对齐，避免下方收起面板时把阅读位置拉到旧楼。
+            let keepViewport = hasUiWork ? captureLazyChatViewport(container) : null;
             let mutated = false;
-            const keepViewport = () => {
-                const target = Math.max(0, container.scrollHeight - distanceFromBottom);
-                if (Math.abs(container.scrollTop - target) > 1) container.scrollTop = target;
-            };
             if (hasUiWork) demoteQueue.slice(0, 6).forEach(item => {
                 const placement = item.placement
                     || (item.node.classList.contains('ui-template-message-block-top') ? 'top' : 'bottom');
@@ -13145,7 +13169,7 @@ const app = createApp({
                     .sort((a, b) => Math.abs((a.top + a.bottom) / 2 - viewportHeight / 2) - Math.abs((b.top + b.bottom) / 2 - viewportHeight / 2));
 
                 if (evictFrames.length || mountPlaceholders.length) {
-                    const bodyDistFromBottom = container.scrollHeight - container.scrollTop;
+                    keepViewport ||= captureLazyChatViewport(container);
                     evictFrames.slice(0, 8).forEach(item => {
                         const existingToken = item.frame.dataset.rphubMsgFrameToken || '';
                         const token = existingToken && lazyMsgFrameStore.has(existingToken)
@@ -13176,17 +13200,16 @@ const app = createApp({
                         item.node.replaceWith(frame);
                         mutated = true;
                     });
-                    if (mutated && !demoteQueue.length && !renderQueue.length) {
-                        const target = Math.max(0, container.scrollHeight - bodyDistFromBottom);
-                        if (Math.abs(container.scrollTop - target) > 1) container.scrollTop = target;
-                    }
                 }
             }
 
             if (mutated) {
                 keepViewport();
-                // 图片/字体在下一帧才落地，会再撑高一次，补一次。
-                if (typeof requestAnimationFrame === 'function') requestAnimationFrame(keepViewport);
+                const restoredTop = container.scrollTop;
+                // 用户已移到新位置时，下一帧不能回写旧锚点。
+                requestAnimationFrame(() => {
+                    if (Math.abs(container.scrollTop - restoredTop) <= 1) keepViewport();
+                });
             }
         };
 
@@ -14399,6 +14422,50 @@ const app = createApp({
             nextTick(() => { autoResizeInput(); el?.focus(); });
         };
 
+        let cancelSentChatFollow;
+        const followSentChatTail = container => {
+            cancelSentChatFollow?.();
+            let frame = 0;
+            const pin = () => {
+                if (cancelSentChatFollow !== stop || document.hidden || chatContainer.value !== container || !container.clientHeight) return;
+                const bottom = container.scrollHeight;
+                if (bottom - container.scrollTop - container.clientHeight > 1) container.scrollTop = bottom;
+                chatAtBottom.value = true;
+            };
+            const schedule = () => {
+                if (frame || document.hidden) return;
+                frame = requestAnimationFrame(() => { frame = 0; pin(); });
+            };
+            const gestures = ['pointerdown', 'touchmove', 'wheel', 'keydown'];
+            const leaveTail = event => {
+                if (event.type !== 'keydown' || ['ArrowUp', 'PageUp', 'Home'].includes(event.key)) stop();
+            };
+            const stop = () => {
+                if (cancelSentChatFollow !== stop) return;
+                cancelSentChatFollow = null;
+                if (frame) cancelAnimationFrame(frame);
+                stopScope();
+                stopTail();
+                viewport?.disconnect();
+                gestures.forEach(type => container.removeEventListener(type, leaveTail, true));
+            };
+            const stopScope = watch([currentView, getCurrentStoryBranchScopeId, chatHistory, findIndex], stop, { flush: 'sync' });
+            const stopTail = watch(() => {
+                const last = chatHistory.value.at(-1);
+                return [last, last?.content, last?.reasoning, isThinking.value, isReceiving.value, isGenerating.value];
+            }, schedule, { flush: 'post' });
+            const viewport = window.ResizeObserver ? new ResizeObserver(schedule) : null;
+            cancelSentChatFollow = stop;
+            gestures.forEach(type => container.addEventListener(type, leaveTail, { capture: true, passive: true }));
+            viewport?.observe(container);
+            schedule();
+            return async () => {
+                await nextTick();
+                pin();
+                stop();
+            };
+        };
+
         const sendMessage = async () => {
             if (_chatOptimisticPending) { showToast('请等待删除完成', 'warning'); return; }
             flushChatInput();
@@ -14414,6 +14481,10 @@ const app = createApp({
                     || imageAttachments.length !== pendingChatImages.value.length
                     || imageAttachments.some((image, i) => image.dataUrl !== pendingChatImages.value[i]?.dataUrl)) return;
             }
+            const container = chatContainer.value;
+            // 在新楼改变高度前判定尾部；发送期间开始翻阅就交还滚动控制。
+            const wasNearTail = currentView.value === 'chat' && findIndex.value < 0 && container?.clientHeight
+                && container.scrollHeight - container.scrollTop - container.clientHeight < 200;
             const startTime = Date.now(); // Record click time
             userInput.value = '';
             clearPendingCardInteraction();
@@ -14446,9 +14517,13 @@ const app = createApp({
                 });
             }
             markCharacterPlayed(currentCharacter.value);
-            await nextTick();
-
-            await generateResponse(startTime);
+            const finishFollow = wasNearTail ? followSentChatTail(container) : null;
+            try {
+                await nextTick();
+                await generateResponse(startTime);
+            } finally {
+                if (finishFollow) await finishFollow();
+            }
         };
 
         const scrollChatToBottom = async () => {
@@ -21092,6 +21167,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
 
         onBeforeUnmount(() => {
             clearTimeout(startupBackupTimer);
+            cancelSentChatFollow?.();
             window.removeEventListener('rp:startup-finished', finishStartup);
             window.removeEventListener('rp:notice', shellNotice);
             window.removeEventListener('pagehide', flushPendingSavesOnHide);
