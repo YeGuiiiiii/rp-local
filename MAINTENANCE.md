@@ -2,7 +2,10 @@
 
 ## U73 2.9.249 本地双版构建
 
-- **U73 认领**（RFLinggg / Codex，分支 `codex/dual-249`，基线 `0270c28`）。集成 U71 图片管理与 U72 角色卡工坊，构建原签名 2.9.249 / 586、2.9.249-S / 587，核对包内回放和审卡台差异。双包本地交付。
+- ~~**U73 本地构建认领**（RFLinggg / Codex，分支 `codex/dual-249`，基线 `0270c28`）。集成 U71 图片管理与 U72 角色卡工坊，构建原签名 2.9.249 / 586、2.9.249-S / 587，核对包内回放和审卡台差异。双包本地交付。~~
+- 认领 `b90393d`，公开构建源码 `ce007bf`。两包沿用各自原 248 底包，S 重新编译审卡布局的网页资源。正式包 10,279,109 字节，SHA-256 `09b9b4a9d89a59e591dca48e79882d5c277b17e5d2b5d345ebc5f027ea070ff6`。S 包 10,627,425 字节，SHA-256 `b548999290b71c804dd093a106c5f6ae8b9add940ce3a443daba7e03322343cf`。两包 `com.rphub.local2`、原证书 v1/v2/v3、CRC、对齐和两份 DEX 核对通过，清单仅改版本，包内网页逐字节比对通过。排除签名后两版共 8 项差异，均对应版本和审卡台。
+- `node scripts/build-stream.cjs`、`node scripts/compile-ui.cjs`（64 个组件）、`node scripts/check-resources.mjs`（正式 207 项、S 209 项）和 `git diff --check` 通过。`python -B -m unittest discover -s scripts -p test_release_preflight.py` 和 `python -B -m unittest discover -s scripts/update-server -p test_sync.py` 分别通过 6 项、7 项。正式和 S 的签名包分别抽取资源执行 `test-gallery-management.cjs`、`test-role-card-workshops.cjs` 通过；正式版追加图库采集和后台通知回归，S 版经典和玥玥布局通过审卡入口、PNG 导入、意见复制和清空。双包和摘要交付目录 `D:/Codex work/rp-local/outputs/RP-local-2.9.249`。
+- **U73 待实体机验证。** 由玲按当前版本覆盖安装，检查原有存档、图片管理和两个工坊入口，S 版另检查审卡台。本次本地交付，主线、标签、GitHub Release 与更新源未推进。
 
 ## 2.9.248 正式发布与软件内更新
 
