@@ -3,6 +3,9 @@
 ## 2.9.252 更新日志补录、双版重构建与正式发布
 
 - **R252 发布认领**（RFLinggg / Codex，分支 `codex/release-2.9.252`，主线基线 `2c4aa29`，本地双版基线 `4910a95`）。对照发布与维护记录补齐软件内更新简报，更新 2.9.252 发布说明，重打原签名正式版（592）与 S 版（593）。发布正式 APK 与单版校验文件，同步并回读稳定更新源。
+- 认领 `54831f9`，正式构建源码 `c7dd07b`。补录 45 条有发布或维护记录的旧版更新日志，现有条目按版本倒序排列，并更新 README 下载入口和 2.9.252 的发布说明。
+- 正式包 10,287,301 字节，SHA-256 `13903b7a607be51a74e47fe0a6e2fb3d35a0c6ccc263aecae51c168e417f65aa`。S 包 10,631,521 字节，SHA-256 `a99f06253da62389def6c159cab8716d50b3b30c4f0deba4ea9cd5fc9ee742b0`。原签名 v1/v2/v3、安装序号、ZIP 对齐、CRC 和包内网页核对通过。相对先前各自的本地 252，包内仅更新简报资源有变化。
+- `node scripts/build-stream.cjs`、`node scripts/compile-ui.cjs`、`node scripts/check-resources.mjs`（正式 207 项、S 209 项）、发布预检 6 项、更新同步单测 7 项和 `git diff --check` 通过。从两个签名包提取网页，`test-release-notes.cjs`、`test-image-providers.cjs` 均通过，S 版两套布局审卡台回放通过。双包见 `D:/Codex work/rp-local/outputs/RP-local-2.9.252-补日志`。
 
 ## U80 2.9.252 本地双版构建
 

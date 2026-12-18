@@ -1,0 +1,10 @@
+RP-local 2.9.252 Android 正式版
+构建源码 c7dd07b1384e24a985031564874551b6e84efea7
+包名 com.rphub.local2
+安装序号 592
+文件名 RP-local-2.9.252.apk
+字节数 10287301
+SHA-256 13903b7a607be51a74e47fe0a6e2fb3d35a0c6ccc263aecae51c168e417f65aa
+原签名证书 SHA-256 5c60d5df0a803e825a7dab9477942c23415d7daea14854d94e4de8bc8c24b57b
+签名 v1/v2/v3、ZIP 对齐、CRC 与包内 207 项网页资源逐字节核对通过。
+从签名包提取网页复验了更新简报和生图接口。
