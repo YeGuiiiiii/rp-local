@@ -19,6 +19,9 @@
 ## U72 角色卡工坊选择与公益模型限制
 
 - **U72 认领**（RFLinggg / Codex，分支 `codex/role-card-workshops`，基线 `4015803`）。恢复原版角色卡工坊，统一入口弹窗左侧为原版工坊、右侧为紫临工坊。紫临工坊识别并阻止 `api.sta1n.site` 标注仅限 RP-Hub 的公益模型，验证两套布局、返回顺序、请求拦截和付费模型。
+- 认领 `862a94a`，源码及回归 `a8a05fb`。在线入口、空角色目录与「添加角色卡 → 生成角色卡」统一打开选择框。原版工坊从自己的嵌入页面接收主界面配置，紫临使用独立配置。紫临在模型列表与请求处识别 `api.sta1n.site`、`sta1n.ai` 上带「[公益]」前缀的模型，保留旧配置并拦截选用和调用。当前公开的「公益/免费」组只有 `[公益]Gemini`，标为仅限 RP-Hub 使用；目录无跨域读权限，新增无标记的模型需要更新规则，站外客户端由站方控制。[站点公开模型目录](https://api.sta1n.site/api/pricing)
+- `node scripts/build-stream.cjs`、`node scripts/compile-ui.cjs`（64 个组件）、`node scripts/check-resources.mjs`（207 个文件、0 错误）和 `git diff --check` 通过。Edge 通过 `test-role-card-workshops.cjs`、`test-independent-image-count.cjs`、`test-ui-boundaries.cjs`、`test-back-navigation.cjs` 和 `test-gallery-management.cjs`。现代 360px、经典 1280px 验证左右布局。模拟两站及第三方 API，模型列表与选择入口拒绝公益模型，请求在网络发送前拦截，付费与其他站点试验请求通过。
+- **U72 待设备验证。** 检查 Android 点击在线入口、系统返回和紫临的公益模型提示。目前交付开发分支源码，未打包。
 
 ## U69 安卓后台回复提醒
 
