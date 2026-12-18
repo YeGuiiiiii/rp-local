@@ -12701,22 +12701,31 @@ const app = createApp({
             return url;
         };
 
-        const markCharacterPlayed = (targetChar, { force = false } = {}) => {
+        const characterDirectoryActivityOrder = card => {
+            const order = card?.rphubDirectoryActivityOrder;
+            return Number.isSafeInteger(order) && order > 0 ? order : 0;
+        };
+
+        // 只记录动作的先后，避免同一时间戳或系统时钟回拨改变提位顺序。
+        const nextCharacterDirectoryActivityOrder = () => characters.value.reduce((highest, card) =>
+            Math.max(highest, characterDirectoryActivityOrder(card)), 0) + 1;
+
+        const recordCharacterOpen = targetChar => {
             const uuid = targetChar?.uuid;
             if (!uuid) return;
-            const idx = characters.value.findIndex(item => item?.uuid === uuid);
-            const live = idx >= 0 ? characters.value[idx] : targetChar;
-            const now = Date.now();
-            const prev = Number(live?.lastPlayedAt) || 0;
-            if (!force && now - prev < 15000) return;
-            const ts = now <= prev ? prev + 1 : now;
-            if (live) live.lastPlayedAt = ts;
-            if (targetChar && targetChar !== live) targetChar.lastPlayedAt = ts;
-            window.RPHubStorage?.touchCharacterLastPlayed?.(uuid, ts).catch(err => console.warn('[游玩排序] 记录游玩时间失败:', err));
+            const live = characters.value.find(card => card?.uuid === uuid);
+            if (!live || isCharacterFavorite(live)) return;
+            const order = nextCharacterDirectoryActivityOrder();
+            const ts = Date.now();
+            const activity = { rphubDirectoryActivityOrder: order, lastPlayedAt: ts };
+            Object.assign(live, activity);
+            if (targetChar !== live) Object.assign(targetChar, activity);
+            window.RPHubStorage.touchCharacterLastPlayed(uuid, ts, order)
+                .catch(err => console.warn('[角色卡排序] 保存最近打开位置失败:', err));
         };
 
         const filteredCharacters = computed(() => {
-            // 收藏置顶；其余卡片按导入（或新建）与最近游玩中较新的时间排序。
+            // 收藏置顶；只把有新活动的普通卡提到前面，未操作的卡沿用原目录规则。
             let result = characters.value.map((char, originalIndex) => {
                 const playedAt = Number(char?.lastPlayedAt) || 0;
                 const createdAt = Number(char?.createdAt) || 0;
@@ -12724,7 +12733,7 @@ const app = createApp({
                     char,
                     originalIndex,
                     _favTime: getCharacterFavoriteTime(char),
-                    _recentAt: Math.max(createdAt, playedAt),
+                    _activityOrder: characterDirectoryActivityOrder(char),
                     _playTime: playedAt,
                     _createdAt: createdAt,
                     _uuid: char.uuid || ''
@@ -12741,7 +12750,7 @@ const app = createApp({
 
             result.sort((a, b) => {
                 if (b._favTime !== a._favTime) return b._favTime - a._favTime;
-                if (!a._favTime && b._recentAt !== a._recentAt) return b._recentAt - a._recentAt;
+                if (!a._favTime && b._activityOrder !== a._activityOrder) return b._activityOrder - a._activityOrder;
                 if (b._playTime !== a._playTime) return b._playTime - a._playTime;
                 if (b._createdAt !== a._createdAt) return b._createdAt - a._createdAt;
                 // 缺少导入日期的旧卡仍按原目录位置倒序兜底。
@@ -14545,7 +14554,6 @@ const app = createApp({
                     imageAttachments
                 });
             }
-            markCharacterPlayed(currentCharacter.value);
             const finishFollow = wasNearTail ? followSentChatTail(container) : null;
             try {
                 await nextTick();
@@ -15839,7 +15847,6 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             if (_chatOptimisticPending) { showToast('请等待删除完成', 'warning'); return; }
             if (isGenerating.value) return;
 
-            markCharacterPlayed(currentCharacter.value);
             const startTime = Date.now(); // Record click time
             const startRegenerationStatus = () => {
                 isGenerating.value = true;
@@ -18764,6 +18771,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                     : characters.value.length;
                 if (isExisting && index < 0)
                     throw new Error('原角色已被删除，未执行保存；请关闭编辑器，避免覆盖其他角色');
+                if (!isExisting) normalizedCharacterData.rphubDirectoryActivityOrder = nextCharacterDirectoryActivityOrder();
                 characters.value[index] = normalizedCharacterData;
                 await saveCharactersNow();
                 const savedIndex = characters.value.findIndex(card => card.uuid === normalizedCharacterData.uuid);
@@ -19906,7 +19914,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             if (enabled && hasDeferredMemories()) ensureCurrentCharacterMemories();
         });
 
-        const selectCharacter = async (index, isNewImport = false, { silent = false, recordPlay = true } = {}) => {
+        const selectCharacter = async (index, isNewImport = false, { silent = false, recordOpen = true } = {}) => {
             if (_chatOptimisticPending) { showToast('请等待删除完成', 'warning'); return; }
             let char = characters.value[index];
             if (!char) {
@@ -19915,7 +19923,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             }
             if (!isNewImport && currentCharacterIndex.value === index) {
                 if (!silent) {
-                    if (recordPlay) markCharacterPlayed(char, { force: true });
+                    if (recordOpen) recordCharacterOpen(char);
                     currentView.value = 'chat';
                     if (!await readerSession.restore()) await scrollChatToBottom();
                 }
@@ -20058,7 +20066,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             }
 
             if (!silent) {
-                if (recordPlay) markCharacterPlayed(char, { force: true });
+                if (recordOpen) recordCharacterOpen(char);
                 currentView.value = 'chat';
                 if (!await readerSession.restore()) await scrollChatToBottom();
                 if (!isLatestSwitch()) return;
@@ -20176,7 +20184,8 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 })),
                 recentGenerationTimes: [],
                 uuid: generateUUID(),
-                createdAt: Date.now()
+                createdAt: Date.now(),
+                rphubDirectoryActivityOrder: nextCharacterDirectoryActivityOrder()
             };
 
             // A failed switch does not remove an imported card; an uncommitted save does.
@@ -20193,7 +20202,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                             await characterDeck.value?.revealImportedCard(char.uuid);
                         }
                         const newCharacterIndex = characters.value.findIndex(item => item.uuid === char.uuid);
-                        await selectCharacter(newCharacterIndex, askImageGeneration, { recordPlay: false });
+                        await selectCharacter(newCharacterIndex, askImageGeneration, { recordOpen: false });
                     }
                 } catch (error) {
                     // 切卡失败不等于导入失败：只记下来，等落盘之后再抛，不删卡

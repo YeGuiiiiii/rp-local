@@ -1266,8 +1266,8 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
         cardBaselineBytes -= old.bytes;
         cardBodyBaselines.delete(key);
     };
-    // These two fields live in the directory and are overlaid both on DB and file recovery.
-    const comparableCardBody = ({ favoriteAt, lastPlayedAt, ...body }) => body;
+    // Directory activity is overlaid on load, so moving a card does not change its body.
+    const comparableCardBody = ({ favoriteAt, lastPlayedAt, rphubDirectoryActivityOrder, ...body }) => body;
     const rememberCardBody = (key, source, record, epoch) => {
         if (storageWriteEpoch !== epoch || writesPaused || mirrorFailed) return;
         forgetCardBody(key);
@@ -1280,7 +1280,7 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
         cardBodyBaselines.set(key, { bySource, bytes, epoch });
         cardBaselineBytes += bytes;
     };
-    const characterMetadata = ['uuid', 'name', 'importedName', 'storageFolder', 'createdAt', 'favoriteAt', 'lastPlayedAt'];
+    const characterMetadata = ['uuid', 'name', 'importedName', 'storageFolder', 'createdAt', 'favoriteAt', 'lastPlayedAt', 'rphubDirectoryActivityOrder'];
     const CHARACTER_PREVIEW_MAX_EDGE = 1280;
     const characterPreview = async card => {
         const source = String(card.avatar || '');
@@ -1495,13 +1495,14 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
         characterWriteQueue = pending.catch(() => {});
         return pending;
     };
-    // [rphub 2.9.242] 轻量更新目录里的最近游玩时间戳，不重写几 MB 完整卡体与封面。
-    const touchCharacterLastPlayed = (uuid, timestamp) => {
+    // 只更新目录索引及其镜像，不重写卡体和封面。
+    const touchCharacterLastPlayed = (uuid, timestamp, directoryOrder) => {
         const cleanUuid = String(uuid || '').trim();
         const ts = Number(timestamp);
         if (!cleanUuid || !Number.isFinite(ts) || ts <= 0) return Promise.resolve(false);
+        const hasOrder = Number.isSafeInteger(directoryOrder) && directoryOrder > 0;
+        const options = { writeEpoch: storageWriteEpoch };
         const task = async () => {
-            const options = { writeEpoch: storageWriteEpoch };
             assertStorageWriteAllowed(options, options.writeEpoch);
             if (!mainDb) await initDB();
             const perform = () => runStorageWriteTransaction(mainDb, (store, transaction, abortWith) => {
@@ -1512,9 +1513,11 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
                         const current = request.result;
                         if (!isCharacterDirectory(current)) return;
                         const idx = current.cards.findIndex(card => card?.uuid === cleanUuid);
-                        if (idx < 0 || Number(current.cards[idx].lastPlayedAt) === ts) return;
+                        if (idx < 0) return;
+                        const card = current.cards[idx];
+                        if (Number(card.lastPlayedAt) === ts && (!hasOrder || card.rphubDirectoryActivityOrder === directoryOrder)) return;
                         const nextCards = current.cards.slice();
-                        nextCards[idx] = { ...nextCards[idx], lastPlayedAt: ts };
+                        nextCards[idx] = { ...card, lastPlayedAt: ts, ...(hasOrder ? { rphubDirectoryActivityOrder: directoryOrder } : {}) };
                         store.put({ ...current, cards: nextCards }, 'rp_hub_characters');
                     } catch (error) { abortWith(error); }
                 };

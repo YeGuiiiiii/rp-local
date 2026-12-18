@@ -111,7 +111,8 @@
             }
             write('个人数据/角色卡索引.json', list.map(card => ({
                 uuid: card.uuid, importedName: card.importedName, storageFolder: folderOf(card),
-                name: card.name, favoriteAt: card.favoriteAt || null, createdAt: card.createdAt, lastPlayedAt: card.lastPlayedAt || null
+                name: card.name, favoriteAt: card.favoriteAt || null, createdAt: card.createdAt, lastPlayedAt: card.lastPlayedAt || null,
+                rphubDirectoryActivityOrder: card.rphubDirectoryActivityOrder
             })));
         } else {
             const base = await pathOf(key, value);
@@ -144,7 +145,7 @@
                     value.avatar = avatar;
                 }
             }
-            ['name', 'favoriteAt', 'createdAt', 'lastPlayedAt'].forEach(key => {
+            ['name', 'favoriteAt', 'createdAt', 'lastPlayedAt', 'rphubDirectoryActivityOrder'].forEach(key => {
                 if (Object.prototype.hasOwnProperty.call(card, key)) value[key] = card[key];
             });
             list.push(value);
