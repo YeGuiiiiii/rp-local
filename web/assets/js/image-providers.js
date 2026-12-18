@@ -75,9 +75,9 @@
                 return save();
             },
             update(field, value) {
-                if (!api.ready || !['name', 'protocol', 'url', 'key', 'model', 'size'].includes(field)) return;
+                if (!api.ready || !['name', 'protocol', 'url', 'key', 'model', 'size', 'customNegativesOnly'].includes(field)) return;
                 if (field === 'protocol' && !protocols.includes(value)) return;
-                api.current[field] = String(value);
+                api.current[field] = field === 'customNegativesOnly' ? value === true : String(value);
                 if (field === 'url') api.current.protocol = detectProtocol(value) || api.current.protocol;
                 return save();
             },

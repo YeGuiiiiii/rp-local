@@ -107,6 +107,17 @@
               </div>
             </template>
           </div>
+          <label v-if="api.ready && api.current.protocol !== 'openai'" class="settings-toggle-row mt-4">
+            <span class="min-w-0">仅发送自定义负面词
+              <small :id="'image-custom-negatives-help-' + fieldId" class="mt-0.5 block text-xs text-gray-500">使用「生图风格」里的自定义负面词。</small>
+            </span>
+            <span class="relative inline-flex flex-none">
+              <input type="checkbox" role="switch" aria-label="仅发送自定义负面词" class="settings-toggle-input sr-only"
+                :aria-describedby="'image-custom-negatives-help-' + fieldId" :checked="api.current.customNegativesOnly === true"
+                @change="api.update('customNegativesOnly', $event.target.checked)">
+              <span class="settings-toggle" aria-hidden="true"></span>
+            </span>
+          </label>
           <p v-if="api.error" class="mt-2 text-sm text-red-600" role="alert">{{api.error}}</p>
         </div>`
     };

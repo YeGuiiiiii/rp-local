@@ -34,6 +34,8 @@ fs.mkdirSync(output, { recursive: true });
                                 + fs.readFileSync(path.join(root, 'dist/app-icon.png')).toString('base64') }
                             : { url: format === 'relative' ? '../result.png' : 'https://images-b.test/result.png' }]
                     } });
+                if (url.pathname.endsWith('/ai/generate-image')) return route.fulfill({ headers,
+                    json: { images: [{ url: 'https://images-a.test/result.png' }] } });
                 if (url.pathname.endsWith('/api/jobs')) return route.fulfill({ headers,
                     json: { id: 'job-a', status: 'queued' } });
                 if (url.pathname.endsWith('/api/jobs/job-a')) return route.fulfill({ headers,
@@ -68,11 +70,13 @@ fs.mkdirSync(output, { recursive: true });
         const imagePage = () => page.evaluate(() => __qa.openSettingsSection('image'));
         const keyInput = () => page.locator('label.settings-label', { hasText: '自动生图密钥' })
             .locator('..').locator('.secret-input input');
+        const negativeOnly = () => page.getByRole('switch', { name: '仅发送自定义负面词', exact: true });
         await page.goto('https://sta1n156.github.io/RP-Hub/'); await ready(); await imagePage();
         assert.equal(await page.getByLabel('生图接口', { exact: true }).locator('option[value="__add_image_provider__"]').count(), 1,
             'Image settings must let the user add independent providers');
         await keyInput().fill('original-key');
         await page.getByLabel('生图接口', { exact: true }).selectOption('__add_image_provider__');
+        assert.equal(await negativeOnly().count(), 0, 'OpenAI compatible requests have no negative prompt field');
         assert.equal(await page.getByLabel('输出尺寸', { exact: true }).inputValue(), '1024x1024',
             'New OpenAI profiles must start with explicit dimensions rather than auto');
         await page.getByLabel('接口名称', { exact: true }).fill('A站');
@@ -144,12 +148,48 @@ fs.mkdirSync(output, { recursive: true });
             return page.locator('.generated-image-card').last();
         };
         requests.length = 0;
+        const customNegative = 'blue background, polka dots';
+        const setCustomNegative = value => page.evaluate(negative => {
+            __qa.settings.customImageArtists = [{ name: 'fixture', artists: '', negative, selected: true }];
+        }, value);
+        await setCustomNegative(customNegative);
         let card = await generate('task-a', a);
         await page.waitForFunction(() => document.querySelector('.generated-image-card')?.dataset.imageJobState === 'done');
         const create = requests.find(item => item.url === 'https://images-a.test/proxy/api/jobs');
         assert.equal(create.body.token, '1323');
+        assert.ok(create.body.negative.startsWith(customNegative + ','));
+        assert.match(create.body.negative, /bad anatomy/, 'Legacy profiles still send the built-in negative prompt');
         assert.ok(requests.some(item => item.url === 'https://images-a.test/proxy/api/jobs/job-a?token=1323'));
         assert.equal(requests.some(item => item.url.includes('nai.sta1n.cn')), false, 'Custom keys must never be sent to the built-in site');
+
+        await imagePage();
+        assert.equal(await negativeOnly().isChecked(), false);
+        await negativeOnly().press('Space');
+        assert.equal(await negativeOnly().isChecked(), true);
+        await page.evaluate(() => __qa.navigateWorkspace('chat'));
+        const rerollAt = requests.filter(item => item.method === 'POST').length;
+        await card.getByRole('button', { name: '重新生成图片', exact: true }).dispatchEvent('click');
+        await page.waitForFunction(() => __qa.toasts.some(item => item.message === '已重新生成图片'));
+        const rerollPosts = requests.filter(item => item.method === 'POST').slice(rerollAt);
+        assert.equal(rerollPosts.length, 1);
+        assert.equal(rerollPosts[0].body.negative, customNegative, 'Reroll must read the current provider option');
+
+        await imagePage();
+        await page.getByLabel('生图接口', { exact: true }).selectOption('__add_image_provider__');
+        await page.getByLabel('生图 API 地址', { exact: true }).fill('https://images-a.test/ai/generate-image');
+        await keyInput().fill('novel-fixture-key');
+        const novel = await page.evaluate(() => __qa.imageApi.selectedId);
+        assert.equal(await negativeOnly().isChecked(), false, 'A new provider must not inherit the selected provider option');
+        await negativeOnly().press('Space');
+        for (const [id, value] of [['novel-custom-negative', customNegative], ['novel-empty-negative', '']]) {
+            await setCustomNegative(value);
+            await generate(id, novel);
+            await page.waitForFunction(() => document.querySelector('.generated-image-card')?.dataset.imageJobState === 'done');
+            const parameters = requests.filter(item => item.method === 'POST').at(-1).body.parameters;
+            assert.equal(parameters.negative_prompt, value);
+            assert.equal(parameters.v4_negative_prompt.caption.base_caption, value);
+        }
+
         card = await generate('image-b', b);
         await page.waitForFunction(() => document.querySelector('.generated-image-card')?.dataset.imageJobState === 'done');
         const openai = requests.find(item => item.url === 'https://images-b.test/v1/images/generations');
@@ -159,6 +199,7 @@ fs.mkdirSync(output, { recursive: true });
         assert.equal(openai.body.n, 1);
         assert.equal(openai.body.size, '1024x1024');
         assert.equal(openai.body.token, undefined);
+        assert.equal(Object.hasOwn(openai.body, 'negative_prompt'), false);
         await imagePage();
         await page.getByLabel('常用输出尺寸', { exact: true }).selectOption('832x1216');
         await generate('image-b-portrait', b);
@@ -289,9 +330,14 @@ fs.mkdirSync(output, { recursive: true });
             'Explicit auto in an existing profile must survive reload and backup import');
         await page.getByLabel('生图接口', { exact: true }).selectOption(a);
         assert.equal(await keyInput().inputValue(), '1323');
+        assert.equal(await negativeOnly().isChecked(), true, 'The per-provider option must survive reload and legacy backup import');
         await page.getByLabel('生图接口', { exact: true }).selectOption('builtin');
         assert.equal(await keyInput().inputValue(), 'original-key');
-        await page.getByLabel('生图接口', { exact: true }).selectOption(b);
+        assert.equal(await negativeOnly().isChecked(), false);
+        await page.getByLabel('生图接口', { exact: true }).selectOption(novel);
+        assert.equal(await negativeOnly().isChecked(), true);
+        assert.equal(await page.evaluate(async () => (await __qa.imageApi.backupSnapshot()).profiles
+            .find(profile => profile.id === __qa.imageApi.selectedId).customNegativesOnly), true);
         const preview = await page.evaluate(async () => {
             const bridge = window.RPLocalFiles;
             window.RPLocalFiles = undefined;
@@ -299,15 +345,16 @@ fs.mkdirSync(output, { recursive: true });
                 const first = RPImageProviders.create('https://nai.sta1n.cn');
                 await first.load('preview-original');
                 first.add(); first.update('key', 'preview-a');
+                first.update('customNegativesOnly', true);
                 const a = first.selectedId;
                 first.add(); first.update('key', 'preview-b');
                 await first.select(a); await first.flush();
                 const next = RPImageProviders.create('https://nai.sta1n.cn');
                 await next.load('old-backup-key');
-                return { current: next.current.key, keys: next.profiles.map(item => item.key) };
+                return { current: next.current.key, keys: next.profiles.map(item => item.key), customNegativesOnly: next.current.customNegativesOnly };
             } finally { window.RPLocalFiles = bridge; }
         });
-        assert.deepEqual(preview, { current: 'preview-a', keys: ['preview-original', 'preview-a', 'preview-b'] });
+        assert.deepEqual(preview, { current: 'preview-a', keys: ['preview-original', 'preview-a', 'preview-b'], customNegativesOnly: true });
         for (const skin of ['classic', 'chenyue', 'winter']) {
             for (const mode of ['day', 'night']) {
                 for (const width of [390, 1280]) {
@@ -323,10 +370,11 @@ fs.mkdirSync(output, { recursive: true });
                 }
             }
         }
+        await page.getByLabel('生图接口', { exact: true }).selectOption(b);
         await page.getByRole('button', { name: '删除生图接口', exact: true }).click();
         await page.getByRole('button', { name: '删除', exact: true }).last().click();
         assert.equal(await page.getByLabel('生图接口', { exact: true }).locator(`option[value="${b}"]`).count(), 0);
         assert.deepEqual(errors, []);
-        console.log('PASS per-site configuration, explicit/custom/omitted/auto sizes, URL/base64/data URI, single-attempt errors, all skin modes');
+        console.log('PASS per-site configuration, custom negatives and reroll, explicit/custom/omitted/auto sizes, URL/base64/data URI, single-attempt errors, all skin modes');
     } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

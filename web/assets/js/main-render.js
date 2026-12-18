@@ -28241,7 +28241,7 @@ return function render(_ctx, _cache) {
 })();
 window.RPCompiledRenders.ImageProviderSettings = (function () {
 const _Vue = Vue
-const { createVNode: _createVNode, createElementVNode: _createElementVNode, createCommentVNode: _createCommentVNode } = _Vue
+const { createVNode: _createVNode, createElementVNode: _createElementVNode, createCommentVNode: _createCommentVNode, createTextVNode: _createTextVNode } = _Vue
 
 const _hoisted_1 = { class: "mb-4" }
 const _hoisted_2 = ["for"]
@@ -28284,13 +28284,21 @@ const _hoisted_27 = ["value"]
 const _hoisted_28 = ["id", "value", "onInput"]
 const _hoisted_29 = {
   key: 1,
+  class: "settings-toggle-row mt-4"
+}
+const _hoisted_30 = { class: "min-w-0" }
+const _hoisted_31 = ["id"]
+const _hoisted_32 = { class: "relative inline-flex flex-none" }
+const _hoisted_33 = ["aria-describedby", "checked", "onChange"]
+const _hoisted_34 = {
+  key: 2,
   class: "mt-2 text-sm text-red-600",
   role: "alert"
 }
 
 return function render(_ctx, _cache) {
   with (_ctx) {
-    const { createElementVNode: _createElementVNode, renderList: _renderList, Fragment: _Fragment, openBlock: _openBlock, createElementBlock: _createElementBlock, toDisplayString: _toDisplayString, createCommentVNode: _createCommentVNode, resolveComponent: _resolveComponent, createVNode: _createVNode } = _Vue
+    const { createElementVNode: _createElementVNode, renderList: _renderList, Fragment: _Fragment, openBlock: _openBlock, createElementBlock: _createElementBlock, toDisplayString: _toDisplayString, createCommentVNode: _createCommentVNode, resolveComponent: _resolveComponent, createVNode: _createVNode, createTextVNode: _createTextVNode } = _Vue
 
     const _component_shell_icon = _resolveComponent("shell-icon")
 
@@ -28456,8 +28464,34 @@ return function render(_ctx, _cache) {
               : _createCommentVNode("v-if", true)
           ]))
         : _createCommentVNode("v-if", true),
+      (api.ready && api.current.protocol !== 'openai')
+        ? (_openBlock(), _createElementBlock("label", _hoisted_29, [
+            _createElementVNode("span", _hoisted_30, [
+              _cache[5] || (_cache[5] = _createTextVNode("仅发送自定义负面词 ", -1 /* CACHED */)),
+              _createElementVNode("small", {
+                id: 'image-custom-negatives-help-' + fieldId,
+                class: "mt-0.5 block text-xs text-gray-500"
+              }, "使用「生图风格」里的自定义负面词。", 8 /* PROPS */, _hoisted_31)
+            ]),
+            _createElementVNode("span", _hoisted_32, [
+              _createElementVNode("input", {
+                type: "checkbox",
+                role: "switch",
+                "aria-label": "仅发送自定义负面词",
+                class: "settings-toggle-input sr-only",
+                "aria-describedby": 'image-custom-negatives-help-' + fieldId,
+                checked: api.current.customNegativesOnly === true,
+                onChange: $event => (api.update('customNegativesOnly', $event.target.checked))
+              }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_33),
+              _cache[6] || (_cache[6] = _createElementVNode("span", {
+                class: "settings-toggle",
+                "aria-hidden": "true"
+              }, null, -1 /* CACHED */))
+            ])
+          ]))
+        : _createCommentVNode("v-if", true),
       (api.error)
-        ? (_openBlock(), _createElementBlock("p", _hoisted_29, _toDisplayString(api.error), 1 /* TEXT */))
+        ? (_openBlock(), _createElementBlock("p", _hoisted_34, _toDisplayString(api.error), 1 /* TEXT */))
         : _createCommentVNode("v-if", true)
     ]))
   }

@@ -11066,21 +11066,32 @@ const app = createApp({
             const index = key.startsWith('m:') ? '' : context.index;
             return JSON.stringify([imageFreezeScopeKey(), key, index]);
         };
-        const recentImageRequestOf = requestUrl => {
-            const provider = imageApi.current;
+        const prepareImageRequest = (requestUrl, provider) => {
             const request = new URL(requestUrl, window.location.href);
-            request.searchParams.delete('nocache');
-            request.searchParams.set('token', provider.id === 'builtin' ? settings.imageGenKey.trim() : provider.key.trim());
-            applyImageGenParams(request.searchParams);
-            request.searchParams.sort();
-            return JSON.stringify([provider.id, provider.protocol, provider.url, provider.model, provider.size, request.href]);
+            const token = provider.id === 'builtin'
+                ? settings.imageGenKey.trim() || request.searchParams.get('token') || '' : provider.key.trim();
+            request.searchParams.set('token', token);
+            try { applyImageGenParams(request.searchParams); } catch (e) { /* 参数覆盖失败不能阻断生图 */ }
+            if (provider.customNegativesOnly === true && provider.protocol !== 'openai') {
+                request.searchParams.set('negative', cardUtils.normalizeCustomNegatives(settings.customImageArtists));
+            }
+            return request;
         };
-        const rememberRecentImage = (card, requestUrl) => {
+        const imageRequestIdentity = (provider, url) => JSON.stringify([
+            provider.id, provider.protocol, provider.url, provider.model, provider.size, url
+        ]);
+        const recentImageRequestOf = (provider, requestUrl) => {
+            const request = new URL(requestUrl);
+            request.searchParams.delete('nocache');
+            request.searchParams.sort();
+            return imageRequestIdentity(provider, request.href);
+        };
+        const rememberRecentImage = (card, request) => {
             const key = recentImageKeyOf(card);
             const src = card?.querySelector?.('img')?.getAttribute('src') || '';
             if (!key || !src) return;
             const now = Date.now();
-            recentImageResults.set(key, { url: src, request: recentImageRequestOf(requestUrl), ts: now });
+            recentImageResults.set(key, { url: src, request, ts: now });
             if (recentImageResults.size > 200) {
                 [...recentImageResults.entries()]
                     .sort((a, b) => a[1].ts - b[1].ts)
@@ -11090,9 +11101,10 @@ const app = createApp({
         };
         const recallRecentImage = (card, requestUrl) => {
             const hit = recentImageResults.get(recentImageKeyOf(card));
-            if (!hit || Date.now() - hit.ts >= 10 * 60 * 1000
-                || hit.request !== recentImageRequestOf(requestUrl) || /^blob:/i.test(hit.url)) return null;
-            return hit;
+            if (!hit || Date.now() - hit.ts >= 10 * 60 * 1000 || /^blob:/i.test(hit.url)) return null;
+            const provider = imageApi.current;
+            const request = prepareImageRequest(requestUrl, provider);
+            return hit.request === recentImageRequestOf(provider, request.href) ? hit : null;
         };
         const recordImageFreezeEntry = (card, requestUrl, savedImage = null) => {
             // [rphub 2.8.64] 去掉 isImageFreezeEnabled() 门控。
@@ -11299,8 +11311,7 @@ const app = createApp({
             imageGenParams.value = fresh;
             try { localStorage.removeItem(IMAGE_GEN_PARAM_STORAGE_KEY); } catch (e) { /* 清不掉就算了 */ }
         };
-        // 把用户设定写进请求 URL 的 query。所有生图请求（冷启动 hydrate / 重渲染 /
-        //   reroll / 角色卡自带 URL）都经过 startGeneratedImageTask，在那里调一次即全覆盖。
+        // 新请求和会话内图片复用使用同一组高级参数。
         const applyImageGenParams = (params) => {
             const values = imageGenParams.value || {};
             Object.keys(IMAGE_GEN_PARAM_SPEC).forEach((name) => {
@@ -11471,7 +11482,7 @@ const app = createApp({
             // [rphub 2.7.70] 生成完成：若开着固定，记下这张图，供切换画师串后复用。
             if (job.status === 'done' && !task.fresh) {
                 recordImageFreezeEntry(card, task.requestUrl);
-                rememberRecentImage(card, task.requestUrl);
+                rememberRecentImage(card, task.recentRequest);
             }
         };
 
@@ -11479,19 +11490,14 @@ const app = createApp({
         const IMAGE_RESULT_CACHE_MS = 10 * 60 * 1000;
         const _imageResultCache = new Map();
         const startGeneratedImageTask = (requestUrl, fresh = false) => {
-            const request = new URL(requestUrl, window.location.href);
             const provider = { ...imageApi.current };
-            const token = provider.id === 'builtin'
-                ? settings.imageGenKey.trim() || request.searchParams.get('token') || '' : provider.key.trim();
-            request.searchParams.set('token', token);
-            // [rphub 2.8.65] 生图参数自定义：在唯一终局闸门处覆盖 query，
-            //   这样 hydrate / reroll / 角色卡自带 URL 全部生效。
-            try { applyImageGenParams(request.searchParams); } catch (e) { /* 参数覆盖失败不能阻断生图 */ }
-            const taskIdentity = url => JSON.stringify([provider.id, provider.protocol, provider.url, provider.model, provider.size, url]);
-            const requestKey = taskIdentity(request.href);
+            const request = prepareImageRequest(requestUrl, provider);
+            const token = request.searchParams.get('token');
+            const requestKey = imageRequestIdentity(provider, request.href);
             const key = fresh ? `${requestKey}#${Date.now()}-${Math.random()}` : requestKey;
             if (generatedImageTasks.has(key)) return generatedImageTasks.get(key);
-            const task = { key, requestUrl: request.href, baseUrl: '', protocol: provider.protocol, token, fresh, cards: new Set(), job: null };
+            const task = { key, requestUrl: request.href, recentRequest: recentImageRequestOf(provider, request.href),
+                baseUrl: '', protocol: provider.protocol, token, fresh, cards: new Set(), job: null };
             const publish = (job) => {
                 task.job = job;
                 [...task.cards].forEach(card => renderGeneratedImageJob(card, task, job));
@@ -11506,7 +11512,7 @@ const app = createApp({
                 try {
                     const canonical = new URL(request.href);
                     canonical.searchParams.delete('nocache');
-                    return taskIdentity(canonical.href);
+                    return imageRequestIdentity(provider, canonical.href);
                 } catch (_) { return requestKey; }
             })();
             // [rphub 2.9.094] 不能在这里提前 return：那样会跳过 publish → 卡片收不到完成事件，
@@ -11610,7 +11616,7 @@ const app = createApp({
                         reusable.searchParams.delete('nocache');
                         generatedImageTasks.delete(task.key);
                         task.requestUrl = reusable.href;
-                        task.key = taskIdentity(reusable.href);
+                        task.key = imageRequestIdentity(provider, reusable.href);
                         generatedImageTasks.set(task.key, task);
                     } catch (error) { console.warn('[rphub] 重生成任务重编号失败', error); }
                 }
@@ -11706,7 +11712,7 @@ const app = createApp({
             card.classList.add('is-generating');
             card.classList.remove('is-generation-error');
             if (task.job) renderGeneratedImageJob(card, task, task.job);
-            return task.promise;
+            return { ...(await task.promise), recentRequest: task.recentRequest };
         };
 
         const hydrateGeneratedImages = (root) => {
@@ -11828,7 +11834,7 @@ const app = createApp({
                 accepted = true;
                 card.__imageOwner = newOwner;
                 recordImageFreezeEntry(card, nextImageUrl.href, savedImage);
-                rememberRecentImage(card, nextImageUrl.href);
+                rememberRecentImage(card, job.recentRequest);
                 showToast('已重新生成图片', 'success');
                 if (!savedImage || !mayRemoveOld()) {
                     scheduleChatHistorySave();
