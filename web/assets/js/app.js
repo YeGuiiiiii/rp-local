@@ -878,9 +878,14 @@ const app = createApp({
             isNavigationOpen.value = false;
         };
 
-        const keepMobileEditorVisible = () => {
+        const keepMobileEditorVisible = ({ chatViewportChanged = false } = {}) => {
             const input = document.activeElement;
             if (!isMobileViewport() || !input?.matches('input, textarea') || input === inputBox.value) return;
+            // 聊天楼层有自己的编辑区和操作行，通用表单定位只处理其他输入框。
+            if (input.closest('.message-edit-group')) {
+                if (chatViewportChanged) revealChatMessageEditor(input);
+                return;
+            }
             // Scroll the form itself; moving the document would also move the fixed header.
             for (let parent = input.parentElement; parent && parent !== document.body; parent = parent.parentElement) {
                 if (parent.scrollHeight <= parent.clientHeight || !/auto|scroll/.test(getComputedStyle(parent).overflowY)) continue;
@@ -907,7 +912,7 @@ const app = createApp({
             document.documentElement.style.setProperty('--app-visual-height', `${safeHeight}px`);
             const appElement = document.getElementById('app');
             if (appElement?.style.height) appElement.style.height = '';
-            if (changed) requestAnimationFrame(keepMobileEditorVisible);
+            if (changed) requestAnimationFrame(() => keepMobileEditorVisible({ chatViewportChanged: true }));
         };
 
             window.rphubSetKeyboardInset = (inset) => {
@@ -13021,8 +13026,22 @@ const app = createApp({
             const scope = getCurrentStoryBranchScopeId();
             const atEnd = container.scrollHeight - container.scrollTop - container.clientHeight <= 2;
             const top = container.getBoundingClientRect().top;
-            let anchor, offset;
-            if (!atEnd) {
+            let anchor, offset, editor;
+            if (isAnyMessageEditing.value) {
+                const viewport = chatEditViewport(container);
+                for (const input of container.querySelectorAll('.message-edit-group textarea')) {
+                    const block = input.closest('.message-edit-group');
+                    const rect = block.getBoundingClientRect();
+                    if (rect.height && rect.top >= viewport.top - 1 && rect.bottom <= viewport.bottom + 1) {
+                        // 面板重排时优先保住已经完整可操作的编辑区，别盯着上一楼。
+                        editor = input;
+                        anchor = block;
+                        offset = rect.top - top;
+                        break;
+                    }
+                }
+            }
+            if (!anchor && !atEnd) {
                 for (const row of container.querySelectorAll('[data-chat-index]')) {
                     const rect = row.getBoundingClientRect();
                     if (rect.height && rect.bottom > top + 8) {
@@ -13035,11 +13054,12 @@ const app = createApp({
             return () => {
                 if (currentView.value !== 'chat' || chatContainer.value !== container || findIndex.value !== target
                     || chatHistory.value !== history || history.length !== length || getCurrentStoryBranchScopeId() !== scope) return;
-                if (atEnd) {
-                    if (container.scrollHeight - container.scrollTop - container.clientHeight > 1) container.scrollTop = container.scrollHeight;
-                } else if (anchor && container.contains(anchor)) {
+                if (anchor && container.contains(anchor)) {
                     const shift = anchor.getBoundingClientRect().top - container.getBoundingClientRect().top - offset;
                     if (Math.abs(shift) > 1) container.scrollTop += shift;
+                    if (editor) revealChatMessageEditor(editor);
+                } else if (atEnd && container.scrollHeight - container.scrollTop - container.clientHeight > 1) {
+                    container.scrollTop = container.scrollHeight;
                 }
             };
         };
@@ -14537,6 +14557,7 @@ const app = createApp({
         // [rphub 2.9.178] 手动回到底部：平滑滚动；若处于远楼局部窗口则先退出窗口。
         const jumpChatToBottom = async () => {
             if (findIndex.value >= 0) {
+                if (isAnyMessageEditing.value) return showToast('请先保存或取消编辑', 'warning');
                 if (typeof chatFind !== 'undefined' && chatFind.mode) chatFind.reset();
                 else findIndex.value = -1;
                 if (typeof chatFloor !== 'undefined' && chatFloor.windowed) chatFloor.clearWindow();
@@ -14716,7 +14737,11 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             let timer, epoch=0, flash;
             function cancel(){++epoch;clearTimeout(timer);f.busy=false;}
             function reset(){ cancel();f.mode='';f.query='';f.hits=[];f.role='all';f.pos=-1;findIndex.value=-1; }
-            function close(){const wasReading=findIndex.value>=0;reset();if (wasReading) jumpChatToBottom();}
+            function close(){
+                const wasReading=findIndex.value>=0;
+                if(wasReading && isAnyMessageEditing.value) return showToast('请先保存或取消编辑', 'warning');
+                reset(); if(wasReading) jumpChatToBottom();
+            }
             function open(){
                 if (isAnyMessageEditing.value) return showToast('请先结束消息编辑','warning');
                 chatAutoRead.stop(true);
@@ -15029,6 +15054,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             function clearWindow() { fl.windowed = false; fl.pos = -1; }
             function exitWindow() {
                 const wasWindowed = fl.windowed || findIndex.value >= 0;
+                if (wasWindowed && isAnyMessageEditing.value) return showToast('请先保存或取消编辑', 'warning');
                 clearWindow();
                 findIndex.value = -1;
                 if (wasWindowed) jumpChatToBottom();
@@ -15216,33 +15242,96 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             });
         };
 
-        // 编辑块滚进可视区：键盘占用底部 --keyboard-inset 像素，编辑块底部不能越过这条线
-        const keepEditBlockVisible = (event) => {
-            const target = event && event.target;
-            if (!target || !target.closest) return;
-            const run = () => {
-                const containerEl = chatContainer.value;
-                const block = target.closest('.message-edit-group');
-                if (!containerEl || !block) return;
-                const inset = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--keyboard-inset')) || 0;
-                const cRect = containerEl.getBoundingClientRect();
-                const bRect = block.getBoundingClientRect();
-                const overflow = bRect.bottom - (cRect.bottom - inset) + 16;
-                if (overflow <= 0) return;
-                const maxScroll = bRect.top - cRect.top - 8;
-                const delta = Math.max(0, Math.min(overflow, maxScroll));
-                if (delta <= 0) return;
-                containerEl.scrollTo({ top: containerEl.scrollTop + delta, behavior: 'smooth' });
+        const chatEditViewport = container => {
+            const bounds = container.getBoundingClientRect();
+            const viewport = window.visualViewport;
+            const viewportTop = viewport?.offsetTop || 0;
+            const root = container.parentElement;
+            const headerBottom = root?.querySelector('.chat-header-scrim + div')?.getBoundingClientRect().bottom || bounds.top;
+            const readerBottom = root?.querySelector('.cf-nav')?.getBoundingClientRect().bottom || bounds.top;
+            return {
+                top: Math.max(bounds.top, viewportTop, headerBottom, readerBottom) + 8,
+                bottom: Math.min(bounds.bottom, viewportTop + (viewport?.height || window.innerHeight)) - 8
             };
-            nextTick(run);
-            setTimeout(run, 360);
+        };
+
+        const revealChatMessageEditor = input => {
+            const container = chatContainer.value;
+            const block = input?.closest('.message-edit-group');
+            if (currentView.value !== 'chat' || !block || !container?.contains(block) || !container.clientHeight) return;
+            const { top, bottom } = chatEditViewport(container);
+            if (bottom <= top) return;
+            const controlsHeight = block.getBoundingClientRect().height - input.getBoundingClientRect().height;
+            const maxHeight = Math.max(88, Math.floor(bottom - top - controlsHeight));
+            input.style.maxHeight = 'min(70vh, ' + maxHeight + 'px)';
+            const rect = block.getBoundingClientRect();
+            // 已经可见就别动；长楼刚换成编辑框时只移动必要的距离。
+            const delta = rect.top < top || rect.height > bottom - top ? rect.top - top : Math.max(0, rect.bottom - bottom);
+            if (Math.abs(delta) > 1) container.scrollTop += delta;
+        };
+
+        const keepEditBlockVisible = (event) => {
+            const target = event.target;
+            nextTick(() => { if (document.activeElement === target) revealChatMessageEditor(target); });
+        };
+
+        // 只在同一聊天窗口和消息对象上恢复位置，不写入聊天数据。
+        const messageEditLocations = new WeakMap();
+        const getCurrentEditRow = ({ container, history, scope, target, index, message }) => {
+            if (currentView.value !== 'chat' || chatContainer.value !== container || !container?.clientHeight
+                || chatHistory.value !== history || getCurrentStoryBranchScopeId() !== scope || findIndex.value !== target
+                || Vue.toRaw(history[index]) !== message) return null;
+            return container.querySelector('[data-chat-index="' + index + '"]');
+        };
+
+        let cancelChatEditEntryWatch;
+        const showNewChatEditor = location => {
+            cancelChatEditEntryWatch?.();
+            const input = getCurrentEditRow(location)?.querySelector('.message-edit-group textarea');
+            if (!input) return;
+            revealChatMessageEditor(input);
+            if (!window.IntersectionObserver) return;
+            const { container } = location;
+            const block = input.closest('.message-edit-group');
+            const bounds = container.getBoundingClientRect();
+            const viewport = chatEditViewport(container);
+            // 预留取整误差，避免 0.3px 的差值让整框一直处于同一个交叉阈值下方。
+            const top = Math.max(0, Math.floor(viewport.top - bounds.top) - 2);
+            const bottom = Math.max(0, Math.floor(bounds.bottom - viewport.bottom) - 2);
+            const gestures = ['pointerdown', 'touchstart', 'wheel', 'keydown', 'focusin'];
+            const stop = () => {
+                if (cancelChatEditEntryWatch !== stop) return;
+                cancelChatEditEntryWatch = null;
+                observer.disconnect();
+                stopScope();
+                gestures.forEach(type => container.removeEventListener(type, stop, true));
+            };
+            const observer = new IntersectionObserver(entries => {
+                if (cancelChatEditEntryWatch !== stop) return;
+                if (messageEditLocations.get(location.message) !== location || !getCurrentEditRow(location)?.contains(input)) return stop();
+                // 首次编辑的后续排版也可能把操作行推出屏幕；用户开始操作后立即交还位置。
+                if (entries.at(-1)?.intersectionRatio < 1) revealChatMessageEditor(input);
+            }, { root: container, rootMargin: '-' + top + 'px 0px -' + bottom + 'px 0px', threshold: [0, .99, 1] });
+            const stopScope = watch([currentView, getCurrentStoryBranchScopeId, chatHistory, findIndex, chatContainer], stop, { flush: 'sync' });
+            cancelChatEditEntryWatch = stop;
+            gestures.forEach(type => container.addEventListener(type, stop, { capture: true, passive: true }));
+            observer.observe(block);
         };
 
         const editMessage = (index) => {
-            const msg = chatHistory.value[index];
+            const history = chatHistory.value;
+            const msg = history[index];
             if (msg) {
-                const messageEl = chatContainer.value?.querySelector(`[data-chat-index="${index}"] .message-content-wrapper`);
+                const container = chatContainer.value;
+                const row = container?.querySelector('[data-chat-index="' + index + '"]');
+                const messageEl = row?.querySelector('.message-content-wrapper');
                 const messageHeight = messageEl?.getBoundingClientRect?.().height || 0;
+                const trigger = row?.querySelector('button.message-action-button[title="编辑"]')?.getBoundingClientRect();
+                const bounds = container?.getBoundingClientRect();
+                const message = Vue.toRaw(msg);
+                const location = { container, history, scope: getCurrentStoryBranchScopeId(), target: findIndex.value, index, message,
+                    offset: trigger?.height && bounds && trigger.bottom > bounds.top && trigger.top < bounds.bottom ? trigger.top - bounds.top : null };
+                messageEditLocations.set(message, location);
                 msg.isEditing_Message = true;
                 const cotInfo = parseCot(msg.content);
                 const uiTemplateUpdateMatch = findUiTemplateUpdateBlock(msg.content);
@@ -15252,17 +15341,38 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 msg.originalEditMessageContent = stripUiTemplateUpdateBlock(cotInfo.main);
                 msg.editMessageContent = msg.originalEditMessageContent;
                 msg.editMessageHeight = Math.min(0.7 * window.innerHeight, Math.max(88, Math.round(messageHeight || 160)));
+                nextTick(() => {
+                    if (msg.isEditing_Message && messageEditLocations.get(message) === location) {
+                        showNewChatEditor(location);
+                    }
+                });
             }
         };
 
         const clearMessageEditState = (message) => {
+            cancelChatEditEntryWatch?.();
+            const key = Vue.toRaw(message);
+            const location = messageEditLocations.get(key);
+            messageEditLocations.delete(key);
             message.isEditing_Message = false;
             delete message.editMessageContent;
             delete message.editMessageHeight;
             delete message.originalCot;
             delete message.originalUiTemplateUpdate;
             delete message.originalEditMessageContent;
-            nextTick(scheduleMobileLazyUiTemplates);
+            nextTick(() => {
+                if (location?.offset != null && !message.isEditing_Message) {
+                    const trigger = getCurrentEditRow(location)?.querySelector('button.message-action-button[title="编辑"]');
+                    if (trigger) {
+                        const { container } = location;
+                        const { top, bottom } = chatEditViewport(container);
+                        const rect = trigger.getBoundingClientRect();
+                        const target = Math.max(top, Math.min(bottom - rect.height, container.getBoundingClientRect().top + location.offset));
+                        if (bottom > top && Math.abs(rect.top - target) > 1) container.scrollTop += rect.top - target;
+                    }
+                }
+                scheduleMobileLazyUiTemplates();
+            });
         };
 
         const saveEditMessage = async (index) => {
@@ -21168,6 +21278,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
         onBeforeUnmount(() => {
             clearTimeout(startupBackupTimer);
             cancelSentChatFollow?.();
+            cancelChatEditEntryWatch?.();
             window.removeEventListener('rp:startup-finished', finishStartup);
             window.removeEventListener('rp:notice', shellNotice);
             window.removeEventListener('pagehide', flushPendingSavesOnHide);
