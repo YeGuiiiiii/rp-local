@@ -2,14 +2,18 @@
 
 ## U80 2.9.252 本地双版构建
 
-- **U80 本地构建认领**（RFLinggg / Codex，分支 `codex/dual-252`，基线 `ed02c8a`，U79 `077fe52`）。以各自原签名的 2.9.251 和 2.9.251-S 为底包，构建 2.9.252（592）及 2.9.252-S（593）。核对两包签名、包内生图接口及 S 审卡台，交付本地安装包。
+- ~~**U80 本地构建认领**（RFLinggg / Codex，分支 `codex/dual-252`，基线 `ed02c8a`，U79 `077fe52`）。以各自原签名的 2.9.251 和 2.9.251-S 为底包，构建 2.9.252（592）及 2.9.252-S（593）。核对两包签名、包内生图接口及 S 审卡台，交付本地安装包。~~
+- 认领 `1b23c69`，公开构建源 `97a6a37`。2.9.252（592）10,283,205 字节，SHA-256 `6b22245538fd8ee59a47e076a9ff73a8425605fcfd49f002a18be2f56a6ea9e0`。2.9.252-S（593）10,631,521 字节，SHA-256 `4c307f5fc3009093cd990065f1e37951e42ba10f534b8ae0f0ff31744e33e1b8`。
+- 两包使用原签名 v1/v2/v3 和包名 `com.rphub.local2`。ZIP 对齐、CRC、两份 DEX、安装序号和包内网页逐字节核对通过。相对各自 251 底包，包内有效载荷变动为清单、网页版本、公告和 4 个生图相关脚本，共 7 项。两版之间的 8 项差异均对应版本及 S 审卡台。
+- `node scripts/build-stream.cjs`、`node scripts/compile-ui.cjs`（64 个组件）、资源检查（正式 207 项、S 209 项）、`git diff --check`、发布预检（6 项）与更新同步单测（7 项）通过。两份签名包提取页均通过生图接口和图片管理回放，S 版审卡台在经典与玥玥布局通过。交付 `D:/Codex work/rp-local/outputs/RP-local-2.9.252`。
+- **U80 待真机覆盖安装。** 交付状态为本地双包。主线合并和发布待后续授权。
 
 ## U79 生图接口仅发送自定义负面词
 
 - **U79 认领**（RFLinggg / Codex，分支 `codex/image-custom-negative`，基线 `2c4aa29`）。在生图接口设置增加「仅发送自定义负面词」。验证新图、单图重生成、切换接口及旧配置的请求行为。
 - 认领 `312accb`，源码与回归 `077fe52`。开关按接口保存，新旧配置默认关闭。原站任务及支持负面词的 NovelAI 兼容请求，开启后读取「生图风格」中当前选中的自定义负面词，留空时发送空字符串。使用精简请求的 NovelAI 模型沿用站点的负面词默认值。
 - `node scripts/compile-ui.cjs`（64 个组件）、`node scripts/test-image-providers.cjs`、`node scripts/test-gallery-management.cjs`、`node scripts/check-resources.mjs`（207 项资源）及 `git diff --check` 通过。模拟接口覆盖默认关闭、新图及单图重生成、空值、切站、网页重载和备份。
-- `node scripts/test-image-history.cjs` 在第 89 行等待新图超时，`node scripts/test-settings-resources.cjs` 在第 263 行匹配到两个 `<details>`，两项均在基线 `2c4aa29` 复现。主线合并、APK 构建与 Android 真机验证待办。
+- `node scripts/test-image-history.cjs` 在第 89 行等待新图超时，`node scripts/test-settings-resources.cjs` 在第 263 行匹配到两个 `<details>`，两项均在基线 `2c4aa29` 复现。已纳入 U80 的 2.9.252 双包。主线合并与 Android 真机验证待办。
 
 ## 2.9.251 正式发布与软件内更新
 
