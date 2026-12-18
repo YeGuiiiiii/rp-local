@@ -3,6 +3,9 @@
 ## U79 生图接口仅发送自定义负面词
 
 - **U79 认领**（RFLinggg / Codex，分支 `codex/image-custom-negative`，基线 `2c4aa29`）。在生图接口设置增加「仅发送自定义负面词」。验证新图、单图重生成、切换接口及旧配置的请求行为。
+- 认领 `312accb`，源码与回归 `077fe52`。开关按接口保存，新旧配置默认关闭。原站任务及支持负面词的 NovelAI 兼容请求，开启后读取「生图风格」中当前选中的自定义负面词，留空时发送空字符串。使用精简请求的 NovelAI 模型沿用站点的负面词默认值。
+- `node scripts/compile-ui.cjs`（64 个组件）、`node scripts/test-image-providers.cjs`、`node scripts/test-gallery-management.cjs`、`node scripts/check-resources.mjs`（207 项资源）及 `git diff --check` 通过。模拟接口覆盖默认关闭、新图及单图重生成、空值、切站、网页重载和备份。
+- `node scripts/test-image-history.cjs` 在第 89 行等待新图超时，`node scripts/test-settings-resources.cjs` 在第 263 行匹配到两个 `<details>`，两项均在基线 `2c4aa29` 复现。主线合并、APK 构建与 Android 真机验证待办。
 
 ## 2.9.251 正式发布与软件内更新
 
