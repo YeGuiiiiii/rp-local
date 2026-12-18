@@ -6,7 +6,10 @@
 - 认领 `de9bcfa`，源码 `c21d7d5`。收藏置顶及收藏内排序保持原样；其余卡按最近导入（或新建）与最近游玩中较新的时间排序。旧卡缺少导入时间时保持未知，双方时间相同且均无导入时间时按原目录位置倒序。自动进入新卡不写入游玩时间。
 - 线上 2.9.252（592）签名包 SHA-256 为 `13903b7a607be51a74e47fe0a6e2fb3d35a0c6ccc263aecae51c168e417f65aa`。207 项网页资源与 `750fe24` 一致，候选只改 `app.js`。浏览器用同一批合成卡对照真实 JSON 导入：两张收藏置顶时，新卡由第 9 张升到第 3 张，之后打开的旧卡可以排到新卡前。玥玥网格及经典叠卡、切换布局、加载更多、检索、重载和缺少日期的旧卡顺序均已核对。
 - `node scripts/test-character-loading.cjs`、`node scripts/test-import-character-switch.cjs`、`node scripts/build-stream.cjs`、`node scripts/compile-ui.cjs`（64 个组件）、`node scripts/check-resources.mjs`（207 项）和 `git diff --check` 通过。对照回放使用 `node replay.cjs <网页目录> baseline|fixed`，工作记录位于 `D:/rpl3/character-recent-order`。
-- **U81-A 追加认领**（RFLinggg / Codex，分支 `codex/character-recent-order`，基线 `d2ff971`）。按玲确认的行为，收藏置顶，每次导入或主动进入普通卡对话只把该卡提到收藏后第一位。对照「导入 C → 打开旧卡 B → 再导入 D」，检查同一时间戳、聊天操作和重载。
+- ~~**U81-A 追加认领**（RFLinggg / Codex，分支 `codex/character-recent-order`，基线 `d2ff971`）。按玲确认的行为，收藏置顶，每次导入或主动进入普通卡对话只把该卡提到收藏后第一位。对照「导入 C → 打开旧卡 B → 再导入 D」，检查同一时间戳、聊天操作和重载。~~
+- 追加认领 `b65ec26`，源码 `f457a36`，目录行为以本次为准。收藏保留原顺序；每次成功导入或主动打开普通卡都只将它提到收藏后，其他卡维持相对顺序。按动作先后写入目录及本机索引，不改导入日期或重写卡体与封面；发送、重试与导入后自动打开不额外提位。
+- `node replay-action-order.cjs <网页目录> previous` 对 `d2ff971` 复现：同一时间戳下后导入的 D 仍排在先打开的 B 后。`node replay-action-order.cjs <网页目录> fixed` 在玥玥网格及经典叠卡通过完整操作：C 先上移，再 B、C，最后 D、B、C；重载、时钟回拨后主动重开、收藏顺序、发送与重试、本机镜像索引均通过。回放与日志在 `D:/rpl3/character-recent-order`。
+- `node scripts/test-character-storage.cjs`、`node scripts/test-import-character-switch.cjs`、`node scripts/build-stream.cjs`、`node scripts/compile-ui.cjs`（64 个组件）、`node scripts/check-resources.mjs`（207 项）及 `git diff --check` 通过。
 - **U81 待安卓真机验证。** 源码在修复分支。后续安装包用已有卡库复核：导入后回到目录可在收藏下看到新卡，主动打开一张旧卡后顺序更新，重启后顺序保留。
 
 ## 2.9.252 更新日志补录、双版重构建与正式发布
