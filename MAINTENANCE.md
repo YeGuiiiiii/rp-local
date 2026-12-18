@@ -2,7 +2,11 @@
 
 ## U81 角色卡目录的最近活动排序
 
-- **U81 认领**（RFLinggg / Codex，分支 `codex/character-recent-order`，主线基线 `750fe24`）。对照线上 2.9.252 正式包，复现新导入卡排在很久以前打开过的卡后面的现象；核查主动打开、收藏、分页、两种目录布局及重载后的顺序。
+- ~~**U81 源码认领**（RFLinggg / Codex，分支 `codex/character-recent-order`，主线基线 `750fe24`）。对照线上 2.9.252 正式包，复现新导入卡排在很久以前打开过的卡后面的现象；核查主动打开、收藏、分页、两种目录布局及重载后的顺序。~~
+- 认领 `de9bcfa`，源码 `c21d7d5`。收藏置顶及收藏内排序保持原样；其余卡按最近导入（或新建）与最近游玩中较新的时间排序。旧卡缺少导入时间时保持未知，双方时间相同且均无导入时间时按原目录位置倒序。自动进入新卡不写入游玩时间。
+- 线上 2.9.252（592）签名包 SHA-256 为 `13903b7a607be51a74e47fe0a6e2fb3d35a0c6ccc263aecae51c168e417f65aa`。207 项网页资源与 `750fe24` 一致，候选只改 `app.js`。浏览器用同一批合成卡对照真实 JSON 导入：两张收藏置顶时，新卡由第 9 张升到第 3 张，之后打开的旧卡可以排到新卡前。玥玥网格及经典叠卡、切换布局、加载更多、检索、重载和缺少日期的旧卡顺序均已核对。
+- `node scripts/test-character-loading.cjs`、`node scripts/test-import-character-switch.cjs`、`node scripts/build-stream.cjs`、`node scripts/compile-ui.cjs`（64 个组件）、`node scripts/check-resources.mjs`（207 项）和 `git diff --check` 通过。对照回放使用 `node replay.cjs <网页目录> baseline|fixed`，工作记录位于 `D:/rpl3/character-recent-order`。
+- **U81 待安卓真机验证。** 源码在修复分支。后续安装包用已有卡库复核：导入后回到目录可在收藏下看到新卡，主动打开一张旧卡后顺序更新，重启后顺序保留。
 
 ## 2.9.252 更新日志补录、双版重构建与正式发布
 
