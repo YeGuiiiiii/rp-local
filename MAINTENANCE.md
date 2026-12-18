@@ -16,6 +16,10 @@
 - `node scripts/compile-ui.cjs`（63 个组件）、`node scripts/check-resources.mjs`（206 个资源，0 项错误）、`git -c core.whitespace=cr-at-eol diff --cached --check` 均通过。Edge 执行 `test-gallery-management.cjs`、`test-gallery-materials.cjs`、`test-gallery-capture.cjs`、`test-back-navigation.cjs` 和 `test-ui-boundaries.cjs`；`test-backup-recovery.cjs long-press delete-failure` 两项均通过。100 张聊天图片样本首批读取并显示 48 张，继续加载后保留已有缩略图地址，离开标签后释放。已有 `test-shell.cjs` 的「生图设置」标题断言在候选与原版 `9b549c4` 同样失败。
 - **U71 待真机验证。** 检查 Android 系统返回、原有相册和聊天图片回读、保存到系统相册。当前为开发分支源码，未构建 APK 或进入正式发布流程。
 
+## U72 角色卡工坊选择与公益模型限制
+
+- **U72 认领**（RFLinggg / Codex，分支 `codex/role-card-workshops`，基线 `4015803`）。恢复原版角色卡工坊，统一入口弹窗左侧为原版工坊、右侧为紫临工坊。紫临工坊识别并阻止 `api.sta1n.site` 标注仅限 RP-Hub 的公益模型，验证两套布局、返回顺序、请求拦截和付费模型。
+
 ## U69 安卓后台回复提醒
 
 - ~~**U69 源码与试装包**（RFLinggg / Codex，分支 `codex/reply-notification`，基线 `95851b9` / 2.9.247 正式版）。实现安卓聊天后台回复完成提醒，默认关闭。~~
