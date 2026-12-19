@@ -2,7 +2,11 @@
 
 ## U85 角色卡正文根节点条件兼容
 
-- **U85 认领**（RFLinggg / Codex，分支 codex/card-root-css，基线 c6564aa / 2.9.255）。《红楼梦（重制版）v1.79》在 2.9.246、2.9.247 和 2.9.255 双版回放中，开场可用，正文容器和选项已生成。正文样式隔离把网页根节点上的显示条件改为检查消息容器，导致正文持续隐藏。修复根节点条件，复验原卡、逐楼隔离、CSS 层与外链样式。
+- ~~**U85 认领**（RFLinggg / Codex，分支 codex/card-root-css，基线 c6564aa / 2.9.255）。《红楼梦（重制版）v1.79》在 2.9.246、2.9.247 和 2.9.255 双版回放中，开场可用，正文容器和选项已生成。正文样式隔离把网页根节点上的显示条件改为检查消息容器，导致正文持续隐藏。修复根节点条件，复验原卡、逐楼隔离、CSS 层与外链样式。~~
+- ~~U85 源码修复与回放~~：认领 1ff9178，修复 be84d0b。正文样式以带条件的 html、:root 或 body 为前缀时，读取实际页面根节点状态，声明仍作用于当前消息。原卡的读者脚本已写入 data-hlm-reader-theme，修复前错误地检查消息包裹层，导致暖绢正文一直隐藏。该根节点改写可追溯到 2.9.236 的 5959563，早于 U68 的 CSS 层修复。
+- 合成回归在修复前失败，修复后通过。用 2.9.255 正式版与 S 版 APK 提取的网页，在 Edge 离线替换单个修复脚本后导入原卡，经典与辰月均通过开场、正文、判定日志折叠、五项选择填入输入框、原著页签开合及 33 条记录中定位旧楼重新显示。原卡哈希与回复原文回读一致。死神卡在经典与辰月的正文样式和状态面板点击均通过。
+- 通过 node scripts/test-card-css-layers.cjs、node scripts/test-card-css-imports.cjs、node scripts/test-text-cache-budget.cjs、node scripts/test-high-floor-perf.cjs、node scripts/build-stream.cjs、node scripts/compile-ui.cjs、node scripts/check-resources.mjs 与 git diff --check。
+- **U85 待合并、APK 打包和真机验证。** 真机用带修复的版本打开已有《红楼梦（重制版）v1.79》存档，回看旧楼并点击行事和原著页签。
 
 ## R255 2.9.255 正式发布与稳定更新
 
