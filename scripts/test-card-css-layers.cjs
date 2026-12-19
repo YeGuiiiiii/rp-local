@@ -18,6 +18,11 @@ const layeredReply = [
     '@layer base { .layer-card { background: rgb(1, 2, 3); color: red; } }',
     '@layer { .layer-card { padding-left: 11px; } .message-content-wrapper + .layer-neighbor { background: red; } }',
     '.layer-card { color: rgb(7, 8, 9); }',
+    'html:not([data-fixture-card-ready]) .layer-card { visibility: hidden; }',
+    'html[data-fixture-card-ready] { --fixture-ready: yes; }',
+    ':root[data-fixture-card-ready] .layer-card { --fixture-theme: yes; }',
+    'body.fixture-card-ready > .layer-card { --fixture-body: yes; }',
+    ':root { --fixture-local: yes; }',
     '</style><div id="layered-reply" class="layer-card">正文</div>'
 ].join('\n');
 const nextReply = [
@@ -91,6 +96,29 @@ async function run() {
                     shell.after(neighbor);
                     const result = { opening: read('opening'), body: read('layered-reply'), next: read('next-layered-reply'),
                         plain: read('unaffected'), neighbor: read('layer-neighbor'), rules: window.cssTestApp.currentCharacter.regexScripts.length };
+                    const html = document.documentElement;
+                    const body = document.body;
+                    const readRootStyles = element => {
+                        const style = getComputedStyle(element);
+                        return {
+                            visibility: style.visibility,
+                            local: style.getPropertyValue('--fixture-local').trim(),
+                            ready: style.getPropertyValue('--fixture-ready').trim(),
+                            theme: style.getPropertyValue('--fixture-theme').trim(),
+                            body: style.getPropertyValue('--fixture-body').trim()
+                        };
+                    };
+                    const layered = document.getElementById('layered-reply');
+                    const otherMessages = ['opening', 'next-layered-reply', 'unaffected'].map(id => document.getElementById(id));
+                    result.beforeReady = readRootStyles(layered);
+                    result.outsideBefore = [html, body, ...otherMessages].map(readRootStyles);
+                    html.setAttribute('data-fixture-card-ready', '');
+                    body.classList.add('fixture-card-ready');
+                    result.afterReady = readRootStyles(layered);
+                    result.outsideAfter = [html, body, ...otherMessages].map(readRootStyles);
+                    html.removeAttribute('data-fixture-card-ready');
+                    body.classList.remove('fixture-card-ready');
+                    result.afterReset = readRootStyles(layered);
                     neighbor.remove();
                     return result;
                 });
@@ -106,8 +134,13 @@ async function run() {
                 assert.equal(result.plain.border, '1px', skin);
                 assert.equal(result.neighbor.background, 'rgba(0, 0, 0, 0)', skin);
                 for (const message of [result.body, result.next, result.plain]) assert.equal(message.shadow, 'none', skin);
+                const outside = { visibility: 'visible', local: '', ready: '', theme: '', body: '' };
+                assert.deepEqual(result.beforeReady, { ...outside, visibility: 'hidden', local: 'yes' }, skin);
+                assert.deepEqual(result.afterReady, { visibility: 'visible', local: 'yes', ready: 'yes', theme: 'yes', body: 'yes' }, skin);
+                assert.deepEqual(result.afterReset, result.beforeReady, skin);
+                for (const element of [...result.outsideBefore, ...result.outsideAfter]) assert.deepEqual(element, outside, skin);
                 assert.deepEqual(errors, [], skin);
-                console.log(skin + ': card import, @layer order, border, nested rules, animation and message isolation passed');
+                console.log(skin + ': card import, @layer, document root conditions and message isolation passed');
             } finally {
                 await context.close();
             }

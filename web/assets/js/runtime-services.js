@@ -287,6 +287,8 @@
     const markdownBodyLead = /^((?:\.markdown-body)+)(?=$|[.#:\[])/;
     const leadingRoot = /^(?:(?:html\s+)?body|html|:root|:scope)(?=$|[\s.#:[>+~])/i;
 
+    const qualifiedDocumentRoot = /^(?:html|body|:root)(?=[.#\[]|:(?!:))/i;
+
     const scopeFor = scope => {
         const root = '[data-rphub-css-scope="' + scope + '"]';
         const localRoot = '.' + localRootClass;
@@ -310,6 +312,13 @@
                 if (/^\s*[+~]/.test(tail)) return [];
                 const [headBase, headPseudo] = splitPseudoElement(head);
                 return [headBase + ':has(' + root + ')' + headPseudo + tail];
+            }
+            if (qualifiedDocumentRoot.test(head)) {
+                // Card scripts can set attributes on the real document root after the message mounts.
+                // Match those conditions there and keep the styled target inside this message.
+                if (/^\s*[+~]/.test(tail)) return [];
+                const [condition, pseudo] = splitPseudoElement(head);
+                return [condition + ' ' + root + ' > ' + localRoot + pseudo + tail];
             }
             return [root + ' ' + selector.replace(leadingRoot, localRoot)];
         };
