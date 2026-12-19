@@ -571,11 +571,22 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
         && directory.sizes.every(count => Number.isSafeInteger(count) && count >= 0)
         && directory.sizes.reduce((total, count) => total + count, 0) === directory.length;
 
+    // Undefined slots are old/unknown. Carry only unchanged slots into a revised directory.
+    // The flags are written in the same transaction as their chunk bodies.
+    const indexBackupBinary = (directory, previous, parts) => {
+        const hasBinary = window.RPBackupFormat?.hasBinary;
+        if (!hasBinary) return;
+        const flags = Array.from({ length: directory.parts }, (_, i) => previous?.backupBinary?.[i] ?? null);
+        for (const { index, items } of parts) flags[index] = hasBinary(items);
+        directory.backupBinary = flags;
+    };
+
     // 同一事务内通过请求回调续写，不在事务内等待计时器。只有独立保存走分批路径。
-    const putChatParts = (store, key, value, directory, baseline, parts) => {
+    const putChatParts = (store, key, value, directory, baseline, parts, previous = null) => {
         store.checkChatWrite?.();
         if (parts.some(part => part.items.some(panelRef)))
             throw storageWriteError('StorageDataError', '历史面板不完整，已停止写入');
+        indexBackupBinary(directory, previous, parts);
         const publish = () => {
             chatVersions.set(value, directory);
             const windowed = chatPanelWrites.has(value);
@@ -696,7 +707,7 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
                 sizes: directory.sizes,
                 edge: nextEdge
             };
-            return putChatParts(store, key, value, next, nextGroups, plan.dirtyParts);
+            return putChatParts(store, key, value, next, nextGroups, plan.dirtyParts, directory);
         }
         const first = plan.first;
         const groups = chunkChatMessages(value.slice(plan.keep));
@@ -722,7 +733,7 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
         };
         for (const dirty of plan.dirtyParts) next.edge[dirty.index] = chatEdgeOf(dirty.items);
         return putChatParts(store, key, value, next, plan.baseline.concat(groups),
-            plan.dirtyParts.concat(groups.map((items, offset) => ({ items, index: first + offset }))));
+            plan.dirtyParts.concat(groups.map((items, offset) => ({ items, index: first + offset }))), directory);
     };
 
     const memorySizeCache = new WeakMap();
@@ -777,6 +788,7 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
             sizes: groups.map(group => group.length),
             edge: groups.map(chatEdgeOf)
         };
+        indexBackupBinary(directory, null, groups.map((items, index) => ({ items, index })));
         groups.forEach((items, index) => store.put(items, memoryPartKey(directory, index)));
         memoryVersions.set(value, directory);
         store.transaction.addEventListener('complete', () => rememberMemoryBaseline(directory, groups), { once: true });
@@ -853,6 +865,7 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
                 sizes: directory.sizes,
                 edge: nextEdge
             };
+            indexBackupBinary(next, directory, plan.dirtyParts);
             memoryVersions.set(value, next);
             store.transaction.addEventListener('complete', () => rememberMemoryBaseline(next, nextGroups), { once: true });
             return store.put(next, key);
@@ -882,6 +895,8 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
             next.edge[dirty.index] = chatEdgeOf(dirty.items);
             store.put(dirty.items, memoryPartKey(next, dirty.index));
         }
+        indexBackupBinary(next, directory, (plan.dirtyParts || [])
+            .concat(groups.map((items, offset) => ({ items, index: first + offset }))));
         groups.forEach((items, offset) => store.put(items, memoryPartKey(next, first + offset)));
         memoryVersions.set(value, next);
         store.transaction.addEventListener('complete', () => rememberMemoryBaseline(next, prefix.concat(groups)), { once: true });
@@ -1642,7 +1657,9 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
                     }
                     if(count!==dir.length)throw Error('备份条数不完整');
                 };
-                yield {key,backupParts:readParts};
+                const backupPlain = Array.isArray(dir.backupBinary) && dir.backupBinary.length === dir.parts
+                    && Array.from(dir.backupBinary).every(flag => flag === false);
+                yield { key, backupParts: readParts, backupPlain };
                 continue;
             }
             const entry = { key, value: await dbGetFrom(targetDb, key) };

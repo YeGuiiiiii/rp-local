@@ -39,7 +39,7 @@
         }
     }
     async function writeBackup({ entries, total, readCharacter, transform = item => item, transformRaw, write, progress = () => {},
-        companions = () => ({}), webStorage = () => ({}), profile = 'balanced' }) {
+        companions = () => ({}), webStorage = () => ({}), profile = 'balanced', checkCancelled = () => {} }) {
         const encoder = new TextEncoder();
         const chunkSize = ({ light: 65536, balanced: 262144, fast: 1048576 })[profile] || 262144;
         let buffer = '', written = 0, done = 0, count = 0, yieldedAt = Date.now();
@@ -52,6 +52,7 @@
                 done, total, bytes: written, message: '正在导出备份' });
         };
         const flush = async () => {
+            checkCancelled();
             if (!buffer) return;
             const text = buffer; buffer = '';
             const receipt = await write(text);
@@ -106,6 +107,7 @@
         await value(new Date().toISOString());
         await append(',"entries":[');
         for await (const entry of entries) {
+            checkCancelled();
             if (count++) await append(',');
             await append('{"key":'); await value(entry.key); await append(',"value":');
             if (entry.backupParts) {
@@ -113,11 +115,21 @@
                 await append('[');
                 let first = true;
                 // 与整数组路径一致：任一分组含二进制，整项都使用同一编码规则。
-                const groups=typeof entry.backupParts==='function'?entry.backupParts:()=>entry.backupParts;
-                let binary=false;
-                for await (const group of groups()) if(window.RPBackupFormat.hasBinary(group)){binary=true;break;}
+                const groups = typeof entry.backupParts === 'function' ? entry.backupParts : () => entry.backupParts;
+                const plain = entry.backupPlain === true;
+                const hasBinary = window.RPBackupFormat.hasBinary;
+                let binary = false;
+                if (!plain) {
+                    for await (const group of groups()) {
+                        checkCancelled();
+                        if (hasBinary(group)) { binary = true; break; }
+                    }
+                }
                 for await (const group of groups()) {
-                    const rows = await prepareValue(group, (value, apply) => apply({ key: entry.key, value }).value, binary);
+                    checkCancelled();
+                    // If an unexpected attachment is present, still encode it rather than exporting an empty object.
+                    const rows = await prepareValue(group, (value, apply) => apply({ key: entry.key, value }).value,
+                        binary || (plain && hasBinary(group)));
                     if (!Array.isArray(rows) || rows.length !== group.length) throw new Error('备份分组转换不完整');
                     function* rowParts() {
                         const ancestors = new Set([rows]);
@@ -134,6 +146,7 @@
                 await append('[');
                 for (const [index, card] of entry.value.cards.entries()) {
                     if (index) await append(',');
+                    checkCancelled();
                     const full = await readCharacter(card);
                     await value(full, (item, apply) => apply({ key: entry.key, value: [item] }).value[0]);
                 }
@@ -142,6 +155,7 @@
             await append('}');
             done++; report();
         }
+        checkCancelled();
         await append('],"databases":'); await value(await companions());
         await append(',"webStorage":{"localStorage":'); await value(await webStorage());
         await append('}}'); await flush();

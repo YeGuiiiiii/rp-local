@@ -1,0 +1,182 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { chromium } = require('./playwright.cjs');
+const installFiles = require('./mock-files.cjs');
+const web = path.resolve(process.argv[2] || path.join(__dirname, '../web'));
+const site = 'https://sta1n156.github.io/RP-Hub/';
+
+async function replay(browser, skin) {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
+    try {
+        await context.addInitScript(installFiles, { skin, persistFiles: false });
+        await context.addInitScript(() => {
+            const now = new Date();
+            const day = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map(i => String(i).padStart(2, '0')).join('-');
+            const broken = { id: 'broken', name: 'rp-hub-autobackup-' + day + '-0600.json', size: 44,
+                time: now.getTime(), isTreeDoc: true, text: '{"type":"rp-hub-complete-backup","entries":[' };
+            const old = { id: 'unrelated', name: '旧版备份.json', size: 200, time: now.getTime() - 90000000, isTreeDoc: true };
+            const qa = window.__managed = { day, files: [broken, old], receipt: null, folder: 'content://qa/tree/primary%3ARPBackups',
+                picked: 0, opened: 0, downloads: 0, chosen: 0, aborted: 0, finished: 0, mode: '', pending: null };
+            const begin = name => {
+                if (qa.pending) throw Error('a second file was opened');
+                if (qa.files.some(f => f.name === name)) return 'ERR:备份文件已存在，请更换文件名';
+                qa.pending = { name, blocks: [] };
+                return 'OK:mock-stage';
+            };
+            window.AndroidBridge = {
+                isNativeApp: () => true, getBackupFolder: () => qa.folder, getDefaultBackupFolderPath: () => '/qa/backups',
+                getLatestManagedBackup: () => JSON.stringify(qa.receipt), listBackupFiles: () => qa.mode === 'permission'
+                    ? 'ERR:无法读取所选备份目录，请重新授权或更换目录' : JSON.stringify(qa.files.map(({ text, ...rest }) => rest)),
+                prepareBackupFileRead: id => id,
+                chooseBackupFolder: () => { qa.chosen++; qa.folder = 'content://qa/tree/primary%3ANewBackups'; window.rphubBackupFolderChanged(qa.folder); },
+                createBackupFile: () => 'ERR:managed backup used the legacy writer',
+                createManagedBackupFile: name => {
+                    qa.opened++;
+                    if (qa.mode === 'permission') return 'ERR:无法访问备份目录，请重新授权或更换位置';
+                    return begin(name);
+                },
+                createBackupFileToDownloads: () => { qa.downloads++; return 'ERR:wrong destination'; },
+                beginPickerSave: name => {
+                    qa.picked++;
+                    const token = begin(name).slice(3);
+                    qa.pending.external = true;
+                    queueMicrotask(() => window.rphubPickerSaveReady(token));
+                },
+                writeBackupChunk: (_token, base64) => {
+                    if (qa.mode === 'full') return 'ERR:ENOSPC';
+                    qa.pending.blocks.push(Uint8Array.from(atob(base64), ch => ch.charCodeAt(0)));
+                    if (qa.mode === 'cancel') window.__qa.backupTask.cancelExport();
+                    return 'OK';
+                },
+                abortBackupWrite: () => { qa.aborted++; qa.pending = null; },
+                finishBackupWrite: () => {
+                    if (qa.mode === 'finish') return 'ERR:完成备份写入失败';
+                    const written = qa.pending;
+                    const decoder = new TextDecoder();
+                    const text = written.blocks.map(block => decoder.decode(block, { stream: true })).join('') + decoder.decode();
+                    const size = written.blocks.reduce((sum, block) => sum + block.length, 0);
+                    qa.pending = null;
+                    qa.finished++;
+                    if (written.external) return 'OK';
+                    const id = 'backup-' + qa.finished;
+                    const time = Date.now();
+                    qa.files.push({ id, name: written.name, size, time, isTreeDoc: true, text });
+                    qa.receipt = { id, name: written.name, size, time, modified: time, folder: qa.folder };
+                    return 'OK:' + JSON.stringify(qa.receipt);
+                }
+            };
+            if (window.RPLocalFiles) window.RPLocalFiles.prepareBackupFileRead = id => id;
+        });
+        const page = await context.newPage();
+        await page.route('**/*', async route => {
+            const url = new URL(route.request().url());
+            if (!url.href.startsWith(site)) return route.abort();
+            if (url.pathname.endsWith('/__rphub_backup_read__')) {
+                const text = await page.evaluate(id => window.__managed.files.find(f => f.id === id)?.text, url.searchParams.get('t'));
+                return text ? route.fulfill({ contentType: 'application/json', body: text }) : route.fulfill({ status: 404, body: '' });
+            }
+            const p = path.resolve(web, decodeURIComponent(url.pathname.slice('/RP-Hub/'.length)) || 'index.html');
+            return p.startsWith(web + path.sep) && fs.existsSync(p) && fs.statSync(p).isFile()
+                ? route.fulfill({ path: p }) : route.abort();
+        });
+        const errors = [];
+        page.on('pageerror', e => errors.push(e.message));
+        await page.goto(site);
+        await page.waitForFunction(() => window.__rpDataReady && !document.querySelector('.entry-transition'));
+        const truncated = await page.evaluate(async () => {
+            const api = window.__qa = document.getElementById('app').__vue_app__._container._vnode.component.setupState;
+            api.showAnnouncement = false; api.showUserSetupModal = false; api.showConfirmModal = false;
+            const original = { nested: ['你好🌔', { unknown: 199 }] };
+            const card = { uuid: 'backup-card', name: '备份测试卡', first_mes: '开场白', custom: original };
+            await RPHubStorage.setStoredValue('characters', [card]);
+            api.characters = await RPHubStorage.readCharacterDirectory();
+            await RPHubStorage.setScopedStoredValue('chat', 'backup-card', [{ id: 'm1', role: 'assistant', name: '备份测试卡', content: '测试旧聊天🙂', metadata: original }]);
+            Object.assign(api.autoBackupConfig, { enabled: true, triggerMode: 'remind', lastBackupDate: window.__managed.day, lastRemindDate: '' });
+            await api.maybeRemindDailyBackup();
+            const reminded = api.autoBackupConfig.lastRemindDate === window.__managed.day;
+            api.showConfirmModal = false;
+            api.navigateWorkspace('backup');
+            return { reminded, latest: api.backupUi.latest, days: api.backupOverdueDays };
+        });
+        assert.deepEqual(truncated, { reminded: true, latest: null, days: -1 }, skin + ': dated truncated output is not counted');
+        const backup = page.locator('.backup-page:visible');
+        const exportDialog = page.getByRole('dialog', { name: '导出备份' });
+        await backup.getByRole('button', { name: '立即备份' }).click();
+        await exportDialog.getByText('备份完成，可在本页查看').waitFor();
+        const inspect = await page.evaluate(() => {
+            const qa = window.__managed, api = window.__qa;
+            const file = qa.files.find(f => f.id === qa.receipt.id);
+            return { fileId: file.id, latest: api.backupUi.latest.id, opened: qa.opened, picked: qa.picked,
+                downloads: qa.downloads, files: qa.files.length, record: JSON.parse(file.text).entries.find(e => e.key === 'rp_hub_chat_backup-card').value[0] };
+        });
+        assert.equal(inspect.opened, 1);
+        assert.equal(inspect.picked + inspect.downloads, 0);
+        assert.equal(inspect.files, 3);
+        assert.equal(inspect.fileId, inspect.latest);
+        assert.equal(inspect.record.content, '测试旧聊天🙂');
+        assert.deepEqual(inspect.record.metadata, { nested: ['你好🌔', { unknown: 199 }] });
+        await exportDialog.getByRole('button', { name: '关闭备份弹窗' }).click();
+        await backup.getByRole('button', { name: '查看文件' }).click();
+        const row = backup.locator('.backup-file.is-latest');
+        await row.getByText('已核对写入', { exact: false }).waitFor();
+        await row.getByRole('button', { name: /的操作$/ }).click();
+        const previous = await page.evaluate(() => RPHubStorage.getScopedStoredValue('chat', 'backup-card'));
+        await row.getByRole('button', { name: '查看内容并恢复' }).click();
+        const importDialog = page.getByRole('dialog', { name: '导入备份' });
+        await importDialog.getByRole('button', { name: '确认恢复所选' }).waitFor();
+        assert.match(await importDialog.innerText(), /文件内容已读取/);
+        assert.deepEqual(await page.evaluate(() => RPHubStorage.getScopedStoredValue('chat', 'backup-card')), previous,
+            skin + ': preview must not write data');
+        await importDialog.getByRole('button', { name: '取消', exact: true }).click();
+        await importDialog.getByRole('button', { name: '关闭导入弹窗' }).click();
+
+        const savedFile = await page.evaluate(() => window.__managed.files.find(f => f.id === window.__managed.receipt.id));
+        for (const mode of ['full', 'finish', 'cancel']) {
+            await page.evaluate(mode => { window.__managed.mode = mode; }, mode);
+            await backup.getByRole('button', { name: '立即备份' }).click();
+            await exportDialog.getByRole('button', { name: '重试备份' }).waitFor();
+            const outcome = await page.evaluate(() => ({ pending: window.__managed.pending, aborted: window.__managed.aborted,
+                previous: window.__managed.files.find(f => f.id === window.__qa.backupUi.latest?.id),
+                total: window.__managed.files.length, locked: window.RPStorageOperations.current() }));
+            assert.equal(outcome.pending, null, mode);
+            assert.equal(outcome.locked, null, mode);
+            assert.equal(outcome.total, 3, mode);
+            assert.deepEqual(outcome.previous, savedFile, mode + ': keep the last backed-up contents');
+            await exportDialog.getByRole('button', { name: '关闭备份弹窗' }).click();
+        }
+        await page.evaluate(() => { window.__managed.mode = 'permission'; });
+        await backup.getByRole('button', { name: '立即备份' }).click();
+        await exportDialog.getByRole('button', { name: '更换目录', exact: true }).click();
+        assert.equal(await page.evaluate(() => window.__managed.chosen), 1);
+        assert.equal(await page.evaluate(() => window.__managed.downloads + window.__managed.picked), 0,
+            'missing permission cannot send the user to an unrequested destination');
+        await page.evaluate(() => { window.__managed.mode = ''; });
+        await backup.getByRole('button', { name: '立即备份' }).click();
+        await exportDialog.getByText('备份完成，可在本页查看').waitFor();
+        await exportDialog.getByRole('button', { name: '关闭备份弹窗' }).click();
+        await backup.locator('summary').filter({ hasText: '备份内容' }).click();
+        await backup.getByRole('button', { name: '另存到其他位置' }).click();
+        await exportDialog.getByText('备份已导出', { exact: true }).waitFor();
+        await exportDialog.getByRole('button', { name: '关闭备份弹窗' }).click();
+        const final = await page.evaluate(async () => {
+            const qa = window.__managed, api = window.__qa;
+            const current = qa.files.find(f => f.id === qa.receipt.id);
+            current.size -= 1;
+            await api.backupUi.refresh();
+            return { picked: qa.picked, finished: qa.finished, previous: qa.files.find(f => f.name.startsWith('RP本地版-数据备份-') && f.id === 'backup-1'), latest: api.backupUi.latest };
+        });
+        assert.equal(final.picked, 1);
+        assert.equal(final.finished, 3);
+        assert.deepEqual(final.previous, savedFile);
+        assert.equal(final.latest, null, 'a file shortened after saving loses its verified status');
+        assert.deepEqual(errors, []);
+        console.log('PASS ' + skin + ': truncated history, one-click save, preview, cancel, full, finish failure, new folder, save as');
+    } finally { await context.close(); }
+}
+
+(async () => {
+    const browser = await chromium.launch({ channel: 'msedge', headless: true });
+    try { for (const skin of ['classic', 'chenyue']) await replay(browser, skin); }
+    finally { await browser.close(); }
+})().catch(error => { console.error(error); process.exitCode = 1; });

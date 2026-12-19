@@ -635,6 +635,25 @@
     throw p1
 .end method
 
+.method private openManagedBackupWriteTarget(Ljava/lang/String;)Lcom/rphub/app/MainActivity$BackupWriteSession;
+    .locals 4
+
+    iget-object v0, p0, Lcom/rphub/app/MainActivity$6;->this$0:Lcom/rphub/app/MainActivity;
+    invoke-virtual {p0}, Lcom/rphub/app/MainActivity$6;->getBackupFolder()Ljava/lang/String;
+    move-result-object v1
+    invoke-static {v0, v1, p1}, Lcom/rphub/app/BackupOutput;->open(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;)Lcom/rphub/app/BackupOutput;
+    move-result-object v0
+    iget-object v1, v0, Lcom/rphub/app/BackupOutput;->temporaryFile:Ljava/io/File;
+    iget-object v2, v0, Lcom/rphub/app/BackupOutput;->temporaryUri:Landroid/net/Uri;
+    new-instance v3, Lcom/rphub/app/MainActivity$BackupWriteSession;
+    invoke-direct {v3, v0, v1, v2}, Lcom/rphub/app/MainActivity$BackupWriteSession;-><init>(Ljava/io/OutputStream;Ljava/io/File;Landroid/net/Uri;)V
+    if-eqz v2, :app_folder
+    const/4 v1, 0x1
+    iput-boolean v1, v3, Lcom/rphub/app/MainActivity$BackupWriteSession;->fromBackupFolder:Z
+    :app_folder
+    return-object v3
+.end method
+
 .method private openDownloadsWriteTarget(Ljava/lang/String;Ljava/lang/String;)Lcom/rphub/app/MainActivity$BackupWriteSession;
     .locals 6
     iget-object v0, p0, Lcom/rphub/app/MainActivity$6;->this$0:Lcom/rphub/app/MainActivity;
@@ -1298,9 +1317,29 @@
 .end method
 
 .method public createBackupFile(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
-    .locals 3
+    .locals 1
     .annotation runtime Landroid/webkit/JavascriptInterface;
     .end annotation
+
+    const/4 v0, 0x0
+    invoke-direct {p0, p1, p2, v0}, Lcom/rphub/app/MainActivity$6;->createFolderBackupFile(Ljava/lang/String;Ljava/lang/String;Z)Ljava/lang/String;
+    move-result-object v0
+    return-object v0
+.end method
+
+.method public createManagedBackupFile(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+    .locals 1
+    .annotation runtime Landroid/webkit/JavascriptInterface;
+    .end annotation
+
+    const/4 v0, 0x1
+    invoke-direct {p0, p1, p2, v0}, Lcom/rphub/app/MainActivity$6;->createFolderBackupFile(Ljava/lang/String;Ljava/lang/String;Z)Ljava/lang/String;
+    move-result-object v0
+    return-object v0
+.end method
+
+.method private createFolderBackupFile(Ljava/lang/String;Ljava/lang/String;Z)Ljava/lang/String;
+    .locals 3
 
     .line 820
     :try_start_0
@@ -1356,9 +1395,15 @@
     move-result-object v0
 
     .line 824
+    if-eqz p3, :legacy_folder
+    invoke-direct {p0, p1}, Lcom/rphub/app/MainActivity$6;->openManagedBackupWriteTarget(Ljava/lang/String;)Lcom/rphub/app/MainActivity$BackupWriteSession;
+    move-result-object p1
+    goto :folder_opened
+    :legacy_folder
     invoke-direct {p0, p1, p2}, Lcom/rphub/app/MainActivity$6;->openBackupWriteTarget(Ljava/lang/String;Ljava/lang/String;)Lcom/rphub/app/MainActivity$BackupWriteSession;
 
     move-result-object p1
+    :folder_opened
 
     .line 825
     iget-object p2, p0, Lcom/rphub/app/MainActivity$6;->this$0:Lcom/rphub/app/MainActivity;
@@ -1761,6 +1806,16 @@
     return-object v0
     :other_folder
     iget-object v0, p1, Lcom/rphub/app/MainActivity$BackupWriteSession;->output:Ljava/io/OutputStream;
+    instance-of v1, v0, Lcom/rphub/app/BackupOutput;
+    if-eqz v1, :legacy_output
+    check-cast v0, Lcom/rphub/app/BackupOutput;
+    invoke-virtual {v0}, Lcom/rphub/app/BackupOutput;->finish()Ljava/lang/String;
+    move-result-object v0
+    const-string v1, "OK:"
+    invoke-virtual {v1, v0}, Ljava/lang/String;->concat(Ljava/lang/String;)Ljava/lang/String;
+    move-result-object v0
+    return-object v0
+    :legacy_output
     invoke-virtual {v0}, Ljava/io/OutputStream;->flush()V
     invoke-virtual {v0}, Ljava/io/OutputStream;->close()V
     const-string v0, "OK"
@@ -1781,6 +1836,17 @@
     move-exception p1
     monitor-exit v0
     throw p1
+.end method
+
+.method public getLatestManagedBackup()Ljava/lang/String;
+    .locals 1
+    .annotation runtime Landroid/webkit/JavascriptInterface;
+    .end annotation
+
+    iget-object v0, p0, Lcom/rphub/app/MainActivity$6;->this$0:Lcom/rphub/app/MainActivity;
+    invoke-static {v0}, Lcom/rphub/app/BackupOutput;->latest(Landroid/content/Context;)Ljava/lang/String;
+    move-result-object v0
+    return-object v0
 .end method
 
 .method public getBackupFolder()Ljava/lang/String;
@@ -2275,7 +2341,7 @@
 
     :cond_3
     :goto_3
-    if-eqz v10, :cond_5
+    if-eqz v10, :folder_unavailable
 
     invoke-interface {v10}, Landroid/database/Cursor;->close()V
     :try_end_7
@@ -2327,6 +2393,9 @@
     move-result-object v0
 
     invoke-static {v9, v0}, Landroid/util/Log;->w(Ljava/lang/String;Ljava/lang/String;)I
+    :folder_unavailable
+    const-string v0, "ERR:无法读取所选备份目录，请重新授权或更换目录"
+    return-object v0
 
     .line 991
     :cond_5
@@ -2433,7 +2502,8 @@
     return-object v0
 
     :catchall_4
-    const-string v0, "[]"
+    move-exception v0
+    const-string v0, "ERR:无法读取备份目录"
 
     return-object v0
 .end method

@@ -29708,72 +29708,66 @@ const _hoisted_2 = { class: "backup-header" }
 const _hoisted_3 = ["onClick"]
 const _hoisted_4 = { class: "backup-content" }
 const _hoisted_5 = { class: "backup-section" }
-const _hoisted_6 = { class: "backup-muted" }
-const _hoisted_7 = { class: "backup-actions" }
-const _hoisted_8 = ["disabled", "onClick"]
-const _hoisted_9 = ["onClick"]
-const _hoisted_10 = {
-  key: 1,
-  class: "backup-button backup-file-picker"
-}
-const _hoisted_11 = ["onChange"]
-const _hoisted_12 = { class: "backup-field" }
-const _hoisted_13 = ["onUpdate:modelValue"]
-const _hoisted_14 = { class: "backup-line backup-location" }
-const _hoisted_15 = { class: "backup-path" }
-const _hoisted_16 = ["onClick"]
+const _hoisted_6 = { class: "backup-line backup-location" }
+const _hoisted_7 = { class: "backup-path" }
+const _hoisted_8 = ["onClick"]
+const _hoisted_9 = { class: "backup-line" }
+const _hoisted_10 = { class: "backup-muted" }
+const _hoisted_11 = ["onClick"]
+const _hoisted_12 = { class: "backup-muted" }
+const _hoisted_13 = { class: "backup-actions" }
+const _hoisted_14 = ["disabled", "onClick"]
+const _hoisted_15 = { class: "backup-button backup-file-picker" }
+const _hoisted_16 = ["onChange"]
 const _hoisted_17 = { class: "backup-field" }
 const _hoisted_18 = ["onUpdate:modelValue"]
-const _hoisted_19 = ["value"]
-const _hoisted_20 = { class: "backup-muted" }
-const _hoisted_21 = { class: "backup-details" }
-const _hoisted_22 = {
-  key: 0,
-  class: "backup-muted"
-}
-const _hoisted_23 = ["onUpdate:modelValue"]
-const _hoisted_24 = ["onClick"]
-const _hoisted_25 = ["disabled", "onClick"]
-const _hoisted_26 = {
+const _hoisted_19 = { class: "backup-field" }
+const _hoisted_20 = ["onUpdate:modelValue"]
+const _hoisted_21 = ["value"]
+const _hoisted_22 = { class: "backup-muted" }
+const _hoisted_23 = { class: "backup-details" }
+const _hoisted_24 = ["onUpdate:modelValue"]
+const _hoisted_25 = ["onClick"]
+const _hoisted_26 = ["disabled", "onClick"]
+const _hoisted_27 = {
   key: 0,
   class: "backup-section",
   "aria-label": "云端备份"
 }
-const _hoisted_27 = { class: "backup-actions" }
-const _hoisted_28 = ["disabled", "onClick"]
+const _hoisted_28 = { class: "backup-actions" }
 const _hoisted_29 = ["disabled", "onClick"]
-const _hoisted_30 = { class: "backup-section" }
-const _hoisted_31 = { class: "backup-line backup-switch" }
-const _hoisted_32 = { class: "relative inline-flex" }
-const _hoisted_33 = ["onUpdate:modelValue"]
-const _hoisted_34 = {
+const _hoisted_30 = ["disabled", "onClick"]
+const _hoisted_31 = { class: "backup-section" }
+const _hoisted_32 = { class: "backup-line backup-switch" }
+const _hoisted_33 = { class: "relative inline-flex" }
+const _hoisted_34 = ["onUpdate:modelValue"]
+const _hoisted_35 = {
   key: 0,
   class: "backup-muted backup-note backup-reminder-note"
 }
-const _hoisted_35 = { class: "backup-line backup-switch" }
-const _hoisted_36 = { class: "relative inline-flex" }
-const _hoisted_37 = ["onUpdate:modelValue", "onChange"]
-const _hoisted_38 = {
+const _hoisted_36 = { class: "backup-line backup-switch" }
+const _hoisted_37 = { class: "relative inline-flex" }
+const _hoisted_38 = ["onUpdate:modelValue", "onChange"]
+const _hoisted_39 = {
   key: 1,
   class: "backup-browser"
 }
-const _hoisted_39 = { class: "backup-line backup-browser-tools" }
-const _hoisted_40 = { class: "backup-filter" }
-const _hoisted_41 = ["onUpdate:modelValue"]
-const _hoisted_42 = ["disabled", "onClick"]
-const _hoisted_43 = ["onClick"]
+const _hoisted_40 = { class: "backup-line backup-browser-tools" }
+const _hoisted_41 = { class: "backup-filter" }
+const _hoisted_42 = ["onUpdate:modelValue"]
+const _hoisted_43 = ["disabled", "onClick"]
 const _hoisted_44 = {
-  key: 1,
+  key: 0,
   class: "shell-error",
   role: "alert"
 }
 const _hoisted_45 = {
-  key: 2,
+  key: 1,
   class: "backup-muted",
   role: "status"
 }
 const _hoisted_46 = {
-  key: 3,
+  key: 2,
   class: "backup-empty"
 }
 const _hoisted_47 = ["onSubmit"]
@@ -29809,23 +29803,17 @@ const _hoisted_73 = ["value"]
 const _hoisted_74 = ["value"]
 const _hoisted_75 = {
   key: 0,
-  class: "backup-line backup-location"
-}
-const _hoisted_76 = { class: "backup-path" }
-const _hoisted_77 = ["onClick"]
-const _hoisted_78 = {
-  key: 1,
   class: "backup-line backup-usage"
 }
-const _hoisted_79 = { class: "backup-muted" }
-const _hoisted_80 = ["disabled", "onClick"]
-const _hoisted_81 = { class: "backup-section" }
-const _hoisted_82 = ["onClick"]
-const _hoisted_83 = { class: "backup-details" }
+const _hoisted_76 = { class: "backup-muted" }
+const _hoisted_77 = ["disabled", "onClick"]
+const _hoisted_78 = { class: "backup-section" }
+const _hoisted_79 = ["onClick"]
+const _hoisted_80 = { class: "backup-details" }
 
 return function render(_ctx, _cache) {
   with (_ctx) {
-    const { resolveComponent: _resolveComponent, createVNode: _createVNode, createElementVNode: _createElementVNode, toDisplayString: _toDisplayString, createTextVNode: _createTextVNode, openBlock: _openBlock, createElementBlock: _createElementBlock, createCommentVNode: _createCommentVNode, vModelText: _vModelText, withDirectives: _withDirectives, renderList: _renderList, Fragment: _Fragment, vModelSelect: _vModelSelect, vModelCheckbox: _vModelCheckbox, withModifiers: _withModifiers, renderSlot: _renderSlot } = _Vue
+    const { resolveComponent: _resolveComponent, createVNode: _createVNode, createElementVNode: _createElementVNode, toDisplayString: _toDisplayString, openBlock: _openBlock, createElementBlock: _createElementBlock, createCommentVNode: _createCommentVNode, createTextVNode: _createTextVNode, vModelText: _vModelText, withDirectives: _withDirectives, renderList: _renderList, Fragment: _Fragment, vModelSelect: _vModelSelect, vModelCheckbox: _vModelCheckbox, withModifiers: _withModifiers, normalizeClass: _normalizeClass, renderSlot: _renderSlot } = _Vue
 
     const _component_icon = _resolveComponent("icon")
     const _component_return_chat = _resolveComponent("return-chat")
@@ -29847,8 +29835,34 @@ return function render(_ctx, _cache) {
       ]),
       _createElementVNode("div", _hoisted_4, [
         _createElementVNode("section", _hoisted_5, [
-          _createElementVNode("p", _hoisted_6, _toDisplayString(s.native?'包含本机存档与已保存的本地图片。':'包含角色卡、聊天、记忆与设置，独立图片文件夹需另行保留。'), 1 /* TEXT */),
-          _createElementVNode("div", _hoisted_7, [
+          _createElementVNode("div", _hoisted_6, [
+            _createElementVNode("span", _hoisted_7, "保存到：" + _toDisplayString(s.folder || s.defaultFolder), 1 /* TEXT */),
+            (s.canChooseFolder)
+              ? (_openBlock(), _createElementBlock("button", {
+                  key: 0,
+                  class: "shell-icon-button",
+                  type: "button",
+                  "aria-label": "更改备份目录",
+                  title: "更改备份目录",
+                  onClick: s.chooseFolder
+                }, [
+                  _createVNode(_component_icon, { name: "FolderOpen" })
+                ], 8 /* PROPS */, _hoisted_8))
+              : _createCommentVNode("v-if", true)
+          ]),
+          _createElementVNode("div", _hoisted_9, [
+            _createElementVNode("span", _hoisted_10, "最近成功：" + _toDisplayString(s.latest ? s.time(s.latest.timestamp) + ' · ' + s.size(s.latest.sizeBytes) : '此目录暂无核对完成的备份'), 1 /* TEXT */),
+            (s.latest)
+              ? (_openBlock(), _createElementBlock("button", {
+                  key: 0,
+                  type: "button",
+                  class: "backup-button",
+                  onClick: s.viewLatest
+                }, "查看文件", 8 /* PROPS */, _hoisted_11))
+              : _createCommentVNode("v-if", true)
+          ]),
+          _createElementVNode("p", _hoisted_12, "备份范围：" + _toDisplayString(s.scopeText) + "。独立图片文件夹请另行复制。", 1 /* TEXT */),
+          _createElementVNode("div", _hoisted_13, [
             _createElementVNode("button", {
               type: "button",
               class: "backup-button backup-primary",
@@ -29856,53 +29870,32 @@ return function render(_ctx, _cache) {
               onClick: s.create
             }, [
               _createVNode(_component_icon, { name: "Save" }),
-              _cache[1] || (_cache[1] = _createTextVNode("创建备份", -1 /* CACHED */))
-            ], 8 /* PROPS */, _hoisted_8),
-            (s.native)
-              ? (_openBlock(), _createElementBlock("button", {
-                  key: 0,
-                  type: "button",
-                  class: "backup-button",
-                  onClick: $event => (s.archive('import'))
-                }, [
-                  _createVNode(_component_icon, { name: "Upload" }),
-                  _cache[2] || (_cache[2] = _createTextVNode("导入备份", -1 /* CACHED */))
-                ], 8 /* PROPS */, _hoisted_9))
-              : (_openBlock(), _createElementBlock("label", _hoisted_10, [
-                  _createVNode(_component_icon, { name: "Upload" }),
-                  _cache[3] || (_cache[3] = _createTextVNode("导入备份", -1 /* CACHED */)),
-                  _createElementVNode("input", {
-                    type: "file",
-                    accept: ".json,.zip,application/json,application/zip",
-                    "aria-label": "选择备份文件",
-                    onChange: s.importJson
-                  }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_11)
-                ]))
+              _cache[1] || (_cache[1] = _createTextVNode("立即备份", -1 /* CACHED */))
+            ], 8 /* PROPS */, _hoisted_14),
+            _createElementVNode("label", _hoisted_15, [
+              _createVNode(_component_icon, { name: "Upload" }),
+              _cache[2] || (_cache[2] = _createTextVNode("导入备份", -1 /* CACHED */)),
+              _createElementVNode("input", {
+                type: "file",
+                accept: ".json,.zip,application/json,application/zip",
+                "aria-label": "选择备份文件",
+                onChange: s.importJson
+              }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_16)
+            ])
           ]),
-          _createElementVNode("label", _hoisted_12, [
-            _cache[4] || (_cache[4] = _createElementVNode("span", null, "备份文件名", -1 /* CACHED */)),
+          _createElementVNode("label", _hoisted_17, [
+            _cache[3] || (_cache[3] = _createElementVNode("span", null, "备份文件名", -1 /* CACHED */)),
             _withDirectives(_createElementVNode("input", {
               type: "text",
               "aria-label": "备份文件名",
               "onUpdate:modelValue": $event => ((s.filename) = $event),
-              placeholder: "留空使用日期名称"
-            }, null, 8 /* PROPS */, _hoisted_13), [
+              placeholder: "留空使用日期和时间"
+            }, null, 8 /* PROPS */, _hoisted_18), [
               [_vModelText, s.filename]
             ])
           ]),
-          _createElementVNode("div", _hoisted_14, [
-            _createElementVNode("span", _hoisted_15, _toDisplayString(s.folder || s.defaultFolder), 1 /* TEXT */),
-            _createElementVNode("button", {
-              class: "shell-icon-button",
-              "aria-label": "更改备份目录",
-              title: "更改备份目录",
-              onClick: s.chooseFolder
-            }, [
-              _createVNode(_component_icon, { name: "FolderOpen" })
-            ], 8 /* PROPS */, _hoisted_16)
-          ]),
-          _createElementVNode("label", _hoisted_17, [
-            _cache[5] || (_cache[5] = _createElementVNode("span", null, "导入档位", -1 /* CACHED */)),
+          _createElementVNode("label", _hoisted_19, [
+            _cache[4] || (_cache[4] = _createElementVNode("span", null, "导入档位", -1 /* CACHED */)),
             _withDirectives(_createElementVNode("select", {
               "onUpdate:modelValue": $event => ((s.profile) = $event),
               "aria-label": "导入档位"
@@ -29911,22 +29904,19 @@ return function render(_ctx, _cache) {
                 return (_openBlock(), _createElementBlock("option", {
                   key: profile.id,
                   value: profile.id
-                }, _toDisplayString(profile.name) + " · 下限 " + _toDisplayString(Math.round(profile.unitBytes / 1048576)) + "MB", 9 /* TEXT, PROPS */, _hoisted_19))
+                }, _toDisplayString(profile.name) + " · 下限 " + _toDisplayString(Math.round(profile.unitBytes / 1048576)) + "MB", 9 /* TEXT, PROPS */, _hoisted_21))
               }), 128 /* KEYED_FRAGMENT */))
-            ], 8 /* PROPS */, _hoisted_18), [
+            ], 8 /* PROPS */, _hoisted_20), [
               [_vModelSelect, s.profile]
             ])
           ]),
-          _createElementVNode("p", _hoisted_20, [
-            _cache[6] || (_cache[6] = _createTextVNode("实际单条上限取", -1 /* CACHED */)),
+          _createElementVNode("p", _hoisted_22, [
+            _cache[5] || (_cache[5] = _createTextVNode("实际单条上限取", -1 /* CACHED */)),
             _createElementVNode("b", null, "本机实测 " + _toDisplayString(s.importCapText || '—'), 1 /* TEXT */),
-            _cache[7] || (_cache[7] = _createTextVNode("与档位下限的较大者（最高 128MB），分块大小也随可用内存自适应。档位只是下限：选「省内存」更稳，选「高速」更快。", -1 /* CACHED */))
+            _cache[6] || (_cache[6] = _createTextVNode("与档位下限的较大者（最高 128MB），分块大小也随可用内存自适应。档位只是下限：选「省内存」更稳，选「高速」更快。", -1 /* CACHED */))
           ]),
-          _createElementVNode("details", _hoisted_21, [
-            _cache[10] || (_cache[10] = _createElementVNode("summary", null, "备份内容", -1 /* CACHED */)),
-            (s.native)
-              ? (_openBlock(), _createElementBlock("p", _hoisted_22, "以下为 JSON 导出选项；完整档案始终包含全部内容。"))
-              : _createCommentVNode("v-if", true),
+          _createElementVNode("details", _hoisted_23, [
+            _cache[9] || (_cache[9] = _createElementVNode("summary", null, "备份内容", -1 /* CACHED */)),
             (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(s.scopes, (option) => {
               return (_openBlock(), _createElementBlock("label", {
                 key: option.key,
@@ -29935,7 +29925,7 @@ return function render(_ctx, _cache) {
                 _withDirectives(_createElementVNode("input", {
                   type: "checkbox",
                   "onUpdate:modelValue": $event => ((s.scope[option.key]) = $event)
-                }, null, 8 /* PROPS */, _hoisted_23), [
+                }, null, 8 /* PROPS */, _hoisted_24), [
                   [_vModelCheckbox, s.scope[option.key]]
                 ]),
                 _createTextVNode(_toDisplayString(option.label), 1 /* TEXT */)
@@ -29947,27 +29937,24 @@ return function render(_ctx, _cache) {
               onClick: s.resetScope
             }, [
               _createVNode(_component_icon, { name: "CheckCheck" }),
-              _cache[8] || (_cache[8] = _createTextVNode("全部包含", -1 /* CACHED */))
-            ], 8 /* PROPS */, _hoisted_24),
-            (s.native)
-              ? (_openBlock(), _createElementBlock("button", {
-                  key: 1,
-                  type: "button",
-                  class: "backup-button",
-                  disabled: s.exporting,
-                  onClick: s.exportJson
-                }, [
-                  _createVNode(_component_icon, { name: "Download" }),
-                  _cache[9] || (_cache[9] = _createTextVNode("导出 JSON", -1 /* CACHED */))
-                ], 8 /* PROPS */, _hoisted_25))
-              : _createCommentVNode("v-if", true)
+              _cache[7] || (_cache[7] = _createTextVNode("全部包含", -1 /* CACHED */))
+            ], 8 /* PROPS */, _hoisted_25),
+            _createElementVNode("button", {
+              type: "button",
+              class: "backup-button",
+              disabled: s.exporting,
+              onClick: s.saveAsNew
+            }, [
+              _createVNode(_component_icon, { name: "Download" }),
+              _cache[8] || (_cache[8] = _createTextVNode("另存到其他位置", -1 /* CACHED */))
+            ], 8 /* PROPS */, _hoisted_26)
           ])
         ]),
         (s.cloud.enabled)
-          ? (_openBlock(), _createElementBlock("section", _hoisted_26, [
-              _cache[13] || (_cache[13] = _createElementVNode("h2", null, "云端备份", -1 /* CACHED */)),
-              _cache[14] || (_cache[14] = _createElementVNode("p", { class: "backup-muted" }, "与 RP 网页共用备份码，包含角色卡和聊天，不含记忆与设置。", -1 /* CACHED */)),
-              _createElementVNode("div", _hoisted_27, [
+          ? (_openBlock(), _createElementBlock("section", _hoisted_27, [
+              _cache[12] || (_cache[12] = _createElementVNode("h2", null, "云端备份", -1 /* CACHED */)),
+              _cache[13] || (_cache[13] = _createElementVNode("p", { class: "backup-muted" }, "与 RP 网页共用备份码，包含角色卡和聊天，不含记忆与设置。", -1 /* CACHED */)),
+              _createElementVNode("div", _hoisted_28, [
                 _createElementVNode("button", {
                   type: "button",
                   class: "backup-button",
@@ -29975,8 +29962,8 @@ return function render(_ctx, _cache) {
                   onClick: $event => (s.openCloud('upload'))
                 }, [
                   _createVNode(_component_icon, { name: "Upload" }),
-                  _cache[11] || (_cache[11] = _createTextVNode("云端上传", -1 /* CACHED */))
-                ], 8 /* PROPS */, _hoisted_28),
+                  _cache[10] || (_cache[10] = _createTextVNode("云端上传", -1 /* CACHED */))
+                ], 8 /* PROPS */, _hoisted_29),
                 _createElementVNode("button", {
                   type: "button",
                   class: "backup-button",
@@ -29984,39 +29971,39 @@ return function render(_ctx, _cache) {
                   onClick: $event => (s.openCloud('download'))
                 }, [
                   _createVNode(_component_icon, { name: "Download" }),
-                  _cache[12] || (_cache[12] = _createTextVNode("云端下载", -1 /* CACHED */))
-                ], 8 /* PROPS */, _hoisted_29)
+                  _cache[11] || (_cache[11] = _createTextVNode("云端下载", -1 /* CACHED */))
+                ], 8 /* PROPS */, _hoisted_30)
               ])
             ]))
           : _createCommentVNode("v-if", true),
-        _createElementVNode("section", _hoisted_30, [
-          _createElementVNode("label", _hoisted_31, [
+        _createElementVNode("section", _hoisted_31, [
+          _createElementVNode("label", _hoisted_32, [
             _createElementVNode("span", null, [
-              _cache[15] || (_cache[15] = _createElementVNode("strong", null, "每日备份提醒", -1 /* CACHED */)),
+              _cache[14] || (_cache[14] = _createElementVNode("strong", null, "每日备份提醒", -1 /* CACHED */)),
               _createElementVNode("small", null, _toDisplayString(s.config.enabled?'每天提醒一次，确认后才备份':'已关闭提醒'), 1 /* TEXT */)
             ]),
-            _createElementVNode("span", _hoisted_32, [
+            _createElementVNode("span", _hoisted_33, [
               _withDirectives(_createElementVNode("input", {
                 class: "settings-toggle-input sr-only",
                 type: "checkbox",
                 role: "switch",
                 "aria-label": "每日备份提醒",
                 "onUpdate:modelValue": $event => ((s.config.enabled) = $event)
-              }, null, 8 /* PROPS */, _hoisted_33), [
+              }, null, 8 /* PROPS */, _hoisted_34), [
                 [_vModelCheckbox, s.config.enabled]
               ]),
-              _cache[16] || (_cache[16] = _createElementVNode("span", { class: "settings-toggle" }, null, -1 /* CACHED */))
+              _cache[15] || (_cache[15] = _createElementVNode("span", { class: "settings-toggle" }, null, -1 /* CACHED */))
             ])
           ]),
           (s.config.enabled)
-            ? (_openBlock(), _createElementBlock("p", _hoisted_34, _toDisplayString(s.overdue<0?'尚未完成每日备份':s.overdue===0?'今天已完成每日备份':'已 '+s.overdue+' 天未完成每日备份') + " · 不含独立图片文件", 1 /* TEXT */))
+            ? (_openBlock(), _createElementBlock("p", _hoisted_35, _toDisplayString(s.overdue<0?'此目录没有已核对的备份':s.overdue===0?'今天已备份':'距上次备份 '+s.overdue+' 天'), 1 /* TEXT */))
             : _createCommentVNode("v-if", true),
-          _createElementVNode("label", _hoisted_35, [
+          _createElementVNode("label", _hoisted_36, [
             _createElementVNode("span", null, [
-              _cache[17] || (_cache[17] = _createElementVNode("strong", null, "浏览备份文件", -1 /* CACHED */)),
+              _cache[16] || (_cache[16] = _createElementVNode("strong", null, "浏览备份文件", -1 /* CACHED */)),
               _createElementVNode("small", null, _toDisplayString(s.usage.count?'已有 '+s.usage.count+' 份，可查看日期并删除':'查看已有备份的日期和大小'), 1 /* TEXT */)
             ]),
-            _createElementVNode("span", _hoisted_36, [
+            _createElementVNode("span", _hoisted_37, [
               _withDirectives(_createElementVNode("input", {
                 class: "settings-toggle-input sr-only",
                 type: "checkbox",
@@ -30024,25 +30011,25 @@ return function render(_ctx, _cache) {
                 "aria-label": "浏览备份文件",
                 "onUpdate:modelValue": $event => ((s.browser) = $event),
                 onChange: $event => (s.browser && s.refresh())
-              }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_37), [
+              }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_38), [
                 [_vModelCheckbox, s.browser]
               ]),
-              _cache[18] || (_cache[18] = _createElementVNode("span", { class: "settings-toggle" }, null, -1 /* CACHED */))
+              _cache[17] || (_cache[17] = _createElementVNode("span", { class: "settings-toggle" }, null, -1 /* CACHED */))
             ])
           ]),
           (s.browser)
-            ? (_openBlock(), _createElementBlock("div", _hoisted_38, [
-                _createElementVNode("div", _hoisted_39, [
-                  _createElementVNode("label", _hoisted_40, [
-                    _cache[20] || (_cache[20] = _createElementVNode("span", null, "来源", -1 /* CACHED */)),
+            ? (_openBlock(), _createElementBlock("div", _hoisted_39, [
+                _createElementVNode("div", _hoisted_40, [
+                  _createElementVNode("label", _hoisted_41, [
+                    _cache[19] || (_cache[19] = _createElementVNode("span", null, "来源", -1 /* CACHED */)),
                     _withDirectives(_createElementVNode("select", {
                       "onUpdate:modelValue": $event => ((s.source) = $event),
                       "aria-label": "备份来源"
-                    }, [...(_cache[19] || (_cache[19] = [
+                    }, [...(_cache[18] || (_cache[18] = [
                       _createElementVNode("option", { value: "all" }, "全部", -1 /* CACHED */),
                       _createElementVNode("option", { value: "manual" }, "手动", -1 /* CACHED */),
                       _createElementVNode("option", { value: "daily" }, "每日", -1 /* CACHED */)
-                    ]))], 8 /* PROPS */, _hoisted_41), [
+                    ]))], 8 /* PROPS */, _hoisted_42), [
                       [_vModelSelect, s.source]
                     ])
                   ]),
@@ -30051,22 +30038,11 @@ return function render(_ctx, _cache) {
                     "aria-label": "刷新备份列表",
                     title: "刷新备份列表",
                     disabled: s.loading,
-                    onClick: s.refresh
+                    onClick: $event => (s.refresh())
                   }, [
                     _createVNode(_component_icon, { name: "RefreshCw" })
-                  ], 8 /* PROPS */, _hoisted_42)
+                  ], 8 /* PROPS */, _hoisted_43)
                 ]),
-                (s.native)
-                  ? (_openBlock(), _createElementBlock("button", {
-                      key: 0,
-                      type: "button",
-                      class: "backup-button",
-                      onClick: $event => (s.archive('history'))
-                    }, [
-                      _createVNode(_component_icon, { name: "History" }),
-                      _cache[21] || (_cache[21] = _createTextVNode("恢复文件夹档案", -1 /* CACHED */))
-                    ], 8 /* PROPS */, _hoisted_43))
-                  : _createCommentVNode("v-if", true),
                 (s.listError)
                   ? (_openBlock(), _createElementBlock("p", _hoisted_44, _toDisplayString(s.listError), 1 /* TEXT */))
                   : (s.loading)
@@ -30077,7 +30053,7 @@ return function render(_ctx, _cache) {
                 (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(s.files, (record) => {
                   return (_openBlock(), _createElementBlock("article", {
                     key: record.id,
-                    class: "backup-file"
+                    class: _normalizeClass(["backup-file", { 'is-latest': record.id === s.latest?.id }])
                   }, [
                     (s.renameId===record.id)
                       ? (_openBlock(), _createElementBlock("form", {
@@ -30091,7 +30067,7 @@ return function render(_ctx, _cache) {
                           }, null, 8 /* PROPS */, _hoisted_48), [
                             [_vModelText, s.renameDraft]
                           ]),
-                          _cache[22] || (_cache[22] = _createElementVNode("button", {
+                          _cache[20] || (_cache[20] = _createElementVNode("button", {
                             type: "submit",
                             class: "backup-button"
                           }, "确定", -1 /* CACHED */)),
@@ -30105,7 +30081,7 @@ return function render(_ctx, _cache) {
                           _createElementVNode("div", _hoisted_50, [
                             _createElementVNode("div", _hoisted_51, [
                               _createElementVNode("strong", null, _toDisplayString(record.fileName), 1 /* TEXT */),
-                              _createElementVNode("small", null, _toDisplayString(s.time(record.timestamp)) + " · " + _toDisplayString(s.size(record.sizeBytes)), 1 /* TEXT */)
+                              _createElementVNode("small", null, _toDisplayString(s.time(record.timestamp)) + " · " + _toDisplayString(s.size(record.sizeBytes)) + " · " + _toDisplayString(record.id === s.latest?.id ? '已核对写入' : '未核对'), 1 /* TEXT */)
                             ]),
                             _createElementVNode("button", {
                               class: "shell-icon-button",
@@ -30125,39 +30101,39 @@ return function render(_ctx, _cache) {
                                   onClick: $event => (s.restore(record))
                                 }, [
                                   _createVNode(_component_icon, { name: "RotateCcw" }),
-                                  _cache[23] || (_cache[23] = _createTextVNode("恢复", -1 /* CACHED */))
+                                  _cache[21] || (_cache[21] = _createTextVNode("查看内容并恢复", -1 /* CACHED */))
                                 ], 8 /* PROPS */, _hoisted_54),
                                 _createElementVNode("button", {
                                   class: "backup-button",
                                   onClick: $event => (s.rename(record))
                                 }, [
                                   _createVNode(_component_icon, { name: "Pencil" }),
-                                  _cache[24] || (_cache[24] = _createTextVNode("重命名", -1 /* CACHED */))
+                                  _cache[22] || (_cache[22] = _createTextVNode("重命名", -1 /* CACHED */))
                                 ], 8 /* PROPS */, _hoisted_55),
                                 _createElementVNode("button", {
                                   class: "backup-button",
                                   onClick: $event => (s.saveAs(record))
                                 }, [
                                   _createVNode(_component_icon, { name: "Download" }),
-                                  _cache[25] || (_cache[25] = _createTextVNode("另存", -1 /* CACHED */))
+                                  _cache[23] || (_cache[23] = _createTextVNode("另存", -1 /* CACHED */))
                                 ], 8 /* PROPS */, _hoisted_56),
                                 _createElementVNode("button", {
                                   class: "backup-button backup-danger",
                                   onClick: $event => (s.remove(record))
                                 }, [
                                   _createVNode(_component_icon, { name: "Trash2" }),
-                                  _cache[26] || (_cache[26] = _createTextVNode("删除", -1 /* CACHED */))
+                                  _cache[24] || (_cache[24] = _createTextVNode("删除", -1 /* CACHED */))
                                 ], 8 /* PROPS */, _hoisted_57)
                               ]))
                             : _createCommentVNode("v-if", true)
                         ], 64 /* STABLE_FRAGMENT */))
-                  ]))
+                  ], 2 /* CLASS */))
                 }), 128 /* KEYED_FRAGMENT */)),
                 _createElementVNode("details", _hoisted_58, [
-                  _cache[30] || (_cache[30] = _createElementVNode("summary", null, "整理规则与占用", -1 /* CACHED */)),
+                  _cache[28] || (_cache[28] = _createElementVNode("summary", null, "整理规则与占用", -1 /* CACHED */)),
                   _createElementVNode("div", _hoisted_59, [
                     _createElementVNode("label", _hoisted_60, [
-                      _cache[27] || (_cache[27] = _createElementVNode("span", null, "保留天数", -1 /* CACHED */)),
+                      _cache[25] || (_cache[25] = _createElementVNode("span", null, "保留天数", -1 /* CACHED */)),
                       _withDirectives(_createElementVNode("select", {
                         "onUpdate:modelValue": $event => ((s.config.retentionDays) = $event)
                       }, [
@@ -30176,7 +30152,7 @@ return function render(_ctx, _cache) {
                       ])
                     ]),
                     _createElementVNode("label", _hoisted_67, [
-                      _cache[28] || (_cache[28] = _createElementVNode("span", null, "最多保留", -1 /* CACHED */)),
+                      _cache[26] || (_cache[26] = _createElementVNode("span", null, "最多保留", -1 /* CACHED */)),
                       _withDirectives(_createElementVNode("select", {
                         "onUpdate:modelValue": $event => ((s.config.maxCopies) = $event)
                       }, [
@@ -30196,23 +30172,10 @@ return function render(_ctx, _cache) {
                       ])
                     ])
                   ]),
-                  (s.native)
-                    ? (_openBlock(), _createElementBlock("div", _hoisted_75, [
-                        _createElementVNode("span", _hoisted_76, _toDisplayString(s.location || '完整档案自动保存目录未设置'), 1 /* TEXT */),
-                        _createElementVNode("button", {
-                          class: "shell-icon-button",
-                          "aria-label": "选择完整档案目录",
-                          title: "选择完整档案目录",
-                          onClick: $event => (s.archive('folder'))
-                        }, [
-                          _createVNode(_component_icon, { name: "FolderOpen" })
-                        ], 8 /* PROPS */, _hoisted_77)
-                      ]))
-                    : _createCommentVNode("v-if", true),
                   (s.usage.count)
-                    ? (_openBlock(), _createElementBlock("div", _hoisted_78, [
-                        _createElementVNode("span", _hoisted_79, [
-                          _cache[29] || (_cache[29] = _createTextVNode("备份文件夹已占 ", -1 /* CACHED */)),
+                    ? (_openBlock(), _createElementBlock("div", _hoisted_75, [
+                        _createElementVNode("span", _hoisted_76, [
+                          _cache[27] || (_cache[27] = _createTextVNode("备份文件夹已占 ", -1 /* CACHED */)),
                           _createElementVNode("strong", null, _toDisplayString(s.usage.size), 1 /* TEXT */),
                           _createTextVNode("：每日 " + _toDisplayString(s.usage.daily) + " 份 · " + _toDisplayString(s.usage.dailySize), 1 /* TEXT */),
                           (s.usage.manual)
@@ -30226,15 +30189,15 @@ return function render(_ctx, _cache) {
                           class: "backup-button",
                           disabled: s.working || s.cleaning,
                           onClick: s.clean
-                        }, _toDisplayString(s.cleaning ? '清理中…' : '清理旧备份'), 9 /* TEXT, PROPS */, _hoisted_80)
+                        }, _toDisplayString(s.cleaning ? '清理中…' : '清理旧备份'), 9 /* TEXT, PROPS */, _hoisted_77)
                       ]))
                     : _createCommentVNode("v-if", true)
                 ])
               ]))
             : _createCommentVNode("v-if", true)
         ]),
-        _createElementVNode("section", _hoisted_81, [
-          _cache[32] || (_cache[32] = _createElementVNode("h2", null, "本地数据", -1 /* CACHED */)),
+        _createElementVNode("section", _hoisted_78, [
+          _cache[30] || (_cache[30] = _createElementVNode("h2", null, "本地数据", -1 /* CACHED */)),
           _createVNode(_component_local_files_panel, { compact: "" }),
           (s.tasks)
             ? (_openBlock(), _createElementBlock("button", {
@@ -30244,12 +30207,12 @@ return function render(_ctx, _cache) {
                 onClick: s.tasks
               }, [
                 _createVNode(_component_icon, { name: "ListTodo" }),
-                _cache[31] || (_cache[31] = _createTextVNode("查看运行中的任务", -1 /* CACHED */))
-              ], 8 /* PROPS */, _hoisted_82))
+                _cache[29] || (_cache[29] = _createTextVNode("查看运行中的任务", -1 /* CACHED */))
+              ], 8 /* PROPS */, _hoisted_79))
             : _createCommentVNode("v-if", true)
         ]),
-        _createElementVNode("details", _hoisted_83, [
-          _cache[33] || (_cache[33] = _createElementVNode("summary", null, "数据整理", -1 /* CACHED */)),
+        _createElementVNode("details", _hoisted_80, [
+          _cache[31] || (_cache[31] = _createElementVNode("summary", null, "数据整理", -1 /* CACHED */)),
           _renderSlot($slots, "maintenance")
         ])
       ])
@@ -31694,25 +31657,32 @@ const _hoisted_50 = {
 }
 const _hoisted_51 = ["onClick"]
 const _hoisted_52 = ["onClick"]
-const _hoisted_53 = {
+const _hoisted_53 = ["onClick"]
+const _hoisted_54 = {
   key: 19,
   class: "transfer-actions"
 }
-const _hoisted_54 = ["onClick"]
-const _hoisted_55 = {
+const _hoisted_55 = ["onClick"]
+const _hoisted_56 = ["onClick"]
+const _hoisted_57 = {
   key: 20,
+  class: "transfer-actions"
+}
+const _hoisted_58 = ["onClick"]
+const _hoisted_59 = {
+  key: 21,
   class: "transfer-actions",
   style: {"flex-wrap":"wrap"}
 }
-const _hoisted_56 = ["onClick"]
-const _hoisted_57 = ["onClick"]
-const _hoisted_58 = ["onClick"]
-const _hoisted_59 = ["onClick"]
-const _hoisted_60 = ["disabled", "onClick"]
+const _hoisted_60 = ["onClick"]
 const _hoisted_61 = ["onClick"]
 const _hoisted_62 = ["onClick"]
 const _hoisted_63 = ["onClick"]
-const _hoisted_64 = ["onClick"]
+const _hoisted_64 = ["disabled", "onClick"]
+const _hoisted_65 = ["onClick"]
+const _hoisted_66 = ["onClick"]
+const _hoisted_67 = ["onClick"]
+const _hoisted_68 = ["onClick"]
 
 return function render(_ctx, _cache) {
   with (_ctx) {
@@ -31961,38 +31931,66 @@ return function render(_ctx, _cache) {
                 (!external && state.phase === 'select')
                   ? (_openBlock(), _createElementBlock("p", _hoisted_49, "仅覆盖选中项对应的本机数据，确认后自动完成。"))
                   : _createCommentVNode("v-if", true),
-                (external && task.confirm)
+                (external && (task.cancelExport || task.retryExport))
                   ? (_openBlock(), _createElementBlock("div", _hoisted_50, [
+                      (task.cancelExport)
+                        ? (_openBlock(), _createElementBlock("button", {
+                            key: 0,
+                            type: "button",
+                            class: "shell-button",
+                            onClick: $event => (task.cancelExport())
+                          }, "取消备份", 8 /* PROPS */, _hoisted_51))
+                        : _createCommentVNode("v-if", true),
+                      (task.chooseExportFolder)
+                        ? (_openBlock(), _createElementBlock("button", {
+                            key: 1,
+                            type: "button",
+                            class: "shell-button",
+                            onClick: $event => (task.chooseExportFolder())
+                          }, "更换目录", 8 /* PROPS */, _hoisted_52))
+                        : _createCommentVNode("v-if", true),
+                      (task.retryExport)
+                        ? (_openBlock(), _createElementBlock("button", {
+                            key: 2,
+                            type: "button",
+                            class: "shell-button transfer-primary",
+                            onClick: $event => (task.retryExport())
+                          }, "重试备份", 8 /* PROPS */, _hoisted_53))
+                        : _createCommentVNode("v-if", true)
+                    ]))
+                  : _createCommentVNode("v-if", true),
+                (external && task.confirm)
+                  ? (_openBlock(), _createElementBlock("div", _hoisted_54, [
                       _createElementVNode("button", {
                         class: "shell-button",
                         type: "button",
                         onClick: $event => (task.confirm(false))
-                      }, "取消", 8 /* PROPS */, _hoisted_51),
+                      }, "取消", 8 /* PROPS */, _hoisted_55),
                       _createElementVNode("button", {
                         class: "shell-button transfer-primary",
                         type: "button",
                         onClick: $event => (task.confirm(true))
-                      }, "确认导入", 8 /* PROPS */, _hoisted_52)
+                      }, "确认导入", 8 /* PROPS */, _hoisted_56)
                     ]))
                   : _createCommentVNode("v-if", true),
                 (external && task.recovery)
-                  ? (_openBlock(), _createElementBlock("div", _hoisted_53, [
+                  ? (_openBlock(), _createElementBlock("div", _hoisted_57, [
                       _createElementVNode("button", {
                         class: "shell-button transfer-primary",
                         type: "button",
                         onClick: reload
-                      }, "重新打开并恢复", 8 /* PROPS */, _hoisted_54)
+                      }, "重新打开并恢复", 8 /* PROPS */, _hoisted_58)
                     ]))
                   : _createCommentVNode("v-if", true),
                 (!external)
-                  ? (_openBlock(), _createElementBlock("div", _hoisted_55, [
+                  ? (_openBlock(), _createElementBlock("div", _hoisted_59, [
                       (state.recap && state.phase === 'idle')
                         ? (_openBlock(), _createElementBlock("button", {
                             key: 0,
                             class: "shell-button transfer-primary",
                             type: "button",
                             onClick: resume
-                          }, "重新选择备份", 8 /* PROPS */, _hoisted_56))
+                          }, "重新选择备份", 8 /* PROPS */, _hoisted_60))
                         : _createCommentVNode("v-if", true),
                       (state.phase === 'confirm')
                         ? (_openBlock(), _createElementBlock("button", {
@@ -32000,7 +31998,7 @@ return function render(_ctx, _cache) {
                             class: "shell-button transfer-primary",
                             type: "button",
                             onClick: quickRestore
-                          }, "确认恢复", 8 /* PROPS */, _hoisted_57))
+                          }, "确认恢复", 8 /* PROPS */, _hoisted_61))
                         : _createCommentVNode("v-if", true),
                       (state.phase === 'confirm')
                         ? (_openBlock(), _createElementBlock("button", {
@@ -32008,7 +32006,7 @@ return function render(_ctx, _cache) {
                             class: "shell-button",
                             type: "button",
                             onClick: customRestore
-                          }, "自定义恢复", 8 /* PROPS */, _hoisted_58))
+                          }, "自定义恢复", 8 /* PROPS */, _hoisted_62))
                         : _createCommentVNode("v-if", true),
                       (state.phase === 'reading')
                         ? (_openBlock(), _createElementBlock("button", {
@@ -32016,7 +32014,7 @@ return function render(_ctx, _cache) {
                             class: "shell-button",
                             type: "button",
                             onClick: pause
-                          }, _toDisplayString(state.paused ? '继续' : '暂停'), 9 /* TEXT, PROPS */, _hoisted_59))
+                          }, _toDisplayString(state.paused ? '继续' : '暂停'), 9 /* TEXT, PROPS */, _hoisted_63))
                         : _createCommentVNode("v-if", true),
                       (state.phase === 'select')
                         ? (_openBlock(), _createElementBlock("button", {
@@ -32025,7 +32023,7 @@ return function render(_ctx, _cache) {
                             type: "button",
                             disabled: !state.picked.length,
                             onClick: startImport
-                          }, "确认恢复所选", 8 /* PROPS */, _hoisted_60))
+                          }, "确认恢复所选", 8 /* PROPS */, _hoisted_64))
                         : _createCommentVNode("v-if", true),
                       (['confirm','reading','select'].includes(state.phase))
                         ? (_openBlock(), _createElementBlock("button", {
@@ -32033,7 +32031,7 @@ return function render(_ctx, _cache) {
                             class: "shell-button",
                             type: "button",
                             onClick: cancel
-                          }, "取消", 8 /* PROPS */, _hoisted_61))
+                          }, "取消", 8 /* PROPS */, _hoisted_65))
                         : _createCommentVNode("v-if", true),
                       (['failed','cancelled'].includes(state.phase))
                         ? (_openBlock(), _createElementBlock("button", {
@@ -32041,7 +32039,7 @@ return function render(_ctx, _cache) {
                             class: "shell-button transfer-primary",
                             type: "button",
                             onClick: choose
-                          }, "重新选择", 8 /* PROPS */, _hoisted_62))
+                          }, "重新选择", 8 /* PROPS */, _hoisted_66))
                         : _createCommentVNode("v-if", true),
                       (state.phase === 'applying' && !state.committed)
                         ? (_openBlock(), _createElementBlock("button", {
@@ -32049,7 +32047,7 @@ return function render(_ctx, _cache) {
                             class: "shell-button",
                             type: "button",
                             onClick: cancel
-                          }, "取消并恢复原数据", 8 /* PROPS */, _hoisted_63))
+                          }, "取消并恢复原数据", 8 /* PROPS */, _hoisted_67))
                         : _createCommentVNode("v-if", true),
                       (state.phase === 'recovery')
                         ? (_openBlock(), _createElementBlock("button", {
@@ -32057,7 +32055,7 @@ return function render(_ctx, _cache) {
                             class: "shell-button transfer-primary",
                             type: "button",
                             onClick: reload
-                          }, "重新打开并恢复", 8 /* PROPS */, _hoisted_64))
+                          }, "重新打开并恢复", 8 /* PROPS */, _hoisted_68))
                         : _createCommentVNode("v-if", true)
                     ]))
                   : _createCommentVNode("v-if", true)

@@ -529,7 +529,7 @@
                     entriesClose: Number.isFinite(data.entriesClose) ? data.entriesClose : -1 });
                 setPhase('select', 'survey-done');
                 state.storageWarning = '';
-                state.message = canRange ? '' : '此备份需从头读取，建议分批选择。';
+                state.message = canRange ? '文件内容已读取，可先核对清单。' : '文件内容已读取，恢复时需再顺序读一次。';
                 return true;
             };
             const importPass = async (selection, run) => {
@@ -752,7 +752,10 @@
             return { input, panel, art, state, busy, external, isApplying, isOpen, canClose, close, handleBack, trapFocus, percent, format, start, pause, cancel, apply, choose, resume, pickedBytes, pickAll, startImport, quickRestore, customRestore,
                 expanded, page, pages, pageRows, pickedSet, toggleRow, changePage, selectionText, MOMENTS,
                 reload: () => window.location.reload(),
-                startUrl: (url, name, bytes, options) => start({ target: { value: '', files: [{ url, name, size: bytes, resolveUrl: options && options.resolveUrl }] } }) };
+                startUrl: async (url, name, bytes, options) => {
+                    await start({ target: { value: '', files: [{ url, name, size: bytes, resolveUrl: options?.resolveUrl }] } });
+                    if (options?.preview && state.phase === 'confirm') return customRestore();
+                } };
         },
         template: `
             <input ref="input" type="file" accept=".json,application/json" hidden aria-label="选择流式导入文件" @change="start">
@@ -825,6 +828,11 @@
                             <p style="font-size:12px;color:#1e3a8a;line-height:1.6;margin:0">已跳过 {{ state.legacyCount }} 条旧备份快照（{{ format(state.legacyTotal) }}），不参与这次导入。原文件里这些数据还在，需要时从原文件取即可。</p>
                         </div>
                         <p v-if="!external && state.phase === 'select'" class="transfer-warning">仅覆盖选中项对应的本机数据，确认后自动完成。</p>
+                        <div v-if="external && (task.cancelExport || task.retryExport)" class="transfer-actions">
+                            <button v-if="task.cancelExport" type="button" class="shell-button" @click="task.cancelExport()">取消备份</button>
+                            <button v-if="task.chooseExportFolder" type="button" class="shell-button" @click="task.chooseExportFolder()">更换目录</button>
+                            <button v-if="task.retryExport" type="button" class="shell-button transfer-primary" @click="task.retryExport()">重试备份</button>
+                        </div>
                         <div v-if="external && task.confirm" class="transfer-actions">
                             <button class="shell-button" type="button" @click="task.confirm(false)">取消</button>
                             <button class="shell-button transfer-primary" type="button" @click="task.confirm(true)">确认导入</button>

@@ -1186,6 +1186,11 @@
     .line 151
     :catchall_0
     :cond_1
+    iget-object v1, p1, Lcom/rphub/app/MainActivity$BackupWriteSession;->output:Ljava/io/OutputStream;
+    instance-of v1, v1, Lcom/rphub/app/BackupOutput;
+    if-eqz v1, :legacy_cleanup
+    return-void
+    :legacy_cleanup
     :try_start_1
     iget-object v1, p1, Lcom/rphub/app/MainActivity$BackupWriteSession;->targetFile:Ljava/io/File;
 
@@ -5621,6 +5626,7 @@
     .line 1410
     invoke-super {p0}, Landroid/app/Activity;->onDestroy()V
     invoke-static {p0}, Lcom/rphub/app/ReplyNotifications;->destroy(Landroid/app/Activity;)V
+    invoke-static {p0}, Lcom/rphub/app/BackupOutput;->abandon(Landroid/content/Context;)V
     iget-object v0, p0, Lcom/rphub/app/MainActivity;->webView:Landroid/webkit/WebView;
     invoke-static {v0}, Lcom/rphub/app/NativeApiConnection;->close(Landroid/webkit/WebView;)V
 

@@ -372,13 +372,15 @@ const app = createApp({
         const chatReturnScope = ref(null);
         const chatSettingsViews = ['settings', 'settings-detail', 'memory', 'cache', 'backup', 'usage', 'patchlist'];
         const streamImportPanel = ref(null);
-        const backupTask = reactive({ active: false, locked: false, title: '', message: '', percent: 0, detail: '', error: '', confirm: null, recovery: false, storageWarning: '' });
+        const backupTask = reactive({ active: false, locked: false, title: '', message: '', percent: 0, detail: '', error: '', confirm: null,
+            recovery: false, storageWarning: '', cancelExport: null, retryExport: null, chooseExportFolder: null });
         const backupProfiles = window.RPStreamImport.profiles;
         const backupProfile = ref(window.RPStreamImport.profile(localStorage.getItem('rp-backup-profile')).id);
         const backupSource = ref('all'), backupMenu = ref(''), backupListError = ref('');
         watch(backupProfile, id => localStorage.setItem('rp-backup-profile', window.RPStreamImport.profile(id).id));
         const beginBackupTask = title => Object.assign(backupTask, {
-            active: true, locked: true, title, message: '正在准备…', percent: 0, detail: '', error: '', confirm: null, recovery: false, storageWarning: ''
+            active: true, locked: true, title, message: '正在准备…', percent: 0, detail: '', error: '', confirm: null,
+            recovery: false, storageWarning: '', cancelExport: null, retryExport: null, chooseExportFolder: null
         });
         const storageOperations = window.RPStorageOperations;
         const acquireStorageOperation = (kind, quiet = false) => {
@@ -5672,94 +5674,66 @@ const app = createApp({
             saveAutoBackupConfig();
         }, { deep: true });
 
-        // 刷新当前备份目录路径与物理文件历史列表
-        const manualBackupDay = ref('');
-        let historyScan = 0;
-        // 只读标准手动包的短头，不把整个大文件拉进 WebView，也不把手动包交给轮换。
-        const readManualDay = async (item, bridge) => {
-            const source = window.RPLocalFiles?.prepareBackupFileRead ? window.RPLocalFiles : bridge;
-            if (!source.prepareBackupFileRead || !item.id || !(Number(item.size) > 128)) return '';
-            const controller = new AbortController();
-            const timer = setTimeout(() => controller.abort(), 1800);
-            let stream;
-            try {
-                const token = String(source.prepareBackupFileRead(item.id, !!item.isTreeDoc) || '');
-                if (!token || token.startsWith('ERR:')) return '';
-                const response = await fetch('__rphub_backup_read__?t=' + encodeURIComponent(token), { cache: 'no-store', signal: controller.signal });
-                if (!response.ok || !(stream = response.body?.getReader?.())) return '';
-                let head = '';
-                const decoder = new TextDecoder();
-                while (head.length < 512 && !head.includes('"entries":[')) {
-                    const part = await stream.read();
-                    if (part.done) break;
-                    head += decoder.decode(part.value.subarray(0, 512 - head.length));
+        const latestManagedBackup = ref(null);
+        let legacyManagedReceipt = null;
+        const readBackupList = bridge => {
+            const raw = String(bridge.listBackupFiles() || '[]');
+            if (raw.startsWith('ERR:')) throw new Error(raw.slice(4));
+            const list = JSON.parse(raw);
+            if (!Array.isArray(list)) throw new Error('无法读取备份列表');
+            return list;
+        };
+        const snapshotLegacyBackupIds = bridge => {
+            if (typeof bridge?.getLatestManagedBackup === 'function' || typeof bridge?.listBackupFiles !== 'function') return null;
+            try { return new Set(readBackupList(bridge).map(item => item?.id)); }
+            catch (_) { return null; }
+        };
+        // A filename or short JSON header cannot prove that writing finished.
+        const readBackupInventory = (bridge, completed = null) => {
+            if (!bridge?.isNativeApp?.() || typeof bridge.listBackupFiles !== 'function') {
+                latestManagedBackup.value = null;
+                return [];
+            }
+            const folder = String(bridge.getBackupFolder?.() || '').trim();
+            appBackupFolder.value = folder;
+            autoBackupFolderPath.value = folder ? '自定义备份目录' : (bridge.getDefaultBackupFolderPath?.() || '应用备份文件夹');
+            const list = readBackupList(bridge);
+            let receipt = null;
+            if (typeof bridge.getLatestManagedBackup === 'function') {
+                try { receipt = JSON.parse(bridge.getLatestManagedBackup() || 'null'); } catch (_) { }
+            } else {
+                // Older shells can confirm this session only, by listing the exact new output after close.
+                if (completed?.before) {
+                    const file = list.find(item => item?.id && !completed.before.has(item.id)
+                        && item.name === completed.name && Number(item.size) === completed.bytes);
+                    if (file) legacyManagedReceipt = { id: file.id, name: file.name, size: completed.bytes,
+                        time: Date.now(), modified: Number(file.time) || 0, folder };
                 }
-                const match = head.match(/^\{"type":"rp-hub-complete-backup","__rphub_backup__":1,"version":8,"exportedAt":"([^"]+)","entries":\[/);
-                if (!match) return '';
-                const when = new Date(match[1]);
-                return when.toISOString() === match[1] && when.getTime() <= Date.now() ? getLocalDateStr(when) : '';
-            } catch (_) { return ''; }
-            finally { clearTimeout(timer); stream?.cancel().catch(() => {}); controller.abort(); }
+                receipt = legacyManagedReceipt;
+            }
+            const matched = receipt && receipt.folder === folder && Number.isSafeInteger(receipt.size) && receipt.size > 0
+                && Number.isSafeInteger(receipt.time) && receipt.time > 0 && list.find(item => item?.id === receipt.id
+                    && item.name === receipt.name && Number(item.size) === receipt.size
+                    && (!receipt.modified || Number(item.time) === receipt.modified));
+            latestManagedBackup.value = matched ? { id: matched.id, fileName: matched.name, sizeBytes: receipt.size,
+                timestamp: receipt.time, isTreeDoc: !!matched.isTreeDoc } : null;
+            return list;
         };
         const loadAutoBackupHistory = async () => {
-            const scan = ++historyScan;
-            manualBackupDay.value = '';
-            const bridge = window.AndroidBridge;
-            if (bridge?.isNativeApp?.()) {
-                const customFolder = String(bridge.getBackupFolder?.() || '').trim();
-                const defaultFolder = String(bridge.getDefaultBackupFolderPath?.() || '').trim();
-                autoBackupFolderPath.value = customFolder ? '自定义目录 (SAF)' : (defaultFolder || '内部存储/backups');
-                try {
-                    const rawJson = String(bridge.listBackupFiles?.() || '[]');
-                    const list = JSON.parse(rawJson);
-                    // 仅筛选自动备份文件：rp-hub-autobackup-*.json
-                    const autobackups = list.filter(item => item && typeof item.name === 'string' && isDailyBackupFile(item.name));
-                    autobackups.sort((a, b) => (b.time || 0) - (a.time || 0));
-                    autoBackupHistory.value = autobackups.map(item => {
-                        // 解析日期与展示名
-                        const dateMatch = item.name.match(/rp-hub-autobackup-(\d{4}-\d{2}-\d{2})[-_]?(\d{4})?/);
-                        let displayName = item.name;
-                        let dateStr = '';
-                        if (dateMatch) {
-                            dateStr = dateMatch[1];
-                            const timePart = dateMatch[2] ? (dateMatch[2].slice(0, 2) + ':' + dateMatch[2].slice(2, 4)) : '';
-                            const m = parseInt(dateStr.slice(5, 7), 10);
-                            const d = parseInt(dateStr.slice(8, 10), 10);
-                            displayName = m + '月' + d + '日备份' + (timePart ? ' (' + timePart + ')' : '');
-                        }
-                        return {
-                            id: item.id,
-                            name: displayName,
-                            fileName: item.name,
-                            date: dateStr,
-                            timestamp: item.time || Date.now(),
-                            sizeBytes: item.size || 0,
-                            isTreeDoc: Boolean(item.isTreeDoc)
-                        };
-                    });
-                    const candidates = list.filter(item => /^RP本地版-数据备份-\d{4}-\d{2}-\d{2}(?: ?\(\d+\))?\.json$/i.test(item?.name))
-                        .sort((a, b) => b.name.localeCompare(a.name));
-                    for (const item of candidates.slice(0, 3)) {
-                        const day = await readManualDay(item, bridge);
-                        if (scan !== historyScan) return;
-                        if (day > manualBackupDay.value) manualBackupDay.value = day;
-                        if (day === getLocalDateStr()) break;
-                    }
-                } catch (e) {
-                    console.warn('[AutoBackup] 加载本地备份文件列表失败:', e);
-                    autoBackupHistory.value = [];
-                }
-            } else {
-                autoBackupFolderPath.value = '浏览器环境 (模拟)';
+            try {
+                const list = readBackupInventory(window.AndroidBridge);
+                autoBackupHistory.value = list.filter(item => item && isDailyBackupFile(item.name)).map(item => {
+                    const match = item.name.match(/rp-hub-autobackup-(\d{4}-\d{2}-\d{2})[-_]?(\d{4})?/);
+                    return { id: item.id, name: item.name, fileName: item.name, date: match?.[1] || '',
+                        timestamp: Number(item.time) || 0, sizeBytes: Number(item.size) || 0, isTreeDoc: !!item.isTreeDoc };
+                }).sort((a, b) => b.timestamp - a.timestamp);
+            } catch (error) {
+                latestManagedBackup.value = null;
                 autoBackupHistory.value = [];
+                console.warn('[备份] 无法核对备份目录:', error);
             }
         };
 
-        // 物理清理轮转逻辑 (按保留天数与最大份数删除过期物理文件)
-        // [rphub 2.9.044] 返回值从 void 改成 { removed, bytes }：原来备份页只能说「清理完了」，
-        //   说不出释放了多少 —— 用户对着 2.37GB 没法判断该不该点这一下。
-        //   挑选判据挪到 selectExpiredDailyBackups()，预览与实际删除共用同一份，免得
-        //   「预览说 3 个、实际删 2 个」。
         const cleanupExpiredAutoBackups = async () => {
             const bridge = window.AndroidBridge;
             if (!bridge?.isNativeApp?.() || typeof bridge.deleteBackupFile !== 'function') return { removed: 0, bytes: 0 };
@@ -5797,7 +5771,10 @@ const app = createApp({
                     if (seen.has(logical)) continue;
                     seen.add(logical);
                     const item = { key: 'rp_hub_' + logical, value: entry.value };
-                    if (entry.backupParts) item.backupParts = entry.backupParts;
+                    if (entry.backupParts) {
+                        item.backupParts = entry.backupParts;
+                        item.backupPlain = entry.backupPlain;
+                    }
                     if (shouldIncludeBackupEntry(item, scope)) yield item;
                 }
             }
@@ -5815,29 +5792,11 @@ const app = createApp({
                 + String(d.getMonth() + 1).padStart(2, '0') + '-'
                 + String(d.getDate()).padStart(2, '0');
         };
-        // 距上次备份的天数；-1 = 从未备份。日期算术只在 JS 里做，模板只做展示。
-        // [2.9.222] 备份目录里真实存在的备份也要算数：改了文件夹或挪走近乎必然让 lastBackupDate 落后，
-        // 只看内部记录就会一直提醒"没备份"。文件名里的日期优先，取不到再看文件时间。
-        const lastBackupDayOnDisk = computed(() => {
-            let newest = manualBackupDay.value;
-            const items = Array.isArray(autoBackupHistory.value) ? autoBackupHistory.value : [];
-            for (const item of items) {
-                const day = /^\d{4}-\d{2}-\d{2}$/.test(String(item?.date || '')) ? String(item.date) : '';
-                const stamp = Number(item?.timestamp) || 0;
-                const fromStamp = stamp ? (() => {
-                    const d = new Date(stamp);
-                    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0')
-                        + '-' + String(d.getDate()).padStart(2, '0');
-                })() : '';
-                const value = day || fromStamp;
-                if (value > newest) newest = value;
-            }
-            return newest;
-        });
         const lastBackupDay = computed(() => {
-            const recorded = String(autoBackupConfig.value.lastBackupDate || '').trim();
-            const disk = lastBackupDayOnDisk.value;
-            return disk > recorded ? disk : recorded;
+            const latest = latestManagedBackup.value;
+            const browserDate = autoBackupConfig.value.lastBackupDate;
+            return latest ? getLocalDateStr(new Date(latest.timestamp))
+                : window.AndroidBridge?.isNativeApp?.() ? '' : browserDate;
         });
         const backupOverdueDays = computed(() => {
             const last = String(lastBackupDay.value || '').trim();
@@ -5860,16 +5819,8 @@ const app = createApp({
             if (showConfirmModal.value) return;   // 已经有确认弹窗在，不叠加
             if (isConversationBusy.value) return; // 出卡时不打断；不重排，等下一个检查点
             const todayStr = getLocalDateStr();
-            // 先看磁盘：目录里有今天的备份就别再烦人，并把内部记录对齐。
-            try { await loadAutoBackupHistory(); } catch (_) { }
-            if (lastBackupDayOnDisk.value === todayStr) {
-                if (cfg.lastBackupDate !== todayStr) {
-                    autoBackupConfig.value.lastBackupDate = todayStr;
-                    await saveAutoBackupConfig();
-                }
-                return;
-            }
-            if (cfg.lastBackupDate === todayStr) return; // 今天已经备过
+            await loadAutoBackupHistory();
+            if (lastBackupDay.value === todayStr) return;
             if (cfg.lastRemindDate === todayStr) return; // 今天已经问过一次
             // 先落盘再弹：用户直接杀进程也不会导致下次启动重复问。
             autoBackupConfig.value.lastRemindDate = todayStr;
@@ -5878,12 +5829,8 @@ const app = createApp({
             const days = backupOverdueDays.value;
             const when = days < 0 ? '还没有任何备份'
                 : (days === 0 ? '上次备份是今天' : ('上次备份是 ' + days + ' 天前'));
-            // 提醒里的"备份"与设置页「创建备份」走同一条链（exportAllData(true)），
-            // 否则两边写不同目录、不同命名，用户手动备过还会被继续提醒。
-            confirmAction(
-                '今天还没有备份。' + when + '。现在备份吗？',
-                () => { exportAllData(true); }
-            );
+            confirmAction('今天还没有确认成功的本地备份。' + when + '。现在备份吗？',
+                () => { exportAllData('folder'); });
         };
         const inspectBackupReadiness = async () => {
             const db = getMainDb();
@@ -5948,7 +5895,7 @@ const app = createApp({
                 const cfgNow = autoBackupConfig.value;
                 // [rphub 2.8.102] 三种早退各留一条采样。没有它们，「没跑」和「跑了被跳过」
                 //   在堆采样里长得一模一样 —— 2.8.101 就是因此只能定位到「没进函数体」。
-                if (cfgNow.lastBackupDate === todayStr) {
+                if (lastBackupDay.value === todayStr) {
                     markHeap('backup-skip:done');
                     return; // 今天已完成自动备份
                 }
@@ -6041,12 +5988,13 @@ const app = createApp({
 
                 // 与「创建备份」共用逐卡序列化，避免遍历器先并发读回整库、再把它拼成一条巨型 JSON。
                 failureContext.stage = 'create-output'; failureContext.kind = 'output';
-                session = startChunkedBackup(fileName);
+                const before = snapshotLegacyBackupIds(bridge);
+                session = startChunkedBackup(fileName, 'managed');
                 if (!session) throw new Error('无法创建备份文件会话');
                 bindBackupOutput(failureContext, session);
                 const sizeLimit = isManualTrigger ? Infinity : getAutoBackupSizeLimit();
                 let bytes = 0;
-                const { count } = await window.RPBackupTransfer.writeBackup({
+                const { count, bytes: outputBytes } = await window.RPBackupTransfer.writeBackup({
                     profile: 'light',
                     entries: iterateBackupEntries([getMainDb(), getLegacyDb()].filter(Boolean), local, scope, failureContext),
                     readCharacter: card => window.RPHubStorage.readCharacter(card, { allowMissingCover: true }),
@@ -6067,6 +6015,7 @@ const app = createApp({
                     throw new Error(finished.startsWith('ERR:') ? finished.slice(4) : '完成备份写入失败');
                 }
                 session = null;
+                await loadBackupManagerFiles({ name: fileName, bytes: outputBytes, before });
 
                 // 更新配置与最后备份日期（同时清零退避戳）
                 autoBackupConfig.value.lastBackupDate = todayStr;
@@ -6075,7 +6024,7 @@ const app = createApp({
                 await saveAutoBackupConfig();
 
                 // 执行物理文件清理轮转
-                await cleanupExpiredAutoBackups();
+                if (latestManagedBackup.value) await cleanupExpiredAutoBackups();
 
                 if (isManualTrigger) {
                     showToast('已完成自动备份并保存至本地文件 (' + count + '项)', 'success', 3500);
@@ -6088,7 +6037,7 @@ const app = createApp({
                 if (err === sizeLimitReached) {
                     autoBackupConfig.value.lastSkipAt = Date.now();
                     try { await saveAutoBackupConfig(); } catch (_) {}
-                    showToast('超过自动备份体积上限，本次已中止。可用「创建备份」手动保存。', 'warning', 5000);
+                    showToast('超过自动备份体积上限，本次已中止。可用「立即备份」手动保存。', 'warning', 5000);
                     return;
                 }
                 console.error('[AutoBackup] 备份异常:', err);
@@ -6374,7 +6323,7 @@ const app = createApp({
                     };
                     await streamImportPanel.value.startUrl('',
                         record.fileName || record.name || '备份.json', Number(record.sizeBytes) || 0,
-                        { resolveUrl });
+                        { resolveUrl, preview: true });
                 } catch (error) { showToast(error.message || '读取备份失败', 'error'); }
                 return;
             }
@@ -6509,17 +6458,17 @@ const app = createApp({
         };
 
         // 读取备份文件夹内全部 .json 备份（含自动备份与手动导出）
-        const loadBackupManagerFiles = async () => {
+        const loadBackupManagerFiles = async (completed = null) => {
             const bridge = window.AndroidBridge;
             if (!bridge?.isNativeApp?.() || typeof bridge.listBackupFiles !== 'function') {
                 backupManagerFiles.value = [];
+                latestManagedBackup.value = null;
                 return;
             }
             backupManagerLoading.value = true;
             backupListError.value = '';
             try {
-                const parsed = JSON.parse(String(bridge.listBackupFiles() || '[]'));
-                backupManagerFiles.value = (Array.isArray(parsed) ? parsed : [])
+                backupManagerFiles.value = readBackupInventory(bridge, completed)
                     .filter(item => item && typeof item.name === 'string' && /\.json$/i.test(item.name))
                     .map(item => ({
                         id: item.id,
@@ -6532,6 +6481,7 @@ const app = createApp({
             } catch (error) {
                 console.warn('读取备份文件夹失败:', error);
                 backupListError.value = '备份列表读取失败：' + error.message;
+                latestManagedBackup.value = null;
                 backupManagerFiles.value = [];
             } finally {
                 backupManagerLoading.value = false;
@@ -6962,8 +6912,15 @@ const app = createApp({
 
         const appBackupFolder = ref('');
         const defaultBackupFolder = computed(() => window.AndroidBridge?.isNativeApp?.()
-            ? (window.RPLocalFiles?.downloadDirectory?.() || '由系统保存接口确认位置')
-            : '浏览器下载目录（由浏览器设置决定）');
+            ? '应用备份文件夹（随应用卸载移除）' : '浏览器下载目录（由浏览器设置决定）');
+        const backupFolderLabel = computed(() => {
+            if (!appBackupFolder.value) return '';
+            try {
+                const id = decodeURIComponent(appBackupFolder.value.split('/tree/')[1]?.split('/document/')[0] || '');
+                const parts = id.split(':');
+                return parts.length > 1 && parts[1] ? '自定义目录：' + parts.slice(1).join(':') : '已选自定义备份目录';
+            } catch (_) { return '已选自定义备份目录'; }
+        });
         const isExportingAllData = ref(false);
         const backupFileName = ref('');
         const buildBackupFileName = () => {
@@ -6982,8 +6939,6 @@ const app = createApp({
             if (!window.AndroidBridge?.isNativeApp?.()) return;
             appBackupFolder.value = String(window.AndroidBridge.getBackupFolder?.() || '');
         };
-        // 落点已固定，丢弃历史上选择过的文件夹，避免继续影响写入
-        try { if (appBackupFolder.value) { appBackupFolder.value = ''; } } catch (_) {}
         // [rphub 2.9.110] 只有「当前已经选中一张卡」时才需要等记忆。
         //   记忆是按角色分支加载的，卡片列表为空时 _classicMemoriesLoaded 永远不会变 true
         //   ——2.9.107 无条件等待，导致首次使用（没有任何卡）导入直接被卡住、导入根本没开始。
@@ -7011,7 +6966,9 @@ const app = createApp({
 
         window.rphubBackupFolderChanged = (folderUri) => {
             appBackupFolder.value = String(folderUri || '');
-            showToast(appBackupFolder.value ? '默认保存文件夹已更新' : '已清除默认保存文件夹', 'success');
+            latestManagedBackup.value = null;
+            loadBackupManagerFiles();
+            showToast(appBackupFolder.value ? '默认保存文件夹已更新' : '已恢复应用备份文件夹', 'success');
         };
         const encodeBackupChunk = (text) => {
             const bytes = new TextEncoder().encode(text);
@@ -7050,13 +7007,15 @@ const app = createApp({
             return bytes;
         };
         // 2.8.78：落点参数。target 为 'downloads' 时走系统「下载」目录的创建接口，
-        // 其余（含不传）走原来的默认备份文件夹。两个接口的流式协议完全一致
+        // managed 优先用能校验后发布的常用目录；旧外壳仍用原来的目录接口。两个通道共用流式协议
         // （create → writeBackupChunk → finishBackupWrite / abortBackupWrite），
         // 所以只在创建这一步分流，后续写入与收尾代码不用分叉。
         const startChunkedBackup = (fileName, target, mime = 'application/json') => {
             const bridge = window.AndroidBridge;
             const toDownloads = target === 'downloads';
-            const creatorName = toDownloads ? 'createBackupFileToDownloads' : 'createBackupFile';
+            const creatorName = toDownloads ? 'createBackupFileToDownloads'
+                : target === 'managed' && typeof bridge?.createManagedBackupFile === 'function'
+                    ? 'createManagedBackupFile' : 'createBackupFile';
             if (!bridge?.isNativeApp?.() || typeof bridge[creatorName] !== 'function' || typeof bridge.writeBackupChunk !== 'function' || typeof bridge.finishBackupWrite !== 'function') {
                 return null;
             }
@@ -7570,42 +7529,27 @@ const app = createApp({
             } catch (_) {}
             return true;
         };
-        // 收集名场面手记数据库条目（2.8.19：留声机已下线，不再进备份）。
         const collectCompanionDatabasesDump = async () => {
-            const dbs = {};
-            // 2.8.19：留声机功能已下线（用户决定），不再随备份导出。
-            // 注意：不删 sakura_gramophone_db 里的数据 —— 该库名与本机柳贯一插件同名同 store，
-            // 删数据会连带影响插件一侧；这里只是停止「我们」读写它。
-            // 1. 名场面手记
-            try {
-                const momentsExists = await companionDbExists('sf_moments_db');
-                await new Promise(resolve => {
-                    if (!momentsExists) return resolve();
-                    const req = indexedDB.open('sf_moments_db', 1);
-                    req.onsuccess = e => {
-                        const db = e.target.result;
-                        if (!db.objectStoreNames.contains('moments')) { db.close(); return resolve(); }
-                        const tx = db.transaction(['moments'], 'readonly');
-                        const getReq = tx.objectStore('moments').get('list');
-                        getReq.onsuccess = () => {
-                            const list = getReq.result;
-                            if (Array.isArray(list) && list.length) {
-                                const records = list.map(m => ({ k: m.id || ('m_' + Date.now()), v: m }));
-                                dbs.sf_moments_db = { moments: records };
-                                dbs.SakuraMomentsDB = { moments: records };
-                            }
-                            db.close();
-                            resolve();
-                        };
-                        getReq.onerror = () => { db.close(); resolve(); };
-                    };
-                    req.onerror = () => resolve();
-                });
-            } catch (e) {
-                console.warn('收集名场面手记失败:', e);
-            }
-
-            return dbs;
+            if (!await companionDbExists('sf_moments_db')) return {};
+            const entries = await new Promise((resolve, reject) => {
+                const req = indexedDB.open('sf_moments_db');
+                req.onerror = () => reject(new Error('名场面手记读取失败，请重试备份', { cause: req.error }));
+                req.onblocked = () => reject(new Error('名场面手记正在被占用，请重试备份'));
+                req.onsuccess = () => {
+                    const db = req.result;
+                    if (!db.objectStoreNames.contains('moments')) { db.close(); resolve([]); return; }
+                    try {
+                        const tx = db.transaction('moments', 'readonly');
+                        const get = tx.objectStore('moments').get('list');
+                        tx.oncomplete = () => { db.close(); resolve(get.result); };
+                        tx.onabort = () => { db.close(); reject(new Error('名场面手记读取失败，请重试备份', { cause: tx.error })); };
+                    } catch (error) { db.close(); reject(error); }
+                };
+            });
+            if (entries == null || (Array.isArray(entries) && !entries.length)) return {};
+            if (!Array.isArray(entries)) throw new Error('名场面手记数据异常，已停止导出');
+            const records = entries.map((m, i) => ({ k: m.id || ('m_' + Date.now() + '_' + i), v: m }));
+            return { sf_moments_db: { moments: records }, SakuraMomentsDB: { moments: records } };
         };
 
         const openBackupPicker = async (backupFileName, mime = 'application/json') => {
@@ -7628,7 +7572,7 @@ const app = createApp({
                     finish(null);
                 }
             });
-            if (!pickedToken) throw new Error('已取消保存，原数据未改动');
+            if (!pickedToken) throw Object.assign(new Error('已取消保存，原数据未改动'), { name: 'AbortError' });
             return { bridge, token: pickedToken, target: 'picker' };
         };
         const exportAllData = async (pickLocation = false, safetyCopy = false) => {
@@ -7640,6 +7584,15 @@ const app = createApp({
             if (!operationToken) return;
             isExportingAllData.value = true;
             beginBackupTask('导出备份');
+            const fixedFolder = pickLocation === 'folder';
+            let cancelled = false;
+            const checkCancelled = () => {
+                if (cancelled) throw Object.assign(new Error('已取消备份，旧备份和软件数据保持原样'), { name: 'AbortError' });
+            };
+            backupTask.cancelExport = () => {
+                cancelled = true;
+                Object.assign(backupTask, { message: '正在取消…', cancelExport: null });
+            };
             let session = null;
             let browserWriter;
             const failureContext = { operation: 'export', stage: 'prepare', kind: 'store' };
@@ -7653,32 +7606,49 @@ const app = createApp({
                 const scope = safetyCopy === true ? { ...BACKUP_SCOPE_DEFAULTS } : normalizeBackupScope(backupScope.value);
                 const backupSettings = await snapshotBackupSettings(scope);
                 const local = scope.localData ? collectLocalStorageEntries() : [];
-                const fileName = safetyCopy === true ? 'RP本地版-恢复前快照-' + new Date().toISOString().replace(/[:.]/g, '-') + '.json' : buildBackupFileName();
+                let fileName = safetyCopy === true ? 'RP本地版-恢复前快照-' + new Date().toISOString().replace(/[:.]/g, '-') + '.json' : buildBackupFileName();
                 const nativeBridge = window.AndroidBridge;
-                // [rphub 2.9.103] 备份固定走「下载」通道（RP本地版 根目录），不再受用户选择影响
-                const nativeExportTarget = nativeBridge?.isNativeApp?.()
-                    ? (typeof nativeBridge.createBackupFileToDownloads === 'function' ? 'downloads' : 'folder')
-                    : '';
+                const native = !!nativeBridge?.isNativeApp?.();
+                const uniqueName = name => {
+                    const now = new Date();
+                    const suffix = [now.getHours(), now.getMinutes(), now.getSeconds()].map(n => String(n).padStart(2, '0')).join('')
+                        + '-' + String(now.getMilliseconds()).padStart(3, '0');
+                    return name.slice(0, -5) + '-' + suffix + '.json';
+                };
+                if (fixedFolder && native && !String(backupFileName.value || '').trim() && safetyCopy !== true) fileName = uniqueName(fileName);
+                const nativeExportTarget = native ? (fixedFolder || typeof nativeBridge.createBackupFileToDownloads !== 'function'
+                    ? 'folder' : 'downloads') : '';
+                const before = fixedFolder ? snapshotLegacyBackupIds(nativeBridge) : null;
                 const usePicker = pickLocation === true && typeof nativeBridge?.beginPickerSave === 'function';
                 await inspectOperationSpace(failureContext, usePicker ? 'picker' : nativeExportTarget || 'picker',
                     backupSizeReport.value?.totalBytes);
+                checkCancelled();
                 failureContext.stage = 'create-output'; failureContext.kind = 'output';
                 if (pickLocation === true) session = await openBackupPicker(fileName);
                 if (!session && nativeExportTarget) {
-                    session = startChunkedBackup(fileName, nativeExportTarget);
+                    const target = fixedFolder ? 'managed' : nativeExportTarget;
+                    try { session = startChunkedBackup(fileName, target); }
+                    catch (error) {
+                        if (!fixedFolder || !error?.message?.includes('备份文件已存在')) throw error;
+                        fileName = uniqueName(fileName);
+                        session = startChunkedBackup(fileName, target);
+                    }
                 }
-                if (!session) session = await openBackupPicker(fileName);
+                if (fixedFolder && native && !session) throw new Error('当前环境无法写入常用备份目录，请使用另存为');
+                if (!session && !fixedFolder) session = await openBackupPicker(fileName);
                 if (!session && !nativeBridge?.isNativeApp?.() && window.showSaveFilePicker) {
                     browserWriter = await (await window.showSaveFilePicker({ suggestedName: fileName,
                         types: [{ description: 'JSON 备份', accept: { 'application/json': ['.json'] } }] })).createWritable();
                 }
+                checkCancelled();
                 bindBackupOutput(failureContext, session, browserWriter ? 'picker' : nativeExportTarget ? 'unknown' : 'browser');
+                const managed = fixedFolder && !!session;
                 const sources = [getMainDb(), getLegacyDb()].filter(Boolean);
                 const keys = await Promise.all(sources.map(db => window.RPHubStorage.readStorageKeys(db)));
                 const parts = [];
                 let fallbackBytes = 0;
                 const result = await window.RPBackupTransfer.writeBackup({
-                    profile: backupProfile.value,
+                    profile: backupProfile.value, checkCancelled,
                     entries: iterateBackupEntries(sources, local, scope, failureContext), total: new Set(keys.flat().filter(key => !key.startsWith('__rp_')
                         && shouldIncludeBackupEntry({ key }, scope)).map(getStorageLogicalKey)).add('settings').size + local.length,
                     readCharacter: card => window.RPHubStorage.readCharacter(card, { allowMissingCover: true, onMissingCover: id => missingCovers.add(id) }),
@@ -7703,7 +7673,11 @@ const app = createApp({
                         }
                     }
                 });
+                checkCancelled();
+                backupTask.cancelExport = null;
                 failureContext.stage = 'finish-output'; failureContext.kind = 'output';
+                if (result.bytes <= 0 || (Number.isFinite(failureContext.progressBytes) && result.bytes !== failureContext.progressBytes))
+                    throw new Error('备份写入的字节数不符，请重试');
                 // 原生通道（分块 / saveFile）自己会弹带真实路径的 Toast，JS 不再叠一条。
                 let nativeReported = false;
                 if (session) { await finishChunkedBackup(session, result.count); nativeReported = true; }
@@ -7721,29 +7695,44 @@ const app = createApp({
                         setTimeout(() => URL.revokeObjectURL(url), 3000);
                     }
                 }
-                // 手动创建/提醒触发的备份成功后也要记账，否则下次启动照样提醒。
-                autoBackupConfig.value.lastBackupDate = getLocalDateStr();
-                await saveAutoBackupConfig();
-                try { await loadAutoBackupHistory(); } catch (_) { }
+                await loadBackupManagerFiles(managed ? { name: fileName, bytes: result.bytes, before } : null);
+                const verified = managed && latestManagedBackup.value?.sizeBytes === result.bytes
+                    && latestManagedBackup.value.fileName === fileName;
+                if (verified) {
+                    backupBrowserOpen.value = true;
+                    backupSource.value = 'all';
+                }
+                if (verified || !native) {
+                    autoBackupConfig.value.lastBackupDate = getLocalDateStr();
+                    await saveAutoBackupConfig();
+                }
                 const missingCover = missingCovers.size;
-                // [2.9.223] 手动备份不参与轮换（轮换只认每日备份文件名），文件夹会一直涨。
-                // 不擅自删用户亲手留的包，只在明显变大时提醒一次，清理动作交给用户。
-                try { await loadBackupManagerFiles(); } catch (_) { }
+                // 手动备份不参与轮换；保留旧档，由用户自己整理。
                 const usage = backupFolderUsage.value || {};
                 const tooBig = (Number(usage.count) || 0) >= 6 || (Number(usage.bytes) || 0) >= 2 * 1024 ** 3;
                 const notices = [];
                 if (missingCover) notices.push(missingCover + ' 张角色卡缺封面，已用空封面导出（其余数据完整）');
                 if (tooBig) notices.push('备份文件夹已有 ' + (usage.count || 0) + ' 份、占用 ' + (usage.size || '') + '，可到「数据与备份」清理旧包');
                 if (notices.length) showToast(notices.join('；'), missingCover ? 'warning' : 'info', 7000);
-                Object.assign(backupTask, { percent: 100, locked: false, message: '备份已导出' });
-                if (!nativeReported) showToast(`已导出全部软件数据（${result.count} 项）`, 'success');
+                const delegated = !native && !browserWriter;
+                const status = verified ? '备份完成，可在本页查看' : managed ? '文件已写完，暂未能核对目录'
+                    : delegated ? '已交给浏览器下载' : '备份已导出';
+                Object.assign(backupTask, { percent: 100, locked: false, message: status });
+                if (!nativeReported) showToast(status, 'success');
             } catch (error) {
-                console.error('Full backup failed:', error);
-                const message = describeStorageFailure(error, failureContext, session);
+                if (error?.name !== 'AbortError') console.error('Full backup failed:', error);
+                const message = error?.name === 'AbortError' ? error.message : describeStorageFailure(error, failureContext, session);
                 abortChunkedBackup(session);
                 try { await browserWriter?.abort(); } catch (_) { /* Keep the original write failure. */ }
-                Object.assign(backupTask, { locked: false, error: message, message: '导出未完成，请重新尝试' });
+                Object.assign(backupTask, { locked: false, error: message,
+                    message: error?.name === 'AbortError' ? '备份已取消' : '备份未完成',
+                    retryExport: () => exportAllData(pickLocation, safetyCopy),
+                    chooseExportFolder: fixedFolder && window.AndroidBridge?.chooseBackupFolder ? () => {
+                        backupTask.active = false;
+                        chooseAppBackupFolder();
+                    } : null });
             } finally {
+                backupTask.cancelExport = null;
                 isExportingAllData.value = false;
                 releaseStorageOperation(operationToken);
             }
@@ -21605,7 +21594,17 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
 
         const backupUi = reactive({
             cloud: cloudBackup, openCloud: openCloudBackup,
-            create: () => exportAllData(true),
+            create: () => exportAllData('folder'), saveAsNew: () => exportAllData(true),
+            canChooseFolder: computed(() => !!window.AndroidBridge?.chooseBackupFolder),
+            latest: latestManagedBackup, viewLatest: async () => {
+                backupSource.value = 'all';
+                backupBrowserOpen.value = true;
+                await loadBackupManagerFiles();
+                await nextTick();
+                document.querySelector('.backup-file.is-latest')?.scrollIntoView?.({ block: 'nearest' });
+            },
+            scopeText: computed(() => ['角色卡', '设置', ...backupScopeOptions.filter(option => backupScope.value[option.key]
+                && ['chat', 'summary', 'uiRuntime'].includes(option.key)).map(option => option.label)].join('、')),
             back: shellGoBack, source: backupSource, menu: backupMenu,
             files: computed(() => backupManagerFiles.value.filter(record => backupSource.value === 'all'
                 || /^rp-hub-autobackup-.*\.json$/i.test(record.fileName) === (backupSource.value === 'daily'))),
@@ -21615,9 +21614,9 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             remove: deleteBackupManagerFile, saveAs: exportBackupManagerFile,
             restore: record => restoreAutoBackupRecord({ ...record, name: record.fileName }),
             time: formatBackupFileTime, size: formatDataHealthSize, restoring: isRestoringAutoBackup,
-            folder: appBackupFolder, defaultFolder: defaultBackupFolder, chooseFolder: chooseAppBackupFolder,
+            folder: backupFolderLabel, defaultFolder: defaultBackupFolder, chooseFolder: chooseAppBackupFolder,
             filename: backupFileName, filenamePreview: backupFileNamePreview,
-            exportJson: exportAllData, importJson: importAllData, exporting: isExportingAllData,
+            importJson: importAllData, exporting: isExportingAllData,
             profile: backupProfile, profiles: backupProfiles, scope: backupScope, scopes: backupScopeOptions,
             resetScope: resetBackupScope, config: autoBackupConfig, overdue: backupOverdueDays,
             daily: performDailyAutoBackup, working: isAutoBackingUp, checking: isCheckingDataHealth,

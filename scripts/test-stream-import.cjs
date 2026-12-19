@@ -192,13 +192,13 @@ const fixture = () => ({
       keepOpen();
       window.__exportChunks = [];
       window.AndroidBridge = {
-        isNativeApp: () => true, createBackupFileToDownloads: () => 'OK:test-stream',
+        isNativeApp: () => true, createBackupFile: () => 'OK:test-stream', createBackupFileToDownloads: () => 'OK:test-stream',
         writeBackupChunk: (token, base64) => { __exportChunks.push(base64); return 'OK'; },
         finishBackupWrite: () => { window.__fullExport = true; return 'OK'; },
         abortBackupWrite: () => {}
       };
     });
-    await page.getByRole('button', { name: '创建备份', exact: true }).click();
+    await page.getByRole('button', { name: '立即备份', exact: true }).click();
     await page.getByRole('dialog', { name: '导出备份', exact: true }).waitFor();
     await page.locator('.transfer-mascot').evaluate(image => image.decode());
     await page.screenshot({ path: path.join(transferEvidence, 'export-wait-390.png'), animations: 'disabled' });

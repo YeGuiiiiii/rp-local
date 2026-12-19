@@ -118,24 +118,23 @@ fs.mkdirSync(output, { recursive: true });
     await page.evaluate(() => {
       window.__exported = [];
       window.__folder = '';
-      window.RPLocalFiles.downloadDirectory = () => '手机存储/Download/RP本地版/数据备份';
       window.AndroidBridge = {
         isNativeApp: () => true, getBackupFolder: () => __folder, chooseBackupFolder: () => {},
         createBackupFileToDownloads: (name, mime) => { __exported.push({ name, mime, target: 'downloads', chunks: '' }); return 'OK:test'; },
-        createBackupFile: (name, mime) => { __exported.push({ name, mime, target: 'custom', chunks: '' }); return 'OK:test'; },
+        createBackupFile: (name, mime) => { __exported.push({ name, mime, target: __folder || 'app', folder: __folder, chunks: '' }); return 'OK:test'; },
+        listBackupFiles: () => JSON.stringify(__exported.flatMap((row, i) => row.time && row.folder === __folder
+          ? [{ id: 'file-' + i, name: row.name, size: row.chunks.length, time: row.time, isTreeDoc: !!__folder }] : [])),
         writeBackupChunk: (token, base64) => { __exported.at(-1).chunks += atob(base64); return 'OK'; },
-        finishBackupWrite: () => __exported.at(-1).target === 'downloads'
-          ? 'OK:手机存储/Download/RP本地版/数据备份/' + __exported.at(-1).name : 'OK',
+        finishBackupWrite: () => { __exported.at(-1).time = Date.now(); return 'OK'; },
         abortBackupWrite: () => {},
       };
       __qa.navigateWorkspace('settings'); __qa.navigateWorkspace('backup');
     });
-    await page.getByText('手机存储/Download/RP本地版/数据备份', { exact: true }).waitFor();
-    await page.getByRole('button', { name: '创建备份', exact: true }).click();
+    await page.getByText('保存到：应用备份文件夹（随应用卸载移除）', { exact: true }).waitFor();
+    await page.getByRole('button', { name: '立即备份', exact: true }).click();
     await page.waitForFunction(() => __exported.length && !__qa.isExportingAllData);
-    assert.ok(await page.evaluate(() => __qa.toasts.some(toast =>
-      toast.message.includes('手机存储/Download/RP本地版/数据备份/' + __exported[0].name))));
-    assert.match(await page.evaluate(() => __exported[0].name), /^RP本地版-数据备份-\d{4}-\d{2}-\d{2}\.json$/);
+    assert.equal(await page.evaluate(() => __qa.backupUi.latest?.fileName), await page.evaluate(() => __exported[0].name));
+    assert.match(await page.evaluate(() => __exported[0].name), /^RP本地版-数据备份-[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{6}-[0-9]{3}[.]json$/);
     assert.equal(await page.evaluate(() => {
       const pack = JSON.parse(new TextDecoder().decode(Uint8Array.from(__exported[0].chunks, char => char.charCodeAt(0))));
       if (pack.entries.find(entry => entry.key === 'rp_hub_characters').value[0].name !== '采样器测试') throw new Error('Export text corrupted');
@@ -146,12 +145,14 @@ fs.mkdirSync(output, { recursive: true });
     await page.evaluate(() => { __qa.toasts = []; });
     await page.locator('.management-view:visible').evaluate(element => { element.scrollTop = 0; });
     await page.screenshot({ path: path.join(output, 'backup-folder-390.png'), fullPage: true });
-    await page.evaluate(() => { __folder = 'content://test/custom-folder'; window.rphubBackupFolderChanged(__folder); __qa.backupFileName = '我的备份'; });
-    await page.getByRole('button', { name: '创建备份', exact: true }).click();
+    await page.evaluate(() => { __folder = 'content://test/tree/primary%3APictures%2FBackups'; window.rphubBackupFolderChanged(__folder); __qa.backupFileName = '我的备份'; });
+    await page.getByRole('button', { name: '立即备份', exact: true }).click();
     await page.waitForFunction(() => __exported.length === 2 && !__qa.isExportingAllData);
+    assert.equal(await page.evaluate(() => __qa.backupUi.latest?.fileName), '我的备份.json');
     await page.getByRole('button', { name: '关闭备份弹窗', exact: true }).click();
     assert.deepEqual(await page.evaluate(() => __exported.map(({ name, target }) => ({ name, target }))), [
-      { name: await page.evaluate(() => __exported[0].name), target: 'downloads' }, { name: '我的备份.json', target: 'downloads' },
+      { name: await page.evaluate(() => __exported[0].name), target: 'app' },
+      { name: '我的备份.json', target: 'content://test/tree/primary%3APictures%2FBackups' },
     ]);
     assert.deepEqual(errors, []);
     fs.writeFileSync(path.join(output, 'report.json'), JSON.stringify({ samplers: 6, noiseSchedules: 3, persistedAfterReload: true,
