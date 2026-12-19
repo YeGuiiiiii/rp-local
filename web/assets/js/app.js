@@ -21005,6 +21005,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             const requireIdle = () => {
                 if (!_initComplete || !getMainDb()) throw new Error('页面尚在加载，请稍后再更新。');
                 if (isConversationBusy.value || isClassicBatchExtracting.value || independentImageBusyIndex.value >= 0
+                    || [...generatedImageTasks.values()].some(task => !['done', 'failed', 'cancelled'].includes(task.job?.status))
                     || _characterWriteBarrier > 0 || window.RPHubStorage.getStorageWriteState().paused
                     || backupTask.active || isAutoBackingUp.value || isRestoringAutoBackup.value
                     || isExportingAllData.value || backupCleanupRunning.value || cloudBackup.busy || streamImportPanel.value?.isOpen)

@@ -239,6 +239,16 @@ public final class WebResourceUpdates {
     }
 
     private void restore() {
+        if (rev("high") > 0) {
+            try {
+                if (!apkSha().equals(prefs.getString("baseApk", ""))) {
+                    // A same-code rebuild has a different, independent update sequence.
+                    prefs.edit().remove("baseApk").remove("high").remove("active").remove("previous")
+                        .remove("boot").remove("trial").remove("staged").commit();
+                    return;
+                }
+            } catch (Exception unavailable) { return; }
+        }
         int active = rev("active"), previous = rev("previous"), boot = rev("boot");
         SharedPreferences.Editor change = prefs.edit();
         boolean recovered = false;
@@ -353,7 +363,8 @@ public final class WebResourceUpdates {
                     out.write(candidate.envelope);
                     out.getFD().sync();
                 }
-                if (!prefs.edit().putInt("staged", candidate.revision).putInt("high", candidate.revision).commit())
+                if (!prefs.edit().putString("baseApk", apkSha())
+                    .putInt("staged", candidate.revision).putInt("high", candidate.revision).commit())
                     throw new IOException("无法记录网页更新，请检查剩余空间。");
                 phase = "ready";
             }
