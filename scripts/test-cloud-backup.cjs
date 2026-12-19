@@ -120,7 +120,7 @@ fs.mkdirSync(evidence, { recursive: true });
             parts.join('').includes('原记忆'), __qa.backupScope.chat, __qa.backupTask.error]);
         assert.match(copy[0], /恢复前快照/);
         assert.deepEqual(copy.slice(1), [true, true, false, '']);
-        await page.getByRole('button', { name: '关闭备份弹窗', exact: true }).click();
+        await page.getByRole('button', { name: '关闭备份提示', exact: true }).click();
         await page.evaluate(() => { __qa.openCloudBackup('download'); window.__restoreJob = __qa.startCloudRestore(); });
         const reload = page.waitForEvent('load');
         await page.getByRole('button',{name:'确认导入',exact:true}).click();

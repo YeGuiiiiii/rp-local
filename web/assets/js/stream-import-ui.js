@@ -129,7 +129,7 @@
             const state = reactive({ phase: 'idle', includeMoments: false, committed: false, progress: 0, timing: {}, name: '', bytes: 0, read: 0, message: '', error: '', errorPath: '', errorLimit: 0, storageWarning: '', summary: null, paused: false, applied: 0, legacy: [], cleanLegacy: false, unitLimit: 0, recap: '', legacyCount: 0, legacyTotal: 0, items: [], picked: [], clock: 0, spans: [], entriesOpen: -1, entriesClose: -1, indexed: false });
             const busy = computed(() => ['confirm', 'select', 'reading', 'ready', 'applying', 'success', 'recovery'].includes(state.phase));
             const isApplying = computed(() => ['applying', 'success', 'recovery'].includes(state.phase));
-            const external = computed(() => props.task?.active);
+            const external = computed(() => props.task?.active && props.task.surface !== 'export');
             const trace = readTrace();
             // 上次导入没走完（弹窗被静默关掉那种）：页面一加载就把那行字摆出来。
             //   否则用户下次点「导入备份」会直接进系统文件选择器，永远看不到它。
@@ -857,4 +857,26 @@
             </teleport>`
     };
     window.RPStreamImportPanel = StreamImportPanel;
+    window.RPBackupExportProgress = {
+        props: { task: { type: Object, required: true } },
+        emits: ['dismiss'],
+        template: `<section v-if="task.active && task.surface === 'export'" class="backup-export-progress" aria-label="导出备份">
+            <div class="backup-export-progress__row">
+                <p role="status">{{ task.message }}</p>
+                <span v-if="task.locked" class="backup-export-progress__percent">{{ Math.floor(task.percent) }}%</span>
+                <button v-if="task.cancelExport" type="button" @click="task.cancelExport()">取消备份</button>
+                <button v-if="!task.locked" type="button" class="backup-export-progress__close" aria-label="关闭备份提示" @click="$emit('dismiss')">
+                    <shell-icon name="X"></shell-icon>
+                </button>
+            </div>
+            <progress v-if="task.locked" max="100" :value="task.percent" aria-label="备份进度"></progress>
+            <small v-if="task.locked && task.detail" class="backup-export-progress__detail">{{ task.detail }}</small>
+            <p v-if="task.locked && task.storageWarning" class="backup-export-progress__note">{{ task.storageWarning }}</p>
+            <p v-if="task.error" role="alert" class="backup-export-progress__note">{{ task.error }}</p>
+            <div v-if="!task.locked && (task.retryExport || task.chooseExportFolder)" class="backup-export-progress__actions">
+                <button v-if="task.retryExport" type="button" @click="task.retryExport()">重试备份</button>
+                <button v-if="task.chooseExportFolder" type="button" @click="task.chooseExportFolder()">更换目录</button>
+            </div>
+        </section>`
+    };
 })();

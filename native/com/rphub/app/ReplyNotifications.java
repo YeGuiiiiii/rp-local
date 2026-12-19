@@ -22,9 +22,11 @@ import java.util.UUID;
 /** Posts a generic system notification when the saved chat reply is ready in the background. */
 public final class ReplyNotifications {
     private static final String CHANNEL_ID = "rplocal_reply_complete";
+    private static final String QUIET_CHANNEL_ID = "rplocal_reply_complete_quiet";
     private static final int NOTIFICATION_ID = 0x52504c01;
     private static final int REQUEST_PERMISSION = 0x5250;
     private static final String ENABLED = "enabled";
+    private static final String BANNER = "banner";
     private static final String PERMISSION_ANSWERED = "permission_answered";
     private static final String BRIDGE = "RPReplyNotificationsBridge";
     private static final String CHANGE_EVENT = "window.dispatchEvent(new Event('rplocal-reply-notifications-change'))";
@@ -69,7 +71,9 @@ public final class ReplyNotifications {
             + "window.RPReplyNotifications=Object.freeze({"
             + "getReplyNotificationState:function(){return bridge.state(token);},"
             + "setReplyNotificationsEnabled:function(value){bridge.setEnabled(token,!!value);},"
-            + "openReplyNotificationSettings:function(){bridge.openSettings(token);},"
+            + "setReplyNotificationBanner:function(value){bridge.setBanner(token,!!value);},"
+            + "openReplyNotificationSettings:function(){bridge.openSettings(token,false);},"
+            + "openReplyNotificationChannelSettings:function(){bridge.openSettings(token,true);},"
             + "notifyReplyComplete:function(){bridge.notifyComplete(token);}});"
             + CHANGE_EVENT + ";})();", null);
     }
@@ -122,7 +126,16 @@ public final class ReplyNotifications {
         return (NotificationManager) activity.getSystemService(Context.NOTIFICATION_SERVICE);
     }
 
-    private String access(NotificationManager manager) {
+    private boolean bannerEnabled() {
+        // Existing installations already use a high priority channel.
+        return preferences.getBoolean(BANNER, true);
+    }
+
+    private String channelId(boolean banner) {
+        return banner ? CHANNEL_ID : QUIET_CHANNEL_ID;
+    }
+
+    private String access(NotificationManager manager, String channelId) {
         if (manager == null) return "blocked";
         if (Build.VERSION.SDK_INT >= 33
                 && activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -132,16 +145,22 @@ public final class ReplyNotifications {
         }
         if (Build.VERSION.SDK_INT >= 24 && !manager.areNotificationsEnabled()) return "blocked";
         if (Build.VERSION.SDK_INT >= 26) {
-            NotificationChannel channel = manager.getNotificationChannel(CHANNEL_ID);
+            NotificationChannel channel = manager.getNotificationChannel(channelId);
             if (channel != null && channel.getImportance() == NotificationManager.IMPORTANCE_NONE) return "blocked";
         }
         return "ready";
     }
 
-    private void createChannel(NotificationManager manager) {
-        if (manager != null && Build.VERSION.SDK_INT >= 26 && manager.getNotificationChannel(CHANNEL_ID) == null) {
-            NotificationChannel channel = new NotificationChannel(CHANNEL_ID, "回复完成提醒", NotificationManager.IMPORTANCE_HIGH);
-            channel.setDescription("切到后台后，聊天回复生成并保存时提醒");
+    private void createChannel(NotificationManager manager, boolean banner) {
+        String id = channelId(banner);
+        if (manager != null && Build.VERSION.SDK_INT >= 26 && manager.getNotificationChannel(id) == null) {
+            NotificationChannel channel = new NotificationChannel(id, banner ? "回复完成提醒" : "回复完成提醒（静默）",
+                banner ? NotificationManager.IMPORTANCE_HIGH : NotificationManager.IMPORTANCE_LOW);
+            channel.setDescription(banner ? "回复保存后显示系统横幅" : "回复保存后只在通知栏显示");
+            if (!banner) {
+                channel.setSound(null, null);
+                channel.enableVibration(false);
+            }
             channel.setShowBadge(false);
             manager.createNotificationChannel(channel);
         }
@@ -150,7 +169,9 @@ public final class ReplyNotifications {
     @JavascriptInterface
     public String state(String token) {
         if (!accepts(token)) return "";
-        return "{\"enabled\":" + preferences.getBoolean(ENABLED, false) + ",\"access\":\"" + access(manager()) + "\"}";
+        boolean banner = bannerEnabled();
+        return "{\"enabled\":" + preferences.getBoolean(ENABLED, false) + ",\"banner\":" + banner
+            + ",\"access\":\"" + access(manager(), channelId(banner)) + "\"}";
     }
 
     @JavascriptInterface
@@ -161,8 +182,9 @@ public final class ReplyNotifications {
             preferences.edit().putBoolean(ENABLED, enabled).apply();
             NotificationManager manager = manager();
             if (enabled) {
-                createChannel(manager);
-                if (Build.VERSION.SDK_INT >= 33 && !permissionPending && "permission".equals(access(manager))) {
+                boolean banner = bannerEnabled();
+                createChannel(manager, banner);
+                if (Build.VERSION.SDK_INT >= 33 && !permissionPending && "permission".equals(access(manager, channelId(banner)))) {
                     permissionPending = true;
                     try {
                         activity.requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQUEST_PERMISSION);
@@ -179,19 +201,33 @@ public final class ReplyNotifications {
     }
 
     @JavascriptInterface
-    public void openSettings(String token) {
+    public void setBanner(String token, boolean banner) {
+        if (!accepts(token)) return;
+        activity.runOnUiThread(() -> {
+            if (!isActive(token) || !visible || !preferences.getBoolean(ENABLED, false)) return;
+            createChannel(manager(), banner);
+            preferences.edit().putBoolean(BANNER, banner).apply();
+            dispatchChange();
+        });
+    }
+
+    @JavascriptInterface
+    public void openSettings(String token, boolean channelOnly) {
         if (!accepts(token)) return;
         activity.runOnUiThread(() -> {
             if (!isActive(token) || !visible || !preferences.getBoolean(ENABLED, false)) return;
             if (Build.VERSION.SDK_INT >= 26) {
                 NotificationManager manager = manager();
-                NotificationChannel channel = manager == null ? null : manager.getNotificationChannel(CHANNEL_ID);
-                boolean channelBlocked = manager != null && manager.areNotificationsEnabled()
-                    && channel != null && channel.getImportance() == NotificationManager.IMPORTANCE_NONE;
-                Intent settings = new Intent(channelBlocked ? Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS : Settings.ACTION_APP_NOTIFICATION_SETTINGS);
-                settings.putExtra(Settings.EXTRA_APP_PACKAGE, activity.getPackageName());
-                if (channelBlocked) settings.putExtra(Settings.EXTRA_CHANNEL_ID, CHANNEL_ID);
-                if (open(settings)) return;
+                String id = channelId(bannerEnabled());
+                NotificationChannel channel = manager == null ? null : manager.getNotificationChannel(id);
+                if (channel != null && manager.areNotificationsEnabled()
+                        && (channelOnly || channel.getImportance() == NotificationManager.IMPORTANCE_NONE)) {
+                    Intent settings = new Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                        .putExtra(Settings.EXTRA_APP_PACKAGE, activity.getPackageName()).putExtra(Settings.EXTRA_CHANNEL_ID, id);
+                    if (open(settings)) return;
+                }
+                if (open(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(Settings.EXTRA_APP_PACKAGE, activity.getPackageName()))) return;
             }
             open(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", activity.getPackageName(), null)));
         });
@@ -212,11 +248,13 @@ public final class ReplyNotifications {
         activity.runOnUiThread(() -> {
             if (!isActive(token) || visible || !preferences.getBoolean(ENABLED, false)) return;
             NotificationManager manager = manager();
-            if (!"ready".equals(access(manager))) return;
+            boolean banner = bannerEnabled();
+            String id = channelId(banner);
+            if (!"ready".equals(access(manager, id))) return;
             long now = SystemClock.elapsedRealtime();
             if (now - lastPostedAt < 1000) return;
             try {
-                createChannel(manager);
+                createChannel(manager, banner);
                 Intent launch = new Intent(activity, activity.getClass()).setAction(Intent.ACTION_MAIN)
                     .addCategory(Intent.CATEGORY_LAUNCHER)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
@@ -224,8 +262,9 @@ public final class ReplyNotifications {
                 if (Build.VERSION.SDK_INT >= 23) flags |= PendingIntent.FLAG_IMMUTABLE;
                 PendingIntent tap = PendingIntent.getActivity(activity, 0, launch, flags);
                 Notification.Builder builder;
-                if (Build.VERSION.SDK_INT >= 26) builder = new Notification.Builder(activity, CHANNEL_ID);
-                else builder = new Notification.Builder(activity).setPriority(Notification.PRIORITY_HIGH).setDefaults(Notification.DEFAULT_ALL);
+                if (Build.VERSION.SDK_INT >= 26) builder = new Notification.Builder(activity, id);
+                else builder = new Notification.Builder(activity).setPriority(banner ? Notification.PRIORITY_HIGH : Notification.PRIORITY_LOW)
+                    .setDefaults(banner ? Notification.DEFAULT_ALL : 0);
                 manager.notify(NOTIFICATION_ID, builder.setSmallIcon(android.R.drawable.stat_notify_chat)
                     .setContentTitle("回复已生成").setContentText("点此返回 RP-local 查看。")
                     .setCategory(Notification.CATEGORY_MESSAGE).setVisibility(Notification.VISIBILITY_PRIVATE)

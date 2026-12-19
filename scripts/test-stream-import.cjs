@@ -7,7 +7,7 @@ const root = path.resolve(__dirname, '..');
 const web = path.join(root, 'web');
 const output = path.join(root, 'verification', 'stream-import-1.05');
 fs.mkdirSync(output, { recursive: true });
-const transferEvidence = path.join(root, '.impeccable/review/backup-2.9.005');
+const transferEvidence = process.env.RPHUB_TEST_OUTPUT_DIR || path.join(root, '.impeccable/review/backup-2.9.005');
 fs.mkdirSync(transferEvidence, { recursive: true });
 const revision = '0123456789abcdef0123456789abcdef';
 const fixture = () => ({
@@ -199,11 +199,11 @@ const fixture = () => ({
       };
     });
     await page.getByRole('button', { name: '立即备份', exact: true }).click();
-    await page.getByRole('dialog', { name: '导出备份', exact: true }).waitFor();
-    await page.locator('.transfer-mascot').evaluate(image => image.decode());
+    const exportBar = page.getByRole('region', { name: '导出备份', exact: true });
+    await exportBar.getByRole('progressbar').waitFor();
     await page.screenshot({ path: path.join(transferEvidence, 'export-wait-390.png'), animations: 'disabled' });
     await page.evaluate(() => { __qa.shellGoBack(); __qa.navigateWorkspace('characters'); });
-    assert.equal(await page.evaluate(() => __qa.currentView), 'backup', '导出过程中返回不得离开等候弹窗');
+    assert.equal(await page.evaluate(() => __qa.currentView), 'characters', '导出过程中可以切换页面');
     await page.evaluate(() => { __holdExport = false; });
     await page.waitForFunction(() => !__qa.isExportingAllData && window.__fullExport);
     const fullExport = await page.evaluate(() => JSON.parse(new TextDecoder().decode(Uint8Array.from(
@@ -216,8 +216,8 @@ const fixture = () => ({
       'The webStorage export channel must exclude the same mappings');
     assert.equal(fullExport.entries.find(entry => entry.key === '__ls__:stream-pref')?.value, 'old-pref');
     assert.equal(fullExport.webStorage.localStorage['stream-pref'], 'old-pref');
-    assert.equal(await page.getByLabel('备份进度', { exact: true }).getAttribute('value'), '100');
-    await page.getByRole('button', { name: '关闭备份弹窗', exact: true }).click();
+    await exportBar.getByText('文件已写完，暂未能核对目录', { exact: true }).waitFor();
+    await exportBar.getByRole('button', { name: '关闭备份提示', exact: true }).click();
     assert.equal(await page.evaluate(() => document.getElementById('app').inert), false);
     await page.evaluate(async () => {
       AndroidBridge.finishBackupWrite = () => 'ERR:磁盘已满';
@@ -226,8 +226,8 @@ const fixture = () => ({
     });
     assert.equal(await page.evaluate(() => window.__abortedExport), true, '最终完成写入失败也应中止不完整文件');
     assert.ok((await page.evaluate(() => __qa.backupTask.error)).includes('磁盘已满'));
-    await page.getByRole('button', { name: '关闭备份弹窗', exact: true }).click();
-    await page.evaluate(() => { delete window.AndroidBridge; });
+    await exportBar.getByRole('button', { name: '关闭备份提示', exact: true }).click();
+    await page.evaluate(() => { delete window.AndroidBridge; __qa.navigateWorkspace('backup'); });
     await stage(fixture(), 'hold');
     await page.evaluate(() => { __qa.shellGoBack(); __qa.navigateWorkspace('characters'); });
     assert.equal(await page.evaluate(() => __qa.currentView), 'backup', '返回和切页不得中断等待确认的导入');

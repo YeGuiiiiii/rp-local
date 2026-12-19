@@ -23,11 +23,12 @@
         <stream-import-panel ref="streamImportPanel" :prepare="prepareStreamImport" :decode="restoreRphubBinaryDeep" :task="backupTask" :profile="backupProfile"></stream-import-panel>
 
         <div class="app-main flex-1 flex flex-col h-full overflow-hidden bg-gray-50 relative" :inert="isNavigationOpen">
+            <backup-export-progress v-if="currentView !== 'chat'" :task="backupTask" @dismiss="dismissBackupExport"></backup-export-progress>
 
 
 
             <!-- Chat View -->
-            <div v-if="hasOpenedChat" v-show="currentView === 'chat'" class="chat-view-root flex flex-col h-full relative">
+            <div v-if="hasOpenedChat" v-show="currentView === 'chat'" class="chat-view-root flex flex-col h-full relative" :class="{'has-backup-export':backupExportVisible}">
 
                 <!-- Character Background Layer -->
                 <div v-if="settings.useCharacterBackground &amp;&amp; currentCharacter?.avatar" class="absolute -inset-4 bg-cover bg-center bg-no-repeat pointer-events-none transition-opacity duration-500 z-0 blur-[2px] char-bg-blur" :style="{ backgroundImage: `url(${JSON.stringify(currentCharacterAvatar)})`, opacity: 0.9 }">
@@ -212,6 +213,7 @@
                 </div>
 
                 <!-- Chat Messages -->
+                <backup-export-progress v-if="currentView === 'chat'" :task="backupTask" @dismiss="dismissBackupExport"></backup-export-progress>
                 <div ref="chatContainer" @click="showChatModelSelector = false" @scroll="handleChatScroll" class="chat-message-scroll flex-1 overflow-y-auto overflow-x-hidden px-2 pt-14 md:pt-16 pb-52 md:pb-60 relative z-0 space-y-12 md:space-y-14" :class="!settings.useCharacterBackground || !currentCharacter?.avatar ? 'chat-ambient' : ''" :style="isAnyMessageEditing ? { paddingBottom: 'max(13rem, calc(var(--keyboard-inset, 0px) + 24px))' } : (isInputBarHidden ? { paddingTop: '44px', paddingBottom: '16px' } : null)">
                     <div v-if="!currentCharacter" class="chat-empty">
                         <div class="chat-empty__icon">
@@ -406,7 +408,7 @@
 
                                     <!-- Message Actions -->
                                     <div v-if="!msg.isEditing_Message &amp;&amp; !isMessageThinkingOrRunning(msg) &amp;&amp; !(index === chatHistory.length - 1 &amp;&amp; !msg.isSelf &amp;&amp; isGenerating) &amp;&amp; !(msg.isSelf &amp;&amp; isConversationBusy &amp;&amp; !hasSelfAfter)" :class="['message-action-bar absolute bottom-0 -mb-9 md:-mb-10 flex items-center transition-opacity duration-200', msg.isSelf ? 'right-0' : 'left-0', isStyleFilterDetailsOpen(msg, index) ? 'opacity-100' : 'opacity-100 md:opacity-0 md:group-hover:opacity-100']">
-                                        <button v-if="index === chatHistory.length - 1 &amp;&amp; (msg.role === 'user' || hasUserBefore)" @click="regenerateMessage(index)" class="message-action-button" title="重新生成">
+                                        <button v-if="index === chatHistory.length - 1 &amp;&amp; (msg.role === 'user' || hasUserBefore)" @click="regenerateMessage(index)" :disabled="backupCapturingData" class="message-action-button" title="重新生成">
                                             <svg class="w-3.5 h-3.5 md:w-4 md:h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15">
                                                 </path>
@@ -636,6 +638,7 @@
                                 </div>
                             </div>
                         </transition>
+                        <p v-if="backupCapturingData" class="backup-chat-hint" role="status">{{ backupChatHint }}</p>
                         <textarea v-model="userInput" @input="autoResizeInput" @focus="handleChatInputFocus" @blur="handleChatInputBlur" enterkeyhint="enter" @keydown="handleChatInputEnter" :placeholder="'输入消息...'" class="island-input chat-input-scrollbar" rows="1" ref="inputBox"></textarea>
                         <div class="island-toolbar" @pointerdown="chatTools.sortDown" @pointermove="chatTools.sortSlide" @pointerup="chatTools.sortEnd" @pointercancel="chatTools.sortEnd" @lostpointercapture="chatTools.sortEnd" @click.capture="chatTools.sortClick">
 <div class="ct-actions"><input ref="chatImageInput" type="file" accept="image/*" multiple="" class="hidden" @change="handleChatImageSelection">
@@ -672,7 +675,7 @@
                                     </svg>
                                 </button>
 </template></div><div class="ct-fixed">
-<button v-if="!isConversationBusy" @click="sendMessage" :disabled="(!userInput.trim() &amp;&amp; pendingChatImages.length === 0 &amp;&amp; !pendingCardInteraction) || pendingChatImageReadCount > 0" class="island-send" title="发送">
+<button v-if="!isConversationBusy" @click="sendMessage" :disabled="backupCapturingData || (!userInput.trim() &amp;&amp; pendingChatImages.length === 0 &amp;&amp; !pendingCardInteraction) || pendingChatImageReadCount > 0" class="island-send" title="发送">
                                     <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.268 21a2 2 0 0 0 3.464 0"></path>
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"></path>
@@ -3568,7 +3571,7 @@
 
         <image-download-sheet></image-download-sheet>
         <shell-workshop-picker :show="showWorkshopPicker" @close="showWorkshopPicker = false" @select="navigateWorkspace"></shell-workshop-picker>
-        <update-notice :blocked="showUserSetupModal || showAnnouncement || backupTask.active || showWorkshopPicker"></update-notice>
+        <update-notice :blocked="showUserSetupModal || showAnnouncement || backupUiBusy || showWorkshopPicker"></update-notice>
         <release-announcement :show="showAnnouncement" @close="closeAnnouncement" @event="openCompetition"></release-announcement>
         <user-setup-modal :show="showUserSetupModal" :name="tempUserSetup.name" :description="tempUserSetup.description" :person="tempUserSetup.person" @update:name="tempUserSetup.name = $event" @update:description="tempUserSetup.description = $event" @update:person="tempUserSetup.person = $event" @save="saveUserSetup"></user-setup-modal>
         <action-confirm-modal :show="showConfirmModal" :message="confirmMessage" @confirm="handleConfirm" @cancel="handleCancel"></action-confirm-modal>

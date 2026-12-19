@@ -165,6 +165,43 @@ const sse = delta => 'data: ' + JSON.stringify({ choices: [{ delta }] }) + '\n\n
         await finish(resumed.route)({ json: jsonReply('工具续写完成') });
         await after(1, '工具续写完成');
 
+        await page.evaluate(() => {
+            const state = { enabled: true, access: 'ready' };
+            const changed = () => window.dispatchEvent(new Event('rplocal-reply-notifications-change'));
+            replyProbe.opens = [];
+            window.RPReplyNotifications = {
+                getReplyNotificationState: () => JSON.stringify(state),
+                setReplyNotificationsEnabled: enabled => { state.enabled = enabled; changed(); },
+                openReplyNotificationSettings: () => replyProbe.opens.push('app')
+            };
+            replyProbe.withholdFrames = false;
+            qa.openSettingsSection('reading');
+            replyProbe.upgrade = () => {
+                state.banner = true;
+                Object.assign(window.RPReplyNotifications, {
+                    setReplyNotificationBanner: banner => { state.banner = banner; changed(); },
+                    openReplyNotificationChannelSettings: () => replyProbe.opens.push('channel')
+                });
+                changed();
+            };
+        });
+        const master = page.locator('.reply-notification-setting:visible').getByRole('switch', { name: '后台回复提醒' });
+        const banner = page.locator('.reply-notification-setting:visible').getByRole('switch', { name: '顶部横幅' });
+        await master.waitFor({ state: 'attached' });
+        assert.equal(await master.isChecked(), true, 'older bridge still shows the master setting');
+        assert.equal(await banner.count(), 0, 'older bridge has no banner setting');
+        await page.evaluate(() => replyProbe.upgrade());
+        assert.equal(await banner.isChecked(), true);
+        await page.getByRole('button', { name: '系统横幅设置' }).filter({ visible: true }).click();
+        assert.deepEqual(await page.evaluate(() => replyProbe.opens), ['channel']);
+        await banner.evaluate(input => input.click());
+        assert.equal(await master.isChecked(), true, 'quiet mode keeps notifications enabled');
+        assert.equal(await banner.isChecked(), false);
+        await master.evaluate(input => input.click());
+        assert.equal(await banner.count(), 0);
+        await master.evaluate(input => input.click());
+        assert.equal(await banner.isChecked(), false, 'master toggle preserves banner preference');
+
         assert.deepEqual(errors, []);
         console.log('PASS: saved replies only, hidden WebView without animation frames, stream, cancellation, provider and network errors, failed save, reasoning only, missing or failing native bridge, tool continuation');
     } finally { await browser.close(); }

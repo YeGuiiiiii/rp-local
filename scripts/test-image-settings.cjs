@@ -140,7 +140,7 @@ fs.mkdirSync(output, { recursive: true });
       if (pack.entries.find(entry => entry.key === 'rp_hub_characters').value[0].name !== '采样器测试') throw new Error('Export text corrupted');
       return pack.type;
     }), 'rp-hub-complete-backup');
-    await page.getByRole('button', { name: '关闭备份弹窗', exact: true }).click();
+    await page.getByRole('button', { name: '关闭备份提示', exact: true }).click();
     await page.setViewportSize({ width: 390, height: 900 });
     await page.evaluate(() => { __qa.toasts = []; });
     await page.locator('.management-view:visible').evaluate(element => { element.scrollTop = 0; });
@@ -149,7 +149,7 @@ fs.mkdirSync(output, { recursive: true });
     await page.getByRole('button', { name: '立即备份', exact: true }).click();
     await page.waitForFunction(() => __exported.length === 2 && !__qa.isExportingAllData);
     assert.equal(await page.evaluate(() => __qa.backupUi.latest?.fileName), '我的备份.json');
-    await page.getByRole('button', { name: '关闭备份弹窗', exact: true }).click();
+    await page.getByRole('button', { name: '关闭备份提示', exact: true }).click();
     assert.deepEqual(await page.evaluate(() => __exported.map(({ name, target }) => ({ name, target }))), [
       { name: await page.evaluate(() => __exported[0].name), target: 'app' },
       { name: '我的备份.json', target: 'content://test/tree/primary%3APictures%2FBackups' },

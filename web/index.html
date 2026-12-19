@@ -562,6 +562,7 @@
 
         <div class="app-main flex-1 flex flex-col h-full overflow-hidden bg-gray-50 relative"
             :class="{'shell-root':shellRoot,'shell-dock-folded':dockFolded}" :data-view="currentView" :inert="isNavigationOpen || onlineOpen">
+            <backup-export-progress v-if="currentView !== 'chat'" :task="backupTask" @dismiss="dismissBackupExport"></backup-export-progress>
             <shell-image-management ref="imageManagement" v-if="currentView === 'image-management'" :characters="characters" @back="shellGoBack"></shell-image-management>
             <shell-advanced v-if="currentView === 'advanced'" :characters="characters" :selected="currentCharacterIndex"
                 :busy="isConversationBusy" @navigate="navigateWorkspace" @event="openCompetition"></shell-advanced>
@@ -576,7 +577,8 @@
 
 
             <!-- Chat View -->
-            <div v-if="hasOpenedChat" v-show="currentView === 'chat'" class="chat-view-root flex flex-col h-full relative">
+            <div v-if="hasOpenedChat" v-show="currentView === 'chat'" class="chat-view-root flex flex-col h-full relative"
+                :class="{'has-backup-export':backupExportVisible}">
 
                 <!-- Character Background Layer -->
                 <div v-if="settings.useCharacterBackground && currentCharacter?.avatar"
@@ -795,9 +797,10 @@
                 </div>
 
                 <!-- Chat Messages -->
+                <backup-export-progress v-if="currentView === 'chat'" :task="backupTask" @dismiss="dismissBackupExport"></backup-export-progress>
                 <div ref="chatContainer" @click="showChatModelSelector = false"
                     @scroll="handleChatScroll"
-                    class="flex-1 overflow-y-auto overflow-x-hidden px-2 pt-14 md:pt-16 pb-52 md:pb-60 relative z-0 space-y-12 md:space-y-14"
+                    class="chat-message-scroll flex-1 overflow-y-auto overflow-x-hidden px-2 pt-14 md:pt-16 pb-52 md:pb-60 relative z-0 space-y-12 md:space-y-14"
                     :class="!settings.useCharacterBackground || !currentCharacter?.avatar ? 'chat-ambient' : ''"
                     :style="isAnyMessageEditing ? { paddingBottom: 'max(13rem, calc(var(--keyboard-inset, 0px) + 24px))' } : (isInputBarHidden ? { paddingTop: '44px', paddingBottom: '16px' } : null)">
                     <div v-if="!currentCharacter" class="chat-empty">
@@ -1065,6 +1068,7 @@
                                         :class="['message-action-bar absolute bottom-0 -mb-9 md:-mb-10 flex items-center transition-opacity duration-200', msg.isSelf ? 'right-0' : 'left-0', isStyleFilterDetailsOpen(msg, index) ? 'opacity-100' : 'opacity-100 md:opacity-0 md:group-hover:opacity-100']">
                                         <button v-if="index === chatHistory.length - 1 && (msg.role === 'user' || hasUserBefore)"
                                             @click="regenerateMessage(index)"
+                                            :disabled="backupCapturingData"
                                             class="message-action-button"
                                             title="重新生成">
                                             <svg class="w-3.5 h-3.5 md:w-4 md:h-4" fill="none" stroke="currentColor"
@@ -1368,6 +1372,7 @@
                                 </div>
                             </div>
                         </transition>
+                        <p v-if="backupCapturingData" class="backup-chat-hint" role="status">{{ backupChatHint }}</p>
                         <textarea v-model="userInput" @input="autoResizeInput" @focus="handleChatInputFocus"
                             @blur="handleChatInputBlur" enterkeyhint="enter" @keydown="handleChatInputEnter"
                             :placeholder="'输入消息...'"
@@ -1423,7 +1428,7 @@
                                 </button>
 </template></div><div class="ct-fixed">
 <button v-if="!isConversationBusy" @click="sendMessage"
-                                    :disabled="(!userInput.trim() && pendingChatImages.length === 0 && !pendingCardInteraction) || pendingChatImageReadCount > 0"
+                                    :disabled="backupCapturingData || (!userInput.trim() && pendingChatImages.length === 0 && !pendingCardInteraction) || pendingChatImageReadCount > 0"
                                     class="island-send" title="发送">
                                     <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.268 21a2 2 0 0 0 3.464 0"></path>
@@ -3876,7 +3881,7 @@
         <image-download-sheet></image-download-sheet>
         <shell-workshop-picker :show="showWorkshopPicker" @close="showWorkshopPicker = false" @select="navigateWorkspace"></shell-workshop-picker>
         <release-announcement :show="showAnnouncement" @close="closeAnnouncement" @event="openCompetition"></release-announcement>
-        <update-notice :blocked="showUserSetupModal || showAnnouncement || backupTask.active || showWorkshopPicker"></update-notice>
+        <update-notice :blocked="showUserSetupModal || showAnnouncement || backupUiBusy || showWorkshopPicker"></update-notice>
         <user-setup-modal :show="showUserSetupModal" :name="tempUserSetup.name"
             :description="tempUserSetup.description" :person="tempUserSetup.person"
             @update:name="tempUserSetup.name = $event"

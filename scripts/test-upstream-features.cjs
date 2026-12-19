@@ -5,7 +5,7 @@ const { chromium } = require('./playwright.cjs');
 const installFileBridge = require('./mock-files.cjs');
 const root = path.resolve(__dirname, '..');
 const web = path.join(root, 'web');
-const evidence = path.join(root, 'verification/upstream-118');
+const evidence = process.env.RPHUB_TEST_OUTPUT_DIR || path.join(root, 'verification/upstream-118');
 
 (async () => {
     const browser = await chromium.launch({ channel: 'msedge', headless: true });
@@ -98,30 +98,31 @@ const evidence = path.join(root, 'verification/upstream-118');
             window.RPLocalFiles.prepareBackupFileRead = () => 'fixture-token';
             __qa.restoreAutoBackupRecord({ id: 'fixture-native-file', name: '测试备份', sizeBytes: 1000 });
         });
-        await page.waitForFunction(() => __qa.streamImportPanel.state.phase === 'confirm');
+        await page.getByRole('button', { name: '确认恢复所选', exact: true }).waitFor();
         const reloaded = page.waitForEvent('load');
-        await page.evaluate(() => { __qa.streamImportPanel.quickRestore(); });
+        await page.getByRole('button', { name: '确认恢复所选', exact: true }).click();
         await reloaded;
-        assert.equal(nativeReads, 1, 'Native backup restore must use the local streaming reader');
+        assert.equal(nativeReads, 2, 'Native preview and restore each use the local streaming reader');
         await ready();
         assert.equal(await page.evaluate(() => __qa.characters[0].uuid), 'native-restored');
         assert.equal(await page.evaluate(async () => (await RPHubStorage.readMemoryState('restore-deleted')).deleted), true);
-        await page.evaluate(async () => {
+        await page.evaluate(() => {
             window.__savedBackupParts = [];
             window.RPLocalFiles.prepareBackupFileRead = () => 'fixture-token';
             window.AndroidBridge = {
                 isNativeApp: () => true,
-                beginPickerSave: () => setTimeout(() => rphubPickerSaveReady('copy-token'), 0),
+                beginPickerSave: () => queueMicrotask(() => window.rphubPickerSaveReady('copy-token')),
                 writeBackupChunk: (token, bytes) => { __savedBackupParts.push(bytes); return 'OK'; },
                 finishBackupWrite: () => 'OK', abortBackupWrite: () => {}
             };
-            await __qa.exportBackupManagerFile({ id: 'fixture-native-file', fileName: '另存测试.json', sizeBytes: 1000 });
+            window.__copyJob = __qa.exportBackupManagerFile({ id: 'fixture-native-file', fileName: '另存测试.json', sizeBytes: 1000 });
         });
+        await page.getByRole('region', { name: '导出备份', exact: true }).getByText('备份已另存', { exact: true }).waitFor();
         const copied = await page.evaluate(() => JSON.parse(new TextDecoder().decode(Uint8Array.from(
             __savedBackupParts.map(part => atob(part)).join(''), char => char.charCodeAt(0)))));
         assert.equal(copied.entries.find(entry => entry.key === 'rp_hub_characters').value[0].uuid, 'native-restored');
-        assert.equal(nativeReads, 2, '备份历史另存直接复制文件流');
-        await page.getByRole('button', { name: '关闭备份弹窗', exact: true }).click();
+        assert.equal(nativeReads, 3, '备份历史另存直接复制文件流');
+        await page.getByRole('button', { name: '关闭备份提示', exact: true }).click();
         assert.deepEqual(errors, []);
         console.log('PASS: import saves once, existing chat survives, reload keeps cards, backup details and back navigation');
     } finally { await browser.close(); }

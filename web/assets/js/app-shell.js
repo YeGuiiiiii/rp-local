@@ -5,6 +5,8 @@
         setup() {
             const status = ref(null);
             const helpId = Vue.useId();
+            const supportsBanner = computed(() => typeof status.value?.banner === 'boolean' &&
+                typeof window.RPReplyNotifications?.setReplyNotificationBanner === 'function');
             const stateEvent = 'rplocal-reply-notifications-change';
             const refresh = () => {
                 try {
@@ -27,8 +29,16 @@
                 try { setEnabled(event.target.checked); }
                 finally { event.target.checked = status.value?.enabled === true; }
             };
+            const toggleBanner = event => {
+                try { window.RPReplyNotifications?.setReplyNotificationBanner(event.target.checked); }
+                finally { refresh(); event.target.checked = status.value?.banner === true; }
+            };
             const openSettings = () => {
                 try { window.RPReplyNotifications?.openReplyNotificationSettings(); }
+                finally { refresh(); }
+            };
+            const openChannel = () => {
+                try { window.RPReplyNotifications?.openReplyNotificationChannelSettings?.(); }
                 finally { refresh(); }
             };
             onMounted(() => {
@@ -42,7 +52,7 @@
                 window.removeEventListener('focus', refresh);
                 document.removeEventListener('visibilitychange', refresh);
             });
-            return { status, helpId, toggle, setEnabled, openSettings };
+            return { status, helpId, supportsBanner, toggle, toggleBanner, setEnabled, openSettings, openChannel };
         },
         template: `<div v-if="status" class="reply-notification-setting">
           <label class="settings-toggle-row group">
@@ -53,10 +63,22 @@
               <span class="settings-toggle" aria-hidden="true"></span>
             </span>
           </label>
+          <label v-if="status.enabled && supportsBanner" class="settings-toggle-row group">
+            <span>顶部横幅<small :id="helpId + '-banner'">关闭后，回复提醒只显示在通知栏。</small></span>
+            <span class="relative inline-flex flex-none">
+              <input class="settings-toggle-input sr-only" type="checkbox" role="switch" aria-label="顶部横幅"
+                :aria-describedby="helpId + '-banner'" :checked="status.banner" @change="toggleBanner">
+              <span class="settings-toggle" aria-hidden="true"></span>
+            </span>
+          </label>
           <div v-if="status.enabled && status.access !== 'ready'" class="flex flex-wrap items-center justify-between gap-2 px-4 pb-2">
             <small role="status">{{status.access === 'permission' ? '需要允许系统通知。' : '系统已关闭此通知。'}}</small>
             <button v-if="status.access === 'permission'" type="button" @click="setEnabled(true)">允许通知</button>
             <button v-else type="button" @click="openSettings">打开系统通知设置</button>
+          </div>
+          <div v-else-if="status.enabled && supportsBanner && status.banner" class="flex flex-wrap items-center justify-between gap-2 px-4 pb-2">
+            <small>横幅也受安卓通知设置控制。</small>
+            <button type="button" @click="openChannel">系统横幅设置</button>
           </div>
         </div>`
     };

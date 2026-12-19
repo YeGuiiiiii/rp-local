@@ -267,6 +267,7 @@ const app = createApp({
         SettingsHelp,
         SettingsPageHeader,
         StreamImportPanel: window.RPStreamImportPanel,
+        BackupExportProgress: window.RPBackupExportProgress,
         MemoryBackfillModal,
         MemoryCitationModal,
         StoryBranchModal,
@@ -372,16 +373,53 @@ const app = createApp({
         const chatReturnScope = ref(null);
         const chatSettingsViews = ['settings', 'settings-detail', 'memory', 'cache', 'backup', 'usage', 'patchlist'];
         const streamImportPanel = ref(null);
-        const backupTask = reactive({ active: false, locked: false, title: '', message: '', percent: 0, detail: '', error: '', confirm: null,
+        const backupTask = reactive({ active: false, locked: false, surface: 'modal', title: '', message: '', percent: 0, detail: '', error: '', confirm: null,
             recovery: false, storageWarning: '', cancelExport: null, retryExport: null, chooseExportFolder: null });
+        const backupModalOpen = computed(() => backupTask.active && backupTask.surface === 'modal');
+        const backupExportVisible = computed(() => backupTask.active && backupTask.surface === 'export');
+        const backupUiBusy = computed(() => backupTask.active && (backupTask.locked || backupModalOpen.value));
+        const backupCapturingData = ref(false);
+        const backupChatHint = '备份进行中，完成后可发送和生成';
+        let chatSendStarting = false, backupExportDismissTimer;
+        const conversationBlocksBackup = () => chatSendStarting || isConversationBusy.value || isClassicBatchExtracting.value;
+        const canStartChatGeneration = () => {
+            if (!backupCapturingData.value) return true;
+            showToast(backupChatHint, 'info');
+            return false;
+        };
         const backupProfiles = window.RPStreamImport.profiles;
         const backupProfile = ref(window.RPStreamImport.profile(localStorage.getItem('rp-backup-profile')).id);
         const backupSource = ref('all'), backupMenu = ref(''), backupListError = ref('');
         watch(backupProfile, id => localStorage.setItem('rp-backup-profile', window.RPStreamImport.profile(id).id));
-        const beginBackupTask = title => Object.assign(backupTask, {
-            active: true, locked: true, title, message: '正在准备…', percent: 0, detail: '', error: '', confirm: null,
-            recovery: false, storageWarning: '', cancelExport: null, retryExport: null, chooseExportFolder: null
+        const beginBackupTask = (title, surface = 'modal') => {
+            clearTimeout(backupExportDismissTimer);
+            Object.assign(backupTask, { active: true, locked: true, surface, title,
+                message: surface === 'export' ? '正在准备备份…' : '正在准备…',
+                percent: 0, detail: '', error: '', confirm: null, recovery: false, storageWarning: '',
+                cancelExport: null, retryExport: null, chooseExportFolder: null });
+        };
+        const dismissBackupExport = () => {
+            if (backupTask.surface === 'export' && !backupTask.locked) backupTask.active = false;
+        };
+        const finishBackupExport = message => {
+            Object.assign(backupTask, { percent: 100, locked: false, message });
+            backupExportDismissTimer = setTimeout(dismissBackupExport, 6500);
+        };
+        const allowCancelBackupExport = () => {
+            let cancelled = false;
+            backupTask.cancelExport = () => {
+                cancelled = true;
+                Object.assign(backupTask, { message: '正在取消…', cancelExport: null });
+            };
+            return () => {
+                if (cancelled) throw Object.assign(new Error('已取消备份，旧备份和软件数据保持原样'), { name: 'AbortError' });
+            };
+        };
+        const updateBackupExportProgress = value => Object.assign(backupTask, {
+            percent: Math.min(99, value.percent), message: value.percent === 100 ? '正在完成文件写入' : value.message,
+            detail: value.done + ' / ' + value.total + ' 项 · 已写 ' + fmtMB(value.bytes)
         });
+        onBeforeUnmount(() => clearTimeout(backupExportDismissTimer));
         const storageOperations = window.RPStorageOperations;
         const acquireStorageOperation = (kind, quiet = false) => {
             const token = storageOperations?.tryAcquire(kind) || (!storageOperations ? { kind } : null);
@@ -557,7 +595,7 @@ const app = createApp({
             const imageDownload = document.querySelector('.image-download-sheet[open]');
             if (imageDownload) { imageDownload.close(); return true; }
             if (streamImportPanel.value?.handleBack()) return true;
-            if (backupTask.active) return true;
+            if (backupModalOpen.value) return true;
             if (cloudBackup.busy) return true;
             if (cloudBackup.mode) { closeCloudBackup(); return true; }
             const chatExportPanel = document.getElementById('rphub-chat-export-panel');
@@ -5782,6 +5820,11 @@ const app = createApp({
             if (!seen.has('settings')) yield { key: 'rp_hub_settings', value: null };
             yield* local;
         }
+        const countBackupExportEntries = async (sources, local, scope) => {
+            const keys = await Promise.all(sources.map(db => window.RPHubStorage.readStorageKeys(db)));
+            return new Set(keys.flat().filter(key => !key.startsWith('__rp_')
+                && shouldIncludeBackupEntry({ key }, scope)).map(getStorageLogicalKey)).add('settings').size + local.length;
+        };
 
         // 执行单次全量物理流式自动备份
         // [rphub 2.8.102] 每天提醒。
@@ -5810,14 +5853,14 @@ const app = createApp({
         });
         const maybeRemindDailyBackup = async () => {
             if (!startupFinished || safeSessionStartup) return;
-            if (backupTask.active || streamImportPanel.value?.isOpen || cloudBackup.busy) return;
+            if (backupUiBusy.value || streamImportPanel.value?.isOpen || cloudBackup.busy) return;
             const cfg = autoBackupConfig.value;
             if (!cfg.enabled) return;
             if (cfg.triggerMode !== 'remind') return;
             if (isAutoBackingUp.value || isRestoringAutoBackup.value) return;
             if (storageOperations?.current()) return;
             if (showConfirmModal.value) return;   // 已经有确认弹窗在，不叠加
-            if (isConversationBusy.value) return; // 出卡时不打断；不重排，等下一个检查点
+            if (conversationBlocksBackup()) return;
             const todayStr = getLocalDateStr();
             await loadAutoBackupHistory();
             if (lastBackupDay.value === todayStr) return;
@@ -5873,7 +5916,7 @@ const app = createApp({
         };
         const performDailyAutoBackup = async (isManualTrigger = false) => {
             if (!isManualTrigger && (!startupFinished || safeSessionStartup)) return;
-            if (backupTask.active || streamImportPanel.value?.isOpen || cloudBackup.busy) return;
+            if (backupUiBusy.value || streamImportPanel.value?.isOpen || cloudBackup.busy) return;
             if (isAutoBackingUp.value) return;
             if (storageOperations?.current()) {
                 if (isManualTrigger) showToast(storageOperations.busyMessage(), 'info', 4000);
@@ -5911,7 +5954,7 @@ const app = createApp({
                 // 2.8.63：官网已删 isRemoteGenerating 符号（isConversationBusy 现为
                 // isGenerating || hasActiveToolInlineWork，已覆盖出卡状态）。原条件在此抛
                 // ReferenceError，落在 setTimeout 的 async 调用里没人 catch ⇒ 自动备份静默不跑。
-                if (isConversationBusy.value) {
+                if (conversationBlocksBackup()) {
                     // [rphub 2.8.102] 顺延加上限。原来无限递归重排，一直忙就一直排，
                     //   既不放弃也不留痕；现在最多 10 次（≈5 分钟）后放弃，等下次启动
                     //   或回到前台再试，并留一条采样让用户看得见。
@@ -5928,9 +5971,16 @@ const app = createApp({
                 _backupBusyDeferCount = 0;
             }
 
+            if (conversationBlocksBackup()) {
+                if (isManualTrigger) showToast('请等当前回复或记忆补录结束，再备份', 'info');
+                return;
+            }
             const operationToken = acquireStorageOperation('backup', !isManualTrigger);
             if (!operationToken) return;
             isAutoBackingUp.value = true;
+            backupCapturingData.value = true;
+            beginBackupTask('每日备份', 'export');
+            const checkCancelled = allowCancelBackupExport();
             markHeap('backup-begin');
             let session = null;
             const failureContext = { operation: 'backup', stage: 'prepare', kind: 'store' };
@@ -5948,6 +5998,7 @@ const app = createApp({
 
                 const fileName = 'rp-hub-autobackup-' + todayStr + '-' + timeCode + '.json';
                 const bridge = window.AndroidBridge;
+                checkCancelled();
 
                 if (!bridge?.isNativeApp?.()) {
                     // 网页环境兜底（保持旧行为：全量收集后一次性下载）
@@ -5977,9 +6028,12 @@ const app = createApp({
                         databases: await collectCompanionDatabasesDump(),
                         webStorage: { localStorage: collectLocalStorageDump(local) }
                     };
+                    checkCancelled();
+                    backupTask.cancelExport = null;
                     await downloadJsonFile(backupPayload, fileName);
                     autoBackupConfig.value.lastBackupDate = todayStr;
                     await saveAutoBackupConfig();
+                    finishBackupExport('已交给浏览器下载');
                     if (isManualTrigger) {
                         showToast('已完成自动备份并保存至本地文件 (' + entries.length + '项)', 'success', 3500);
                     }
@@ -5994,13 +6048,15 @@ const app = createApp({
                 bindBackupOutput(failureContext, session);
                 const sizeLimit = isManualTrigger ? Infinity : getAutoBackupSizeLimit();
                 let bytes = 0;
+                const sources = [getMainDb(), getLegacyDb()].filter(Boolean);
                 const { count, bytes: outputBytes } = await window.RPBackupTransfer.writeBackup({
-                    profile: 'light',
-                    entries: iterateBackupEntries([getMainDb(), getLegacyDb()].filter(Boolean), local, scope, failureContext),
+                    profile: 'light', checkCancelled,
+                    entries: iterateBackupEntries(sources, local, scope, failureContext), total: await countBackupExportEntries(sources, local, scope),
                     readCharacter: card => window.RPHubStorage.readCharacter(card, { allowMissingCover: true }),
                     transformRaw: entry => withBackupSettings(slimBackupEntry(entry, true, scope), backupSettings, scope),
                     companions: collectCompanionDatabasesDump,
                     webStorage: () => collectLocalStorageDump(local),
+                    progress: updateBackupExportProgress,
                     write: chunk => {
                         failureContext.stage = 'write-output'; failureContext.kind = 'output';
                         const written = writeBackupText(session, chunk, failureContext);
@@ -6009,6 +6065,8 @@ const app = createApp({
                         return { bytes: written };
                     }
                 });
+                checkCancelled();
+                backupTask.cancelExport = null;
                 failureContext.stage = 'finish-output'; failureContext.kind = 'output';
                 const finished = String(bridge.finishBackupWrite(session.token) || '');
                 if (finished !== 'OK' && !finished.startsWith('OK:')) {
@@ -6025,6 +6083,7 @@ const app = createApp({
 
                 // 执行物理文件清理轮转
                 if (latestManagedBackup.value) await cleanupExpiredAutoBackups();
+                finishBackupExport('每日备份已保存');
 
                 if (isManualTrigger) {
                     showToast('已完成自动备份并保存至本地文件 (' + count + '项)', 'success', 3500);
@@ -6032,11 +6091,17 @@ const app = createApp({
                     console.log('[AutoBackup] 每日后台物理自动备份完成:', fileName);
                 }
             } catch (err) {
+                if (err?.name === 'AbortError') {
+                    if (session) abortChunkedBackup(session);
+                    Object.assign(backupTask, { locked: false, message: '备份已取消', error: err.message });
+                    return;
+                }
                 const failureMessage = err === sizeLimitReached ? '' : describeStorageFailure(err, failureContext, session);
                 if (session) abortChunkedBackup(session);
                 if (err === sizeLimitReached) {
                     autoBackupConfig.value.lastSkipAt = Date.now();
                     try { await saveAutoBackupConfig(); } catch (_) {}
+                    backupTask.active = false;
                     showToast('超过自动备份体积上限，本次已中止。可用「立即备份」手动保存。', 'warning', 5000);
                     return;
                 }
@@ -6046,11 +6111,15 @@ const app = createApp({
                     autoBackupConfig.value.lastFailAt = Date.now();
                     await saveAutoBackupConfig();
                 } catch (_) {}
+                Object.assign(backupTask, { locked: false, message: '每日备份未完成', error: failureMessage,
+                    retryExport: () => exportAllData('folder') });
                 if (isManualTrigger) {
                     showToast('自动备份失败：' + failureMessage, 'error', 6000);
                 }
             } finally {
+                backupTask.cancelExport = null;
                 isAutoBackingUp.value = false;
+                backupCapturingData.value = false;
                 releaseStorageOperation(operationToken);
                 // [rphub 2.8.101] 与 backup-begin 的差值 = 本次备份留下的临时占用
                 markHeap('backup-end');
@@ -6643,20 +6712,33 @@ const app = createApp({
             if (!operationToken) return;
             const bridge = window.AndroidBridge;
             const reader = typeof window.RPLocalFiles?.prepareBackupFileRead === 'function' ? window.RPLocalFiles : bridge;
-            beginBackupTask('导出备份');
+            beginBackupTask('导出备份', 'export');
             let session, timer;
             const failureContext = { operation: 'export', stage: 'save-copy', kind: 'output' };
             const controller = new AbortController();
+            let cancelled = false;
+            const checkCancelled = () => {
+                if (cancelled) throw Object.assign(new Error('已取消另存，原备份未改动'), { name: 'AbortError' });
+            };
+            backupTask.cancelExport = () => {
+                cancelled = true;
+                Object.assign(backupTask, { message: '正在取消…', cancelExport: null });
+                controller.abort();
+            };
             const resetTimeout = () => { clearTimeout(timer); timer = setTimeout(() => controller.abort(), 45000); };
             try {
                 const fileName = record.fileName || 'RP本地版-数据备份.json';
                 failureContext.totalBytes = Number(record.sizeBytes) || undefined;
                 await inspectOperationSpace(failureContext, 'picker', failureContext.totalBytes);
+                checkCancelled();
                 session = await openBackupPicker(fileName);
+                checkCancelled();
                 bindBackupOutput(failureContext, session);
                 if (!session) {
                     if (Number(record.sizeBytes) > LOCAL_BACKUP_READ_SAFE_BYTES) throw new Error('当前环境不支持大文件另存，请使用本地版');
                     const data = await readLocalBackupJson(bridge, record);
+                    checkCancelled();
+                    backupTask.cancelExport = null;
                     const verdict = await downloadJsonFile(data, fileName);
                     if (verdict?.ok === false) throw new Error(verdict.error || '另存备份失败');
                 } else if (typeof reader?.prepareBackupFileRead === 'function') {
@@ -6672,6 +6754,7 @@ const app = createApp({
                     let bytes = 0;
                     try {
                         for (;;) {
+                            checkCancelled();
                             const part = stream ? await stream.read() : { done: false, value: new Uint8Array(await response.arrayBuffer()) };
                             if (part.done) break;
                             writeBackupText(session, decoder.decode(part.value, { stream: true }), failureContext);
@@ -6679,26 +6762,32 @@ const app = createApp({
                             Object.assign(backupTask, { percent: total ? Math.min(99, bytes / total * 100) : 0,
                                 message: '正在另存备份文件', detail: '已写 ' + fmtMB(bytes) });
                             resetTimeout();
-                            await new Promise(resolve => setTimeout(resolve, 0));
+                            await window.RPBackupTransfer.yieldWriteTurn();
                             if (!stream) break;
                         }
+                        checkCancelled();
                         writeBackupText(session, decoder.decode(), failureContext);
                     } finally { await stream?.cancel().catch(() => {}); }
+                    checkCancelled();
+                    backupTask.cancelExport = null;
                     await finishChunkedBackup(session, 1);
                 } else {
                     if (Number(record.sizeBytes) > LOCAL_BACKUP_READ_SAFE_BYTES) throw new Error('请改用支持大文件读取的本地版');
                     const text = String(bridge.readBackupFileText(record.id, !!record.isTreeDoc) || '');
                     if (text.startsWith('ERR:')) throw new Error(text.slice(4));
                     writeBackupText(session, text, failureContext);
+                    backupTask.cancelExport = null;
                     await finishChunkedBackup(session, 1);
                 }
-                Object.assign(backupTask, { locked: false, percent: 100, message: '备份已另存' });
+                finishBackupExport('备份已另存');
             } catch (error) {
-                const message = describeStorageFailure(error, failureContext, session);
+                const interrupted = error.name === 'AbortError';
+                const message = cancelled ? '已取消另存，原备份未改动' : interrupted && controller.signal.aborted
+                    ? '读取超时，请重试' : interrupted ? error.message : describeStorageFailure(error, failureContext, session);
                 abortChunkedBackup(session);
-                Object.assign(backupTask, { locked: false, error: error.name === 'AbortError' ? '读取超时，请重试' : message,
-                    message: '另存未完成，请重试' });
-            } finally { clearTimeout(timer); releaseStorageOperation(operationToken); }
+                Object.assign(backupTask, { locked: false, error: message, message: '另存未完成',
+                    retryExport: () => exportBackupManagerFile(record) });
+            } finally { clearTimeout(timer); backupTask.cancelExport = null; releaseStorageOperation(operationToken); }
         };
 
         const backupScopeOptions = [
@@ -7580,25 +7669,19 @@ const app = createApp({
                 showToast('正在导出，请稍候', 'info');
                 return;
             }
+            if (conversationBlocksBackup()) { showToast('请等当前回复或记忆补录结束，再备份', 'info'); return; }
             const operationToken = acquireStorageOperation('export');
             if (!operationToken) return;
             isExportingAllData.value = true;
-            beginBackupTask('导出备份');
+            backupCapturingData.value = true;
+            beginBackupTask('导出备份', 'export');
             const fixedFolder = pickLocation === 'folder';
-            let cancelled = false;
-            const checkCancelled = () => {
-                if (cancelled) throw Object.assign(new Error('已取消备份，旧备份和软件数据保持原样'), { name: 'AbortError' });
-            };
-            backupTask.cancelExport = () => {
-                cancelled = true;
-                Object.assign(backupTask, { message: '正在取消…', cancelExport: null });
-            };
+            const checkCancelled = allowCancelBackupExport();
             let session = null;
             let browserWriter;
             const failureContext = { operation: 'export', stage: 'prepare', kind: 'store' };
             const missingCovers = new Set();
             try {
-                if (isConversationBusy.value || isClassicBatchExtracting.value) throw new Error('请先停止当前生成或记忆补录，再进行备份');
                 await flushPendingChatHistorySave();
                 if (!getMainDb()) await initDB();
                 await requireBackupReady();
@@ -7644,19 +7727,16 @@ const app = createApp({
                 bindBackupOutput(failureContext, session, browserWriter ? 'picker' : nativeExportTarget ? 'unknown' : 'browser');
                 const managed = fixedFolder && !!session;
                 const sources = [getMainDb(), getLegacyDb()].filter(Boolean);
-                const keys = await Promise.all(sources.map(db => window.RPHubStorage.readStorageKeys(db)));
                 const parts = [];
                 let fallbackBytes = 0;
                 const result = await window.RPBackupTransfer.writeBackup({
                     profile: backupProfile.value, checkCancelled,
-                    entries: iterateBackupEntries(sources, local, scope, failureContext), total: new Set(keys.flat().filter(key => !key.startsWith('__rp_')
-                        && shouldIncludeBackupEntry({ key }, scope)).map(getStorageLogicalKey)).add('settings').size + local.length,
+                    entries: iterateBackupEntries(sources, local, scope, failureContext), total: await countBackupExportEntries(sources, local, scope),
                     readCharacter: card => window.RPHubStorage.readCharacter(card, { allowMissingCover: true, onMissingCover: id => missingCovers.add(id) }),
                     transformRaw: entry => withBackupSettings(slimBackupEntry(entry, true, scope), backupSettings, scope),
                     companions: collectCompanionDatabasesDump,
                     webStorage: () => collectLocalStorageDump(local),
-                    progress: value => Object.assign(backupTask, { percent: Math.min(99, value.percent), message: value.percent === 100 ? '正在完成文件写入' : value.message,
-                        detail: value.done + ' / ' + value.total + ' 项 · 已写 ' + fmtMB(value.bytes) }),
+                    progress: updateBackupExportProgress,
                     write: async text => {
                         failureContext.stage = 'write-output'; failureContext.kind = 'output';
                         if (session) return { bytes: writeBackupText(session, text, failureContext) };
@@ -7715,9 +7795,9 @@ const app = createApp({
                 if (tooBig) notices.push('备份文件夹已有 ' + (usage.count || 0) + ' 份、占用 ' + (usage.size || '') + '，可到「数据与备份」清理旧包');
                 if (notices.length) showToast(notices.join('；'), missingCover ? 'warning' : 'info', 7000);
                 const delegated = !native && !browserWriter;
-                const status = verified ? '备份完成，可在本页查看' : managed ? '文件已写完，暂未能核对目录'
+                const status = verified ? '备份完成，可在「数据与备份」查看' : managed ? '文件已写完，暂未能核对目录'
                     : delegated ? '已交给浏览器下载' : '备份已导出';
-                Object.assign(backupTask, { percent: 100, locked: false, message: status });
+                finishBackupExport(status);
                 if (!nativeReported) showToast(status, 'success');
             } catch (error) {
                 if (error?.name !== 'AbortError') console.error('Full backup failed:', error);
@@ -7734,6 +7814,7 @@ const app = createApp({
             } finally {
                 backupTask.cancelExport = null;
                 isExportingAllData.value = false;
+                backupCapturingData.value = false;
                 releaseStorageOperation(operationToken);
             }
         };
@@ -14589,6 +14670,7 @@ const app = createApp({
         };
 
         const sendMessage = async () => {
+            if (chatSendStarting || !canStartChatGeneration()) return;
             if (_chatOptimisticPending) { showToast('请等待删除完成', 'warning'); return; }
             flushChatInput();
             if ((!userInput.value.trim() && pendingChatImages.value.length === 0 && !pendingCardInteraction.value) || isConversationBusy.value || pendingChatImageReadCount.value > 0) return;
@@ -14598,11 +14680,12 @@ const app = createApp({
             const imageAttachments = pendingChatImages.value.map(({ dataUrl }) => ({ dataUrl }));
             // 刚开启记忆时，先等到正文可用再清空输入。等待期间改过的草稿留给用户再次确认发送。
             if (memorySettings.enabled && hasDeferredMemories()) {
-                if (!await prepareGenerationMemories() || _chatOptimisticPending || isConversationBusy.value
+                if (!await prepareGenerationMemories() || chatSendStarting || _chatOptimisticPending || isConversationBusy.value
                     || pendingChatImageReadCount.value || userInput.value.trim() !== content || cardInteraction !== pendingCardInteraction.value
                     || imageAttachments.length !== pendingChatImages.value.length
                     || imageAttachments.some((image, i) => image.dataUrl !== pendingChatImages.value[i]?.dataUrl)) return;
             }
+            if (!canStartChatGeneration()) return;
             const container = chatContainer.value;
             // 在新楼改变高度前判定尾部；发送期间开始翻阅就交还滚动控制。
             const wasNearTail = currentView.value === 'chat' && findIndex.value < 0 && container?.clientHeight
@@ -14639,10 +14722,12 @@ const app = createApp({
                 });
             }
             const finishFollow = wasNearTail ? followSentChatTail(container) : null;
+            chatSendStarting = true;
             try {
                 await nextTick();
                 await generateResponse(startTime);
             } finally {
+                chatSendStarting = false;
                 if (finishFollow) await finishFollow();
             }
         };
@@ -15928,8 +16013,9 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
         };
 
         const regenerateMessage = async (index) => {
+            if (!canStartChatGeneration()) return;
             if (_chatOptimisticPending) { showToast('请等待删除完成', 'warning'); return; }
-            if (isGenerating.value) return;
+            if (chatSendStarting || isConversationBusy.value) return;
 
             const startTime = Date.now(); // Record click time
             const startRegenerationStatus = () => {
@@ -15946,6 +16032,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             };
 
             const msg = chatHistory.value[index];
+            if (!msg) return;
 
             if (msg.role === 'user') {
                 startRegenerationStatus();
@@ -15979,6 +16066,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             } else {
                 // 如果是 AI 消息，删除它（及之后）然后重新生成
                 confirmAction('确定要重新生成这条消息吗？该楼层的记忆将被清除。', async () => {
+                    if (!canStartChatGeneration() || chatSendStarting || isConversationBusy.value || chatHistory.value[index] !== msg) return;
                     startRegenerationStatus();
                     let handedOff = false;
                     try {
@@ -16122,11 +16210,12 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             target.content = `${String(target.content || '').trimEnd()}${replyToolReminder}\n\n${prompt}`;
         };
         const generateResponse = async (startTime = null, options = {}) => {
+            if (!canStartChatGeneration()) return;
             const reuseGeneratingState = options.reuseGeneratingState === true;
             if (isGenerating.value && !reuseGeneratingState) return;
             if (memorySettings.enabled && hasDeferredMemories()) {
                 if (!await prepareGenerationMemories(reuseGeneratingState)) return;
-                if (isGenerating.value && !reuseGeneratingState) return;
+                if (!canStartChatGeneration() || (isGenerating.value && !reuseGeneratingState)) return;
             }
             const activeToolDepth = Number(options.activeToolDepth) || 0;
             const continueAssistantMessageId = options.continueAssistantMessageId || null;
@@ -18762,6 +18851,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
 
         const startAutomaticMemoryPatrol = () => {
             if (!memorySettings.enabled || !currentCharacter.value || !_classicMemoriesLoaded) return Promise.resolve(false);
+            if (backupCapturingData.value) return Promise.resolve(false);
             if (isClassicBatchExtracting.value) {
                 _classicBatchRescanRequested = true;
                 return Promise.resolve(false);
@@ -18770,6 +18860,10 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
         };
 
         const startBatchMemoryExtraction = () => {
+            if (backupCapturingData.value) {
+                showToast('请等备份完成，再补录记忆', 'info');
+                return;
+            }
             showMemoryBackfillModal.value = true;
             return startClassicBatchMemoryExtraction({ manual: true });
         };
@@ -21055,7 +21149,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 if (isConversationBusy.value || isClassicBatchExtracting.value || independentImageBusyIndex.value >= 0
                     || [...generatedImageTasks.values()].some(task => !['done', 'failed', 'cancelled'].includes(task.job?.status))
                     || _characterWriteBarrier > 0 || window.RPHubStorage.getStorageWriteState().paused
-                    || backupTask.active || isAutoBackingUp.value || isRestoringAutoBackup.value
+                    || backupUiBusy.value || isAutoBackingUp.value || isRestoringAutoBackup.value
                     || isExportingAllData.value || backupCleanupRunning.value || cloudBackup.busy || streamImportPanel.value?.isOpen)
                     throw new Error('有回复、生图或数据处理还在进行，请完成后再更新。');
                 if (isChatInputComposing || isAnyMessageEditing.value || userInput.value || inputBox.value?.value
@@ -21790,7 +21884,8 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 });
             },
             toggleNavigation, closeNavigation, navigateWorkspace, shellRoot, shellParent, selectedCompetition, openCompetition, classicUi, uiPack,
-            onlineOpen, showWorkshopPicker, dockFolded, foldDock, imageManagement, shellGoBack, streamImportPanel, backupTask, backupProfiles, backupProfile,
+            onlineOpen, showWorkshopPicker, dockFolded, foldDock, imageManagement, shellGoBack, streamImportPanel,
+            backupTask, backupExportVisible, backupUiBusy, backupCapturingData, backupChatHint, dismissBackupExport, backupProfiles, backupProfile,
             showAnnouncement, openAnnouncement, closeAnnouncement,
             prepareStreamImport, restoreRphubBinaryDeep, showVueConfirmModal,
             settingsSection, settingTitles, settingsSectionKeys, showAllSettings, showSection,
