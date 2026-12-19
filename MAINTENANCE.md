@@ -4,6 +4,12 @@
 
 - **U83 认领**（RFLinggg / Codex，分支 `codex/backup-reliability-phase1`，基线 `16ddda2` / 本地 2.9.254）。对照现版处理截断文件误算“今天已备份”、手动和提醒备份的位置与查找、写入/收尾失败的保护、v8 分组导出的重复读取。保留原存档、备份格式与未知字段。隔离验证，真机覆盖及发布另行记录。
 
+- ~~U83 源码实现及隔离验证~~：代码提交 **`417b809`**。手动和每日确认统一写入常用目录，可另存；安卓写入临时文件，核对大小并完成发布后才出回执。目录内身份、大小和可用的修改时间要匹配，才计入近期成功。写满、取消、权限失效或收尾失败均不顶替旧包；旧桥保留原入口，旧档可浏览。恢复先读清单，确认后才写入。独立图库目录仍需单独复制。
+- 性能：对照本地 254，运行 test-backup-grouped-io.cjs（候选及 254 web --baseline）。合成 480 楼、62,253,724 字节的 v8 样本，分块读取 22 → 11 次；固定导出时间后文件摘要一致，编辑并追加与旧档 Blob 附件的对照也一致。新分块在同一事务写入类型标记；未知分块仍走原路径。不把桌面样本读数当成手机端的提速比例。
+- 验证：test-backup-managed-flow.cjs 经典/玥玥通过；test-low-storage-reliability.cjs 12 项通过；test-backup-transfer.cjs、test-backup-simple.cjs、test-backup-recovery.cjs、test-stream-import.cjs、test-image-settings.cjs、test-chat-storage.cjs、test-large-memory-storage.cjs 通过。build-stream、compile-ui、JS 语法、diff --check 通过；ECJ/D8 原生编译与 Apktool Smali 组装通过。测试临时目录及 Java 缓存在 D 盘。
+- **待真机**：验证系统选目录授权跨重启、低剩余存储时取消或失败后旧包可预览、重新授权后恢复正常。桌面模拟桥不能验证 Android 文件提供方。未合并、未升版、未生成可交付双包、未发布或更新服务器。
+
+---
 
 ## U82 API 站点连接与生图设置
 
