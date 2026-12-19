@@ -414,12 +414,14 @@
         try {
             throwIfChatAborted(options.signal);
             options.signal?.addEventListener('abort', abort, { once: true });
-            const response = await fetch(options.url, {
-                method: body === undefined ? 'GET' : 'POST',
-                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${options.apiKey}` },
-                body,
-                signal: controller.signal
-            });
+            const response = options.nativeConnection === true
+                ? await window.RPHubAndroidApi.request(options.url, { apiKey: options.apiKey, body, signal: controller.signal })
+                : await fetch(options.url, {
+                    method: body === undefined ? 'GET' : 'POST',
+                    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${options.apiKey}` },
+                    body,
+                    signal: controller.signal
+                });
             clock.headers(response);
             if (!response.ok) {
                 // 2.8.79：改为有界读取，详见 readApiErrorBody 上方注释。

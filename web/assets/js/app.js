@@ -1062,6 +1062,7 @@ const app = createApp({
             apiKey: DEFAULT_API_CONFIG.apiKey,
             apiProviderId: DEFAULT_API_PROVIDER_ID,
             apiProviderKeys: {},
+            apiProviderNativeConnections: {},
             customApiUrl: '',
             customApiProviders: [],
             slotTemperatures: {},
@@ -1440,6 +1441,7 @@ const app = createApp({
             if (index < 0) return;
             settings.customApiProviders.splice(index, 1);
             if (settings.apiProviderKeys) delete settings.apiProviderKeys[id];
+            delete settings.apiProviderNativeConnections[id];
             if (settings.apiProviderId === id) {
                 // 删掉正在用的站点：先回落到其它自定义站点，一个都不剩才回默认。
                 const fallback = settings.customApiProviders[0];
@@ -1501,6 +1503,10 @@ const app = createApp({
         const normalizeApiProviderSettings = (savedSettings = settings) => {
             if (!settings.apiProviderKeys || typeof settings.apiProviderKeys !== 'object' || Array.isArray(settings.apiProviderKeys)) {
                 settings.apiProviderKeys = {};
+            }
+            if (!settings.apiProviderNativeConnections || typeof settings.apiProviderNativeConnections !== 'object'
+                || Array.isArray(settings.apiProviderNativeConnections)) {
+                settings.apiProviderNativeConnections = {};
             }
             // 将旧的当前自定义2配置并入唯一的自定义入口。
             if (settings.apiProviderId === 'custom2') {
@@ -1607,6 +1613,32 @@ const app = createApp({
             showApiProviderSelector.value = false;
         };
         normalizeApiProviderSettings();
+
+        const androidApiSupported = window.RPHubAndroidApi?.supported() === true;
+        const androidNativeApiConnection = computed({
+            get: () => settings.apiProviderNativeConnections[settings.apiProviderId] === true,
+            set: enabled => {
+                const providerId = settings.apiProviderId;
+                if (enabled) settings.apiProviderNativeConnections[providerId] = true;
+                else delete settings.apiProviderNativeConnections[providerId];
+                saveConfigNow();
+            }
+        });
+        const getChatApiConnection = () => ({
+            providerId: settings.apiProviderId,
+            apiUrl: settings.apiUrl,
+            apiKey: String(settings.apiKey || '').trim(),
+            nativeConnection: androidApiSupported && androidNativeApiConnection.value
+        });
+        const isCurrentChatApiConnection = ({ providerId, apiUrl, apiKey, nativeConnection }) => {
+            const selected = getChatApiConnection();
+            return selected.providerId === providerId && selected.apiUrl === apiUrl && selected.apiKey === apiKey
+                && selected.nativeConnection === nativeConnection;
+        };
+        watch(() => [settings.apiProviderId, settings.apiUrl, settings.apiKey, androidNativeApiConnection.value], () => {
+            availableModels.value = [];
+            apiStatus.value = 'unknown';
+        });
 
         watch(() => settings.apiKey, (newKey) => {
             const providerId = settings.apiProviderId;
@@ -14172,18 +14204,21 @@ const app = createApp({
             }
         };
         const fetchModels = async (isManual = false) => {
-            const apiKey = String(settings.apiKey || '').trim();
+            const connection = getChatApiConnection();
+            const { apiUrl, apiKey, nativeConnection } = connection;
             if (!apiKey) {
                 if (isManual) showToast('请先填写当前 API 预设的 Key', 'info');
                 return;
             }
             try {
                 if (isManual) showToast('正在获取模型列表...', 'info');
-                const url = buildApiEndpoint(settings.apiUrl, 'models');
-                const data = await requestJson({ url, apiKey });
-                availableModels.value = data.data || [];
+                const url = buildApiEndpoint(apiUrl, 'models');
+                const data = await requestJson({ url, apiKey, nativeConnection });
+                if (!isCurrentChatApiConnection(connection)) return;
+                availableModels.value = Array.isArray(data.data) ? data.data : [];
                 if (isManual) showToast(`成功获取 ${availableModels.value.length} 个模型`, 'success');
             } catch (error) {
+                if (!isCurrentChatApiConnection(connection)) return;
                 console.error(error);
                 showToast('获取模型失败: ' + error.message, 'error');
             }
@@ -14251,16 +14286,18 @@ const app = createApp({
             showModelSelector.value = false;
         };
 
-        const checkConnectionStatus = async (status, latency, label, request) => {
+        const checkConnectionStatus = async (status, latency, label, request, isCurrent = () => true) => {
             status.value = 'checking';
             const controller = new AbortController();
             const timeoutId = setTimeout(() => controller.abort(), 10000);
             const startTime = performance.now();
             try {
                 await request(controller.signal);
+                if (!isCurrent()) return;
                 status.value = 'connected';
                 latency.value = Math.round(performance.now() - startTime);
             } catch (error) {
+                if (!isCurrent()) return;
                 console.warn(`${label} Status Check Failed:`, error);
                 status.value = 'error';
             } finally {
@@ -14269,13 +14306,15 @@ const app = createApp({
         };
 
         const checkApiStatus = async () => {
-            if (!settings.apiUrl || !settings.apiKey) {
+            const connection = getChatApiConnection();
+            const { apiUrl, apiKey, nativeConnection } = connection;
+            if (!apiUrl || !apiKey) {
                 apiStatus.value = 'error';
                 return;
             }
             await checkConnectionStatus(apiStatus, apiLatency, 'API', signal => (
-                requestJson({ url: buildApiEndpoint(settings.apiUrl, 'models'), apiKey: settings.apiKey, signal })
-            ));
+                requestJson({ url: buildApiEndpoint(apiUrl, 'models'), apiKey, signal, nativeConnection })
+            ), () => isCurrentChatApiConnection(connection));
         };
 
         const checkImageGenStatus = async () => {
@@ -14291,10 +14330,13 @@ const app = createApp({
             ));
         };
 
-        const checkAllStatuses = () => {
-            checkApiStatus();
+        const checkImageStatuses = () => {
             checkImageGenStatus();
             fetchQuota();
+        };
+        const checkAllStatuses = () => {
+            checkApiStatus();
+            checkImageStatuses();
         };
 
         const createAbortReason = (message = 'Operation aborted') => new DOMException(message, 'AbortError');
@@ -16047,7 +16089,8 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             const activeToolDepth = Number(options.activeToolDepth) || 0;
             const continueAssistantMessageId = options.continueAssistantMessageId || null;
             const continuationToolCallId = options.continuationToolCallId || null;
-            const requestModel = settings.model;
+            const chatConnection = options.chatConnection || { ...getChatApiConnection(), model: settings.model };
+            const requestModel = chatConnection.model;
             const obfuscateInput = /gemini/i.test(String(requestModel || '')) && settings.inputObfuscation === true;
             const latestUserMessage = [...chatHistory.value].reverse().find(message => message?.role === 'user');
             const latestUserIndex = chatHistory.value.indexOf(latestUserMessage);
@@ -16562,6 +16605,9 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                     }, 0);
                 };
                 const responseResult = await requestTrackedChatCompletion({
+                    url: buildApiEndpoint(chatConnection.apiUrl, 'chat/completions'),
+                    apiKey: chatConnection.apiKey,
+                    nativeConnection: chatConnection.nativeConnection,
                     model: requestModel,
                     messages: apiMessages,
                     onBeforeRequest: prepareRequest,
@@ -16708,7 +16754,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                     } catch { /* A notification must not affect a saved reply. */ }
                 }
                 const activeToolContinued = !wasCancelled && !generationFailed && toolResponse
-                    ? await handleActiveToolCallFromAssistant(assistantMessage, toolResponse, requestToolUis, requestTools, activeToolDepth)
+                    ? await handleActiveToolCallFromAssistant(assistantMessage, toolResponse, requestToolUis, requestTools, activeToolDepth, chatConnection)
                     : false;
                 if (!activeToolContinued) {
                     resetActiveToolResultContext();
@@ -18266,7 +18312,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             return steps;
         };
 
-        const handleActiveToolCallFromAssistant = async (assistantMessage, response, requestUis, requestTools, activeToolDepth) => {
+        const handleActiveToolCallFromAssistant = async (assistantMessage, response, requestUis, requestTools, activeToolDepth, chatConnection) => {
             const toolAbort = new AbortController();
             activeToolQueueAbortController = toolAbort;
             activeToolQueueRunning.value = true;
@@ -18323,6 +18369,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 if (toolAbort.signal.aborted) throw createAbortReason();
                 await generateResponse(Date.now(), {
                     activeToolDepth: activeToolDepth + 1,
+                    chatConnection,
                     continueAssistantMessageId: assistantMessage.id,
                     continuationToolCallId: continuationToolUi.id
                 });
@@ -21627,7 +21674,8 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             openLighthouseWindow,
             editorTab, characterDisplayLimit, hasOpenedCharacterManager, hasOpenedChat, isDesktopCharacterLayout, characterGridView, characterDeck, useCharacterDeck, displayedCharacters, loadMoreCharacters, getCharacterWICount, getCharacterRegexCount,
             isAutoImageGenEnabled,
-            apiStatus, apiLatency, imageGenStatus, imageGenLatency, checkAllStatuses, // Status Exports
+            apiStatus, apiLatency, imageGenStatus, imageGenLatency, checkApiStatus, checkImageStatuses, checkAllStatuses,
+            androidApiSupported, androidNativeApiConnection,
             toggleAutoImageGen, setWorldInfoEnabled, handleGeneratedImageReroll, toggleRerollGalleryCleanup,
             quotaValue, quotaLoading, quotaError, quotaLabel, fetchQuota, imageApi, removeImageProvider,
             // Memory System Exports

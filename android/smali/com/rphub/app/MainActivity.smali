@@ -5621,6 +5621,8 @@
     .line 1410
     invoke-super {p0}, Landroid/app/Activity;->onDestroy()V
     invoke-static {p0}, Lcom/rphub/app/ReplyNotifications;->destroy(Landroid/app/Activity;)V
+    iget-object v0, p0, Lcom/rphub/app/MainActivity;->webView:Landroid/webkit/WebView;
+    invoke-static {v0}, Lcom/rphub/app/NativeApiConnection;->close(Landroid/webkit/WebView;)V
 
     .line 1411
     invoke-direct {p0}, Lcom/rphub/app/MainActivity;->stopKeepAliveService()V
