@@ -1930,9 +1930,9 @@
             report: { type: Object, default: null }
         },
         emits: ['close', 'confirm', 'check-updates', 'open-update', 'download', 'login', 'logout', 'switch-mode',
-            'update:auto-migrate', 'update:target-uuid', 'update:strategy', 'update:keep-old'],
+            'update:login-open', 'update:auto-migrate', 'update:target-uuid', 'update:strategy', 'update:keep-old'],
         data() {
-            return { manualMode: false, manualQuery: '', searchDraft: '', loginOpen: false, loginName: '', loginPass: '' };
+            return { manualMode: false, manualQuery: '', searchDraft: '', loginName: '', loginPass: '' };
         },
         computed: {
             target() {
@@ -1969,11 +1969,12 @@
                     this.loginPass = '';
                 }
             },
-            auth(value) {
-                if (value) {
-                    this.loginOpen = false;
-                    this.loginPass = '';
-                }
+            auth(value, previous) {
+                this.loginPass = '';
+                if (!value && previous?.username) this.loginName = previous.username;
+            },
+            'loginState.open'(open) {
+                if (open) this.$nextTick(() => this.$refs.plazaLogin?.scrollIntoView({ block: 'nearest' }));
             }
         },
         methods: {
@@ -1998,7 +1999,7 @@
                 return percent >= 100 ? '正在导入…' : '下载中 ' + percent + '%';
             },
             submitLogin() {
-                if (!this.loginName || !this.loginPass) return;
+                if (this.loginState.busy || !this.loginName || !this.loginPass) return;
                 this.$emit('login', { username: this.loginName, password: this.loginPass });
             },
             toggleManual() {
@@ -2084,9 +2085,10 @@
                             <p class="text-xs font-bold text-gray-500">广场有没有新版<span class="ml-1 font-normal text-gray-400">（{{ localVersionText }}{{ importedAt ? ' · 导入于 ' + formatDate(importedAt) : '' }}）</span></p>
                             <div v-if="!auth" class="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] leading-relaxed text-amber-700">
                                 没登录广场：R18 卡搜不到，也不能在这里直接下载。
-                                <button type="button" class="font-bold text-primary-600" @click="loginOpen = !loginOpen">{{ loginOpen ? '收起' : '登录' }}</button>
+                                <button type="button" class="font-bold text-primary-600" :disabled="loginState.busy"
+                                    @click="$emit('update:login-open', !loginState.open)">{{ loginState.open ? '收起' : '登录' }}</button>
                             </div>
-                            <template v-if="!auth && loginOpen">
+                            <div v-if="!auth && loginState.open" ref="plazaLogin" class="space-y-2">
                                 <input v-model.trim="loginName" type="text" placeholder="广场用户名" autocomplete="username"
                                     class="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-primary-400">
                                 <input v-model="loginPass" type="password" placeholder="密码" autocomplete="current-password"
@@ -2097,10 +2099,11 @@
                                     :disabled="loginState.busy || !loginName || !loginPass" @click="submitLogin">
                                     {{ loginState.busy ? '登录中…' : '登录广场' }}
                                 </button>
-                            </template>
+                            </div>
                             <p v-else-if="auth" class="text-[11px] text-gray-500">
-                                已登录广场：<span class="font-bold text-gray-700">{{ auth.username }}</span>
-                                <button type="button" class="ml-1 font-bold text-primary-600" @click="$emit('logout')">退出</button>
+                                广场账号：<span class="font-bold text-gray-700">{{ auth.username }}</span>
+                                <button type="button" class="ml-1 font-bold text-primary-600" :disabled="downloadState.busy"
+                                    @click="$emit('logout')">退出</button>
                             </p>
                             <input v-model="searchDraft" type="search"
                                 :placeholder="checkState.query ? '搜索词：' + checkState.query : '默认用卡名去掉版本号'"
@@ -2140,13 +2143,15 @@
                                     <div class="mt-2 flex gap-2">
                                         <button type="button"
                                             class="flex-1 rounded-lg border border-primary-300 bg-primary-50/60 px-2 py-1.5 text-xs font-bold text-primary-700 disabled:cursor-not-allowed disabled:opacity-60"
-                                            :disabled="downloadState.busy" @click="$emit('download', item)">
+                                            :disabled="downloadState.busy || loginState.busy" @click="$emit('download', item)">
                                             {{ downloadBusyLabel(item) }}
                                         </button>
                                         <button type="button"
                                             class="flex-none rounded-lg border border-gray-200 px-2 py-1.5 text-xs font-bold text-gray-600 hover:bg-gray-50"
                                             @click="$emit('open-update', item)">在广场打开</button>
                                     </div>
+                                    <p v-if="downloadState.id === item.id && downloadState.error" role="status"
+                                        class="mt-2 break-words text-[11px] text-rose-600">{{ downloadState.error }}</p>
                                 </div>
                                 <p v-if="checkState.items.length" class="text-[11px] leading-relaxed text-gray-400">
                                     共搜到 {{ checkState.poolSize || checkState.items.length }} 条，按名字筛出 {{ checkState.items.length }} 条。点条目在 App 内打开那张卡，下载导入后再回来迁移。

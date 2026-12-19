@@ -8491,8 +8491,7 @@ const app = createApp({
 
         // ── [2.9.203] 迁移辅助：手动选目标卡 + 去广场查更新 ────────────────
         // 广场页面本身就是 App 里的一个 WebView 页面，卡片列表读的是公开接口
-        // /api/cards?q=…&search_scope=work。这里只用来「看看有没有新版」，
-        // 不下卡也不改任何本地数据。
+        // /api/cards?q=…&search_scope=work 用于检查新版，直接导入需要广场账号。
         const PLAZA_API_ORIGIN = 'https://rphforum.zeabur.app';
         // 卡名尾巴的版本号常贴着中文（奴隶少女希尔薇v2.5），MIGRATE_VERSION_SUFFIX
         // 要求前面是分隔符，剥不掉，这里单独用一条宽松规则：v2.5 / 2.5 / 2 版 都算。
@@ -8580,13 +8579,25 @@ const app = createApp({
         const migrateDownloadState = ref({ busy: false, id: '', error: '', progress: 0 });
         const migrateAutoMigrate = ref(true);
 
+        const plazaHttpError = (message, status) => {
+            const error = new Error(message || (status ? 'HTTP ' + status : '广场请求失败'));
+            // 现有安卓桥不单独返回 HTTP 状态；文件桥把它放在错误文字里。
+            error.httpStatus = status || Number(/^(?:下载失败 )?HTTP (\d{3})$/.exec(error.message)?.[1]) || 0;
+            return error;
+        };
+        const plazaLoginRejected = (error) => error?.httpStatus === 401
+            || /^(?:令牌无效或已过期|请先登录后再操作)[。！!]?$/u.test(String(error?.message || '').trim());
+        const clearPlazaAuth = () => {
+            migratePlazaAuth.value = null;
+            try { localStorage.removeItem(PLAZA_AUTH_KEY); } catch (_) {}
+        };
+
         // App 页面从 file:// 加载，WebView 里直接 fetch 广场会被 CORS 拦（接口不返
         // Access-Control-Allow-Origin），真机实测报 Failed to fetch。Android 侧统一走
         // RPLocalFiles 的原生请求；桌面调试环境没有这个桥才退回 fetch。
         const plazaJson = (path, options = {}) => {
-            const { method = 'GET', body = '' } = options;
+            const { method = 'GET', body = '', token = migratePlazaAuth.value?.token || '' } = options;
             const url = PLAZA_API_ORIGIN + path;
-            const token = migratePlazaAuth.value?.token || '';
             const bridge = window.RPLocalFiles;
             if (typeof bridge?.httpPostJson === 'function') {
                 const raw = method === 'POST'
@@ -8595,11 +8606,13 @@ const app = createApp({
                         ? bridge.httpGetTextAuth(url, token)
                         : bridge.httpGetText(url));
                 const result = JSON.parse(raw || '{}');
-                if (!result?.ok) throw new Error(result?.error || '原生请求失败');
+                if (!result?.ok) throw plazaHttpError(result?.error || '原生请求失败');
                 const parsed = JSON.parse(result.value || 'null');
                 return parsed ?? {};
             }
-            const headers = token ? { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' } : {};
+            const headers = {};
+            if (token) headers.Authorization = 'Bearer ' + token;
+            if (method === 'POST') headers['Content-Type'] = 'application/json';
             return fetch(url, {
                 method,
                 headers,
@@ -8611,73 +8624,87 @@ const app = createApp({
                 if (!response.ok) {
                     let message = text;
                     try { message = JSON.parse(text)?.error || text; } catch (_) {}
-                    throw new Error(message || ('HTTP ' + response.status));
+                    throw plazaHttpError(message, response.status);
                 }
                 return text ? JSON.parse(text) : {};
             });
         };
 
-        const plazaAbsoluteUrl = (url) => {
-            // 广场回的 download_url 可能是相对路径（/api/cards/<id>/...），
-            // 直接丢给原生会判成「Blocked host」，这里按接口来源补全。
+        const plazaSessionExpired = async (error, stage, auth) => {
+            if (stage === 'import' || migratePlazaAuth.value !== auth) return false;
+            if (stage === 'request' && plazaLoginRejected(error)) return true;
+            // 文件回执也可能失效，403 也可能是权限问题。用账号接口区分。
+            if (error?.httpStatus !== 403 && !(stage === 'file' && error?.httpStatus === 401)) return false;
             try {
-                return new URL(String(url || ''), PLAZA_API_ORIGIN + '/').toString();
-            } catch (_) {
-                return String(url || '');
+                await plazaJson('/api/user/me', { token: auth.token });
+                return false;
+            } catch (sessionError) {
+                return plazaLoginRejected(sessionError);
             }
         };
 
-        // 下载走「后台线程 + 轮询 + 分块读」：同步接口会把整条 JS 线程按住几十秒，
-        // 界面连「下载中」都画不出来，表现就是点下去卡死。
-        const plazaBinary = async (url, onProgress) => {
-            const token = migratePlazaAuth.value?.token || '';
-            const target = plazaAbsoluteUrl(url);
+        const plazaImportUrl = (url, downloadPath) => {
+            // 直接导入的回执仅指向广场同源的对应卡片文件。保留回执的查询参数。
+            if (typeof url !== 'string' || !url) throw new Error('广场没有返回下载地址');
+            let target;
+            try { target = new URL(url, PLAZA_API_ORIGIN + '/'); }
+            catch (_) { throw new Error('广场返回的下载地址无效'); }
+            if (target.origin !== PLAZA_API_ORIGIN || target.username || target.password
+                || target.pathname !== downloadPath + '/file') {
+                throw new Error('广场返回的下载地址无效');
+            }
+            return target.href;
+        };
+
+        // 文件下载交给原生后台线程，网页轮询进度并分块读，避免堵住界面。
+        const plazaBinary = async (target, token, onProgress) => {
             const bridge = window.RPLocalFiles;
             if (typeof bridge?.startPlazaDownload === 'function') {
                 const key = 'dl-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
                 const started = JSON.parse(bridge.startPlazaDownload(target, token, key) || '{}');
                 if (!started?.ok) throw new Error(started?.error || '无法开始下载');
-                let size = 0;
-                const deadline = Date.now() + 120000;
-                while (Date.now() < deadline) {
-                    await new Promise(resolve => setTimeout(resolve, 150));
-                    const status = JSON.parse(bridge.pollPlazaDownload(key) || '{}');
-                    if (!status?.ok) throw new Error(status?.error || '下载状态读取失败');
-                    const value = status.value || {};
-                    if (value.state === 'failed') throw new Error(value.error || '下载失败');
-                    if (value.state === 'missing') throw new Error('下载任务已失效');
-                    if (typeof onProgress === 'function' && value.total) {
-                        onProgress(Math.min(99, Math.round((Number(value.received) || 0) / Number(value.total) * 100)));
+                try {
+                    let size = 0;
+                    const deadline = Date.now() + 120000;
+                    while (Date.now() < deadline) {
+                        await new Promise(resolve => setTimeout(resolve, 150));
+                        const status = JSON.parse(bridge.pollPlazaDownload(key) || '{}');
+                        if (!status?.ok) throw new Error(status?.error || '下载状态读取失败');
+                        const value = status.value || {};
+                        if (value.state === 'failed') throw plazaHttpError(value.error || '下载失败');
+                        if (value.state === 'missing') throw new Error('下载任务已失效');
+                        if (value.total > 0) {
+                            onProgress(Math.min(99, Math.round((Number(value.received) || 0) / Number(value.total) * 100)));
+                        }
+                        if (value.state === 'done') {
+                            size = Number(value.total) || Number(value.received) || 0;
+                            break;
+                        }
                     }
-                    if (value.state === 'done') {
-                        size = Number(value.total) || Number(value.received) || 0;
-                        break;
-                    }
-                }
-                if (!size) throw new Error('下载超时或文件为空');
-                const buffer = new Uint8Array(size);
-                let offset = 0;
-                while (offset < size) {
-                    const chunk = JSON.parse(bridge.readPlazaDownloadChunk(key, offset, 1024 * 1024) || '{}');
-                    if (!chunk?.ok) throw new Error(chunk?.error || '读取下载文件失败');
-                    const binary = atob(chunk.value?.base64 || '');
-                    if (!binary.length) break;
-                    for (let i = 0; i < binary.length; i += 1) buffer[offset + i] = binary.charCodeAt(i);
-                    offset += binary.length;
-                    if (typeof onProgress === 'function') {
+                    if (!size) throw new Error('下载超时或文件为空');
+                    const buffer = new Uint8Array(size);
+                    let offset = 0;
+                    while (offset < size) {
+                        const chunk = JSON.parse(bridge.readPlazaDownloadChunk(key, offset, 1024 * 1024) || '{}');
+                        if (!chunk?.ok) throw new Error(chunk?.error || '读取下载文件失败');
+                        const binary = atob(chunk.value?.base64 || '');
+                        if (!binary.length || offset + binary.length > size) throw new Error('下载文件不完整');
+                        for (let i = 0; i < binary.length; i += 1) buffer[offset + i] = binary.charCodeAt(i);
+                        offset += binary.length;
                         onProgress(Math.min(99, Math.round(offset / size * 100)));
+                        await new Promise(resolve => setTimeout(resolve, 0));
                     }
-                    await new Promise(resolve => setTimeout(resolve, 0));
+                    return buffer.buffer;
+                } finally {
+                    try { bridge.releasePlazaDownload?.(key); } catch (_) {}
                 }
-                if (typeof bridge.releasePlazaDownload === 'function') bridge.releasePlazaDownload(key);
-                return buffer.buffer;
             }
             const response = await fetch(target, {
                 headers: token ? { Authorization: 'Bearer ' + token } : {},
                 credentials: 'omit',
                 cache: 'no-store'
             });
-            if (!response.ok) throw new Error('下载失败 HTTP ' + response.status);
+            if (!response.ok) throw plazaHttpError('下载失败 HTTP ' + response.status, response.status);
             return response.arrayBuffer();
         };
 
@@ -8687,6 +8714,7 @@ const app = createApp({
             try {
                 const data = await plazaJson('/api/user/login', {
                     method: 'POST',
+                    token: '',
                     body: JSON.stringify({ username, password })
                 });
                 if (!data?.token) throw new Error('登录返回里没有令牌');
@@ -8700,15 +8728,18 @@ const app = createApp({
                 try { localStorage.setItem(PLAZA_AUTH_KEY, JSON.stringify(auth)); } catch (_) {}
                 migratePlazaLogin.value = { busy: false, error: '', open: false };
                 showToast('已登录广场：' + auth.username, 'success', 2500);
-                void checkMigrationUpdates();
+                if (showVersionMigrateModal.value && migrateModalMode.value === 'update'
+                    && !migrateCheckState.value.items.length) {
+                    void checkMigrationUpdates(migrateCheckState.value.query);
+                }
             } catch (error) {
                 migratePlazaLogin.value = { busy: false, error: error?.message || '登录失败', open: true };
             }
         };
 
         const plazaLogout = () => {
-            migratePlazaAuth.value = null;
-            try { localStorage.removeItem(PLAZA_AUTH_KEY); } catch (_) {}
+            clearPlazaAuth();
+            migratePlazaLogin.value = { busy: false, error: '', open: false };
             showToast('已退出广场账号', 'info', 2000);
         };
 
@@ -8924,40 +8955,57 @@ const app = createApp({
         };
 
         const downloadPlazaCard = async (item) => {
-            if (!item?.id || migrateDownloadState.value.busy) return;
-            if (!migratePlazaAuth.value?.token) {
+            if (!item?.id || migrateDownloadState.value.busy || migratePlazaLogin.value.busy) return;
+            const auth = migratePlazaAuth.value;
+            if (!auth?.token) {
                 migratePlazaLogin.value = { ...migratePlazaLogin.value, open: true, error: '下载需要先登录广场账号' };
                 showToast('下载需要先登录广场账号', 'warning', 3000);
                 return;
             }
+            const sourceUuid = migrateSourceCard.value?.uuid;
+            const downloadPath = '/api/cards/' + encodeURIComponent(item.id) + '/download';
+            let stage = 'request';
+            let failure = '';
             migrateDownloadState.value = { busy: true, id: item.id, error: '', progress: 0 };
             try {
-                const info = await plazaJson('/api/cards/' + encodeURIComponent(item.id) + '/download', {
+                const info = await plazaJson(downloadPath, {
                     method: 'POST',
-                    body: JSON.stringify({ delivery: 'browser' })
+                    token: auth.token,
+                    body: JSON.stringify({ delivery: 'import' })
                 });
-                if (!info?.download_url) throw new Error('广场没有返回下载地址');
-                const buffer = await plazaBinary(info.download_url, percent => {
+                const target = plazaImportUrl(info?.download_url, downloadPath);
+                stage = 'file';
+                const buffer = await plazaBinary(target, auth.token, percent => {
                     migrateDownloadState.value = {
                         ...migrateDownloadState.value,
                         progress: Math.max(migrateDownloadState.value.progress || 0, percent)
                     };
                 });
+                stage = 'import';
                 migrateDownloadState.value = { busy: true, id: item.id, error: '', progress: 100 };
                 const char = await importSquareCardBuffer(buffer);
-                migrateDownloadState.value = { busy: false, id: '', error: '' };
                 refreshMigrateCardList();
-                if (migrateAutoMigrate.value) {
-                    await nextTick();
+                await nextTick();
+                if (migrateAutoMigrate.value && showVersionMigrateModal.value && sourceUuid
+                    && migrateSourceCard.value?.uuid === sourceUuid && migrateModalMode.value === 'update') {
                     migrateTargetUuid.value = char.uuid;
                     await runVersionMigration();
                 } else {
-                    showToast('已导入「' + (char.name || item.name) + '」，可在上方的「迁移到」里选它', 'success', 4000);
+                    showToast('已导入「' + (char.name || item.name) + '」，可切到「版本迁移」继续', 'success', 4000);
                 }
             } catch (error) {
                 console.warn('[迁移] 广场下载失败:', error);
-                migrateDownloadState.value = { busy: false, id: '', error: error?.message || '下载失败' };
-                showToast('下载失败：' + (error?.message || error), 'error', 4500);
+                if (await plazaSessionExpired(error, stage, auth) && migratePlazaAuth.value === auth) {
+                    const message = '广场登录已过期，请重新登录后再点下载';
+                    clearPlazaAuth();
+                    migratePlazaLogin.value = { busy: false, error: message, open: true };
+                    showToast(message, 'warning', 4500);
+                } else {
+                    failure = error?.message || '下载失败';
+                    showToast('下载失败：' + failure, 'error', 4500);
+                }
+            } finally {
+                migrateDownloadState.value = { busy: false, id: failure ? item.id : '', error: failure, progress: 0 };
             }
         };
         // 历史图片不是文件路径，而是两处记录：

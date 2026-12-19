@@ -3953,6 +3953,7 @@
             :auth="migratePlazaAuth" :login-state="migratePlazaLogin" :download-state="migrateDownloadState"
             :auto-migrate="migrateAutoMigrate"
             @login="plazaLogin" @logout="plazaLogout" @download="downloadPlazaCard"
+            @update:login-open="migratePlazaLogin.open = $event"
             @update:auto-migrate="migrateAutoMigrate = $event"
             :target-uuid="migrateTargetUuid" :strategy="migrateStrategy"
             :keep-old="migrateKeepOld" :busy="migrateBusy" :report="migrateReport"
