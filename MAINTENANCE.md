@@ -4,6 +4,11 @@
 
 - **U84 认领**（RFLinggg / Codex，分支 codex/dual-255-backup-image-encoding，基线 cf67946 / 本地 2.9.254 加 U83）。复现聊天生图提示词含井号、加号及其他 URL 保留字符时被截断。覆盖 Jobs、NovelAI、OpenAI 和重生成，保留已有参数与 S 版审卡台。按各自 2.9.254 的底包制作原签名 2.9.255 双包，本轮仅本地交付。
 
+- ~~U84 源码修复与 2.9.255 双包本地交付~~：认领提交 0d752cd，构建源码 a0a30ea，含 U83 417b809。仅在内置聊天生图正则将匹配到的提示词填入查询参数时编码一次，保留原文和同一个 URL 中的模型、画师串、尺寸及参数。Jobs、NovelAI 与 OpenAI 共用修复。
+- 对照 2.9.254 签名包提取页，test-image-providers.cjs 稳定复现 source# 后截断。两只 2.9.255 签名包的提取页通过三种协议请求、重新生成、自定义负面词及关键参数回放；test-backup-managed-flow.cjs 经典/玥玥均通过；S 版 test-review-desk-s.cjs 双布局打开、收卡与审卡操作通过。角色卡 CSS、更新简报、资源检查（208/210 项）、发布预检 6 项及更新同步单测 7 项通过。
+- 各沿用 254 同版底包原签名。正式版 2.9.255 / 598：10,299,677 字节，SHA-256 9fb3e876852282bb09fe2a3ce3a35336e76ab6783fc14f0a8aa4d9cae3e0a1b6。S 版 2.9.255-S / 599：10,647,993 字节，SHA-256 deb70392f8a9b590dfcc1f98c62096d181052bb065982bf9a0266854b9702880。两包 ZIP 对齐、原签名 v1/v2/v3、CRC、DEX 和逐条目对照通过。
+- **待真机**：按既有约定由玲覆盖安装后验收；本轮仅交付 outputs/RP-local-2.9.255，未合并、未发 GitHub Release、未更新服务器。
+
 ## U83 备份可靠性、一键保存和分块导出
 
 - **U83 认领**（RFLinggg / Codex，分支 `codex/backup-reliability-phase1`，基线 `16ddda2` / 本地 2.9.254）。对照现版处理截断文件误算“今天已备份”、手动和提醒备份的位置与查找、写入/收尾失败的保护、v8 分组导出的重复读取。保留原存档、备份格式与未知字段。隔离验证，真机覆盖及发布另行记录。
@@ -12,6 +17,8 @@
 - 性能：对照本地 254，运行 test-backup-grouped-io.cjs（候选及 254 web --baseline）。合成 480 楼、62,253,724 字节的 v8 样本，分块读取 22 → 11 次；固定导出时间后文件摘要一致，编辑并追加与旧档 Blob 附件的对照也一致。新分块在同一事务写入类型标记；未知分块仍走原路径。不把桌面样本读数当成手机端的提速比例。
 - 验证：test-backup-managed-flow.cjs 经典/玥玥通过；test-low-storage-reliability.cjs 12 项通过；test-backup-transfer.cjs、test-backup-simple.cjs、test-backup-recovery.cjs、test-stream-import.cjs、test-image-settings.cjs、test-chat-storage.cjs、test-large-memory-storage.cjs 通过。build-stream、compile-ui、JS 语法、diff --check 通过；ECJ/D8 原生编译与 Apktool Smali 组装通过。测试临时目录及 Java 缓存在 D 盘。
 - **待真机**：验证系统选目录授权跨重启、低剩余存储时取消或失败后旧包可预览、重新授权后恢复正常。桌面模拟桥不能验证 Android 文件提供方。未合并、未升版、未生成可交付双包、未发布或更新服务器。
+
+- **2.9.255 集成**：U83 已进入本地签名双包，双版均完成包内网页备份回放；系统文件提供方和真机安装仍待设备验收。
 
 ---
 
