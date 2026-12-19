@@ -1878,16 +1878,22 @@
     };
 
     const CharacterExportModal = {
-        props: { show: Boolean },
+        props: { show: Boolean, reviewAvailable: Boolean },
         emits: ['close', 'export'],
         data: () => ({
             options: [
                 { type: 'json', title: '导出为 JSON 文件', description: '导出角色卡数据 .json', path: 'M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12' },
                 { type: 'png', title: '导出为 PNG 文件', description: '导出带头像图片的角色卡 .png', path: 'M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12' },
                 { type: 'chat', title: '导出聊天记录', description: '一次性导出当前角色的全部分支聊天 .jsonl', path: 'M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z' },
-                { type: 'migrate', title: '版本迁移', description: '把旧版的聊天、记忆、变量与图库搬到新版角色卡', path: 'M8 7h9m-9 5h9m-9 5h5M5 3h9l5 5v12a1 1 0 01-1 1H5a1 1 0 01-1-1V4a1 1 0 011-1z' }
+                { type: 'migrate', title: '版本迁移', description: '把旧版的聊天、记忆、变量与图库搬到新版角色卡', path: 'M8 7h9m-9 5h9m-9 5h5M5 3h9l5 5v12a1 1 0 01-1 1H5a1 1 0 01-1-1V4a1 1 0 011-1z' },
+                { type: 'review', title: '导入审核台', description: '将当前角色卡送入本地审卡台', path: 'M5 12h14m-7-7 7 7-7 7M4 5v14' }
             ]
         }),
+        computed: {
+            visibleOptions() {
+                return this.reviewAvailable ? this.options : this.options.filter(option => option.type !== 'review');
+            }
+        },
         template: `
             <modal-shell :show="show" close-on-backdrop @close="$emit('close')"
                 overlay-class="z-[90] p-4"
@@ -1900,9 +1906,9 @@
                             </button>
                         </div>
                         <div class="choice-modal__list">
-                            <button v-for="option in options" :key="option.type" type="button" @click="$emit('export', option.type)" class="choice-card">
+                            <button v-for="option in visibleOptions" :key="option.type" type="button" @click="$emit('export', option.type)" class="choice-card">
                                 <span class="choice-card__icon"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" :d="option.path"></path></svg></span>
-                                <span class="choice-card__body"><span class="choice-card__title">{{ option.title }}</span><span class="choice-card__desc">{{ option.description }}</span></span>
+                                <span class="choice-card__body"><span class="choice-card__title">{{ option.type === 'png' && reviewAvailable ? '导出角色卡' : option.title }}</span><span class="choice-card__desc">{{ option.type === 'png' && reviewAvailable ? '下载带头像的 PNG 角色卡文件' : option.description }}</span></span>
                             </button>
                         </div>
                     </div>

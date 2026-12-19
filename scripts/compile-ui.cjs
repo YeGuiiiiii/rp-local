@@ -4,7 +4,7 @@ const vm = require('node:vm');
 const { compile } = require('./ui-build/node_modules/@vue/compiler-dom');
 const { parse, serialize } = require('./ui-build/node_modules/parse5');
 const { parse: parseJs } = require('./ui-build/node_modules/@babel/parser');
-const root = path.resolve(__dirname, '..');
+const root = path.resolve(process.env.RPHUB_UI_ROOT || path.join(__dirname, '..'));
 const html = fs.readFileSync(path.join(root, 'web/index.html'), 'utf8');
 const findApp = node => node.attrs?.some(attr => attr.name === 'id' && attr.value === 'app')
   ? node : (node.childNodes || []).map(findApp).find(Boolean);

@@ -1,6 +1,24 @@
 (function () {
     'use strict';
     const { ref, computed, onMounted, onBeforeUnmount, watch, h, nextTick } = Vue;
+    const ClockFace = {
+        props: { time: String, stacked: Boolean },
+        template: `<span v-if="stacked" class="cb-clock-text cb-clock-stack" aria-hidden="true">
+            <span>{{ time.slice(0, 2) }}</span><span>{{ time.slice(3) }}</span>
+        </span><span v-else class="cb-clock-text" aria-hidden="true">{{ time }}</span>`
+    };
+    const PageClock = {
+        components: { ClockFace },
+        props: { ball: Object, disabled: Boolean },
+        template: `<div class="cb-root cb-clock-float" :class="['cb-shape-' + ball.shape, {'cb-drag': ball.dragging}]"
+            :style="{ left: ball.x + 'px', top: ball.y + 'px' }" :inert="disabled">
+            <div role="timer" class="cb-handle" :aria-label="'当前时间 ' + ball.clockText"
+                @pointerdown="ball.down" @pointermove="ball.move" @pointerup="ball.up" @pointercancel="ball.up"
+                @lostpointercapture="ball.up">
+                <clock-face :time="ball.clockText" :stacked="ball.shape === 'clock-vertical'"></clock-face>
+            </div>
+        </div>`
+    };
     const ReplyNotificationSetting = {
         setup() {
             const status = ref(null);
@@ -1305,5 +1323,106 @@
             </transition>
           </teleport>`
     };
-    window.RPAppShell = Object.freeze({ Icon, ReturnChat, ResourceBatchActions, ThemeMascot, PersonaAvatar, PokeMascot, MascotHeader, Dock, WorkshopPicker, ChatMenu, CardNightSelect, ImageProviderSettings, ReplyNotificationSetting, BackupPage, CompetitionList, CompetitionDetail, Advanced, ImageManagement, Settings, Utilities, UpdatePanel, UpdateNotice, ImageDownloadSheet, ReleaseAnnouncement });
+    const ReviewDeskFloatingBall = {
+        props: {
+            clockSide: { type: String, default: 'right' },
+            clockVisible: Boolean,
+            disabled: Boolean,
+            open: Function
+        },
+        setup(props) {
+            const key = 'rp-review-desk-bubble-v1';
+            const size = 46;
+            const margin = 8;
+            const element = ref(null);
+            const pixel = Vue.reactive({ left: margin, top: 160 });
+            const positionStyle = computed(() => ({ left: pixel.left + 'px', top: pixel.top + 'px' }));
+            const saved = (() => {
+                try {
+                    const point = JSON.parse(localStorage.getItem(key));
+                    if (Number.isFinite(point?.x) && Number.isFinite(point?.y)) return point;
+                } catch (_) {}
+                return { x: props.clockSide === 'left' ? 0.98 : 0.02, y: 0.46 };
+            })();
+            const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+            const bounds = () => {
+                const viewport = window.visualViewport;
+                const left = (viewport?.offsetLeft || 0) + margin;
+                const top = (viewport?.offsetTop || 0) + 58;
+                return {
+                    left,
+                    top,
+                    right: Math.max(left, (viewport?.offsetLeft || 0) + (viewport?.width || innerWidth) - size - margin),
+                    bottom: Math.max(top, (viewport?.offsetTop || 0) + (viewport?.height || innerHeight) - size - 70)
+                };
+            };
+            let drag;
+            let suppressClick = false;
+            const persist = () => {
+                const box = bounds();
+                saved.x = clamp((pixel.left - box.left) / (box.right - box.left || 1), 0, 1);
+                saved.y = clamp((pixel.top - box.top) / (box.bottom - box.top || 1), 0, 1);
+                try { localStorage.setItem(key, JSON.stringify(saved)); } catch (_) {}
+            };
+            const avoidClockOverlap = () => {
+                const clock = document.querySelector('.cb-clock-float');
+                if (!clock || !element.value) return false;
+                const clockRect = clock.getBoundingClientRect();
+                const bubbleRect = element.value.getBoundingClientRect();
+                const overlaps = bubbleRect.left < clockRect.right + 6 && bubbleRect.right > clockRect.left - 6
+                    && bubbleRect.top < clockRect.bottom + 6 && bubbleRect.bottom > clockRect.top - 6;
+                if (!overlaps) return false;
+                const box = bounds();
+                const clockOnRight = clockRect.left + clockRect.width / 2 >= (box.left + box.right + size) / 2;
+                pixel.left = clockOnRight ? box.left : box.right;
+                return true;
+            };
+            function place() {
+                if (drag) return;
+                const box = bounds();
+                pixel.left = box.left + clamp(saved.x, 0, 1) * (box.right - box.left);
+                pixel.top = box.top + clamp(saved.y, 0, 1) * (box.bottom - box.top);
+                nextTick(() => {
+                    if (avoidClockOverlap()) persist();
+                });
+            }
+            watch([() => props.clockSide, () => props.clockVisible], () => nextTick(place));
+            function down(event) {
+                if (!event.isPrimary || event.button !== 0) return;
+                suppressClick = false;
+                drag = { id: event.pointerId, x: event.clientX, y: event.clientY, left: pixel.left, top: pixel.top, moved: false };
+                element.value?.setPointerCapture(event.pointerId);
+            }
+            function move(event) {
+                if (drag?.id !== event.pointerId) return;
+                const dx = event.clientX - drag.x;
+                const dy = event.clientY - drag.y;
+                if (!drag.moved && Math.hypot(dx, dy) < 6) return;
+                drag.moved = true;
+                const box = bounds();
+                pixel.left = clamp(drag.left + dx, box.left, box.right);
+                pixel.top = clamp(drag.top + dy, box.top, box.bottom);
+            }
+            function up(event) {
+                if (drag?.id !== event.pointerId) return;
+                suppressClick = drag.moved;
+                const moved = drag.moved && event.type === 'pointerup';
+                drag = null;
+                if (moved) nextTick(() => { avoidClockOverlap(); persist(); });
+            }
+            function isTap(event) { return !suppressClick || event.detail === 0; }
+            onMounted(() => {
+                place();
+                window.addEventListener('resize', place);
+                window.visualViewport?.addEventListener('resize', place);
+            });
+            onBeforeUnmount(() => {
+                window.removeEventListener('resize', place);
+                window.visualViewport?.removeEventListener('resize', place);
+            });
+            return { element, pixel, positionStyle, down, move, up, isTap };
+        },
+        template: '<button ref="element" type="button" class="review-desk-bubble" aria-label="打开审卡台" title="点击打开审卡台，拖动调整位置" :style="positionStyle" :inert="disabled" @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="up" @lostpointercapture="up" @click="isTap($event) && open()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h8l4 4v14H7z"></path><path d="M15 3v5h5M10 12h6M10 16h6"></path></svg></button>'
+    };
+    window.RPAppShell = Object.freeze({ Icon, ReturnChat, ResourceBatchActions, ThemeMascot, PersonaAvatar, PokeMascot, MascotHeader, Dock, WorkshopPicker, ChatMenu, CardNightSelect, ImageProviderSettings, ReplyNotificationSetting, BackupPage, CompetitionList, CompetitionDetail, Advanced, ImageManagement, Settings, Utilities, UpdatePanel, UpdateNotice, ImageDownloadSheet, ClockFace, PageClock, ReviewDeskFloatingBall, ReleaseAnnouncement });
 })();

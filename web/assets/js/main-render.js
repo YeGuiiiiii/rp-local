@@ -51,8 +51,9 @@ const _hoisted_28 = {
   class: "flex min-h-32 flex-col items-center justify-center text-gray-400 italic text-sm"
 }
 const _hoisted_29 = ["onKeydown"]
-const _hoisted_30 = ["aria-expanded", "onPointerdown", "onPointermove", "onPointerup", "onPointercancel", "onLostpointercapture", "onClick"]
+const _hoisted_30 = ["aria-label", "aria-expanded", "onPointerdown", "onPointermove", "onPointerup", "onPointercancel", "onLostpointercapture", "onClick"]
 const _hoisted_31 = {
+  key: 1,
   width: "22",
   height: "22",
   viewBox: "0 0 24 24",
@@ -934,7 +935,10 @@ const _hoisted_528 = {
   "aria-label": "悬浮球外形选择"
 }
 const _hoisted_529 = ["aria-pressed", "onClick"]
-const _hoisted_530 = { viewBox: "0 0 24 24" }
+const _hoisted_530 = {
+  key: 1,
+  viewBox: "0 0 24 24"
+}
 const _hoisted_531 = { key: 0 }
 const _hoisted_532 = { key: 1 }
 const _hoisted_533 = { key: 2 }
@@ -1453,7 +1457,7 @@ const _hoisted_849 = { class: "worldinfo-pager-info" }
 const _hoisted_850 = ["disabled", "onClick"]
 const _hoisted_851 = ["onClick"]
 const _hoisted_852 = {
-  key: 3,
+  key: 4,
   class: "fixed inset-0 z-[95] bg-gray-50 flex flex-col"
 }
 const _hoisted_853 = { class: "flex items-center gap-2 px-3 py-2.5 border-b border-gray-200 bg-white/95 backdrop-blur-sm flex-shrink-0" }
@@ -1776,6 +1780,7 @@ return function render(_ctx, _cache) {
     const _component_shell_chat_menu = _resolveComponent("shell-chat-menu")
     const _component_shell_dock = _resolveComponent("shell-dock")
     const _component_stream_import_panel = _resolveComponent("stream-import-panel")
+    const _component_page_clock = _resolveComponent("page-clock")
     const _component_backup_export_progress = _resolveComponent("backup-export-progress")
     const _component_shell_image_management = _resolveComponent("shell-image-management")
     const _component_shell_advanced = _resolveComponent("shell-advanced")
@@ -1783,6 +1788,7 @@ return function render(_ctx, _cache) {
     const _component_shell_settings = _resolveComponent("shell-settings")
     const _component_settings_page_header = _resolveComponent("settings-page-header")
     const _component_shell_utilities = _resolveComponent("shell-utilities")
+    const _component_clock_face = _resolveComponent("clock-face")
     const _component_generation_timer = _resolveComponent("generation-timer")
     const _component_ui_template_pending = _resolveComponent("ui-template-pending")
     const _component_rolling_text = _resolveComponent("rolling-text")
@@ -1900,6 +1906,13 @@ return function render(_ctx, _cache) {
         task: backupTask,
         profile: backupProfile
       }, null, 8 /* PROPS */, ["prepare", "decode", "task", "profile"]),
+      (currentView !== 'chat' && settings.chatBallEnabled && chatBall.clockShape)
+        ? (_openBlock(), _createBlock(_component_page_clock, {
+            key: 2,
+            ball: chatBall,
+            disabled: isNavigationOpen || onlineOpen
+          }, null, 8 /* PROPS */, ["ball", "disabled"]))
+        : _createCommentVNode("v-if", true),
       _createElementVNode("div", {
         class: _normalizeClass(["app-main flex-1 flex flex-col h-full overflow-hidden bg-gray-50 relative", {'shell-root':shellRoot,'shell-dock-folded':dockFolded}]),
         "data-view": currentView,
@@ -2125,7 +2138,7 @@ return function render(_ctx, _cache) {
                     _createElementVNode("button", {
                       type: "button",
                       class: "cb-handle",
-                      "aria-label": "聊天工具",
+                      "aria-label": chatBall.clockShape ? '聊天工具，当前时间 ' + chatBall.clockText : '聊天工具',
                       "aria-expanded": chatBall.expanded,
                       onPointerdown: chatBall.down,
                       onPointermove: chatBall.move,
@@ -2134,100 +2147,106 @@ return function render(_ctx, _cache) {
                       onLostpointercapture: chatBall.up,
                       onClick: _withModifiers(chatBall.toggle, ["stop"])
                     }, [
-                      (_openBlock(), _createElementBlock("svg", _hoisted_31, [
-                        (chatBall.expanded)
-                          ? (_openBlock(), _createElementBlock("path", _hoisted_32))
-                          : (chatBall.shape==='pill')
-                            ? (_openBlock(), _createElementBlock("g", _hoisted_33, [...(_cache[10] || (_cache[10] = [
-                                _createElementVNode("circle", {
-                                  cx: "12",
-                                  cy: "6.5",
-                                  r: "1.4",
-                                  fill: "currentColor",
-                                  stroke: "none"
-                                }, null, -1 /* CACHED */),
-                                _createElementVNode("circle", {
-                                  cx: "12",
-                                  cy: "12",
-                                  r: "1.4",
-                                  fill: "currentColor",
-                                  stroke: "none"
-                                }, null, -1 /* CACHED */),
-                                _createElementVNode("circle", {
-                                  cx: "12",
-                                  cy: "17.5",
-                                  r: "1.4",
-                                  fill: "currentColor",
-                                  stroke: "none"
-                                }, null, -1 /* CACHED */)
-                              ]))]))
-                            : (chatBall.shape==='squircle')
-                              ? (_openBlock(), _createElementBlock("g", _hoisted_34, [...(_cache[11] || (_cache[11] = [
-                                  _createElementVNode("rect", {
-                                    x: "5",
-                                    y: "5",
-                                    width: "5.5",
-                                    height: "5.5",
-                                    rx: "1.5"
-                                  }, null, -1 /* CACHED */),
-                                  _createElementVNode("rect", {
-                                    x: "13.5",
-                                    y: "5",
-                                    width: "5.5",
-                                    height: "5.5",
-                                    rx: "1.5"
-                                  }, null, -1 /* CACHED */),
-                                  _createElementVNode("rect", {
-                                    x: "5",
-                                    y: "13.5",
-                                    width: "5.5",
-                                    height: "5.5",
-                                    rx: "1.5"
-                                  }, null, -1 /* CACHED */),
-                                  _createElementVNode("rect", {
-                                    x: "13.5",
-                                    y: "13.5",
-                                    width: "5.5",
-                                    height: "5.5",
-                                    rx: "1.5"
-                                  }, null, -1 /* CACHED */)
-                                ]))]))
-                              : (chatBall.shape==='diamond')
-                                ? (_openBlock(), _createElementBlock("g", _hoisted_35, [...(_cache[12] || (_cache[12] = [
-                                    _createElementVNode("path", { d: "M12 4.5 14 10l5.5 2L14 14l-2 5.5L10 14l-5.5-2L10 10Z" }, null, -1 /* CACHED */)
+                      (chatBall.clockShape && !chatBall.expanded)
+                        ? (_openBlock(), _createBlock(_component_clock_face, {
+                            key: 0,
+                            time: chatBall.clockText,
+                            stacked: chatBall.shape === 'clock-vertical'
+                          }, null, 8 /* PROPS */, ["time", "stacked"]))
+                        : (_openBlock(), _createElementBlock("svg", _hoisted_31, [
+                            (chatBall.expanded)
+                              ? (_openBlock(), _createElementBlock("path", _hoisted_32))
+                              : (chatBall.shape==='pill')
+                                ? (_openBlock(), _createElementBlock("g", _hoisted_33, [...(_cache[10] || (_cache[10] = [
+                                    _createElementVNode("circle", {
+                                      cx: "12",
+                                      cy: "6.5",
+                                      r: "1.4",
+                                      fill: "currentColor",
+                                      stroke: "none"
+                                    }, null, -1 /* CACHED */),
+                                    _createElementVNode("circle", {
+                                      cx: "12",
+                                      cy: "12",
+                                      r: "1.4",
+                                      fill: "currentColor",
+                                      stroke: "none"
+                                    }, null, -1 /* CACHED */),
+                                    _createElementVNode("circle", {
+                                      cx: "12",
+                                      cy: "17.5",
+                                      r: "1.4",
+                                      fill: "currentColor",
+                                      stroke: "none"
+                                    }, null, -1 /* CACHED */)
                                   ]))]))
-                                : (chatBall.shape==='cat')
-                                  ? (_openBlock(), _createElementBlock("g", _hoisted_36, [...(_cache[13] || (_cache[13] = [
-                                      _createElementVNode("circle", {
-                                        cx: "9",
-                                        cy: "11",
-                                        r: "1.1",
-                                        fill: "currentColor",
-                                        stroke: "none"
+                                : (chatBall.shape==='squircle')
+                                  ? (_openBlock(), _createElementBlock("g", _hoisted_34, [...(_cache[11] || (_cache[11] = [
+                                      _createElementVNode("rect", {
+                                        x: "5",
+                                        y: "5",
+                                        width: "5.5",
+                                        height: "5.5",
+                                        rx: "1.5"
                                       }, null, -1 /* CACHED */),
-                                      _createElementVNode("circle", {
-                                        cx: "15",
-                                        cy: "11",
-                                        r: "1.1",
-                                        fill: "currentColor",
-                                        stroke: "none"
+                                      _createElementVNode("rect", {
+                                        x: "13.5",
+                                        y: "5",
+                                        width: "5.5",
+                                        height: "5.5",
+                                        rx: "1.5"
                                       }, null, -1 /* CACHED */),
-                                      _createElementVNode("path", { d: "M9.5 14.8c1 .9 2 .9 2.5 0 .5.9 1.5.9 2.5 0M5.5 13h2m9 0h2" }, null, -1 /* CACHED */)
+                                      _createElementVNode("rect", {
+                                        x: "5",
+                                        y: "13.5",
+                                        width: "5.5",
+                                        height: "5.5",
+                                        rx: "1.5"
+                                      }, null, -1 /* CACHED */),
+                                      _createElementVNode("rect", {
+                                        x: "13.5",
+                                        y: "13.5",
+                                        width: "5.5",
+                                        height: "5.5",
+                                        rx: "1.5"
+                                      }, null, -1 /* CACHED */)
                                     ]))]))
-                                  : (chatBall.shape==='moon')
-                                    ? (_openBlock(), _createElementBlock("g", _hoisted_37, [...(_cache[14] || (_cache[14] = [
-                                        _createElementVNode("path", { d: "M19.5 14.5A7.5 7.5 0 0 1 9.5 4.5a7.5 7.5 0 1 0 10 10Z" }, null, -1 /* CACHED */),
-                                        _createElementVNode("path", { d: "M16 5.5v3M14.5 7h3" }, null, -1 /* CACHED */)
+                                  : (chatBall.shape==='diamond')
+                                    ? (_openBlock(), _createElementBlock("g", _hoisted_35, [...(_cache[12] || (_cache[12] = [
+                                        _createElementVNode("path", { d: "M12 4.5 14 10l5.5 2L14 14l-2 5.5L10 14l-5.5-2L10 10Z" }, null, -1 /* CACHED */)
                                       ]))]))
-                                    : (_openBlock(), _createElementBlock("g", _hoisted_38, [...(_cache[15] || (_cache[15] = [
-                                        _createElementVNode("circle", {
-                                          cx: "12",
-                                          cy: "12",
-                                          r: "3"
-                                        }, null, -1 /* CACHED */),
-                                        _createElementVNode("path", { d: "M3 12a9 9 0 0 1 9-9m9 9a9 9 0 0 1-9 9M5 18h.1M19 6h.1" }, null, -1 /* CACHED */)
-                                      ]))]))
-                      ]))
+                                    : (chatBall.shape==='cat')
+                                      ? (_openBlock(), _createElementBlock("g", _hoisted_36, [...(_cache[13] || (_cache[13] = [
+                                          _createElementVNode("circle", {
+                                            cx: "9",
+                                            cy: "11",
+                                            r: "1.1",
+                                            fill: "currentColor",
+                                            stroke: "none"
+                                          }, null, -1 /* CACHED */),
+                                          _createElementVNode("circle", {
+                                            cx: "15",
+                                            cy: "11",
+                                            r: "1.1",
+                                            fill: "currentColor",
+                                            stroke: "none"
+                                          }, null, -1 /* CACHED */),
+                                          _createElementVNode("path", { d: "M9.5 14.8c1 .9 2 .9 2.5 0 .5.9 1.5.9 2.5 0M5.5 13h2m9 0h2" }, null, -1 /* CACHED */)
+                                        ]))]))
+                                      : (chatBall.shape==='moon')
+                                        ? (_openBlock(), _createElementBlock("g", _hoisted_37, [...(_cache[14] || (_cache[14] = [
+                                            _createElementVNode("path", { d: "M19.5 14.5A7.5 7.5 0 0 1 9.5 4.5a7.5 7.5 0 1 0 10 10Z" }, null, -1 /* CACHED */),
+                                            _createElementVNode("path", { d: "M16 5.5v3M14.5 7h3" }, null, -1 /* CACHED */)
+                                          ]))]))
+                                        : (_openBlock(), _createElementBlock("g", _hoisted_38, [...(_cache[15] || (_cache[15] = [
+                                            _createElementVNode("circle", {
+                                              cx: "12",
+                                              cy: "12",
+                                              r: "3"
+                                            }, null, -1 /* CACHED */),
+                                            _createElementVNode("path", { d: "M3 12a9 9 0 0 1 9-9m9 9a9 9 0 0 1-9 9M5 18h.1M19 6h.1" }, null, -1 /* CACHED */)
+                                          ]))]))
+                          ]))
                     ], 40 /* PROPS, NEED_HYDRATION */, _hoisted_30),
                     (chatBall.expanded)
                       ? (_openBlock(), _createElementBlock("div", {
@@ -6005,7 +6024,7 @@ return function render(_ctx, _cache) {
                           _createElementVNode("label", _hoisted_523, [
                             _cache[179] || (_cache[179] = _createElementVNode("span", null, [
                               _createTextVNode("聊天悬浮球"),
-                              _createElementVNode("small", null, "拖动贴边 · 自动阅读、定位楼层与搜索")
+                              _createElementVNode("small", null, "拖动贴边 · 时钟样式可在各页显示")
                             ], -1 /* CACHED */)),
                             _createElementVNode("span", _hoisted_524, [
                               _withDirectives(_createElementVNode("input", {
@@ -6037,98 +6056,104 @@ return function render(_ctx, _cache) {
                                         class: _normalizeClass(["cb-shape-ico", 'is-'+opt.id]),
                                         "aria-hidden": "true"
                                       }, [
-                                        (_openBlock(), _createElementBlock("svg", _hoisted_530, [
-                                          (opt.id==='pill')
-                                            ? (_openBlock(), _createElementBlock("g", _hoisted_531, [...(_cache[181] || (_cache[181] = [
-                                                _createElementVNode("circle", {
-                                                  cx: "12",
-                                                  cy: "6.5",
-                                                  r: "1.5",
-                                                  fill: "currentColor",
-                                                  stroke: "none"
-                                                }, null, -1 /* CACHED */),
-                                                _createElementVNode("circle", {
-                                                  cx: "12",
-                                                  cy: "12",
-                                                  r: "1.5",
-                                                  fill: "currentColor",
-                                                  stroke: "none"
-                                                }, null, -1 /* CACHED */),
-                                                _createElementVNode("circle", {
-                                                  cx: "12",
-                                                  cy: "17.5",
-                                                  r: "1.5",
-                                                  fill: "currentColor",
-                                                  stroke: "none"
-                                                }, null, -1 /* CACHED */)
-                                              ]))]))
-                                            : (opt.id==='squircle')
-                                              ? (_openBlock(), _createElementBlock("g", _hoisted_532, [...(_cache[182] || (_cache[182] = [
-                                                  _createElementVNode("rect", {
-                                                    x: "5",
-                                                    y: "5",
-                                                    width: "5.5",
-                                                    height: "5.5",
-                                                    rx: "1.5"
-                                                  }, null, -1 /* CACHED */),
-                                                  _createElementVNode("rect", {
-                                                    x: "13.5",
-                                                    y: "5",
-                                                    width: "5.5",
-                                                    height: "5.5",
-                                                    rx: "1.5"
-                                                  }, null, -1 /* CACHED */),
-                                                  _createElementVNode("rect", {
-                                                    x: "5",
-                                                    y: "13.5",
-                                                    width: "5.5",
-                                                    height: "5.5",
-                                                    rx: "1.5"
-                                                  }, null, -1 /* CACHED */),
-                                                  _createElementVNode("rect", {
-                                                    x: "13.5",
-                                                    y: "13.5",
-                                                    width: "5.5",
-                                                    height: "5.5",
-                                                    rx: "1.5"
-                                                  }, null, -1 /* CACHED */)
-                                                ]))]))
-                                              : (opt.id==='diamond')
-                                                ? (_openBlock(), _createElementBlock("g", _hoisted_533, [...(_cache[183] || (_cache[183] = [
-                                                    _createElementVNode("path", { d: "M12 4.5 14 10l5.5 2L14 14l-2 5.5L10 14l-5.5-2L10 10Z" }, null, -1 /* CACHED */)
+                                        (opt.id.startsWith('clock-'))
+                                          ? (_openBlock(), _createBlock(_component_clock_face, {
+                                              key: 0,
+                                              time: "09:41",
+                                              stacked: opt.id === 'clock-vertical'
+                                            }, null, 8 /* PROPS */, ["stacked"]))
+                                          : (_openBlock(), _createElementBlock("svg", _hoisted_530, [
+                                              (opt.id==='pill')
+                                                ? (_openBlock(), _createElementBlock("g", _hoisted_531, [...(_cache[181] || (_cache[181] = [
+                                                    _createElementVNode("circle", {
+                                                      cx: "12",
+                                                      cy: "6.5",
+                                                      r: "1.5",
+                                                      fill: "currentColor",
+                                                      stroke: "none"
+                                                    }, null, -1 /* CACHED */),
+                                                    _createElementVNode("circle", {
+                                                      cx: "12",
+                                                      cy: "12",
+                                                      r: "1.5",
+                                                      fill: "currentColor",
+                                                      stroke: "none"
+                                                    }, null, -1 /* CACHED */),
+                                                    _createElementVNode("circle", {
+                                                      cx: "12",
+                                                      cy: "17.5",
+                                                      r: "1.5",
+                                                      fill: "currentColor",
+                                                      stroke: "none"
+                                                    }, null, -1 /* CACHED */)
                                                   ]))]))
-                                                : (opt.id==='cat')
-                                                  ? (_openBlock(), _createElementBlock("g", _hoisted_534, [...(_cache[184] || (_cache[184] = [
-                                                      _createElementVNode("circle", {
-                                                        cx: "9",
-                                                        cy: "11",
-                                                        r: "1.2",
-                                                        fill: "currentColor",
-                                                        stroke: "none"
+                                                : (opt.id==='squircle')
+                                                  ? (_openBlock(), _createElementBlock("g", _hoisted_532, [...(_cache[182] || (_cache[182] = [
+                                                      _createElementVNode("rect", {
+                                                        x: "5",
+                                                        y: "5",
+                                                        width: "5.5",
+                                                        height: "5.5",
+                                                        rx: "1.5"
                                                       }, null, -1 /* CACHED */),
-                                                      _createElementVNode("circle", {
-                                                        cx: "15",
-                                                        cy: "11",
-                                                        r: "1.2",
-                                                        fill: "currentColor",
-                                                        stroke: "none"
+                                                      _createElementVNode("rect", {
+                                                        x: "13.5",
+                                                        y: "5",
+                                                        width: "5.5",
+                                                        height: "5.5",
+                                                        rx: "1.5"
                                                       }, null, -1 /* CACHED */),
-                                                      _createElementVNode("path", { d: "M9.5 14.8c1 .9 2 .9 2.5 0 .5.9 1.5.9 2.5 0M5.5 13h2m9 0h2" }, null, -1 /* CACHED */)
+                                                      _createElementVNode("rect", {
+                                                        x: "5",
+                                                        y: "13.5",
+                                                        width: "5.5",
+                                                        height: "5.5",
+                                                        rx: "1.5"
+                                                      }, null, -1 /* CACHED */),
+                                                      _createElementVNode("rect", {
+                                                        x: "13.5",
+                                                        y: "13.5",
+                                                        width: "5.5",
+                                                        height: "5.5",
+                                                        rx: "1.5"
+                                                      }, null, -1 /* CACHED */)
                                                     ]))]))
-                                                  : (opt.id==='moon')
-                                                    ? (_openBlock(), _createElementBlock("g", _hoisted_535, [...(_cache[185] || (_cache[185] = [
-                                                        _createElementVNode("path", { d: "M19.5 14.5A7.5 7.5 0 0 1 9.5 4.5a7.5 7.5 0 1 0 10 10Z" }, null, -1 /* CACHED */),
-                                                        _createElementVNode("path", { d: "M16 5.5v3M14.5 7h3" }, null, -1 /* CACHED */)
+                                                  : (opt.id==='diamond')
+                                                    ? (_openBlock(), _createElementBlock("g", _hoisted_533, [...(_cache[183] || (_cache[183] = [
+                                                        _createElementVNode("path", { d: "M12 4.5 14 10l5.5 2L14 14l-2 5.5L10 14l-5.5-2L10 10Z" }, null, -1 /* CACHED */)
                                                       ]))]))
-                                                    : (_openBlock(), _createElementBlock("g", _hoisted_536, [...(_cache[186] || (_cache[186] = [
-                                                        _createElementVNode("circle", {
-                                                          cx: "12",
-                                                          cy: "12",
-                                                          r: "3"
-                                                        }, null, -1 /* CACHED */),
-                                                        _createElementVNode("path", { d: "M3 12a9 9 0 0 1 9-9m9 9a9 9 0 0 1-9 9M5 18h.1M19 6h.1" }, null, -1 /* CACHED */)
-                                                      ]))]))
-                                        ]))
+                                                    : (opt.id==='cat')
+                                                      ? (_openBlock(), _createElementBlock("g", _hoisted_534, [...(_cache[184] || (_cache[184] = [
+                                                          _createElementVNode("circle", {
+                                                            cx: "9",
+                                                            cy: "11",
+                                                            r: "1.2",
+                                                            fill: "currentColor",
+                                                            stroke: "none"
+                                                          }, null, -1 /* CACHED */),
+                                                          _createElementVNode("circle", {
+                                                            cx: "15",
+                                                            cy: "11",
+                                                            r: "1.2",
+                                                            fill: "currentColor",
+                                                            stroke: "none"
+                                                          }, null, -1 /* CACHED */),
+                                                          _createElementVNode("path", { d: "M9.5 14.8c1 .9 2 .9 2.5 0 .5.9 1.5.9 2.5 0M5.5 13h2m9 0h2" }, null, -1 /* CACHED */)
+                                                        ]))]))
+                                                      : (opt.id==='moon')
+                                                        ? (_openBlock(), _createElementBlock("g", _hoisted_535, [...(_cache[185] || (_cache[185] = [
+                                                            _createElementVNode("path", { d: "M19.5 14.5A7.5 7.5 0 0 1 9.5 4.5a7.5 7.5 0 1 0 10 10Z" }, null, -1 /* CACHED */),
+                                                            _createElementVNode("path", { d: "M16 5.5v3M14.5 7h3" }, null, -1 /* CACHED */)
+                                                          ]))]))
+                                                        : (_openBlock(), _createElementBlock("g", _hoisted_536, [...(_cache[186] || (_cache[186] = [
+                                                            _createElementVNode("circle", {
+                                                              cx: "12",
+                                                              cy: "12",
+                                                              r: "3"
+                                                            }, null, -1 /* CACHED */),
+                                                            _createElementVNode("path", { d: "M3 12a9 9 0 0 1 9-9m9 9a9 9 0 0 1-9 9M5 18h.1M19 6h.1" }, null, -1 /* CACHED */)
+                                                          ]))]))
+                                            ]))
                                       ], 2 /* CLASS */),
                                       _createElementVNode("span", null, _toDisplayString(opt.label), 1 /* TEXT */)
                                     ], 8 /* PROPS */, _hoisted_529))
@@ -8557,7 +8582,7 @@ return function render(_ctx, _cache) {
       ], 10 /* CLASS, PROPS */, _hoisted_5),
       (currentView === 'worldinfo' && worldInfoScrolled)
         ? (_openBlock(), _createElementBlock("button", {
-            key: 2,
+            key: 3,
             type: "button",
             class: "settings-icon-button worldinfo-top-button",
             "aria-label": "返回世界书顶部",
@@ -9745,8 +9770,9 @@ const _hoisted_27 = {
   class: "flex min-h-32 flex-col items-center justify-center text-gray-400 italic text-sm"
 }
 const _hoisted_28 = ["onKeydown"]
-const _hoisted_29 = ["aria-expanded", "onPointerdown", "onPointermove", "onPointerup", "onPointercancel", "onLostpointercapture", "onClick"]
+const _hoisted_29 = ["aria-label", "aria-expanded", "onPointerdown", "onPointermove", "onPointerup", "onPointercancel", "onLostpointercapture", "onClick"]
 const _hoisted_30 = {
+  key: 1,
   width: "22",
   height: "22",
   viewBox: "0 0 24 24",
@@ -10680,7 +10706,10 @@ const _hoisted_554 = {
   "aria-label": "悬浮球外形选择"
 }
 const _hoisted_555 = ["aria-pressed", "onClick"]
-const _hoisted_556 = { viewBox: "0 0 24 24" }
+const _hoisted_556 = {
+  key: 1,
+  viewBox: "0 0 24 24"
+}
 const _hoisted_557 = { key: 0 }
 const _hoisted_558 = { key: 1 }
 const _hoisted_559 = { key: 2 }
@@ -11543,7 +11572,10 @@ const _hoisted_1064 = {
   "aria-label": "悬浮球外形选择"
 }
 const _hoisted_1065 = ["aria-pressed", "onClick"]
-const _hoisted_1066 = { viewBox: "0 0 24 24" }
+const _hoisted_1066 = {
+  key: 1,
+  viewBox: "0 0 24 24"
+}
 const _hoisted_1067 = { key: 0 }
 const _hoisted_1068 = { key: 1 }
 const _hoisted_1069 = { key: 2 }
@@ -11676,7 +11708,7 @@ const _hoisted_1152 = {
 }
 const _hoisted_1153 = ["onClick"]
 const _hoisted_1154 = {
-  key: 2,
+  key: 3,
   class: "fixed inset-0 z-[95] bg-gray-50 flex flex-col"
 }
 const _hoisted_1155 = { class: "flex items-center gap-2 px-3 py-2.5 border-b border-gray-200 bg-white/95 backdrop-blur-sm flex-shrink-0" }
@@ -12008,7 +12040,9 @@ return function render(_ctx, _cache) {
 
     const _component_app_navigation = _resolveComponent("app-navigation")
     const _component_stream_import_panel = _resolveComponent("stream-import-panel")
+    const _component_page_clock = _resolveComponent("page-clock")
     const _component_backup_export_progress = _resolveComponent("backup-export-progress")
+    const _component_clock_face = _resolveComponent("clock-face")
     const _component_generation_timer = _resolveComponent("generation-timer")
     const _component_ui_template_pending = _resolveComponent("ui-template-pending")
     const _component_rolling_text = _resolveComponent("rolling-text")
@@ -12123,6 +12157,13 @@ return function render(_ctx, _cache) {
         task: backupTask,
         profile: backupProfile
       }, null, 8 /* PROPS */, ["prepare", "decode", "task", "profile"]),
+      (currentView !== 'chat' && settings.chatBallEnabled && chatBall.clockShape)
+        ? (_openBlock(), _createBlock(_component_page_clock, {
+            key: 1,
+            ball: chatBall,
+            disabled: isNavigationOpen || onlineOpen
+          }, null, 8 /* PROPS */, ["ball", "disabled"]))
+        : _createCommentVNode("v-if", true),
       _createElementVNode("div", {
         class: "app-main flex-1 flex flex-col h-full overflow-hidden bg-gray-50 relative",
         inert: isNavigationOpen
@@ -12304,7 +12345,7 @@ return function render(_ctx, _cache) {
                     _createElementVNode("button", {
                       type: "button",
                       class: "cb-handle",
-                      "aria-label": "聊天工具",
+                      "aria-label": chatBall.clockShape ? '聊天工具，当前时间 ' + chatBall.clockText : '聊天工具',
                       "aria-expanded": chatBall.expanded,
                       onPointerdown: chatBall.down,
                       onPointermove: chatBall.move,
@@ -12313,100 +12354,106 @@ return function render(_ctx, _cache) {
                       onLostpointercapture: chatBall.up,
                       onClick: _withModifiers(chatBall.toggle, ["stop"])
                     }, [
-                      (_openBlock(), _createElementBlock("svg", _hoisted_30, [
-                        (chatBall.expanded)
-                          ? (_openBlock(), _createElementBlock("path", _hoisted_31))
-                          : (chatBall.shape==='pill')
-                            ? (_openBlock(), _createElementBlock("g", _hoisted_32, [...(_cache[10] || (_cache[10] = [
-                                _createElementVNode("circle", {
-                                  cx: "12",
-                                  cy: "6.5",
-                                  r: "1.4",
-                                  fill: "currentColor",
-                                  stroke: "none"
-                                }, null, -1 /* CACHED */),
-                                _createElementVNode("circle", {
-                                  cx: "12",
-                                  cy: "12",
-                                  r: "1.4",
-                                  fill: "currentColor",
-                                  stroke: "none"
-                                }, null, -1 /* CACHED */),
-                                _createElementVNode("circle", {
-                                  cx: "12",
-                                  cy: "17.5",
-                                  r: "1.4",
-                                  fill: "currentColor",
-                                  stroke: "none"
-                                }, null, -1 /* CACHED */)
-                              ]))]))
-                            : (chatBall.shape==='squircle')
-                              ? (_openBlock(), _createElementBlock("g", _hoisted_33, [...(_cache[11] || (_cache[11] = [
-                                  _createElementVNode("rect", {
-                                    x: "5",
-                                    y: "5",
-                                    width: "5.5",
-                                    height: "5.5",
-                                    rx: "1.5"
-                                  }, null, -1 /* CACHED */),
-                                  _createElementVNode("rect", {
-                                    x: "13.5",
-                                    y: "5",
-                                    width: "5.5",
-                                    height: "5.5",
-                                    rx: "1.5"
-                                  }, null, -1 /* CACHED */),
-                                  _createElementVNode("rect", {
-                                    x: "5",
-                                    y: "13.5",
-                                    width: "5.5",
-                                    height: "5.5",
-                                    rx: "1.5"
-                                  }, null, -1 /* CACHED */),
-                                  _createElementVNode("rect", {
-                                    x: "13.5",
-                                    y: "13.5",
-                                    width: "5.5",
-                                    height: "5.5",
-                                    rx: "1.5"
-                                  }, null, -1 /* CACHED */)
-                                ]))]))
-                              : (chatBall.shape==='diamond')
-                                ? (_openBlock(), _createElementBlock("g", _hoisted_34, [...(_cache[12] || (_cache[12] = [
-                                    _createElementVNode("path", { d: "M12 4.5 14 10l5.5 2L14 14l-2 5.5L10 14l-5.5-2L10 10Z" }, null, -1 /* CACHED */)
+                      (chatBall.clockShape && !chatBall.expanded)
+                        ? (_openBlock(), _createBlock(_component_clock_face, {
+                            key: 0,
+                            time: chatBall.clockText,
+                            stacked: chatBall.shape === 'clock-vertical'
+                          }, null, 8 /* PROPS */, ["time", "stacked"]))
+                        : (_openBlock(), _createElementBlock("svg", _hoisted_30, [
+                            (chatBall.expanded)
+                              ? (_openBlock(), _createElementBlock("path", _hoisted_31))
+                              : (chatBall.shape==='pill')
+                                ? (_openBlock(), _createElementBlock("g", _hoisted_32, [...(_cache[10] || (_cache[10] = [
+                                    _createElementVNode("circle", {
+                                      cx: "12",
+                                      cy: "6.5",
+                                      r: "1.4",
+                                      fill: "currentColor",
+                                      stroke: "none"
+                                    }, null, -1 /* CACHED */),
+                                    _createElementVNode("circle", {
+                                      cx: "12",
+                                      cy: "12",
+                                      r: "1.4",
+                                      fill: "currentColor",
+                                      stroke: "none"
+                                    }, null, -1 /* CACHED */),
+                                    _createElementVNode("circle", {
+                                      cx: "12",
+                                      cy: "17.5",
+                                      r: "1.4",
+                                      fill: "currentColor",
+                                      stroke: "none"
+                                    }, null, -1 /* CACHED */)
                                   ]))]))
-                                : (chatBall.shape==='cat')
-                                  ? (_openBlock(), _createElementBlock("g", _hoisted_35, [...(_cache[13] || (_cache[13] = [
-                                      _createElementVNode("circle", {
-                                        cx: "9",
-                                        cy: "11",
-                                        r: "1.1",
-                                        fill: "currentColor",
-                                        stroke: "none"
+                                : (chatBall.shape==='squircle')
+                                  ? (_openBlock(), _createElementBlock("g", _hoisted_33, [...(_cache[11] || (_cache[11] = [
+                                      _createElementVNode("rect", {
+                                        x: "5",
+                                        y: "5",
+                                        width: "5.5",
+                                        height: "5.5",
+                                        rx: "1.5"
                                       }, null, -1 /* CACHED */),
-                                      _createElementVNode("circle", {
-                                        cx: "15",
-                                        cy: "11",
-                                        r: "1.1",
-                                        fill: "currentColor",
-                                        stroke: "none"
+                                      _createElementVNode("rect", {
+                                        x: "13.5",
+                                        y: "5",
+                                        width: "5.5",
+                                        height: "5.5",
+                                        rx: "1.5"
                                       }, null, -1 /* CACHED */),
-                                      _createElementVNode("path", { d: "M9.5 14.8c1 .9 2 .9 2.5 0 .5.9 1.5.9 2.5 0M5.5 13h2m9 0h2" }, null, -1 /* CACHED */)
+                                      _createElementVNode("rect", {
+                                        x: "5",
+                                        y: "13.5",
+                                        width: "5.5",
+                                        height: "5.5",
+                                        rx: "1.5"
+                                      }, null, -1 /* CACHED */),
+                                      _createElementVNode("rect", {
+                                        x: "13.5",
+                                        y: "13.5",
+                                        width: "5.5",
+                                        height: "5.5",
+                                        rx: "1.5"
+                                      }, null, -1 /* CACHED */)
                                     ]))]))
-                                  : (chatBall.shape==='moon')
-                                    ? (_openBlock(), _createElementBlock("g", _hoisted_36, [...(_cache[14] || (_cache[14] = [
-                                        _createElementVNode("path", { d: "M19.5 14.5A7.5 7.5 0 0 1 9.5 4.5a7.5 7.5 0 1 0 10 10Z" }, null, -1 /* CACHED */),
-                                        _createElementVNode("path", { d: "M16 5.5v3M14.5 7h3" }, null, -1 /* CACHED */)
+                                  : (chatBall.shape==='diamond')
+                                    ? (_openBlock(), _createElementBlock("g", _hoisted_34, [...(_cache[12] || (_cache[12] = [
+                                        _createElementVNode("path", { d: "M12 4.5 14 10l5.5 2L14 14l-2 5.5L10 14l-5.5-2L10 10Z" }, null, -1 /* CACHED */)
                                       ]))]))
-                                    : (_openBlock(), _createElementBlock("g", _hoisted_37, [...(_cache[15] || (_cache[15] = [
-                                        _createElementVNode("circle", {
-                                          cx: "12",
-                                          cy: "12",
-                                          r: "3"
-                                        }, null, -1 /* CACHED */),
-                                        _createElementVNode("path", { d: "M3 12a9 9 0 0 1 9-9m9 9a9 9 0 0 1-9 9M5 18h.1M19 6h.1" }, null, -1 /* CACHED */)
-                                      ]))]))
-                      ]))
+                                    : (chatBall.shape==='cat')
+                                      ? (_openBlock(), _createElementBlock("g", _hoisted_35, [...(_cache[13] || (_cache[13] = [
+                                          _createElementVNode("circle", {
+                                            cx: "9",
+                                            cy: "11",
+                                            r: "1.1",
+                                            fill: "currentColor",
+                                            stroke: "none"
+                                          }, null, -1 /* CACHED */),
+                                          _createElementVNode("circle", {
+                                            cx: "15",
+                                            cy: "11",
+                                            r: "1.1",
+                                            fill: "currentColor",
+                                            stroke: "none"
+                                          }, null, -1 /* CACHED */),
+                                          _createElementVNode("path", { d: "M9.5 14.8c1 .9 2 .9 2.5 0 .5.9 1.5.9 2.5 0M5.5 13h2m9 0h2" }, null, -1 /* CACHED */)
+                                        ]))]))
+                                      : (chatBall.shape==='moon')
+                                        ? (_openBlock(), _createElementBlock("g", _hoisted_36, [...(_cache[14] || (_cache[14] = [
+                                            _createElementVNode("path", { d: "M19.5 14.5A7.5 7.5 0 0 1 9.5 4.5a7.5 7.5 0 1 0 10 10Z" }, null, -1 /* CACHED */),
+                                            _createElementVNode("path", { d: "M16 5.5v3M14.5 7h3" }, null, -1 /* CACHED */)
+                                          ]))]))
+                                        : (_openBlock(), _createElementBlock("g", _hoisted_37, [...(_cache[15] || (_cache[15] = [
+                                            _createElementVNode("circle", {
+                                              cx: "12",
+                                              cy: "12",
+                                              r: "3"
+                                            }, null, -1 /* CACHED */),
+                                            _createElementVNode("path", { d: "M3 12a9 9 0 0 1 9-9m9 9a9 9 0 0 1-9 9M5 18h.1M19 6h.1" }, null, -1 /* CACHED */)
+                                          ]))]))
+                          ]))
                     ], 40 /* PROPS, NEED_HYDRATION */, _hoisted_29),
                     (chatBall.expanded)
                       ? (_openBlock(), _createElementBlock("div", {
@@ -16307,7 +16354,7 @@ return function render(_ctx, _cache) {
                               _createElementVNode("label", _hoisted_549, [
                                 _cache[189] || (_cache[189] = _createElementVNode("span", null, [
                                   _createTextVNode("聊天悬浮球"),
-                                  _createElementVNode("small", null, "拖动贴边 · 自动阅读、定位楼层与搜索")
+                                  _createElementVNode("small", null, "拖动贴边 · 时钟样式可在各页显示")
                                 ], -1 /* CACHED */)),
                                 _createElementVNode("span", _hoisted_550, [
                                   _withDirectives(_createElementVNode("input", {
@@ -16339,98 +16386,104 @@ return function render(_ctx, _cache) {
                                             class: _normalizeClass(["cb-shape-ico", 'is-'+opt.id]),
                                             "aria-hidden": "true"
                                           }, [
-                                            (_openBlock(), _createElementBlock("svg", _hoisted_556, [
-                                              (opt.id==='pill')
-                                                ? (_openBlock(), _createElementBlock("g", _hoisted_557, [...(_cache[191] || (_cache[191] = [
-                                                    _createElementVNode("circle", {
-                                                      cx: "12",
-                                                      cy: "6.5",
-                                                      r: "1.5",
-                                                      fill: "currentColor",
-                                                      stroke: "none"
-                                                    }, null, -1 /* CACHED */),
-                                                    _createElementVNode("circle", {
-                                                      cx: "12",
-                                                      cy: "12",
-                                                      r: "1.5",
-                                                      fill: "currentColor",
-                                                      stroke: "none"
-                                                    }, null, -1 /* CACHED */),
-                                                    _createElementVNode("circle", {
-                                                      cx: "12",
-                                                      cy: "17.5",
-                                                      r: "1.5",
-                                                      fill: "currentColor",
-                                                      stroke: "none"
-                                                    }, null, -1 /* CACHED */)
-                                                  ]))]))
-                                                : (opt.id==='squircle')
-                                                  ? (_openBlock(), _createElementBlock("g", _hoisted_558, [...(_cache[192] || (_cache[192] = [
-                                                      _createElementVNode("rect", {
-                                                        x: "5",
-                                                        y: "5",
-                                                        width: "5.5",
-                                                        height: "5.5",
-                                                        rx: "1.5"
-                                                      }, null, -1 /* CACHED */),
-                                                      _createElementVNode("rect", {
-                                                        x: "13.5",
-                                                        y: "5",
-                                                        width: "5.5",
-                                                        height: "5.5",
-                                                        rx: "1.5"
-                                                      }, null, -1 /* CACHED */),
-                                                      _createElementVNode("rect", {
-                                                        x: "5",
-                                                        y: "13.5",
-                                                        width: "5.5",
-                                                        height: "5.5",
-                                                        rx: "1.5"
-                                                      }, null, -1 /* CACHED */),
-                                                      _createElementVNode("rect", {
-                                                        x: "13.5",
-                                                        y: "13.5",
-                                                        width: "5.5",
-                                                        height: "5.5",
-                                                        rx: "1.5"
-                                                      }, null, -1 /* CACHED */)
-                                                    ]))]))
-                                                  : (opt.id==='diamond')
-                                                    ? (_openBlock(), _createElementBlock("g", _hoisted_559, [...(_cache[193] || (_cache[193] = [
-                                                        _createElementVNode("path", { d: "M12 4.5 14 10l5.5 2L14 14l-2 5.5L10 14l-5.5-2L10 10Z" }, null, -1 /* CACHED */)
+                                            (opt.id.startsWith('clock-'))
+                                              ? (_openBlock(), _createBlock(_component_clock_face, {
+                                                  key: 0,
+                                                  time: "09:41",
+                                                  stacked: opt.id === 'clock-vertical'
+                                                }, null, 8 /* PROPS */, ["stacked"]))
+                                              : (_openBlock(), _createElementBlock("svg", _hoisted_556, [
+                                                  (opt.id==='pill')
+                                                    ? (_openBlock(), _createElementBlock("g", _hoisted_557, [...(_cache[191] || (_cache[191] = [
+                                                        _createElementVNode("circle", {
+                                                          cx: "12",
+                                                          cy: "6.5",
+                                                          r: "1.5",
+                                                          fill: "currentColor",
+                                                          stroke: "none"
+                                                        }, null, -1 /* CACHED */),
+                                                        _createElementVNode("circle", {
+                                                          cx: "12",
+                                                          cy: "12",
+                                                          r: "1.5",
+                                                          fill: "currentColor",
+                                                          stroke: "none"
+                                                        }, null, -1 /* CACHED */),
+                                                        _createElementVNode("circle", {
+                                                          cx: "12",
+                                                          cy: "17.5",
+                                                          r: "1.5",
+                                                          fill: "currentColor",
+                                                          stroke: "none"
+                                                        }, null, -1 /* CACHED */)
                                                       ]))]))
-                                                    : (opt.id==='cat')
-                                                      ? (_openBlock(), _createElementBlock("g", _hoisted_560, [...(_cache[194] || (_cache[194] = [
-                                                          _createElementVNode("circle", {
-                                                            cx: "9",
-                                                            cy: "11",
-                                                            r: "1.2",
-                                                            fill: "currentColor",
-                                                            stroke: "none"
+                                                    : (opt.id==='squircle')
+                                                      ? (_openBlock(), _createElementBlock("g", _hoisted_558, [...(_cache[192] || (_cache[192] = [
+                                                          _createElementVNode("rect", {
+                                                            x: "5",
+                                                            y: "5",
+                                                            width: "5.5",
+                                                            height: "5.5",
+                                                            rx: "1.5"
                                                           }, null, -1 /* CACHED */),
-                                                          _createElementVNode("circle", {
-                                                            cx: "15",
-                                                            cy: "11",
-                                                            r: "1.2",
-                                                            fill: "currentColor",
-                                                            stroke: "none"
+                                                          _createElementVNode("rect", {
+                                                            x: "13.5",
+                                                            y: "5",
+                                                            width: "5.5",
+                                                            height: "5.5",
+                                                            rx: "1.5"
                                                           }, null, -1 /* CACHED */),
-                                                          _createElementVNode("path", { d: "M9.5 14.8c1 .9 2 .9 2.5 0 .5.9 1.5.9 2.5 0M5.5 13h2m9 0h2" }, null, -1 /* CACHED */)
+                                                          _createElementVNode("rect", {
+                                                            x: "5",
+                                                            y: "13.5",
+                                                            width: "5.5",
+                                                            height: "5.5",
+                                                            rx: "1.5"
+                                                          }, null, -1 /* CACHED */),
+                                                          _createElementVNode("rect", {
+                                                            x: "13.5",
+                                                            y: "13.5",
+                                                            width: "5.5",
+                                                            height: "5.5",
+                                                            rx: "1.5"
+                                                          }, null, -1 /* CACHED */)
                                                         ]))]))
-                                                      : (opt.id==='moon')
-                                                        ? (_openBlock(), _createElementBlock("g", _hoisted_561, [...(_cache[195] || (_cache[195] = [
-                                                            _createElementVNode("path", { d: "M19.5 14.5A7.5 7.5 0 0 1 9.5 4.5a7.5 7.5 0 1 0 10 10Z" }, null, -1 /* CACHED */),
-                                                            _createElementVNode("path", { d: "M16 5.5v3M14.5 7h3" }, null, -1 /* CACHED */)
+                                                      : (opt.id==='diamond')
+                                                        ? (_openBlock(), _createElementBlock("g", _hoisted_559, [...(_cache[193] || (_cache[193] = [
+                                                            _createElementVNode("path", { d: "M12 4.5 14 10l5.5 2L14 14l-2 5.5L10 14l-5.5-2L10 10Z" }, null, -1 /* CACHED */)
                                                           ]))]))
-                                                        : (_openBlock(), _createElementBlock("g", _hoisted_562, [...(_cache[196] || (_cache[196] = [
-                                                            _createElementVNode("circle", {
-                                                              cx: "12",
-                                                              cy: "12",
-                                                              r: "3"
-                                                            }, null, -1 /* CACHED */),
-                                                            _createElementVNode("path", { d: "M3 12a9 9 0 0 1 9-9m9 9a9 9 0 0 1-9 9M5 18h.1M19 6h.1" }, null, -1 /* CACHED */)
-                                                          ]))]))
-                                            ]))
+                                                        : (opt.id==='cat')
+                                                          ? (_openBlock(), _createElementBlock("g", _hoisted_560, [...(_cache[194] || (_cache[194] = [
+                                                              _createElementVNode("circle", {
+                                                                cx: "9",
+                                                                cy: "11",
+                                                                r: "1.2",
+                                                                fill: "currentColor",
+                                                                stroke: "none"
+                                                              }, null, -1 /* CACHED */),
+                                                              _createElementVNode("circle", {
+                                                                cx: "15",
+                                                                cy: "11",
+                                                                r: "1.2",
+                                                                fill: "currentColor",
+                                                                stroke: "none"
+                                                              }, null, -1 /* CACHED */),
+                                                              _createElementVNode("path", { d: "M9.5 14.8c1 .9 2 .9 2.5 0 .5.9 1.5.9 2.5 0M5.5 13h2m9 0h2" }, null, -1 /* CACHED */)
+                                                            ]))]))
+                                                          : (opt.id==='moon')
+                                                            ? (_openBlock(), _createElementBlock("g", _hoisted_561, [...(_cache[195] || (_cache[195] = [
+                                                                _createElementVNode("path", { d: "M19.5 14.5A7.5 7.5 0 0 1 9.5 4.5a7.5 7.5 0 1 0 10 10Z" }, null, -1 /* CACHED */),
+                                                                _createElementVNode("path", { d: "M16 5.5v3M14.5 7h3" }, null, -1 /* CACHED */)
+                                                              ]))]))
+                                                            : (_openBlock(), _createElementBlock("g", _hoisted_562, [...(_cache[196] || (_cache[196] = [
+                                                                _createElementVNode("circle", {
+                                                                  cx: "12",
+                                                                  cy: "12",
+                                                                  r: "3"
+                                                                }, null, -1 /* CACHED */),
+                                                                _createElementVNode("path", { d: "M3 12a9 9 0 0 1 9-9m9 9a9 9 0 0 1-9 9M5 18h.1M19 6h.1" }, null, -1 /* CACHED */)
+                                                              ]))]))
+                                                ]))
                                           ], 2 /* CLASS */),
                                           _createElementVNode("span", null, _toDisplayString(opt.label), 1 /* TEXT */)
                                         ], 8 /* PROPS */, _hoisted_555))
@@ -20185,7 +20238,7 @@ return function render(_ctx, _cache) {
                           _createElementVNode("label", _hoisted_1059, [
                             _cache[401] || (_cache[401] = _createElementVNode("span", null, [
                               _createTextVNode("聊天悬浮球"),
-                              _createElementVNode("small", null, "拖动贴边 · 自动阅读、定位楼层与搜索")
+                              _createElementVNode("small", null, "拖动贴边 · 时钟样式可在各页显示")
                             ], -1 /* CACHED */)),
                             _createElementVNode("span", _hoisted_1060, [
                               _withDirectives(_createElementVNode("input", {
@@ -20217,98 +20270,104 @@ return function render(_ctx, _cache) {
                                         class: _normalizeClass(["cb-shape-ico", 'is-'+opt.id]),
                                         "aria-hidden": "true"
                                       }, [
-                                        (_openBlock(), _createElementBlock("svg", _hoisted_1066, [
-                                          (opt.id==='pill')
-                                            ? (_openBlock(), _createElementBlock("g", _hoisted_1067, [...(_cache[403] || (_cache[403] = [
-                                                _createElementVNode("circle", {
-                                                  cx: "12",
-                                                  cy: "6.5",
-                                                  r: "1.5",
-                                                  fill: "currentColor",
-                                                  stroke: "none"
-                                                }, null, -1 /* CACHED */),
-                                                _createElementVNode("circle", {
-                                                  cx: "12",
-                                                  cy: "12",
-                                                  r: "1.5",
-                                                  fill: "currentColor",
-                                                  stroke: "none"
-                                                }, null, -1 /* CACHED */),
-                                                _createElementVNode("circle", {
-                                                  cx: "12",
-                                                  cy: "17.5",
-                                                  r: "1.5",
-                                                  fill: "currentColor",
-                                                  stroke: "none"
-                                                }, null, -1 /* CACHED */)
-                                              ]))]))
-                                            : (opt.id==='squircle')
-                                              ? (_openBlock(), _createElementBlock("g", _hoisted_1068, [...(_cache[404] || (_cache[404] = [
-                                                  _createElementVNode("rect", {
-                                                    x: "5",
-                                                    y: "5",
-                                                    width: "5.5",
-                                                    height: "5.5",
-                                                    rx: "1.5"
-                                                  }, null, -1 /* CACHED */),
-                                                  _createElementVNode("rect", {
-                                                    x: "13.5",
-                                                    y: "5",
-                                                    width: "5.5",
-                                                    height: "5.5",
-                                                    rx: "1.5"
-                                                  }, null, -1 /* CACHED */),
-                                                  _createElementVNode("rect", {
-                                                    x: "5",
-                                                    y: "13.5",
-                                                    width: "5.5",
-                                                    height: "5.5",
-                                                    rx: "1.5"
-                                                  }, null, -1 /* CACHED */),
-                                                  _createElementVNode("rect", {
-                                                    x: "13.5",
-                                                    y: "13.5",
-                                                    width: "5.5",
-                                                    height: "5.5",
-                                                    rx: "1.5"
-                                                  }, null, -1 /* CACHED */)
-                                                ]))]))
-                                              : (opt.id==='diamond')
-                                                ? (_openBlock(), _createElementBlock("g", _hoisted_1069, [...(_cache[405] || (_cache[405] = [
-                                                    _createElementVNode("path", { d: "M12 4.5 14 10l5.5 2L14 14l-2 5.5L10 14l-5.5-2L10 10Z" }, null, -1 /* CACHED */)
+                                        (opt.id.startsWith('clock-'))
+                                          ? (_openBlock(), _createBlock(_component_clock_face, {
+                                              key: 0,
+                                              time: "09:41",
+                                              stacked: opt.id === 'clock-vertical'
+                                            }, null, 8 /* PROPS */, ["stacked"]))
+                                          : (_openBlock(), _createElementBlock("svg", _hoisted_1066, [
+                                              (opt.id==='pill')
+                                                ? (_openBlock(), _createElementBlock("g", _hoisted_1067, [...(_cache[403] || (_cache[403] = [
+                                                    _createElementVNode("circle", {
+                                                      cx: "12",
+                                                      cy: "6.5",
+                                                      r: "1.5",
+                                                      fill: "currentColor",
+                                                      stroke: "none"
+                                                    }, null, -1 /* CACHED */),
+                                                    _createElementVNode("circle", {
+                                                      cx: "12",
+                                                      cy: "12",
+                                                      r: "1.5",
+                                                      fill: "currentColor",
+                                                      stroke: "none"
+                                                    }, null, -1 /* CACHED */),
+                                                    _createElementVNode("circle", {
+                                                      cx: "12",
+                                                      cy: "17.5",
+                                                      r: "1.5",
+                                                      fill: "currentColor",
+                                                      stroke: "none"
+                                                    }, null, -1 /* CACHED */)
                                                   ]))]))
-                                                : (opt.id==='cat')
-                                                  ? (_openBlock(), _createElementBlock("g", _hoisted_1070, [...(_cache[406] || (_cache[406] = [
-                                                      _createElementVNode("circle", {
-                                                        cx: "9",
-                                                        cy: "11",
-                                                        r: "1.2",
-                                                        fill: "currentColor",
-                                                        stroke: "none"
+                                                : (opt.id==='squircle')
+                                                  ? (_openBlock(), _createElementBlock("g", _hoisted_1068, [...(_cache[404] || (_cache[404] = [
+                                                      _createElementVNode("rect", {
+                                                        x: "5",
+                                                        y: "5",
+                                                        width: "5.5",
+                                                        height: "5.5",
+                                                        rx: "1.5"
                                                       }, null, -1 /* CACHED */),
-                                                      _createElementVNode("circle", {
-                                                        cx: "15",
-                                                        cy: "11",
-                                                        r: "1.2",
-                                                        fill: "currentColor",
-                                                        stroke: "none"
+                                                      _createElementVNode("rect", {
+                                                        x: "13.5",
+                                                        y: "5",
+                                                        width: "5.5",
+                                                        height: "5.5",
+                                                        rx: "1.5"
                                                       }, null, -1 /* CACHED */),
-                                                      _createElementVNode("path", { d: "M9.5 14.8c1 .9 2 .9 2.5 0 .5.9 1.5.9 2.5 0M5.5 13h2m9 0h2" }, null, -1 /* CACHED */)
+                                                      _createElementVNode("rect", {
+                                                        x: "5",
+                                                        y: "13.5",
+                                                        width: "5.5",
+                                                        height: "5.5",
+                                                        rx: "1.5"
+                                                      }, null, -1 /* CACHED */),
+                                                      _createElementVNode("rect", {
+                                                        x: "13.5",
+                                                        y: "13.5",
+                                                        width: "5.5",
+                                                        height: "5.5",
+                                                        rx: "1.5"
+                                                      }, null, -1 /* CACHED */)
                                                     ]))]))
-                                                  : (opt.id==='moon')
-                                                    ? (_openBlock(), _createElementBlock("g", _hoisted_1071, [...(_cache[407] || (_cache[407] = [
-                                                        _createElementVNode("path", { d: "M19.5 14.5A7.5 7.5 0 0 1 9.5 4.5a7.5 7.5 0 1 0 10 10Z" }, null, -1 /* CACHED */),
-                                                        _createElementVNode("path", { d: "M16 5.5v3M14.5 7h3" }, null, -1 /* CACHED */)
+                                                  : (opt.id==='diamond')
+                                                    ? (_openBlock(), _createElementBlock("g", _hoisted_1069, [...(_cache[405] || (_cache[405] = [
+                                                        _createElementVNode("path", { d: "M12 4.5 14 10l5.5 2L14 14l-2 5.5L10 14l-5.5-2L10 10Z" }, null, -1 /* CACHED */)
                                                       ]))]))
-                                                    : (_openBlock(), _createElementBlock("g", _hoisted_1072, [...(_cache[408] || (_cache[408] = [
-                                                        _createElementVNode("circle", {
-                                                          cx: "12",
-                                                          cy: "12",
-                                                          r: "3"
-                                                        }, null, -1 /* CACHED */),
-                                                        _createElementVNode("path", { d: "M3 12a9 9 0 0 1 9-9m9 9a9 9 0 0 1-9 9M5 18h.1M19 6h.1" }, null, -1 /* CACHED */)
-                                                      ]))]))
-                                        ]))
+                                                    : (opt.id==='cat')
+                                                      ? (_openBlock(), _createElementBlock("g", _hoisted_1070, [...(_cache[406] || (_cache[406] = [
+                                                          _createElementVNode("circle", {
+                                                            cx: "9",
+                                                            cy: "11",
+                                                            r: "1.2",
+                                                            fill: "currentColor",
+                                                            stroke: "none"
+                                                          }, null, -1 /* CACHED */),
+                                                          _createElementVNode("circle", {
+                                                            cx: "15",
+                                                            cy: "11",
+                                                            r: "1.2",
+                                                            fill: "currentColor",
+                                                            stroke: "none"
+                                                          }, null, -1 /* CACHED */),
+                                                          _createElementVNode("path", { d: "M9.5 14.8c1 .9 2 .9 2.5 0 .5.9 1.5.9 2.5 0M5.5 13h2m9 0h2" }, null, -1 /* CACHED */)
+                                                        ]))]))
+                                                      : (opt.id==='moon')
+                                                        ? (_openBlock(), _createElementBlock("g", _hoisted_1071, [...(_cache[407] || (_cache[407] = [
+                                                            _createElementVNode("path", { d: "M19.5 14.5A7.5 7.5 0 0 1 9.5 4.5a7.5 7.5 0 1 0 10 10Z" }, null, -1 /* CACHED */),
+                                                            _createElementVNode("path", { d: "M16 5.5v3M14.5 7h3" }, null, -1 /* CACHED */)
+                                                          ]))]))
+                                                        : (_openBlock(), _createElementBlock("g", _hoisted_1072, [...(_cache[408] || (_cache[408] = [
+                                                            _createElementVNode("circle", {
+                                                              cx: "12",
+                                                              cy: "12",
+                                                              r: "3"
+                                                            }, null, -1 /* CACHED */),
+                                                            _createElementVNode("path", { d: "M3 12a9 9 0 0 1 9-9m9 9a9 9 0 0 1-9 9M5 18h.1M19 6h.1" }, null, -1 /* CACHED */)
+                                                          ]))]))
+                                            ]))
                                       ], 2 /* CLASS */),
                                       _createElementVNode("span", null, _toDisplayString(opt.label), 1 /* TEXT */)
                                     ], 8 /* PROPS */, _hoisted_1065))
@@ -20810,7 +20869,7 @@ return function render(_ctx, _cache) {
       ], 8 /* PROPS */, _hoisted_5),
       (currentView === 'worldinfo' && worldInfoScrolled)
         ? (_openBlock(), _createElementBlock("button", {
-            key: 1,
+            key: 2,
             type: "button",
             class: "settings-icon-button worldinfo-top-button",
             "aria-label": "返回世界书顶部",
@@ -25340,7 +25399,7 @@ return function render(_ctx, _cache) {
             ]))], 8 /* PROPS */, _hoisted_3)
           ]),
           _createElementVNode("div", _hoisted_4, [
-            (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(options, (option) => {
+            (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(visibleOptions, (option) => {
               return (_openBlock(), _createElementBlock("button", {
                 key: option.type,
                 type: "button",
@@ -25358,8 +25417,8 @@ return function render(_ctx, _cache) {
                   ]))
                 ]),
                 _createElementVNode("span", _hoisted_9, [
-                  _createElementVNode("span", _hoisted_10, _toDisplayString(option.title), 1 /* TEXT */),
-                  _createElementVNode("span", _hoisted_11, _toDisplayString(option.description), 1 /* TEXT */)
+                  _createElementVNode("span", _hoisted_10, _toDisplayString(option.type === 'png' && reviewAvailable ? '导出角色卡' : option.title), 1 /* TEXT */),
+                  _createElementVNode("span", _hoisted_11, _toDisplayString(option.type === 'png' && reviewAvailable ? '下载带头像的 PNG 角色卡文件' : option.description), 1 /* TEXT */)
                 ])
               ], 8 /* PROPS */, _hoisted_5))
             }), 128 /* KEYED_FRAGMENT */))
@@ -28369,6 +28428,71 @@ return function render(_ctx, _cache) {
         ])
       ])
     ]))
+  }
+}
+})();
+window.RPCompiledRenders.ClockFace = (function () {
+const _Vue = Vue
+const { createElementVNode: _createElementVNode, createCommentVNode: _createCommentVNode } = _Vue
+
+const _hoisted_1 = {
+  key: 0,
+  class: "cb-clock-text cb-clock-stack",
+  "aria-hidden": "true"
+}
+const _hoisted_2 = {
+  key: 1,
+  class: "cb-clock-text",
+  "aria-hidden": "true"
+}
+
+return function render(_ctx, _cache) {
+  with (_ctx) {
+    const { toDisplayString: _toDisplayString, createElementVNode: _createElementVNode, openBlock: _openBlock, createElementBlock: _createElementBlock, createCommentVNode: _createCommentVNode } = _Vue
+
+    return stacked
+      ? (_openBlock(), _createElementBlock("span", _hoisted_1, [
+          _createElementVNode("span", null, _toDisplayString(time.slice(0, 2)), 1 /* TEXT */),
+          _createElementVNode("span", null, _toDisplayString(time.slice(3)), 1 /* TEXT */)
+        ]))
+      : (_openBlock(), _createElementBlock("span", _hoisted_2, _toDisplayString(time), 1 /* TEXT */))
+  }
+}
+})();
+window.RPCompiledRenders.PageClock = (function () {
+const _Vue = Vue
+const { createVNode: _createVNode, createElementVNode: _createElementVNode } = _Vue
+
+const _hoisted_1 = ["inert"]
+const _hoisted_2 = ["aria-label", "onPointerdown", "onPointermove", "onPointerup", "onPointercancel", "onLostpointercapture"]
+
+return function render(_ctx, _cache) {
+  with (_ctx) {
+    const { resolveComponent: _resolveComponent, createVNode: _createVNode, createElementVNode: _createElementVNode, normalizeClass: _normalizeClass, normalizeStyle: _normalizeStyle, openBlock: _openBlock, createElementBlock: _createElementBlock } = _Vue
+
+    const _component_clock_face = _resolveComponent("clock-face")
+
+    return (_openBlock(), _createElementBlock("div", {
+      class: _normalizeClass(["cb-root cb-clock-float", ['cb-shape-' + ball.shape, {'cb-drag': ball.dragging}]]),
+      style: _normalizeStyle({ left: ball.x + 'px', top: ball.y + 'px' }),
+      inert: disabled
+    }, [
+      _createElementVNode("div", {
+        role: "timer",
+        class: "cb-handle",
+        "aria-label": '当前时间 ' + ball.clockText,
+        onPointerdown: ball.down,
+        onPointermove: ball.move,
+        onPointerup: ball.up,
+        onPointercancel: ball.up,
+        onLostpointercapture: ball.up
+      }, [
+        _createVNode(_component_clock_face, {
+          time: ball.clockText,
+          stacked: ball.shape === 'clock-vertical'
+        }, null, 8 /* PROPS */, ["time", "stacked"])
+      ], 40 /* PROPS, NEED_HYDRATION */, _hoisted_2)
+    ], 14 /* CLASS, STYLE, PROPS */, _hoisted_1))
   }
 }
 })();

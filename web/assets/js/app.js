@@ -8407,6 +8407,13 @@ const app = createApp({
                     // 否则回调触发时它已经是 null。
                     const rphubChatExportIndex = characterToExportIndex.value;
                     openChatExportPanel(characters.value[rphubChatExportIndex], fileName => exportCharacterChat(rphubChatExportIndex, fileName));
+                } else if (type === 'review') {
+                    const index = characterToExportIndex.value;
+                    if (typeof window.rphubExportCharacterToReview === 'function') {
+                        window.rphubExportCharacterToReview(index);
+                    } else {
+                        showToast('审卡台暂不可用', 'error');
+                    }
                 } else {
                     exportCharacterPng(characterToExportIndex.value);
                 }
@@ -14850,27 +14857,47 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 { id: 'squircle', label: '方砖' },
                 { id: 'diamond', label: '菱形' },
                 { id: 'cat', label: '猫耳' },
-                { id: 'moon', label: '星月' }
+                { id: 'moon', label: '星月' },
+                { id: 'clock-pill', label: '时间胶囊' },
+                { id: 'clock-vertical', label: '竖式时钟' },
+                { id: 'clock-glass', label: '玻璃时钟' }
             ]);
             const shapeIds = new Set(shapes.map(item => item.id));
             const shape = computed(() => shapeIds.has(settings.chatBallShape) ? settings.chatBallShape : 'orb');
             const shapeLabel = computed(() => shapes.find(item => item.id === shape.value)?.label || '圆球');
+            const clockShape = computed(() => shape.value.startsWith('clock-'));
+            const clockText = ref('');
+            const outsideChat = computed(() => currentView.value !== 'chat');
             const setShape = id => { if (shapeIds.has(id)) settings.chatBallShape = id; };
-            const b = Vue.reactive({x:0,y:0,expanded:false,dragging:false,dim:false,left:false,below:false,shapes,shape,shapeLabel,setShape});
+            const b = Vue.reactive({x:0,y:0,expanded:false,dragging:false,dim:false,left:false,below:false,shapes,shape,shapeLabel,clockShape,clockText,setShape});
             let drag, timer, observer, frame, suppress = false;
+            let clockTimer;
             function bounds() {
+                const vv = window.visualViewport;
+                if (outsideChat.value) {
+                    const ball = document.querySelector('.cb-clock-float');
+                    if (!ball?.offsetWidth) return null;
+                    const top = (vv?.offsetTop || 0) + 62;
+                    const bottom = (vv?.offsetTop || 0) + (vv?.height || innerHeight);
+                    const left = (vv?.offsetLeft || 0) + 4;
+                    const right = left + (vv?.width || innerWidth) - ball.offsetWidth - 8;
+                    return { left, right: Math.max(left, right), top, low: Math.max(top, bottom - ball.offsetHeight - 70) };
+                }
                 const root = chatContainer.value?.closest('.chat-view-root');
-                if (!root || !root.clientWidth) return null;
-                const r=root.getBoundingClientRect(), vv=window.visualViewport;
-                const input=root.querySelector('.input-area-mobile')?.getBoundingClientRect();
-                const bottom=Math.min(r.bottom, vv ? vv.offsetTop+vv.height : innerHeight, input?.height ? input.top : Infinity);
-                const top=Math.max(0,(vv?.offsetTop||0)-r.top)+60;
-                return {r,top,low:Math.max(top,bottom-r.top-52),right:Math.max(4,r.width-48)};
+                if (!root?.clientWidth) return null;
+                const r = root.getBoundingClientRect();
+                const ball = root.querySelector('.cb-root');
+                const width = ball?.offsetWidth || 44;
+                const height = ball?.offsetHeight || 44;
+                const input = root.querySelector('.input-area-mobile')?.getBoundingClientRect();
+                const bottom = Math.min(r.bottom, vv ? vv.offsetTop + vv.height : innerHeight, input?.height ? input.top : Infinity);
+                const top = Math.max(0, (vv?.offsetTop || 0) - r.top) + 60;
+                return { left: 4, right: Math.max(4, r.width - width - 4), top, low: Math.max(top, bottom - r.top - height - 8) };
             }
             function place() {
                 if (!settings.chatBallEnabled || drag) return;
                 const box=bounds(); if (!box) return;
-                b.left=settings.chatBallSide==='left'; b.x=b.left?4:box.right;
+                b.left=settings.chatBallSide==='left'; b.x=b.left?box.left:box.right;
                 b.y=box.top+Math.min(1,Math.max(0,Number(settings.chatBallY)||0))*(box.low-box.top);
                 b.below=b.y<(box.top+box.low)/2;
             }
@@ -14885,17 +14912,17 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             }
             function move(e){
                 if (!drag || drag.id!==e.pointerId) return;
-                const dx=e.clientX-drag.x,dy=e.clientY-drag.y,{right,top,low}=drag.box;
+                const dx=e.clientX-drag.x,dy=e.clientY-drag.y,{left,right,top,low}=drag.box;
                 if (!b.dragging && Math.hypot(dx,dy)<6) return;
                 b.dragging=true; b.expanded=false;
-                b.x=Math.max(4,Math.min(right,drag.ox+dx)); b.y=Math.max(top,Math.min(low,drag.oy+dy));
+                b.x=Math.max(left,Math.min(right,drag.ox+dx)); b.y=Math.max(top,Math.min(low,drag.oy+dy));
             }
             function up(e){
                 if (!drag || drag.id!==e.pointerId) return;
-                const {top,low,right}=drag.box;
+                const {top,low,left,right}=drag.box;
                 suppress=b.dragging;
                 if (b.dragging && e.type==='pointerup') {
-                    settings.chatBallSide=b.x<(right+4)/2?'left':'right';
+                    settings.chatBallSide=b.x<(right+left)/2?'left':'right';
                     if (low>top) settings.chatBallY=+( (b.y-top)/(low-top) ).toFixed(4);
                 }
                 drag=null;b.dragging=false;place();idle();
@@ -14903,18 +14930,53 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             function outside(e) { if (b.expanded && !e.target.closest?.('.cb-root')) close(); }
             function attach(){
                 observer?.disconnect(); close(); drag=null;b.dragging=false;
-                if (currentView.value!=='chat' || !settings.chatBallEnabled) return;
-                const root=chatContainer.value?.closest('.chat-view-root');
+                if (!settings.chatBallEnabled || (outsideChat.value && !clockShape.value)) return;
+                const root=outsideChat.value ? null : chatContainer.value?.closest('.chat-view-root');
                 if (root && window.ResizeObserver) {
                     observer=new ResizeObserver(resize); observer.observe(root);
                     const input=root.querySelector('.input-area-mobile'); if(input) observer.observe(input);
                 }
                 place();resize();
             }
-            watch([currentView,chatContainer,()=>settings.chatBallEnabled,isInputBarHidden,isAnyMessageEditing],attach,{flush:'post'});
-            Vue.onMounted(()=>{ attach(); document.addEventListener('pointerdown',outside,true); window.addEventListener('resize',resize);window.visualViewport?.addEventListener('resize',resize); });
-            Vue.onBeforeUnmount(()=>{ observer?.disconnect();clearTimeout(timer);cancelAnimationFrame(frame);document.removeEventListener('pointerdown',outside,true);window.removeEventListener('resize',resize);window.visualViewport?.removeEventListener('resize',resize); });
-            return Object.assign(b,{down,move,up,close,toggle(e){if (!suppress || e.detail===0) {b.expanded=!b.expanded;idle();} suppress=false;}});
+            const syncClock = () => {
+                clearTimeout(clockTimer);
+                if (!clockShape.value || !settings.chatBallEnabled || document.hidden) return;
+                const now = new Date();
+                clockText.value = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
+                clockTimer = setTimeout(syncClock, 60000 - now.getSeconds() * 1000 - now.getMilliseconds() + 20);
+            };
+            watch([currentView, uiPack, chatContainer, () => settings.chatBallEnabled, () => settings.chatBallSide, isInputBarHidden, isAnyMessageEditing, shape], attach, { flush: 'post' });
+            watch([() => settings.chatBallEnabled, clockShape], syncClock, { flush: 'post' });
+            Vue.onMounted(() => {
+                attach();
+                syncClock();
+                document.addEventListener('visibilitychange', syncClock);
+                document.addEventListener('pointerdown', outside, true);
+                window.addEventListener('resize', resize);
+                window.visualViewport?.addEventListener('resize', resize);
+            });
+            Vue.onBeforeUnmount(() => {
+                observer?.disconnect();
+                clearTimeout(timer);
+                clearTimeout(clockTimer);
+                cancelAnimationFrame(frame);
+                document.removeEventListener('visibilitychange', syncClock);
+                document.removeEventListener('pointerdown', outside, true);
+                window.removeEventListener('resize', resize);
+                window.visualViewport?.removeEventListener('resize', resize);
+            });
+            function toggle(event) {
+                if (!suppress || event.detail === 0) {
+                    if (outsideChat.value) {
+                        if (currentView.value !== 'settings-detail' || settingsSection.value !== 'reading') openSettingsSection('reading');
+                    } else {
+                        b.expanded = !b.expanded;
+                        idle();
+                    }
+                }
+                suppress = false;
+            }
+            return Object.assign(b, { down, move, up, close, toggle });
         })();
 
         // Search plain message bodies in cancellable slices. A jump renders only the local neighborhood.
@@ -21054,7 +21116,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             }
         };
 
-        const exportCharacterPng = async (index) => {
+        const exportCharacterPng = async (index, reviewRoute = null) => {
             let char = characters.value[index];
             if (!char) return;
 
@@ -21067,7 +21129,11 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                     'chara',
                     cardUtils.encodeBase64Utf8(JSON.stringify(v2Data))
                 );
-                const verdict = await cardUtils.downloadBlob(new Blob([finalPng], { type: 'image/png' }), (char.name || 'character') + '.png');
+                const routeOptions = reviewRoute ? {
+                    beforeNativeSave: () => window.AndroidBridge?.setReviewCapture?.(true),
+                    afterNativeSave: () => window.AndroidBridge?.setReviewCapture?.(!!reviewRoute.restoreCapture)
+                } : undefined;
+                const verdict = await cardUtils.downloadBlob(new Blob([finalPng], { type: 'image/png' }), (char.name || 'character') + '.png', routeOptions);
                 exportFeedback(verdict, '角色卡 PNG');
             } catch (e) {
                 console.error('PNG export error:', e);
@@ -22255,6 +22321,9 @@ app.component('PersonaAvatar', window.RPAppShell.PersonaAvatar);
 app.component('PokeMascot', window.RPAppShell.PokeMascot);
 app.component('ShellDock', window.RPAppShell.Dock);
 app.component('ShellChatMenu', window.RPAppShell.ChatMenu);
+app.component('ClockFace', window.RPAppShell.ClockFace);
+app.component('PageClock', window.RPAppShell.PageClock);
+app.component('ReviewDeskFloatingBall', window.RPAppShell.ReviewDeskFloatingBall);
 app.component('ShellWorkshopPicker', window.RPAppShell.WorkshopPicker);
 app.component('ImageDownloadSheet', window.RPAppShell.ImageDownloadSheet);
 app.component('CardNightSelect', window.RPAppShell.CardNightSelect);

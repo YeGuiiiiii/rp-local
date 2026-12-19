@@ -14,6 +14,49 @@
 .cb-root.cb-shape-cat .cb-handle::before{left:5px;transform:rotate(14deg) skewX(12deg)}
 .cb-root.cb-shape-cat .cb-handle::after{right:5px;border-left:none;border-right:1.5px solid var(--c-border);border-radius:0 3px 0 0;transform:rotate(-14deg) skewX(-12deg)}
 .cb-root.cb-shape-moon .cb-handle{border-radius:50%;box-shadow:0 5px 24px rgb(0 0 0 / .14),inset 0 0 0 3px var(--ct-wash)}
+.cb-root.cb-clock-float { position: fixed; z-index: 45; }
+.cb-root.cb-clock-float[inert] { visibility: hidden; }
+.cb-root.cb-clock-float .cb-handle { cursor: grab; }
+.cb-root.cb-clock-float.cb-drag .cb-handle { cursor: grabbing; }
+.review-desk-bubble {
+    position: fixed; z-index: 46; width: 46px; height: 46px; display: grid; place-items: center;
+    padding: 0; color: var(--ct-accent, #5a51c7); background: var(--c-surface, #fff);
+    border: 1px solid var(--c-border, rgb(120 120 140 / .22)); border-radius: 50%;
+    box-shadow: 0 4px 16px rgb(0 0 0 / .16); touch-action: none; user-select: none;
+}
+.review-desk-bubble[inert] { visibility: hidden; }
+.review-desk-bubble svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+.review-desk-bubble:focus-visible { outline: 2px solid var(--ct-accent, #5a51c7); outline-offset: 3px; }
+.cb-root.cb-dim[class*="cb-shape-clock-"] { opacity: 1; transform: none; }
+.cb-root.cb-shape-clock-pill,
+.cb-root.cb-shape-clock-pill .cb-handle { width: 76px; height: 42px; border-radius: 999px; }
+.cb-root.cb-shape-clock-vertical,
+.cb-root.cb-shape-clock-vertical .cb-handle { width: 44px; height: 58px; border-radius: 16px; }
+.cb-root.cb-shape-clock-glass,
+.cb-root.cb-shape-clock-glass .cb-handle { width: 82px; height: 44px; border-radius: 12px; }
+.cb-root.cb-shape-clock-pill .cb-handle, .cb-shape-ico.is-clock-pill {
+    color: white; background: #5651bf; background: color-mix(in srgb, var(--ct-accent) 65%, #35318c);
+    border-color: rgb(255 255 255 / .32);
+}
+.cb-root.cb-shape-clock-vertical .cb-handle, .cb-shape-ico.is-clock-vertical {
+    color: var(--ct-accent); background: var(--c-surface); box-shadow: inset 0 0 0 2px var(--ct-wash), 0 3px 12px rgb(0 0 0 / .13);
+}
+.cb-root.cb-shape-clock-glass .cb-handle, .cb-shape-ico.is-clock-glass {
+    background: var(--c-surface); background: color-mix(in srgb, var(--c-surface) 91%, transparent);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / .4), 0 5px 18px rgb(0 0 0 / .13);
+}
+.cb-clock-text { font: 700 14px/1 system-ui, sans-serif; font-variant-numeric: tabular-nums; letter-spacing: .035em; white-space: nowrap; }
+.cb-clock-stack { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.cb-clock-stack::after { content: ''; order: 1; width: 3px; height: 3px; border-radius: 50%; background: currentColor; }
+.cb-clock-stack > :last-child { order: 2; }
+.cb-shape-ico.is-clock-pill, .cb-shape-ico.is-clock-glass { width: 38px; height: 23px; border-radius: 999px; }
+.cb-shape-ico.is-clock-glass { border-radius: 7px; }
+.cb-shape-ico.is-clock-vertical { width: 22px; height: 29px; border-radius: 6px; }
+.cb-shape-ico .cb-clock-text { font-size: 8px; }
+.cb-shape-ico .cb-clock-stack { gap: 1px; }
+.cb-shape-ico .cb-clock-stack::after { width: 2px; height: 2px; }
+.cb-root[class*="cb-shape-clock-"] .cb-menu { right: calc(100% + 6px); }
+.cb-root.cb-left[class*="cb-shape-clock-"] .cb-menu { left: calc(100% + 6px); right: auto; }
 .cb-handle svg{pointer-events:none}.cb-menu{position:absolute;right:50px;bottom:0;border-radius:16px;padding:5px;width:134px}.cb-left .cb-menu{left:50px;right:auto}.cb-menu.cb-below{bottom:auto;top:0}
 .cb-menu button,.cf-sheet button,.cf-nav button,.ct-settings button,.cb-auto-bar button{color:inherit;border-radius:10px;min-height:36px;padding:5px 9px;font-size:13px;line-height:1.4}
 .cb-menu button{display:flex;gap:10px;align-items:center;width:100%;min-height:42px}.cb-menu svg,.ct-preview svg{width:18px;height:18px;stroke:currentColor;stroke-width:1.8;fill:none;stroke-linecap:round;stroke-linejoin:round;color:var(--ct-accent)}

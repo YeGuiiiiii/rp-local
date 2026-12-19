@@ -37,6 +37,8 @@ node scripts/compile-ui.cjs
 
 不要为日常开发运行 `scripts/prepare.mjs`：它用于最初从参考 APK 提取页面，会重建网页文件。
 
+私版 S 网页可先解包到独立暂存目录，并保留 web/review.html 与 web/review/index.html，再把暂存根目录作为参数运行 node scripts/apply-s-edition-overlay.cjs。该脚本把共享网页更新到当前源码，再补回 S 版审卡入口并重编译模板。compile-ui.cjs 默认编译仓库网页；需要编译隔离副本时，可设置 RPHUB_UI_ROOT 指向含有 web/ 的暂存根目录。
+
 ## Android 打包
 
 当前外壳使用 Apktool 与 smali，新增 Java 文件位于 `native/`，不是 Android Studio / Gradle 工程。现有打包脚本适用于 Windows PowerShell 7，另需 Node.js 和下列工具：

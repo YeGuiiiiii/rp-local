@@ -16,7 +16,7 @@ import org.json.JSONObject;
 /** Routes a card download from the plaza to the local review desk instead of public Downloads. */
 public final class ReviewDownloads {
     private static final int MAX_BYTES = 32 * 1024 * 1024;
-    private static volatile boolean capture = true;
+    private static volatile boolean capture = false;
 
     private ReviewDownloads() {}
 
@@ -72,15 +72,13 @@ public final class ReviewDownloads {
     }
 
     public static boolean handleBase64(WebView webView, String encoded, String name, String mime) {
-        if (webView == null || encoded == null || encoded.isEmpty()) return false;
+        if (webView == null || encoded == null || encoded.isEmpty() || !capture) return false;
         String lowerName = name == null ? "" : name.toLowerCase(Locale.US);
         try {
             byte[] bytes = Base64.decode(encoded, Base64.DEFAULT);
             if (bytes.length == 0 || bytes.length > MAX_BYTES) return false;
             boolean pngMagic = bytes.length >= 8 && (bytes[0] & 0xFF) == 0x89
                 && bytes[1] == 0x50 && bytes[2] == 0x4E && bytes[3] == 0x47;
-            boolean cardPng = pngMagic && hasCardMetadata(bytes);
-            if (!capture && !cardPng) return false;
             if (!lowerName.endsWith(".png") && !"image/png".equalsIgnoreCase(mime) && !pngMagic) return false;
             String cardName = name == null ? "" : name.replaceAll("[\\\\/:*?\"<>|]", "_").trim();
             if (!cardName.toLowerCase(Locale.US).endsWith(".png")) {
@@ -96,20 +94,6 @@ public final class ReviewDownloads {
         } catch (Exception error) {
             return false;
         }
-    }
-
-    private static boolean hasCardMetadata(byte[] bytes) {
-        byte[][] needles = { "chara".getBytes(), "ccv3".getBytes(), "ccv2".getBytes() };
-        for (byte[] needle : needles) {
-            outer:
-            for (int i = 0; i + needle.length <= bytes.length; i++) {
-                for (int j = 0; j < needle.length; j++) {
-                    if (bytes[i + j] != needle[j]) continue outer;
-                }
-                return true;
-            }
-        }
-        return false;
     }
 
     private static void showInReview(WebView view, String relative, String name) {

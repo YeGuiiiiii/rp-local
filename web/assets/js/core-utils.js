@@ -975,7 +975,15 @@ window.RPHubUtils = {
                     reader.onerror = () => reject(reader.error || new Error('读取待保存内容失败'));
                     reader.readAsDataURL(blob);
                 });
-                const receipt = window.AndroidBridge.saveFile(base64, name, blob.type || 'application/octet-stream');
+                let receipt;
+                let beforeNativeSaveCompleted = false;
+                try {
+                    if (typeof options.beforeNativeSave === 'function') options.beforeNativeSave();
+                    beforeNativeSaveCompleted = true;
+                    receipt = window.AndroidBridge.saveFile(base64, name, blob.type || 'application/octet-stream');
+                } finally {
+                    if (beforeNativeSaveCompleted && typeof options.afterNativeSave === 'function') options.afterNativeSave();
+                }
                 // 本版原生仍返回 undefined；哪天改成回传 OK:/ERR: 这里自动生效，不用再动调用方。
                 if (typeof receipt === 'string' && receipt) {
                     if (receipt.indexOf('OK') === 0) {
