@@ -3,6 +3,10 @@
 ## U88 后台回复横幅与备份导出
 
 - **U88 认领**（RFLinggg / Codex，分支 codex/background-reply-backup，本地 2.9.257 基线 c032fb4）。增加可单独开关的安卓后台回复横幅；查证应用内切页与切到系统桌面时备份导出的阻塞。保留备份格式、原存档、恢复确认与写入核对，分别记录网页、安卓隔离验证和真机待验。
+- ~~U88 源码与隔离验证~~：认领 d64ae24，修复 469c7c5。后台回复保存后走安卓系统通知；「顶部横幅」关闭时仍可收静默通知，沿用原总开关与已授权设置。创建本地备份、每日文件备份和另存显示顶部短进度条，切页及返回可继续；采集数据期间暂停发送、重新生成及补录，保留草稿。恢复仍需确认。备份写入用消息任务让步，避免隐藏 WebView 的短定时器节流，沿用 v8 和常用目录临时文件完成后发布。
+- 网页：build-stream.cjs、compile-ui.cjs（64 个组件）、check-resources.mjs（208 项资源）及 Git 差异检查通过。test-backup-managed-flow.cjs 覆盖经典、蝶栖和玥玥切页、返回、草稿、暂扣短定时器、成品读回、取消、写满、重试和目录授权；test-backup-transfer.cjs、test-stream-import.cjs、test-cloud-backup.cjs、test-upstream-features.cjs、test-image-settings.cjs、test-reply-notifications.cjs、test-chat-return.cjs 和 test-chat-page-io.cjs 通过。
+- 隔离 Android 14 / WebView 113：前台不通知，后台弹出系统横幅，关闭横幅时走静默渠道。第一块写入后按 Home 并断开调试，停在桌面约 5.3 秒即完成发布；26,018,240 字节成品完整读回 36 条测试消息及附加字段。本轮源码未合入主线，未升版、发布 APK 或更新服务器。
+- **U88 真机待验证**：报告设备的机型、Android/WebView、备份体积、目标目录及切后台后的表现；在原机检查厂商省电、锁屏和系统横幅设置。页面内卡点是导出弹层拦住导航；短定时器为已修复的后台风险，尚未确认该用户以前停住的具体原因。
 
 ## U87 2.9.257 本地双版构建
 
