@@ -845,7 +845,17 @@
         setup() {
             const updates = window.RPUpdates;
             const isIosApp = location.protocol === 'rplocal:' || !!window.webkit?.messageHandlers?.rplocal;
-            return { updates, state: updates.state, isIosApp,
+            const webUpdates = window.RPWebUpdates;
+            const web = webUpdates.state;
+            webUpdates.refresh();
+            const webBusy = computed(() => web.preparing || ['checking', 'downloading', 'applying'].includes(web.phase));
+            const webStatus = computed(() => web.preparing ? '正在保存数据…' : ({
+                checking: '正在检查网页更新…', current: web.notice ? '' : '暂无可用的网页更新。',
+                available: '发现网页更新 · 第 ' + web.next + ' 版',
+                downloading: '正在下载网页更新 ' + web.progress + '%',
+                ready: '网页更新已下载，等待生效。', applying: '正在切换网页…'
+            })[web.phase] || '');
+            return { updates, state: updates.state, isIosApp, web, webUpdates, webBusy, webStatus,
                 busy: computed(() => ['checking', 'downloading', 'verifying'].includes(updates.state.phase)),
                 status: computed(() => ({
                     idle: '', checking: '正在检查更新...', current: '已是最新版本',
@@ -866,7 +876,7 @@
                 <span class="settings-toggle"></span>
               </span>
             </label>
-            <button type="button" class="shell-button" :disabled="busy" @click="updates.check()">
+            <button type="button" class="shell-button" :disabled="busy || webBusy" @click="updates.check()">
               <icon name="RefreshCw"/>检查更新
             </button>
           </div>
@@ -876,10 +886,29 @@
           <p v-if="state.error" class="shell-error" role="alert">{{state.error}}</p>
           <div v-if="state.latest" class="app-update-result">
             <details v-if="state.latest.notes"><summary>更新内容 · {{state.latest.versionName}}</summary><p>{{state.latest.notes}}</p></details>
-            <button v-if="['ready','permission'].includes(state.phase)" type="button" class="shell-button" @click="updates.install()"><icon name="PackageCheck"/>安装更新</button>
-            <button v-else-if="!busy && updates.native" type="button" class="shell-button" @click="updates.download()"><icon name="Download"/>下载更新</button>
+            <button v-if="['ready','permission'].includes(state.phase)" type="button" class="shell-button" :disabled="webBusy" @click="updates.install()"><icon name="PackageCheck"/>安装更新</button>
+            <button v-else-if="!busy && updates.native" type="button" class="shell-button" :disabled="webBusy" @click="updates.download()"><icon name="Download"/>下载更新</button>
             <p v-else-if="!busy && isIosApp" class="app-update-hint">iOS 端请前往发布页获取新版安装包。</p>
             <a v-else-if="!busy" class="shell-button" :href="state.latest.url" target="_blank" rel="noopener"><icon name="Download"/>下载安装包</a>
+          </div>
+          <div v-if="web.supported" class="app-update-web" aria-label="网页更新">
+            <div class="app-update-line">
+              <strong>网页更新<small v-if="web.revision"> · 第 {{web.revision}} 版</small></strong>
+              <button type="button" class="shell-button" :disabled="webBusy || busy" @click="webUpdates.check()">
+                <icon name="RefreshCw"/>检查网页更新
+              </button>
+            </div>
+            <p class="app-update-hint">只刷新软件界面，无需重新安装。</p>
+            <p v-if="web.notice" class="app-update-status" role="status">{{web.notice}}</p>
+            <p v-if="webStatus" class="app-update-status" role="status">{{webStatus}}</p>
+            <progress v-if="web.phase==='downloading'" :value="web.progress" max="100" aria-label="网页更新下载进度"></progress>
+            <p v-if="web.error" class="shell-error" role="alert">{{web.error}}</p>
+            <div v-if="['available','ready'].includes(web.phase)" class="app-update-result">
+              <details v-if="web.notes"><summary>更新内容</summary><p>{{web.notes}}</p></details>
+              <button v-if="web.phase==='ready'" type="button" class="shell-button" :disabled="webBusy || busy" @click="webUpdates.apply()">立即生效</button>
+              <button v-else type="button" class="shell-button" :disabled="webBusy || busy" @click="webUpdates.download()">下载网页更新</button>
+            </div>
+            <button v-if="web.revision" type="button" class="shell-button app-update-reset" :disabled="webBusy || busy" @click="webUpdates.apply(true)">恢复内置网页</button>
           </div>
         </section>`
     };

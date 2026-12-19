@@ -5482,6 +5482,7 @@
 
     invoke-static {p0, v0}, Lcom/rphub/app/CardNight;->install(Landroid/app/Activity;Landroid/webkit/WebView;)V
     invoke-static {p0, v0}, Lcom/rphub/app/AppUpdates;->install(Landroid/app/Activity;Landroid/webkit/WebView;)V
+    invoke-static {p0, v0}, Lcom/rphub/app/WebResourceUpdates;->install(Landroid/app/Activity;Landroid/webkit/WebView;)V
     invoke-static {p0, v0}, Lcom/rphub/app/ReplyNotifications;->install(Landroid/app/Activity;Landroid/webkit/WebView;)V
 
     .line 345
@@ -5628,6 +5629,7 @@
     invoke-static {p0}, Lcom/rphub/app/ReplyNotifications;->destroy(Landroid/app/Activity;)V
     invoke-static {p0}, Lcom/rphub/app/BackupOutput;->abandon(Landroid/content/Context;)V
     iget-object v0, p0, Lcom/rphub/app/MainActivity;->webView:Landroid/webkit/WebView;
+    invoke-static {v0}, Lcom/rphub/app/WebResourceUpdates;->close(Landroid/webkit/WebView;)V
     invoke-static {v0}, Lcom/rphub/app/NativeApiConnection;->close(Landroid/webkit/WebView;)V
 
     .line 1411

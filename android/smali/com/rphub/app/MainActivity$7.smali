@@ -40,6 +40,7 @@
     invoke-super {p0, p1, p2}, Landroid/webkit/WebViewClient;->onPageFinished(Landroid/webkit/WebView;Ljava/lang/String;)V
     invoke-static {p1, p2}, Lcom/rphub/app/ReplyNotifications;->pageFinished(Landroid/webkit/WebView;Ljava/lang/String;)V
     invoke-static {p1, p2}, Lcom/rphub/app/NativeApiConnection;->pageFinished(Landroid/webkit/WebView;Ljava/lang/String;)V
+    invoke-static {p1, p2}, Lcom/rphub/app/WebResourceUpdates;->pageFinished(Landroid/webkit/WebView;Ljava/lang/String;)V
 
     .line 1200
     sget p1, Landroid/os/Build$VERSION;->SDK_INT:I
@@ -95,6 +96,7 @@
     invoke-super {p0, p1, p2, p3}, Landroid/webkit/WebViewClient;->onPageStarted(Landroid/webkit/WebView;Ljava/lang/String;Landroid/graphics/Bitmap;)V
     invoke-static {p1}, Lcom/rphub/app/ReplyNotifications;->pageStarted(Landroid/webkit/WebView;)V
     invoke-static {p1}, Lcom/rphub/app/NativeApiConnection;->close(Landroid/webkit/WebView;)V
+    invoke-static {p1, p2}, Lcom/rphub/app/WebResourceUpdates;->pageStarted(Landroid/webkit/WebView;Ljava/lang/String;)V
 
     return-void
 .end method
@@ -148,6 +150,8 @@
 
 .method public onRenderProcessGone(Landroid/webkit/WebView;Landroid/webkit/RenderProcessGoneDetail;)Z
     .locals 3
+
+    invoke-static {p1}, Lcom/rphub/app/WebResourceUpdates;->rendererGone(Landroid/webkit/WebView;)V
 
     if-eqz p2, :cond_0
 
@@ -276,16 +280,14 @@
 .end method
 
 .method public shouldInterceptRequest(Landroid/webkit/WebView;Landroid/webkit/WebResourceRequest;)Landroid/webkit/WebResourceResponse;
-    .locals 0
+    .locals 1
 
     invoke-static {p2}, Lcom/rphub/app/CardAudio;->intercept(Landroid/webkit/WebResourceRequest;)Landroid/webkit/WebResourceResponse;
-    move-result-object p1
-    if-eqz p1, :rp_audio_passthrough
-    return-object p1
+    move-result-object v0
+    if-eqz v0, :rp_audio_passthrough
+    return-object v0
     :rp_audio_passthrough
     .line 1140
-    iget-object p1, p0, Lcom/rphub/app/MainActivity$7;->this$0:Lcom/rphub/app/MainActivity;
-
     invoke-interface {p2}, Landroid/webkit/WebResourceRequest;->getUrl()Landroid/net/Uri;
 
     move-result-object p2
@@ -294,6 +296,12 @@
 
     move-result-object p2
 
+    invoke-static {p1, p2}, Lcom/rphub/app/WebResourceUpdates;->intercept(Landroid/webkit/WebView;Ljava/lang/String;)Landroid/webkit/WebResourceResponse;
+    move-result-object v0
+    if-eqz v0, :rp_web_passthrough
+    return-object v0
+    :rp_web_passthrough
+    iget-object p1, p0, Lcom/rphub/app/MainActivity$7;->this$0:Lcom/rphub/app/MainActivity;
     invoke-static {p1, p2}, Lcom/rphub/app/PatchEngine;->intercept(Landroid/content/Context;Ljava/lang/String;)Landroid/webkit/WebResourceResponse;
 
     move-result-object p1

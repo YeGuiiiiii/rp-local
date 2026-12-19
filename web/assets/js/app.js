@@ -12015,6 +12015,7 @@ const app = createApp({
             wrapped.cancel = () => {
                 if (timeoutId) { clearTimeout(timeoutId); timeoutId = null; }
             };
+            wrapped.pending = () => !!timeoutId;
             wrapped.flush = () => {
                 if (!timeoutId) return;
                 clearTimeout(timeoutId);
@@ -21000,6 +21001,27 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
         };
 
         // Lifecycle
+        const prepareWebReload = async () => {
+            const requireIdle = () => {
+                if (!_initComplete || !getMainDb()) throw new Error('页面尚在加载，请稍后再更新。');
+                if (isConversationBusy.value || isClassicBatchExtracting.value || independentImageBusyIndex.value >= 0
+                    || _characterWriteBarrier > 0 || window.RPHubStorage.getStorageWriteState().paused
+                    || backupTask.active || isAutoBackingUp.value || isRestoringAutoBackup.value
+                    || isExportingAllData.value || backupCleanupRunning.value || cloudBackup.busy || streamImportPanel.value?.isOpen)
+                    throw new Error('有回复、生图或数据处理还在进行，请完成后再更新。');
+                if (isChatInputComposing || isAnyMessageEditing.value || userInput.value || inputBox.value?.value
+                    || pendingChatImages.value.length || pendingChatImageReadCount.value || pendingCardInteraction.value)
+                    throw new Error('还有草稿或正在编辑的内容，请先保存或取消后再更新。');
+            };
+            requireIdle();
+            await _characterSwitchSavePromise;
+            requireIdle();
+            if (currentCharacter.value) await flushPendingChatHistorySave();
+            const saved = await (debouncedCharacterSave.pending() ? saveConfigAndCardsNow() : saveConfigNow());
+            if (!saved.ok) throw new Error('本地数据未保存，已暂停网页更新。');
+            await _b1MemoryQueue;
+            requireIdle();
+        };
         const flushPendingSavesOnHide = () => {
             if (!_initComplete || !getMainDb()) return;
             // 配置提交本身包含记忆设置；只有该设置单独变化时才需要单独提交。
@@ -21283,6 +21305,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             await nextTick();
             _initComplete = true;
             window.rphubHandleBack = shellGoBack;
+            window.__rpPrepareWebReload = prepareWebReload;
             window.addEventListener('rp:notice', shellNotice);
             window.addEventListener('rp:startup-finished', finishStartup, { once: true });
             window.__rpHasSavedChat = !!(currentCharacter.value && chatHistory.value.length);
@@ -21341,6 +21364,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             window.removeEventListener('rp:notice', shellNotice);
             window.removeEventListener('pagehide', flushPendingSavesOnHide);
             if (window.rphubHandleBack === shellGoBack) delete window.rphubHandleBack;
+            if (window.__rpPrepareWebReload === prepareWebReload) delete window.__rpPrepareWebReload;
             if (window.__rpConfirmAction) delete window.__rpConfirmAction;
             activeSortable?.destroy();
             presetSortables.forEach(sortable => sortable.destroy());

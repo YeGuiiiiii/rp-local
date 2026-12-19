@@ -530,6 +530,9 @@ body.rphub-character-deck .app-navigation-item {
 .app-update-toggle { display: flex; align-items: center; gap: 16px; min-height: 44px; cursor: pointer; }
 .app-update-controls .shell-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 8px 12px; font-size: 0.875rem; white-space: nowrap; }
 .app-update-controls svg { width: 18px; height: 18px; flex: none; }
+.app-update-web { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--ui-border, rgba(127, 127, 127, .25)); }
+.app-update-web small { font-weight: 500; }
+.app-update-reset { margin-top: 10px; }
 .app-update-hint { margin: 8px 0 0; font-size: 0.8125rem; color: inherit; opacity: .8; }
 .app-update-status, .app-update-result { margin-top: 12px; font-size: 0.875rem; }
 .app-update-result { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 12px 16px; }

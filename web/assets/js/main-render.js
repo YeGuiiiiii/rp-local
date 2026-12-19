@@ -30249,13 +30249,45 @@ const _hoisted_10 = {
   class: "app-update-result"
 }
 const _hoisted_11 = { key: 0 }
-const _hoisted_12 = ["onClick"]
-const _hoisted_13 = ["onClick"]
+const _hoisted_12 = ["disabled", "onClick"]
+const _hoisted_13 = ["disabled", "onClick"]
 const _hoisted_14 = {
   key: 3,
   class: "app-update-hint"
 }
 const _hoisted_15 = ["href"]
+const _hoisted_16 = {
+  key: 4,
+  class: "app-update-web",
+  "aria-label": "网页更新"
+}
+const _hoisted_17 = { class: "app-update-line" }
+const _hoisted_18 = { key: 0 }
+const _hoisted_19 = ["disabled", "onClick"]
+const _hoisted_20 = {
+  key: 0,
+  class: "app-update-status",
+  role: "status"
+}
+const _hoisted_21 = {
+  key: 1,
+  class: "app-update-status",
+  role: "status"
+}
+const _hoisted_22 = ["value"]
+const _hoisted_23 = {
+  key: 3,
+  class: "shell-error",
+  role: "alert"
+}
+const _hoisted_24 = {
+  key: 4,
+  class: "app-update-result"
+}
+const _hoisted_25 = { key: 0 }
+const _hoisted_26 = ["disabled", "onClick"]
+const _hoisted_27 = ["disabled", "onClick"]
+const _hoisted_28 = ["disabled", "onClick"]
 
 return function render(_ctx, _cache) {
   with (_ctx) {
@@ -30282,14 +30314,14 @@ return function render(_ctx, _cache) {
         _createElementVNode("button", {
           type: "button",
           class: "shell-button",
-          disabled: busy,
+          disabled: busy || webBusy,
           onClick: $event => (updates.check())
         }, [
           _createVNode(_component_icon, { name: "RefreshCw" }),
           _cache[2] || (_cache[2] = _createTextVNode("检查更新 ", -1 /* CACHED */))
         ], 8 /* PROPS */, _hoisted_6)
       ]),
-      _cache[6] || (_cache[6] = _createElementVNode("p", { class: "app-update-hint" }, "发现新版本时提醒，下载前由你确认。", -1 /* CACHED */)),
+      _cache[10] || (_cache[10] = _createElementVNode("p", { class: "app-update-hint" }, "发现新版本时提醒，下载前由你确认。", -1 /* CACHED */)),
       status
         ? (_openBlock(), _createElementBlock("p", _hoisted_7, _toDisplayString(status), 1 /* TEXT */))
         : _createCommentVNode("v-if", true),
@@ -30317,6 +30349,7 @@ return function render(_ctx, _cache) {
                   key: 1,
                   type: "button",
                   class: "shell-button",
+                  disabled: webBusy,
                   onClick: $event => (updates.install())
                 }, [
                   _createVNode(_component_icon, { name: "PackageCheck" }),
@@ -30327,6 +30360,7 @@ return function render(_ctx, _cache) {
                     key: 2,
                     type: "button",
                     class: "shell-button",
+                    disabled: webBusy,
                     onClick: $event => (updates.download())
                   }, [
                     _createVNode(_component_icon, { name: "Download" }),
@@ -30346,6 +30380,79 @@ return function render(_ctx, _cache) {
                         _cache[5] || (_cache[5] = _createTextVNode("下载安装包", -1 /* CACHED */))
                       ], 8 /* PROPS */, _hoisted_15))
                     : _createCommentVNode("v-if", true)
+          ]))
+        : _createCommentVNode("v-if", true),
+      (web.supported)
+        ? (_openBlock(), _createElementBlock("div", _hoisted_16, [
+            _createElementVNode("div", _hoisted_17, [
+              _createElementVNode("strong", null, [
+                _cache[6] || (_cache[6] = _createTextVNode("网页更新", -1 /* CACHED */)),
+                (web.revision)
+                  ? (_openBlock(), _createElementBlock("small", _hoisted_18, " · 第 " + _toDisplayString(web.revision) + " 版", 1 /* TEXT */))
+                  : _createCommentVNode("v-if", true)
+              ]),
+              _createElementVNode("button", {
+                type: "button",
+                class: "shell-button",
+                disabled: webBusy || busy,
+                onClick: $event => (webUpdates.check())
+              }, [
+                _createVNode(_component_icon, { name: "RefreshCw" }),
+                _cache[7] || (_cache[7] = _createTextVNode("检查网页更新 ", -1 /* CACHED */))
+              ], 8 /* PROPS */, _hoisted_19)
+            ]),
+            _cache[9] || (_cache[9] = _createElementVNode("p", { class: "app-update-hint" }, "只刷新软件界面，无需重新安装。", -1 /* CACHED */)),
+            (web.notice)
+              ? (_openBlock(), _createElementBlock("p", _hoisted_20, _toDisplayString(web.notice), 1 /* TEXT */))
+              : _createCommentVNode("v-if", true),
+            webStatus
+              ? (_openBlock(), _createElementBlock("p", _hoisted_21, _toDisplayString(webStatus), 1 /* TEXT */))
+              : _createCommentVNode("v-if", true),
+            (web.phase==='downloading')
+              ? (_openBlock(), _createElementBlock("progress", {
+                  key: 2,
+                  value: web.progress,
+                  max: "100",
+                  "aria-label": "网页更新下载进度"
+                }, null, 8 /* PROPS */, _hoisted_22))
+              : _createCommentVNode("v-if", true),
+            (web.error)
+              ? (_openBlock(), _createElementBlock("p", _hoisted_23, _toDisplayString(web.error), 1 /* TEXT */))
+              : _createCommentVNode("v-if", true),
+            (['available','ready'].includes(web.phase))
+              ? (_openBlock(), _createElementBlock("div", _hoisted_24, [
+                  (web.notes)
+                    ? (_openBlock(), _createElementBlock("details", _hoisted_25, [
+                        _cache[8] || (_cache[8] = _createElementVNode("summary", null, "更新内容", -1 /* CACHED */)),
+                        _createElementVNode("p", null, _toDisplayString(web.notes), 1 /* TEXT */)
+                      ]))
+                    : _createCommentVNode("v-if", true),
+                  (web.phase==='ready')
+                    ? (_openBlock(), _createElementBlock("button", {
+                        key: 1,
+                        type: "button",
+                        class: "shell-button",
+                        disabled: webBusy || busy,
+                        onClick: $event => (webUpdates.apply())
+                      }, "立即生效", 8 /* PROPS */, _hoisted_26))
+                    : (_openBlock(), _createElementBlock("button", {
+                        key: 2,
+                        type: "button",
+                        class: "shell-button",
+                        disabled: webBusy || busy,
+                        onClick: $event => (webUpdates.download())
+                      }, "下载网页更新", 8 /* PROPS */, _hoisted_27))
+                ]))
+              : _createCommentVNode("v-if", true),
+            (web.revision)
+              ? (_openBlock(), _createElementBlock("button", {
+                  key: 5,
+                  type: "button",
+                  class: "shell-button app-update-reset",
+                  disabled: webBusy || busy,
+                  onClick: $event => (webUpdates.apply(true))
+                }, "恢复内置网页", 8 /* PROPS */, _hoisted_28))
+              : _createCommentVNode("v-if", true)
           ]))
         : _createCommentVNode("v-if", true)
     ]))

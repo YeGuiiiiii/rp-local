@@ -96,10 +96,60 @@
             get native() { return !!bridge(); }
         };
     }
+    function createWebUpdater() {
+        const state = root.Vue.reactive({ supported: false, phase: 'idle', progress: 0,
+            revision: 0, next: 0, notes: '', error: '', notice: '', preparing: false });
+        let port, poll;
+        const busy = () => ['checking', 'downloading', 'applying'].includes(state.phase);
+        const stop = () => { clearInterval(poll); poll = null; };
+        const send = command => port?.postMessage(command);
+        const refetch = () => {
+            if (!poll) poll = setInterval(() => send('state'), 450);
+        };
+        const run = command => {
+            if (!port || busy() || state.preparing) return;
+            state.error = '';
+            send(command);
+            refetch();
+        };
+        if (root === root.top) root.addEventListener('message', event => {
+            if (!event.isTrusted || event.source !== null || event.data !== 'rplocal-web-update-ready' || event.ports.length !== 1) return;
+            port?.close();
+            port = event.ports[0];
+            port.onmessage = event => {
+                let result;
+                try { result = JSON.parse(event.data); } catch (_) { return; }
+                if (!result.phase) return;
+                Object.assign(state, result);
+                if (busy()) refetch();
+                else stop();
+            };
+            state.supported = true;
+            send('state');
+        });
+        root.addEventListener('pagehide', () => { stop(); port?.close(); port = null; });
+        return { state, check: () => run('check'), download: () => run('download'), refresh: () => send('state'),
+            async apply(builtin = false) {
+                if (!port || busy() || state.preparing || (!builtin && state.phase !== 'ready')) return;
+                state.preparing = true;
+                state.error = '';
+                try {
+                    if (!root.__rpPrepareWebReload) throw new Error('页面尚在加载，暂时无法切换。');
+                    await root.__rpPrepareWebReload();
+                    send(builtin ? 'builtin' : 'apply');
+                    refetch();
+                } catch (fault) { state.error = fault?.message || '数据未保存，已暂停网页更新。'; }
+                finally { state.preparing = false; }
+            }
+        };
+    }
     if (typeof module === 'object' && module.exports) module.exports = { createUpdater };
-    else root.RPUpdates = createUpdater({
-        reactive: root.Vue.reactive, storage: root.localStorage, fetch: root.fetch.bind(root),
-        currentCode: root.RP_LOCAL_RELEASE, currentVersion: root.RP_LOCAL_VERSION,
-        bridge: () => root.RPLocalUpdates
-    });
+    else {
+        root.RPWebUpdates = createWebUpdater();
+        root.RPUpdates = createUpdater({
+            reactive: root.Vue.reactive, storage: root.localStorage, fetch: root.fetch.bind(root),
+            currentCode: root.RP_LOCAL_RELEASE, currentVersion: root.RP_LOCAL_VERSION,
+            bridge: () => root.RPLocalUpdates
+        });
+    }
 })(typeof window === 'undefined' ? globalThis : window);
