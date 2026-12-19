@@ -3,7 +3,7 @@ const path = require('node:path');
 const assert = require('node:assert/strict');
 const { chromium } = require('./playwright.cjs');
 const bridge = require('./mock-files.cjs');
-const root = path.resolve(__dirname, '..'), web = path.join(root, 'web');
+const root = path.resolve(__dirname, '..'), web = path.resolve(process.env.RPHUB_TEST_WEB_DIR || path.join(root, 'web'));
 const output = process.env.RPHUB_TEST_OUTPUT_DIR || path.join(root, '.impeccable/review/image-providers');
 fs.mkdirSync(output, { recursive: true });
 
@@ -133,8 +133,9 @@ fs.mkdirSync(output, { recursive: true });
         await page.evaluate(() => __qa.imageApi.flush());
         assert.equal(await page.getByRole('alert').filter({ hasText: '生图接口未保存' }).count(), 0);
 
+        const chatPrompt = id => 'a silver tree, ' + id + ', source#pinching nose, target#松树, 红 & 蓝 + 星🌙 100% %23 $1 \"引号\"';
         const generate = async (id, provider) => {
-            await page.evaluate(async ({ id, provider }) => {
+            await page.evaluate(async ({ id, provider, prompt }) => {
                 __qa.imageApi.select(provider);
                 if (!__qa.characters.length) {
                     __qa.characters = [{ uuid: 'image-provider-test', name: '接口测试', first_mes: '', worldInfo: [],
@@ -142,21 +143,35 @@ fs.mkdirSync(output, { recursive: true });
                     await __qa.selectCharacter(0);
                 }
                 __qa.worldInfo.find(item => item.comment === '自动生图').enabled = true;
-                __qa.chatHistory = [{ id, role: 'assistant', content: 'image###a silver tree, ' + id + '###', shouldAnimate: false }];
+                __qa.chatHistory = [{ id, role: 'assistant', content: 'image###' + prompt + '###', shouldAnimate: false }];
                 __qa.navigateWorkspace('chat');
-            }, { id, provider });
+            }, { id, provider, prompt: chatPrompt(id) });
             return page.locator('.generated-image-card').last();
         };
         requests.length = 0;
         const customNegative = 'blue background, polka dots';
-        const setCustomNegative = value => page.evaluate(negative => {
-            __qa.settings.customImageArtists = [{ name: 'fixture', artists: '', negative, selected: true }];
-        }, value);
+        const artist = 'ink & chalk + 画师';
+        const setCustomNegative = value => page.evaluate(({ negative, artist }) => {
+            __qa.settings.imageStyle = 'custom';
+            __qa.settings.customImageArtists = [{ name: 'fixture', artists: artist, negative, selected: true }];
+        }, { negative: value, artist });
+        await page.evaluate(async () => {
+            __qa.settings.imageModel = 'nai-diffusion-4-5-full';
+            __qa.settings.imageSize = '横图';
+            await __qa.setImageGenParam('steps', 24);
+            await __qa.setImageGenParam('sampler', 'k_euler');
+        });
         await setCustomNegative(customNegative);
         let card = await generate('task-a', a);
         await page.waitForFunction(() => document.querySelector('.generated-image-card')?.dataset.imageJobState === 'done');
         const create = requests.find(item => item.url === 'https://images-a.test/proxy/api/jobs');
         assert.equal(create.body.token, '1323');
+        assert.equal(create.body.tag, chatPrompt('task-a'), 'Jobs must receive the entire literal prompt');
+        assert.equal(create.body.model, 'nai-diffusion-4-5-full');
+        assert.equal(create.body.artist, artist);
+        assert.equal(create.body.size, '横图');
+        assert.equal(create.body.steps, '24');
+        assert.equal(create.body.sampler, 'k_euler');
         assert.ok(create.body.negative.startsWith(customNegative + ','));
         assert.match(create.body.negative, /bad anatomy/, 'Legacy profiles still send the built-in negative prompt');
         assert.ok(requests.some(item => item.url === 'https://images-a.test/proxy/api/jobs/job-a?token=1323'));
@@ -172,6 +187,8 @@ fs.mkdirSync(output, { recursive: true });
         await page.waitForFunction(() => __qa.toasts.some(item => item.message === '已重新生成图片'));
         const rerollPosts = requests.filter(item => item.method === 'POST').slice(rerollAt);
         assert.equal(rerollPosts.length, 1);
+        assert.deepEqual(rerollPosts[0].body.tag.split(', ').sort(), chatPrompt('task-a').split(', ').sort());
+        for (const field of ['model', 'artist', 'size', 'steps', 'sampler']) assert.equal(rerollPosts[0].body[field], create.body[field]);
         assert.equal(rerollPosts[0].body.negative, customNegative, 'Reroll must read the current provider option');
 
         await imagePage();
@@ -185,7 +202,11 @@ fs.mkdirSync(output, { recursive: true });
             await setCustomNegative(value);
             await generate(id, novel);
             await page.waitForFunction(() => document.querySelector('.generated-image-card')?.dataset.imageJobState === 'done');
-            const parameters = requests.filter(item => item.method === 'POST').at(-1).body.parameters;
+            const { input, model, parameters } = requests.filter(item => item.method === 'POST').at(-1).body;
+            assert.equal(input, chatPrompt(id) + ', ' + artist);
+            assert.equal(model, 'nai-diffusion-4-5-full');
+            assert.deepEqual([parameters.width, parameters.height, parameters.steps, parameters.sampler], [1216, 832, 24, 'k_euler']);
+            assert.equal(parameters.v4_prompt.caption.base_caption, input);
             assert.equal(parameters.negative_prompt, value);
             assert.equal(parameters.v4_negative_prompt.caption.base_caption, value);
         }
@@ -195,7 +216,7 @@ fs.mkdirSync(output, { recursive: true });
         const openai = requests.find(item => item.url === 'https://images-b.test/v1/images/generations');
         assert.equal(openai.key, 'Bearer 4343');
         assert.equal(openai.body.model, 'fixture-image-2');
-        assert.match(openai.body.prompt, /a silver tree/);
+        assert.equal(openai.body.prompt, chatPrompt('image-b') + ', ' + artist);
         assert.equal(openai.body.n, 1);
         assert.equal(openai.body.size, '1024x1024');
         assert.equal(openai.body.token, undefined);
@@ -230,15 +251,15 @@ fs.mkdirSync(output, { recursive: true });
         assert.ok(requests.some(item => item.url === 'https://images-b.test/result.png'));
         format = 'url';
         const protocolRequest = page.waitForRequest('https://images-b.test/v1/api/jobs', { timeout: 3000 });
-        await page.evaluate(async () => {
+        await page.evaluate(async prompt => {
             __qa.settings.freezeGeneratedImagesExplicit = true;
             __qa.settings.freezeGeneratedImages = false;
             __qa.chatHistory = [];
             await Vue.nextTick();
             __qa.imageApi.update('protocol', 'jobs');
             __qa.chatHistory = [{ id: 'image-b', role: 'assistant', shouldAnimate: false,
-                content: 'image###a silver tree, image-b###' }];
-        });
+                content: 'image###' + prompt + '###' }];
+        }, chatPrompt('image-b'));
         await protocolRequest;
         await page.waitForFunction(() => ['done', 'frozen'].includes(document.querySelector('.generated-image-card')?.dataset.imageJobState));
         await page.evaluate(() => __qa.imageApi.update('protocol', 'openai'));
@@ -375,6 +396,6 @@ fs.mkdirSync(output, { recursive: true });
         await page.getByRole('button', { name: '删除', exact: true }).last().click();
         assert.equal(await page.getByLabel('生图接口', { exact: true }).locator(`option[value="${b}"]`).count(), 0);
         assert.deepEqual(errors, []);
-        console.log('PASS per-site configuration, custom negatives and reroll, explicit/custom/omitted/auto sizes, URL/base64/data URI, single-attempt errors, all skin modes');
+        console.log('PASS per-site configuration, reserved characters in three protocols, custom negatives and reroll, explicit/custom/omitted/auto sizes, URL/base64/data URI, single-attempt errors, all skin modes');
     } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

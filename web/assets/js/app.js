@@ -13916,6 +13916,10 @@ const app = createApp({
 
                     if (!regexPattern) return;
                     const isImageGenScript = (script.name || script.scriptName) === 'NAI画图正则';
+                    // Encode the captured prompt as one query value before parsing URL or HTML.
+                    const renderReplacement = isImageGenScript && typeof replacement === 'string' && replacement.includes('?tag=$1&')
+                        ? (_match, tag) => replacement.replace('?tag=$1&', () => '?' + new URLSearchParams({ tag }) + '&')
+                        : replacement;
 
                     // 解析 /pattern/flags 格式
                     if (regexPattern.startsWith('/') && regexPattern.lastIndexOf('/') > 0) {
@@ -13937,14 +13941,14 @@ const app = createApp({
                     if (!/[<>]/.test(regexPattern) && !regexPattern.includes('```')) {
                         const wholeMatch = re.exec(result);
                         re.lastIndex = 0;
-                        const wrapped = wholeMatch?.[0] === result ? result.replace(re, replacement) : null;
+                        const wrapped = wholeMatch?.[0] === result ? result.replace(re, renderReplacement) : null;
                         re.lastIndex = 0;
                         // 完整保留原文的整条包裹只执行一次，避免给面板内每段文字重复套壳。
                         result = wrapped !== null && wrapped.includes(result)
                             ? wrapped
-                            : cardUtils.transformUnprotectedText(result, part => replaceMatched(part, re, replacement));
+                            : cardUtils.transformUnprotectedText(result, part => replaceMatched(part, re, renderReplacement));
                     } else {
-                        result = replaceMatched(result, re, replacement);
+                        result = replaceMatched(result, re, renderReplacement);
                     }
 
                 } catch (e) {
