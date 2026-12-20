@@ -11,6 +11,10 @@
 
 - **U72b 认领**（RFLinggg / Codex，分支 `codex/r2-backup-collapse`，基线 `fdd0f62`）。选卡每行只显示名称。合成数千条世界书复测导入、滚动与旧草稿恢复，保留世界书内容和未知扩展。
 
+- ~~**U72b 源码与浏览器验收**~~（认领 `9b5148a`，源码 `57f95d1`）。角色卡列表只显示卡名，长卡名可换行。大型世界书只渲染可见区域及相邻条目，搜索和编辑使用完整条目，兼容现有草稿存储。
+- `node scripts/test-role-card-workshops.cjs` 通过。360 px 视口导入 4,000 条，旧版同时挂载 4,000 行，修复后本轮滚动采样最多 22 行。验证滚动到末尾、折叠分组、搜索、分页、保存末条，以及刷新应用后回读 4,000 条及末条扩展字段。两套布局通过选卡与文件导入回归。`node scripts/compile-ui.cjs`、`node scripts/check-resources.mjs`（210 文件）、`node scripts/test-back-navigation.cjs`（30 轮）、`node scripts/test-ui-boundaries.cjs`、`git diff --check` 通过。
+- **U72b APK 与真机待验**：等待含本次修复的 APK，使用反馈用户的大型草稿在安卓端核对恢复、滚动和编辑保存。
+
 ## U94 2.9.261 本地双包：紫临选卡与 Cloudflare R2 备份
 
 - **U94 认领**（RFLinggg / Codex，分支 `codex/dual-261`）。基于已发布的 2.9.260 / 608 及本地 S 版 / 609，合入 U72a 紫临工坊选卡与 U93 Cloudflare R2 备份，构建原签名 2.9.261 / 610 和 2.9.261-S / 611。仅交付本地双包，真实 Cloudflare 部署及真机覆盖安装单列。
