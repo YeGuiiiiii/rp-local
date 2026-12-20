@@ -23,8 +23,13 @@ async function openApp(browser, width, skin, calls, errors) {
     await context.addInitScript(() => {
         localStorage.setItem('rp-local-release-shown', String(Number.MAX_SAFE_INTEGER));
         window.__receivedWorkshopSettings = 0;
+        window.__libraryReplies = [];
         window.addEventListener('message', event => {
             if (event.data?.type === 'SYNC_SETTINGS') window.__receivedWorkshopSettings++;
+            if (event.data?.type === 'RPHUB_ZILIN_LIBRARY_RESULT') {
+                window.__libraryReplies.push({ keys: Object.keys(event.data), first: event.data.cards?.[0],
+                    cardKeys: event.data.cardJson ? Object.keys(JSON.parse(event.data.cardJson).data) : null });
+            }
         });
     });
     const page = await context.newPage();
@@ -99,6 +104,88 @@ async function checkPolicy(frame, calls) {
     ], 'A blocked request must never reach the network');
 }
 
+async function checkLibraryImport(page, frame, classic, back) {
+    const drawer = frame.locator(classic ? '#sidebar-d' : '#sidebar-m');
+    const entry = button(drawer, '从角色卡列表导入');
+    const picker = frame.getByRole('dialog', { name: '从角色卡列表导入' });
+    const status = picker.locator('#rp-library-status');
+    const preview = frame.locator('#modal-imp-pv.open');
+    const readName = '目标测试卡';
+    const cover = 'data:image/svg+xml;base64,' + Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36"><desc>'
+        + 'cover '.repeat(120) + '</desc><rect width="36" height="36" fill="purple"/></svg>').toString('base64');
+    await frame.waitForFunction(() => S.loaded);
+    await frame.evaluate(() => {
+        const draft = emptyChar();
+        draft.name = '工坊原稿';
+        draft.description = '原稿内容必须保留';
+        S.chars = [normChar(draft)];
+        S.ci = 0;
+        render();
+    });
+    if (!classic) await frame.locator('#menu-btn').click();
+    await entry.click();
+    await status.getByText('角色卡列表还没有卡片', { exact: true }).waitFor();
+    assert.equal(await back(), true);
+    await picker.waitFor({ state: 'hidden' });
+    assert.equal(await page.evaluate(() => __qa.currentView), 'zilin');
+
+    await page.evaluate(async ({ name, avatar }) => {
+        const rows = Array.from({ length: 46 }, (_, i) => ({ uuid: 'zilin-card-' + i,
+            name: '目录样本 ' + i, createdAt: 100 + i }));
+        rows.unshift({ uuid: 'zilin-favourite', name: '收藏样本', favoriteAt: 50 });
+        rows.unshift({ uuid: 'zilin-target', name, description: '紫色封面识别词', personality: '本地设定', first_mes: '本地开场',
+            creator_notes: '本地作者注释', createdAt: 1, avatar, worldInfo: [{ id: 'local-world', keys: ['世界'], content: '本地世界书' }],
+            regexScripts: [{ id: 'local-regex', scriptName: '本地正则', name: '本地正则', findRegex: '原词', replaceString: '替换词' }],
+            uiTemplates: [{ id: 'local-template', name: '本地模板', htmlTemplate: '<p>本地状态</p>', enabled: true }],
+            apiKey: 'qa-not-portable-api-key', chatHistory: [{ content: 'qa-not-portable-chat' }] });
+        await RPHubStorage.saveCharacterLibrary(rows);
+        __qa.characters = await RPHubStorage.readCharacterDirectory();
+        __qa.characterSearchQuery = 'APP 角色列表之前的搜索';
+    }, { name: readName, avatar: cover });
+    await entry.click();
+    const rows = picker.locator('.rp-library-row');
+    await rows.first().waitFor();
+    assert.equal(await rows.count(), 40);
+    assert.match(await rows.first().innerText(), /收藏样本/);
+    const metadata = await frame.evaluate(() => window.__libraryReplies.at(-1));
+    assert.deepEqual(Object.keys(metadata.first).sort(), ['favorite', 'name', 'summary', 'uuid']);
+    assert.equal(metadata.cardKeys, null);
+    await button(picker, '显示更多').click();
+    assert.equal(await rows.count(), 48);
+    const search = picker.getByRole('searchbox', { name: '搜索角色卡' });
+    await search.fill('不存在的搜索词');
+    await status.getByText('没有符合搜索条件的角色卡', { exact: true }).waitFor();
+    await search.fill('紫色封面识别词');
+    await rows.filter({ hasText: readName }).click();
+    await preview.getByText(readName, { exact: true }).waitFor();
+    assert.equal(await button(preview, '覆盖当前').count(), 0);
+    assert.deepEqual(await frame.evaluate(() => S.chars.map(char => char.name)), ['工坊原稿']);
+    const selected = await frame.evaluate(() => window.__libraryReplies.at(-1));
+    assert.ok(selected.cardKeys.includes('character_book'));
+    assert.ok(!selected.cardKeys.includes('apiKey') && !selected.cardKeys.includes('chatHistory'));
+    assert.equal(await back(), true);
+    await picker.waitFor();
+    assert.equal(await search.inputValue(), '紫色封面识别词');
+    await rows.filter({ hasText: readName }).click();
+    await button(preview, '导入为新角色').click();
+    await frame.waitForFunction(name => CC()?.name === name, readName);
+    const imported = await frame.evaluate(() => ({ names: S.chars.map(char => char.name), draft: S.chars[0]?.description,
+        name: CC().name, first: CC().first_mes, avatar: CC().avatar, world: CC().worldInfo[0]?.content,
+        regex: CC().regexScripts[0]?.replaceString, template: CC().uiTemplates[0]?.htmlTemplate, id: CC().id }));
+    assert.deepEqual(imported, { id: imported.id, names: ['工坊原稿', readName], draft: '原稿内容必须保留',
+        name: readName, first: '本地开场', avatar: cover, world: '本地世界书', regex: '替换词', template: '<p>本地状态</p>' });
+    await frame.waitForFunction(async ({ id, name }) => (await CharDB.get(id))?.name === name
+        && (await CharDB.getIndex()).ids.includes(id), { id: imported.id, name: readName });
+    assert.equal(await page.evaluate(() => __qa.characters.find(char => char.uuid === 'zilin-target')?.name), readName);
+
+    await frame.locator('#f-import').setInputFiles({ name: 'fixture.json', mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify({ data: { name: '旧文件入口测试' } })) });
+    await preview.getByText('旧文件入口测试', { exact: true }).waitFor();
+    await button(preview, '覆盖当前').waitFor();
+    await button(preview, '取消').click();
+    await preview.waitFor({ state: 'hidden' });
+}
+
 (async () => {
     const browser = await chromium.launch({ channel: 'msedge', headless: true });
     const errors = [];
@@ -156,12 +243,13 @@ async function checkPolicy(frame, calls) {
             await page.waitForFunction(() => __qa.currentView === 'zilin' && !__qa.isZilinLoading);
             const frame = page.frames().find(frame => frame.url().includes('/cyn-workbench/index.html'));
             assert.ok(frame);
+            await checkLibraryImport(page, frame, classic, back);
             if (!classic) await checkPolicy(frame, calls);
             assert.equal(await back(), true);
             assert.equal(await page.evaluate(() => __qa.currentView), 'characters');
             await context.close();
         }
         assert.deepEqual(errors, []);
-        console.log('PASS workshop chooser, left and right layout, original settings handoff, Zilin request policy and return navigation');
+        console.log('PASS workshop chooser, local library selection and copy, original file import and settings, Zilin request policy and back navigation');
     } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

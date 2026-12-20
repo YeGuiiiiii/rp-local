@@ -1654,7 +1654,7 @@
             </div>
 
             <!-- Zilin Workshop View -->
-            <div v-if="currentView === 'zilin'" class="h-full overflow-hidden flex flex-col bg-gray-50 relative">
+            <div v-if="currentView === 'zilin'" id="rphub-zilin-workshop" class="h-full overflow-hidden flex flex-col bg-gray-50 relative">
                 <embedded-view-content title="紫临工坊" :src="zilinUrl" :loading="isZilinLoading"
                     loading-text="加载紫临工坊中..." @back="shellGoBack" @load="onZilinLoad">
                 </embedded-view-content>

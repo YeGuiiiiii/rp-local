@@ -518,6 +518,7 @@ const _hoisted_279 = {
 }
 const _hoisted_280 = {
   key: 11,
+  id: "rphub-zilin-workshop",
   class: "h-full overflow-hidden flex flex-col bg-gray-50 relative"
 }
 const _hoisted_281 = {
@@ -10230,6 +10231,7 @@ const _hoisted_275 = {
 }
 const _hoisted_276 = {
   key: 6,
+  id: "rphub-zilin-workshop",
   class: "h-full overflow-hidden flex flex-col bg-gray-50 relative"
 }
 const _hoisted_277 = {

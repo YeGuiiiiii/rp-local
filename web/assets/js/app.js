@@ -620,6 +620,7 @@ const app = createApp({
             if (currentView.value === 'chat' && chatFloor.windowed) { chatFloor.exitWindow(); return true; }
             if (currentView.value === 'chat' && chatBall.expanded) { chatBall.close(); return true; }
             if (currentView.value === 'image-management' && imageManagement.value?.back?.()) return true;
+            if (currentView.value === 'zilin' && getZilinFrame()?.contentWindow?.RPZilinLibraryImport?.back?.()) return true;
             if (resourceBatch.active) { resourceBatch.reset(); return true; }
             if (currentView.value === 'backup') {
                 if (backupRenameId.value) { cancelRenameBackupFile(); return true; }
@@ -1723,6 +1724,10 @@ const app = createApp({
         window.addEventListener('rphub-theme-change', () => sendSquareTheme());
         // Each embedded page may only use its own message bridge.
         window.addEventListener('message', async (event) => {
+            if (event.data?.type === 'RPHUB_ZILIN_LIBRARY_REQUEST') {
+                await handleZilinLibraryRequest(event);
+                return;
+            }
             if (['RPH_FORUM_READY', 'RPH_FORUM_IMPORT_CARD', 'RPH_FORUM_THEME_REQUEST'].includes(event.data?.type)) {
                 const iframe = getSquareFrame();
                 if (!iframe || event.source !== iframe.contentWindow || event.origin !== new URL(squareUrl.value).origin) return;
@@ -9370,12 +9375,56 @@ const app = createApp({
         // [rphub 2.9.182] 紫临工坊：CYN 角色卡协作台，本地单文件页面。
         const isZilinLoading = ref(true);
         const zilinUrl = ref('./cyn-workbench/index.html');
+        const zilinOrigin = window.origin;
+        const getZilinFrame = () => {
+            if (currentView.value !== 'zilin') return null;
+            const frame = document.querySelector('#rphub-zilin-workshop iframe');
+            try {
+                return frame?.contentWindow?.location.href === new URL(zilinUrl.value, location.href).href ? frame : null;
+            } catch (_) { return null; }
+        };
+        const sendZilinLibrary = (frame, message) => {
+            // Custom app schemes can have an opaque origin; the live frame and exact URL are checked first.
+            if (frame && frame === getZilinFrame()) frame.contentWindow.postMessage(message, zilinOrigin === 'null' ? '*' : zilinOrigin);
+        };
+        let zilinCardReadFrame = null;
+        const handleZilinLibraryRequest = async (event) => {
+            const frame = getZilinFrame();
+            if (!frame || event.source !== frame.contentWindow || event.origin !== zilinOrigin) return;
+            const { requestId, action, uuid } = event.data;
+            if (!Number.isSafeInteger(requestId) || requestId < 1) return;
+            const reply = result => sendZilinLibrary(frame, { type: 'RPHUB_ZILIN_LIBRARY_RESULT', requestId, ...result });
+            if (action === 'list') {
+                reply({ cards: characterDirectoryRows.value.filter(({ char }) => typeof char.uuid === 'string' && char.uuid)
+                    .map(({ char, _favTime }) => ({ uuid: char.uuid, name: String(char.name || '未命名').slice(0, 200),
+                        summary: String(char.description || '').slice(0, 96), favorite: _favTime > 0 })) });
+                return;
+            }
+            if (action !== 'read' || typeof uuid !== 'string') return;
+            if (zilinCardReadFrame === frame) { reply({ error: '正在读取上一张角色卡，请稍后重试。' }); return; }
+            const source = characters.value.find(card => card.uuid === uuid);
+            if (!source) { reply({ error: '这张角色卡已不在列表中，请返回重新选择。' }); return; }
+            zilinCardReadFrame = frame;
+            try {
+                const card = await window.RPHubStorage.readCharacter(source, { allowMissingCover: true });
+                const avatar = typeof card.avatar === 'string' && /^(?:https?:\/\/|data:image\/)/i.test(card.avatar) ? card.avatar : '';
+                reply({ cardJson: JSON.stringify(buildCharacterExportData(card)), avatar });
+            } catch (error) {
+                console.error('Zilin library card read failed:', error);
+                reply({ error: '这张角色卡读取失败，请重试或返回角色卡管理检查。' });
+            } finally {
+                if (zilinCardReadFrame === frame) zilinCardReadFrame = null;
+            }
+        };
 
         const onGeneratorLoad = () => {
             isGeneratorLoading.value = false;
             syncSettingsToGenerator();
         };
-        const onZilinLoad = () => { isZilinLoading.value = false; };
+        const onZilinLoad = () => {
+            isZilinLoading.value = false;
+            sendZilinLibrary(getZilinFrame(), { type: 'RPHUB_ZILIN_LIBRARY_READY' });
+        };
 
         // Square State
         const isSquareLoading = ref(true);
@@ -12870,9 +12919,9 @@ const app = createApp({
                 .catch(err => console.warn('[角色卡排序] 保存最近打开位置失败:', err));
         };
 
-        const filteredCharacters = computed(() => {
+        const characterDirectoryRows = computed(() => {
             // 收藏置顶；只把有新活动的普通卡提到前面，未操作的卡沿用原目录规则。
-            let result = characters.value.map((char, originalIndex) => {
+            const result = characters.value.map((char, originalIndex) => {
                 const playedAt = Number(char?.lastPlayedAt) || 0;
                 const createdAt = Number(char?.createdAt) || 0;
                 return {
@@ -12886,14 +12935,6 @@ const app = createApp({
                 };
             });
 
-            if (characterSearchQueryApplied.value) {
-                const query = characterSearchQueryApplied.value.toLowerCase();
-                result = result.filter(({ char }) =>
-                    String(char.name || '').toLowerCase().includes(query) ||
-                    String(char.description || '').toLowerCase().includes(query)
-                );
-            }
-
             result.sort((a, b) => {
                 if (b._favTime !== a._favTime) return b._favTime - a._favTime;
                 if (!a._favTime && b._activityOrder !== a._activityOrder) return b._activityOrder - a._activityOrder;
@@ -12905,6 +12946,13 @@ const app = createApp({
             });
 
             return result;
+        });
+        const filteredCharacters = computed(() => {
+            const query = characterSearchQueryApplied.value.toLowerCase();
+            return query ? characterDirectoryRows.value.filter(({ char }) =>
+                String(char.name || '').toLowerCase().includes(query) ||
+                String(char.description || '').toLowerCase().includes(query)
+            ) : characterDirectoryRows.value;
         });
 
         const displayedCharacters = computed(() => {
