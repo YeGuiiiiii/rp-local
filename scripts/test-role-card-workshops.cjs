@@ -18,6 +18,18 @@ const contentTypes = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; c
     '.js': 'application/javascript; charset=utf-8', '.webp': 'image/webp', '.png': 'image/png' };
 const button = (scope, name) => scope.getByRole('button', { name, exact: true });
 
+async function prepareApp(page, skin) {
+    await page.waitForFunction(() => window.__rpDataReady && !document.querySelector('.entry-transition'));
+    await page.evaluate(theme => {
+        window.__qa = document.getElementById('app').__vue_app__._container._vnode.component.setupState;
+        __qa.showUserSetupModal = false;
+        __qa.autoBackupConfig.enabled = false;
+        if (__qa.showConfirmModal && __qa.confirmMessage.includes('今天还没有确认成功的本地备份')) __qa.showConfirmModal = false;
+        __qa.user.name = '工坊测试';
+        RPThemePacks.set(theme);
+    }, skin);
+}
+
 async function openApp(browser, width, skin, calls, errors) {
     const context = await browser.newContext({ viewport: { width, height: 844 }, reducedMotion: 'reduce' });
     await context.addInitScript(() => {
@@ -55,17 +67,8 @@ async function openApp(browser, width, skin, calls, errors) {
         return route.fulfill({ path: file, contentType: contentTypes[path.extname(file)] });
     });
     await page.goto(appOrigin + '/RP-Hub/');
-    await page.waitForFunction(() => window.__rpDataReady && !document.querySelector('.entry-transition'));
-    await page.evaluate(skin => {
-        window.__qa = document.getElementById('app').__vue_app__._container._vnode.component.setupState;
-        __qa.showUserSetupModal = false;
-        // The independent scheduled backup prompt can appear while testing the embedded workshop.
-        __qa.autoBackupConfig.enabled = false;
-        if (__qa.showConfirmModal && __qa.confirmMessage.includes('今天还没有确认成功的本地备份')) __qa.showConfirmModal = false;
-        __qa.characters = [];
-        __qa.user.name = '工坊测试';
-        RPThemePacks.set(skin);
-    }, skin);
+    await prepareApp(page, skin);
+    await page.evaluate(() => __qa.characters = []);
     return { context, page };
 }
 
@@ -113,7 +116,7 @@ async function checkLibraryImport(page, frame, classic, back) {
     const picker = frame.getByRole('dialog', { name: '从角色卡列表导入' });
     const status = picker.locator('#rp-library-status');
     const preview = frame.locator('#modal-imp-pv.open');
-    const readName = '目标测试卡';
+    const readName = '目标测试卡 · 测试窄屏时保留完整的角色卡名称和版本说明 · 世界的重启';
     const cover = 'data:image/svg+xml;base64,' + Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36"><desc>'
         + 'cover '.repeat(120) + '</desc><rect width="36" height="36" fill="purple"/></svg>').toString('base64');
     await frame.waitForFunction(() => S.loaded);
@@ -136,7 +139,7 @@ async function checkLibraryImport(page, frame, classic, back) {
         const rows = Array.from({ length: 46 }, (_, i) => ({ uuid: 'zilin-card-' + i,
             name: '目录样本 ' + i, createdAt: 100 + i }));
         rows.unshift({ uuid: 'zilin-favourite', name: '收藏样本', favoriteAt: 50 });
-        rows.unshift({ uuid: 'zilin-target', name, description: '紫色封面识别词', personality: '本地设定', first_mes: '本地开场',
+        rows.unshift({ uuid: 'zilin-target', name, description: '紫色封面识别词<!doctype html><html>测试简介</html>', personality: '本地设定', first_mes: '本地开场',
             creator_notes: '本地作者注释', createdAt: 1, avatar, worldInfo: [{ id: 'local-world', keys: ['世界'], content: '本地世界书' }],
             regexScripts: [{ id: 'local-regex', scriptName: '本地正则', name: '本地正则', findRegex: '原词', replaceString: '替换词' }],
             uiTemplates: [{ id: 'local-template', name: '本地模板', htmlTemplate: '<p>本地状态</p>', enabled: true }],
@@ -149,12 +152,15 @@ async function checkLibraryImport(page, frame, classic, back) {
     const rows = picker.locator('.rp-library-row');
     await rows.first().waitFor();
     assert.equal(await rows.count(), 40);
-    assert.match(await rows.first().innerText(), /收藏样本/);
+    assert.equal(await rows.first().innerText(), '收藏样本');
     const metadata = await frame.evaluate(() => window.__libraryReplies.at(-1));
-    assert.deepEqual(Object.keys(metadata.first).sort(), ['favorite', 'name', 'summary', 'uuid']);
+    assert.deepEqual(Object.keys(metadata.first).sort(), ['name', 'summary', 'uuid']);
     assert.equal(metadata.cardKeys, null);
     await button(picker, '显示更多').click();
     assert.equal(await rows.count(), 48);
+    assert.equal(await rows.filter({ hasText: readName }).innerText(), readName);
+    assert.equal(await rows.filter({ hasText: /紫色封面识别词|<!doctype/ }).count(), 0);
+    assert.equal(await rows.filter({ hasText: readName }).evaluate(row => row.scrollWidth === row.clientWidth), true);
     const search = picker.getByRole('searchbox', { name: '搜索角色卡' });
     await search.fill('不存在的搜索词');
     await status.getByText('没有符合搜索条件的角色卡', { exact: true }).waitFor();
@@ -187,6 +193,114 @@ async function checkLibraryImport(page, frame, classic, back) {
     await button(preview, '覆盖当前').waitFor();
     await button(preview, '取消').click();
     await preview.waitFor({ state: 'hidden' });
+}
+
+async function checkLargeWorldbook(page, frame, back) {
+    const total = 4_000;
+    const tailIndex = total - 1;
+    const tailTitle = '世界书末尾 4000';
+    const tailExtension = { fixture: { keep: true, value: '保留末条扩展' } };
+    const updatedContent = '编辑后的末尾内容';
+    const entries = Array.from({ length: total }, (_, i) => ({
+        comment: i === tailIndex ? tailTitle : '世界书条目 ' + (i + 1),
+        keys: ['条目-' + (i + 1)],
+        content: '这是一段大型世界书滚动测试内容。'.repeat(40) + (i + 1),
+        groupId: i < 1000 ? 'large-world-group' : '',
+        ...(i === tailIndex ? { extensions: tailExtension } : {})
+    }));
+    await frame.locator('[data-tab="world"]').click();
+    await frame.evaluate(() => {
+        CC().worldInfoGroups = [{ id: 'large-world-group', name: '大型分组', order: 1 }];
+    });
+    await frame.locator('#f-wi-import').setInputFiles({ name: 'large-worldbook.json', mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify({ entries })) });
+    const preview = frame.locator('#modal-imp-pv.open');
+    await preview.getByText('4000条', { exact: true }).first().waitFor();
+    await button(preview, '覆盖').click();
+    await frame.waitForFunction(count => WI().length === count, total);
+
+    const list = frame.locator('#wi-list');
+    const rows = list.locator('.entry-row');
+    const tail = () => list.locator('.entry-row[data-idx="' + tailIndex + '"]');
+    const assertBounded = async () => {
+        const mounted = await rows.count();
+        assert.ok(mounted > 0 && mounted <= 75, 'Unexpected mounted worldbook rows: ' + mounted);
+        return mounted;
+    };
+    const initialRows = await assertBounded();
+    const group = list.locator('[data-action="toggle-wi-group"]');
+    await group.click();
+    assert.equal(await list.locator('.entry-row[data-idx="0"]').count(), 0);
+    assert.ok(await list.locator('.entry-row[data-idx="1000"]').count());
+    await group.click();
+    assert.ok(await list.locator('.entry-row[data-idx="0"]').count());
+
+    await list.hover();
+    await page.mouse.wheel(0, 1800);
+    await frame.waitForFunction(() => document.getElementById('wi-list').scrollTop > 0);
+    let maxMounted = initialRows;
+    for (const fraction of [0.15, 0.55, 0.9, 1]) {
+        const visible = await list.evaluate(async (el, part) => {
+            el.scrollTop = part * (el.scrollHeight - el.clientHeight);
+            await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+            const bounds = el.getBoundingClientRect();
+            return [...el.querySelectorAll('.entry-row')].filter(row => {
+                const rect = row.getBoundingClientRect();
+                return rect.bottom > bounds.top && rect.top < bounds.bottom;
+            }).map(row => Number(row.dataset.idx));
+        }, fraction);
+        assert.ok(visible.length && Math.abs(visible.at(-1) - total * fraction) < 20,
+            'Scroll should show the entries near the requested position');
+        maxMounted = Math.max(await assertBounded(), maxMounted);
+    }
+    await tail().getByText(tailTitle, { exact: true }).waitFor();
+    await tail().click();
+    const editor = frame.locator('#modal-wi.open');
+    await editor.locator('#wi-e-content').fill(updatedContent);
+    await editor.locator('[data-action="close-wi"]').first().click();
+    const id = await frame.evaluate(async ({ tailIndex, updatedContent }) => {
+        const id = CC().id;
+        const deadline = performance.now() + 12000;
+        while (performance.now() < deadline) {
+            const card = await CharDB.get(id);
+            if (card?.worldInfo?.[tailIndex]?.content === updatedContent) return id;
+            await new Promise(resolve => setTimeout(resolve, 100));
+        }
+        throw new Error('The edited worldbook entry did not reach IndexedDB');
+    }, { tailIndex, updatedContent });
+
+    const search = frame.locator('#wi-search');
+    await search.fill('"世界书条目 1234"');
+    await frame.waitForFunction(() => document.getElementById('wi-search-count').textContent === '1/4000');
+    assert.equal(await rows.count(), 1);
+    assert.equal(await rows.first().getAttribute('data-idx'), '1233');
+    await search.fill('');
+    await frame.waitForFunction(() => document.getElementById('wi-search-count').textContent === '');
+    await frame.evaluate(() => { S.opt.listViewMode = 'page'; renderWI(); });
+    assert.equal(await rows.count(), 10);
+    await list.locator('[data-action="wi-page-next"]').click();
+    assert.equal(await rows.first().getAttribute('data-idx'), '10');
+    await frame.evaluate(() => { S.opt.listViewMode = 'scroll'; renderWI(); });
+    assert.equal(await back(), true);
+    await page.reload();
+    await prepareApp(page, 'vampire');
+    await button(page, '在线入口').click();
+    await button(page.getByRole('dialog', { name: '在线入口' }), '角色卡工坊').click();
+    await button(page, '紫临工坊').click();
+    await page.waitForFunction(() => __qa.currentView === 'zilin' && !__qa.isZilinLoading);
+    const reopened = page.frames().find(candidate => candidate.url().includes('/cyn-workbench/index.html'));
+    assert.ok(reopened && reopened !== frame);
+    await reopened.waitForFunction(() => S.loaded && S.tab === 'world');
+    assert.equal(await reopened.evaluate(() => CC().id), id);
+    assert.deepEqual(await reopened.evaluate(i => ({ count: WI().length, title: WI()[i].comment,
+        content: WI()[i].content, extensions: WI()[i].extensions }), tailIndex),
+    { count: total, title: tailTitle, content: updatedContent, extensions: tailExtension });
+    const restored = reopened.locator('#wi-list');
+    await restored.evaluate(el => { el.scrollTop = el.scrollHeight; });
+    await restored.locator('.entry-row[data-idx="' + tailIndex + '"]').getByText(tailTitle, { exact: true }).waitFor();
+    const reopenedRows = await restored.locator('.entry-row').count();
+    assert.ok(reopenedRows > 0 && reopenedRows <= 75);
+    console.log(JSON.stringify({ worldbookEntries: total, initialRows, maxMounted, reopenedRows }));
 }
 
 (async () => {
@@ -247,7 +361,10 @@ async function checkLibraryImport(page, frame, classic, back) {
             const frame = page.frames().find(frame => frame.url().includes('/cyn-workbench/index.html'));
             assert.ok(frame);
             await checkLibraryImport(page, frame, classic, back);
-            if (!classic) await checkPolicy(frame, calls);
+            if (!classic) {
+                await checkPolicy(frame, calls);
+                await checkLargeWorldbook(page, frame, back);
+            }
             assert.equal(await back(), true);
             assert.equal(await page.evaluate(() => __qa.currentView), 'characters');
             await context.close();

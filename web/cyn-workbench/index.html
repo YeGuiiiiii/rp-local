@@ -12,10 +12,8 @@
   #modal-rp-library .modal-box { width: min(440px, 100%); }
   #rp-library-search { width: 100%; }
   .rp-library-status { min-height: 1.5em; margin: 8px 0; font-size: 12px; }
-  .rp-library-list { display: grid; gap: 6px; max-height: min(42vh, 340px); overflow-y: auto; overscroll-behavior: contain; }
-  .rp-library-row { display: grid; justify-items: start; gap: 2px; min-height: 42px; text-align: left; }
-  .rp-library-row span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .rp-library-row small { max-width: 100%; opacity: .75; overflow-wrap: anywhere; white-space: normal; }
+  .rp-library-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; max-height: min(42vh, 340px); overflow-y: auto; overscroll-behavior: contain; }
+  #rp-library-rows .rp-library-row { display: block; height: auto; min-height: 42px; padding: 8px 12px; text-align: left; white-space: normal; overflow-wrap: anywhere; }
   #rp-library-more { margin-top: 8px; width: 100%; }
 </style>
 <script>
@@ -3816,6 +3814,21 @@ body[data-current-tab="collab"] .content-scroll{
   max-height:65vh;
   overflow-y:auto;
 }
+
+#wi-list.wi-windowed {
+  --wi-entry-height: 104px;
+  --wi-group-height: 44px;
+  --wi-detail-height: 248px;
+  overflow-anchor: none;
+}
+.wi-windowed .wi-group { margin: 0; border-block: 0; border-radius: 0; }
+.wi-windowed .wi-group-header,
+.wi-windowed .entry-row,
+.wi-windowed .wi-inline-body { box-sizing: border-box; }
+.wi-windowed .wi-group-header { height: var(--wi-group-height); }
+.wi-windowed .entry-row { height: var(--wi-entry-height); content-visibility: visible; }
+.wi-windowed .wi-inline-body { height: var(--wi-detail-height); overflow: auto; }
+.wi-windowed .entry-meta .chip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 
 #ui-list{
   max-height:65vh;
@@ -11939,6 +11952,7 @@ var dis=e.disable===true||e.disabled===true;
 var en=e.enabled!==undefined?e.enabled!==false:!dis;
 var gv=function(ks,fb){for(var i=0;i<ks.length;i++){if(e[ks[i]]!=null)return e[ks[i]]}return fb};
 return{
+  ...e,
   keys:keys,
   keyInput:keys.length
     ? keys.join(", ")
@@ -45023,135 +45037,81 @@ if(totalPages<=1)return"";
 var _blInfo=page+'/'+totalPages+'页';
 if(rangeStart!=null&&rangeEnd!=null&&totalItems!=null)_blInfo+=' · 第'+rangeStart+'-'+rangeEnd+'/'+totalItems+'条';
 return'<div style="display:flex;gap:6px;padding:3px 10px;border-bottom:1px solid var(--bd);align-items:center"><button class="btn btn-g btn-xs" data-action="'+prev+'" type="button"'+(page<=1?' disabled':'')+'>◀</button><span class="badge" style="flex:1;text-align:center;height:auto;line-height:1.5;font-size:11px">'+_blInfo+'</span><button class="btn btn-g btn-xs" data-action="'+next+'" type="button"'+(page>=totalPages?' disabled':'')+'>▶</button></div>';}
-function _wiGChip(e,i,gs){var g;if(e.groupId)g=(gs||[]).find(function(x){return x.id===e.groupId});var n=g?esc(g.name):'未分组';var s='cursor:pointer;font-size:8px';if(g&&g.color)s+=';border-left:2px solid '+g.color;return'<span class=\'chip\' data-action=\'quick-wi-group\' data-idx=\''+i+'\' style=\''+s+'\' title=\'点击切换分组\'>'+n+'</span>'}
-function renderWI(){
-var wi=WI();
-var c=CC();
+const WI_WINDOW_THRESHOLD = 120;
+const WI_WINDOW_OVERSCAN = 8;
+let wiWindow = null;
+let wiWindowFrame = 0;
 
-
-var wiSearchEl=$("wi-search");
-var wiSearchQ=wiSearchEl?wiSearchEl.value.trim().toLowerCase():"";
-var sig=[
-  c&&c.id||"",
-  wi.length,
-  wiSearchQ,
-  (S.opt&&S.opt.listViewMode)||"scroll",
-  _wiPage,
-  wi.map(function(e,i){
-    return [
-      i,
-      e.comment||"",
-      e.name||"",
-      e.keyInput||"",
-      (e.keys||[]).join(","),
-      String(e.content||"").length,
-      strHash32(e.content||""),
-      e.enabled!==false,
-      !!e.excludeFromContext,
-      !!e.constant,
-      e.position,
-      e.order,
-      e.probability,
-    ].join("§");
-  }).join("¶")
-].join("|");
-
-if(renderWI._sig===sig){
-  return;
+function _wiGChip(entry, index, groups) {
+  const group = groups.get(entry.groupId);
+  const style = 'cursor:pointer;font-size:8px' + (group?.color ? ';border-left:2px solid ' + esc(group.color) : '');
+  return '<span class="chip" data-action="quick-wi-group" data-idx="' + index + '" style="' + style +
+    '" title="点击切换分组">' + (group ? esc(group.name) : '未分组') + '</span>';
 }
 
-renderWI._sig=sig;
-
-// 世界书搜索过滤（wiSearchEl 和 wiSearchQ 已在上方签名计算时获取）
-var wiFiltered=wi.map(function(e,i){
-  return {entry:e,realIdx:i};
-});
-
-if(wiSearchQ){
-  var wiTokens=ccSearchParse(wiSearchQ);
-  if(wiTokens){
-    wiFiltered=wiFiltered.map(function(item){
-      var e=item.entry;
-      var wf=[
-        {n:'标题',w:100,s:String(e.comment||e.name||'').toLowerCase()},
-        {n:'关键词',w:80,s:(e.keys||[]).join('').toLowerCase()},
-        {n:'内容',w:40,s:String(e.content||'').toLowerCase()}
-      ];
-      var wbc={const:{v:!!e.constant,y:'常驻',n:'触发'},enabled:{v:e.enabled!==false,y:'启用',n:'禁用'}};
-      var r=ccSearchScore(wf,wiTokens,wbc);
-      item.score=r.score;item.hits=r.hits;
-      return item;
-    }).filter(function(item){return item.score>0}).sort(function(a,b){return b.score-a.score});
+function buildWIListRows(matches, groups, entries) {
+  if (!groups.size) return matches;
+  const sections = new Map([...groups].map(([id, group]) => [id, {
+    group, items: [], total: 0, inContext: 0, collapsed: !!_wiGroupCollapsed[id]
+  }]));
+  for (const entry of entries) {
+    const section = sections.get(entry.groupId);
+    if (!section) continue;
+    section.total++;
+    if (!entry.excludeFromContext) section.inContext++;
   }
-}
-var wiSearchCount=$("wi-search-count");
-if(wiSearchCount){
-  wiSearchCount.textContent=wiSearchQ?(wiFiltered.length+"/"+wi.length):"";
+  const ungrouped = [];
+  for (const item of matches) {
+    const section = sections.get(item.entry.groupId);
+    if (section) {
+      item.section = section;
+      section.items.push(item);
+    } else ungrouped.push(item);
+  }
+  const rows = [];
+  for (const section of sections.values()) {
+    if (!section.items.length) continue;
+    rows.push({ section, heading: true });
+    if (!section.collapsed) {
+      for (const item of section.items) rows.push(item);
+    }
+  }
+  return rows.concat(ungrouped);
 }
 
-var wiPagerHtml="";
-if((S.opt&&S.opt.listViewMode)==="page"){
-  var wiTotalFiltered=wiFiltered.length;
-  var wtp=Math.max(1,Math.ceil(wiTotalFiltered/10));
-  if(_wiPage>wtp)_wiPage=wtp;
-  if(_wiPage<1)_wiPage=1;
-  var wiStart=(_wiPage-1)*10;
-  wiFiltered=wiFiltered.slice(wiStart,wiStart+10);
-  var wiEnd=wiStart+wiFiltered.length;
-  wiPagerHtml=_blph(_wiPage,wtp,"wi-page-prev","wi-page-next",wiStart+1,wiEnd,wiTotalFiltered);
+function renderWIGroup(section) {
+  const { group, collapsed, inContext, total } = section;
+  const id = esc(group.id);
+  const color = esc(group.color || 'var(--accent)');
+  const excluded = inContext === 0 && total > 0;
+  return '<div class="wi-group-header" data-action="toggle-wi-group" data-gid="' + id + '">' +
+    '<div style="display:flex;align-items:center;gap:8px;flex:1;min-width:0">' +
+    '<span style="width:12px;height:12px;border-radius:50%;background:' + color + ';flex-shrink:0"></span>' +
+    '<span class="entry-title" style="font-size:13px">' + esc(group.name || '未命名分组') + '</span>' +
+    '<span class="badge badge-sm mono">' + section.items.length + '</span>' +
+    '<span style="font-size:9px;color:var(--tx3)">' + inContext + '/' + total + '</span></div>' +
+    '<button class="btn btn-g btn-icon btn-xs" data-action="wi-group-ctx" data-gid="' + id +
+    '" type="button" style="opacity:' + (excluded ? '.3' : '.7') + ';flex-shrink:0;padding:2px" title="' +
+    (excluded ? '整组加入上下文' : '整组移出上下文') + '">' + ccIcon(excluded ? 'eyeOff' : 'eye', 12) + '</button>' +
+    '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" ' +
+    'stroke-linecap="round" style="flex-shrink:0;transform:rotate(' + (collapsed ? '-90deg' : '0') +
+    ')"><path d="M6 9l6 6 6-6"/></svg></div>';
 }
 
-var html="";
-var _wiGroups2=getWiGroups();
-var _wiHasGroups=_wiGroups2.length>0&&!wiSearchQ;
-var _wiLastGid=null;
-var _wiLastGidOpen=true;
-if(_wiHasGroups){
-var _wiGOrder={};_wiGroups2.forEach(function(g,gi){_wiGOrder[g.id]=gi});
-wiFiltered.sort(function(a,b){
-var ga=a.entry.groupId||"";
-var gb=b.entry.groupId||"";
-var oa=_wiGOrder[ga]!=null?_wiGOrder[ga]:9999;
-var ob=_wiGOrder[gb]!=null?_wiGOrder[gb]:9999;
-return oa-ob;
-});}
-wiFiltered.forEach(function(item){
-  var e=item.entry;
-  var i=item.realIdx;
-  if(_wiHasGroups){
-  var _curGid=e.groupId||"";
-  if(_curGid!==_wiLastGid){
-  if(_wiLastGid!==null&&_wiGroups2.some(function(g){return g.id===_wiLastGid}))html+='</div></div>';
-  _wiLastGid=_curGid;
-  var _curGroup=_wiGroups2.find(function(g){return g.id===_curGid});
-  if(_curGid&&_curGroup){
-  var _gCollapsed=!!_wiGroupCollapsed[_curGid];
-  _wiLastGidOpen=!_gCollapsed;
-  var _gCount=wiFiltered.filter(function(x){return(x.entry.groupId||"")===_curGid}).length;
-  html+='<div class="wi-group" style="border-left-color:'+esc(_curGroup.color||'var(--accent)')+'">';
-  html+='<div class="wi-group-header" data-action="toggle-wi-group" data-gid="'+esc(_curGid)+'">';
-var _gCtxIn=wi.filter(function(x){return x.groupId===_curGid&&!x.excludeFromContext}).length;
-var _gCtxAll=wi.filter(function(x){return x.groupId===_curGid}).length;
-var _gAllExcl=_gCtxIn===0&&_gCtxAll>0;
-html+='<div style="display:flex;align-items:center;gap:8px;flex:1;min-width:0"><span style="width:12px;height:12px;border-radius:50%;background:'+esc(_curGroup.color||'var(--accent)')+';flex-shrink:0"></span><span style="font-size:13px;font-weight:800">'+esc(_curGroup.name||'未命名分组')+'</span><span class="badge badge-sm mono">'+_gCount+'</span><span style="font-size:9px;color:var(--tx3)">'+_gCtxIn+'/'+_gCtxAll+'</span></div>';
-html+='<button class="btn btn-g btn-icon btn-xs" data-action="wi-group-ctx" data-gid="'+esc(_curGid)+'" type="button" style="opacity:'+(_gAllExcl?'.3':'.7')+';flex-shrink:0;padding:2px" title="'+(_gAllExcl?'整组加入上下文':'整组移出上下文')+'">'+ccIcon(_gAllExcl?'eyeOff':'eye',12)+'</button>';
-html+='<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="flex-shrink:0;transition:transform .2s;transform:rotate('+(_gCollapsed?'-90deg':'0')+')"><path d="M6 9l6 6 6-6"/></svg></div>';
-  html+='<div style="'+(_gCollapsed?'display:none':'')+'">';
-  }else{_wiLastGidOpen=true}
-  }
-  if(!_wiLastGidOpen)return;
-  }
+function renderWIListRow(item, groups, expanded) {
+  var e = item.entry;
+  var i = item.realIdx;
   var title=esc(e.comment||e.name||"未命名条目");
   var keys=esc(e.keyInput||(e.keys||[]).join(", ")||"无触发词");
   var preview=esc(compact(e.content,150)||"无内容");
   var pos=POS_LABELS[e.position]||String(e.position);
-var rowCls="entry-row";
+  var rowCls="entry-row";
   if(e.enabled===false)rowCls+=" wb-disabled";
   else if(!e.content||!e.content.trim())rowCls+=" wb-empty";
   else if(e.constant)rowCls+=" wb-constant";
   else rowCls+=" wb-trigger";
   if(e.excludeFromContext)rowCls+=" wb-ctx-excluded";
-  html+='<div class="'+rowCls+'" data-action="edit-wi" data-idx="'+i+'">'
+  return '<div class="'+rowCls+'" data-action="edit-wi" data-idx="'+i+'">'
     +'<div class="entry-idx"><span class="badge badge-sm">#'+(i+1)+'</span><span class="drag-dots" title="拖动排序"></span></div>'
     +'<div class="entry-body">'
     +'<div class="flex items-c gap-6"><span class="entry-title">'+title+'</span>'+'<span class="chip '+(e.enabled!==false?"chip-ok":"chip-err")+'">'+(e.enabled!==false?"启用":"禁用")+'</span></div>'
@@ -45162,24 +45122,172 @@ var rowCls="entry-row";
     +'<span class="chip">'+esc(pos)+'</span>'
     +'<span class="chip">序'+(e.order!=null?e.order:0)+'</span>'
     +'<span class="chip">率'+(e.probability!=null?e.probability:100)+'%</span>'
-    +'<span class="chip">'+countCJKTextChars(e.content||"")+'中文字</span>'+_wiGChip(e,i,_wiGroups2)
+    +'<span class="chip">'+countCJKTextChars(e.content||"")+'中文字</span>'+_wiGChip(e,i,groups)
     +(item.hits&&item.hits.length?item.hits.map(function(h){return'<span class="chip chip-warn" style="font-size:8px">'+esc(h)+'</span>'}).join(''):'')
     +'</div></div>'
     +'<button class="btn btn-g btn-icon btn-xs" data-action="toggle-wi-ctx" data-idx="'+i+'" type="button" style="opacity:'+(e.excludeFromContext?'.3':'.7')+';align-self:flex-start;position:relative;z-index:5;padding:4px;font-size:12px" title="'+(e.excludeFromContext?'已从上下文移出，点击加入':'已加入上下文，点击移出')+'">'+ccIcon(e.excludeFromContext?"eyeOff":"eye",12)+'</button>'
     +'<button class="btn btn-g btn-icon btn-xs" data-action="del-wi-btn" data-idx="'+i+'" type="button" style="opacity:.4;align-self:flex-start;position:relative;z-index:5;padding:4px">'
-+'<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button></div>'+'<div class="wi-inline-body" id="wi-ib-'+i+'" style="display:none;padding:6px 11px 10px 42px;border-top:1px solid var(--bd);font-size:11px;line-height:1.6;background:var(--bg-inset)">'
++'<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button></div>'+'<div class="wi-inline-body" id="wi-ib-'+i+'" style="display:'+(expanded?"block":"none")+';padding:6px 11px 10px 42px;border-top:1px solid var(--bd);font-size:11px;line-height:1.6;background:var(--bg-inset)">'
     +'<div style="white-space:pre-wrap;word-break:break-word;max-height:200px;overflow-y:auto;scrollbar-width:none;color:var(--tx2)">'+esc((e.content||"").substring(0,800))+((e.content||"").length>800?"...":"")+'</div>'
     +'<div class="flex gap-4" style="margin-top:6px">'
     +'<button class="btn btn-o btn-xs" data-action="edit-wi" data-idx="'+i+'" type="button">编辑完整内容</button>'
     +'</div></div>';
-});
-if(_wiHasGroups&&_wiLastGid!==null){var _lgr=_wiGroups2.find(function(g){return g.id===_wiLastGid});if(_lgr)html+='</div></div>'}
-setHTML($("wi-list"),wiPagerHtml+html);
-cl($("wi-empty"),"hidden",wi.length>0);
-var wiInCtx=wi.filter(function(e){return!e.excludeFromContext}).length;
-var wiStat=$("wi-ctx-stat");
-if(wiStat)wiStat.textContent=wiInCtx+"/"+wi.length+" 已加入";
 }
+
+function renderWIListRange(rows, groups, start, end, expanded) {
+  let section = null;
+  let html = '';
+  for (let i = start; i < end; i++) {
+    const item = rows[i];
+    const nextSection = item.section || null;
+    if (nextSection !== section) {
+      if (section) html += '</div>';
+      section = nextSection;
+      if (section) html += '<div class="wi-group" style="border-left-color:' + esc(section.group.color || 'var(--accent)') + '">';
+    }
+    html += item.heading ? renderWIGroup(item.section) : renderWIListRow(item, groups, expanded?.has(item.realIdx));
+  }
+  return section ? html + '</div>' : html;
+}
+
+function wiWindowOffsets(view) {
+  const style = getComputedStyle(view.list);
+  const entryHeight = parseFloat(style.getPropertyValue('--wi-entry-height'));
+  const groupHeight = parseFloat(style.getPropertyValue('--wi-group-height'));
+  const detailHeight = parseFloat(style.getPropertyValue('--wi-detail-height'));
+  const offsets = [0];
+  for (const item of view.rows) {
+    const height = item.heading ? groupHeight : entryHeight + (view.expanded.has(item.realIdx) ? detailHeight : 0);
+    offsets.push(offsets[offsets.length - 1] + height);
+  }
+  view.offsets = offsets;
+  view.start = -1;
+}
+
+function wiRowAtOffset(offsets, position) {
+  let start = 0, end = offsets.length - 1;
+  while (start < end) {
+    const middle = Math.floor((start + end) / 2);
+    if (offsets[middle + 1] <= position) start = middle + 1;
+    else end = middle;
+  }
+  return start;
+}
+
+function paintWIWindow(scrollTop) {
+  const view = wiWindow;
+  if (!view) return;
+  const { list, rows, offsets } = view;
+  const totalHeight = offsets[rows.length];
+  const viewport = list.clientHeight || Math.ceil(window.innerHeight * 0.65);
+  const top = Math.max(0, Math.min(scrollTop ?? list.scrollTop, totalHeight - viewport));
+  const first = wiRowAtOffset(offsets, top);
+  const last = Math.min(rows.length, wiRowAtOffset(offsets, top + viewport) + 1);
+  const start = Math.max(0, first - WI_WINDOW_OVERSCAN);
+  const end = Math.min(rows.length, last + WI_WINDOW_OVERSCAN);
+  // Keep overscan mounted until the viewport approaches its edge. Scrolling never scans the worldbook.
+  const insideWindow = view.start >= 0 && Math.min(first, start + 3) >= view.start &&
+    Math.max(last, end - 3) <= view.end;
+  if (!insideWindow) {
+    view.before.style.height = offsets[start] + 'px';
+    setHTML(view.body, renderWIListRange(rows, view.groups, start, end, view.expanded));
+    view.after.style.height = (totalHeight - offsets[end]) + 'px';
+    view.start = start;
+    view.end = end;
+  }
+  if (scrollTop != null && list.scrollTop !== top) list.scrollTop = top;
+}
+
+function scheduleWIWindow() {
+  if (!wiWindow || wiWindowFrame || S.tab !== 'world') return;
+  wiWindowFrame = requestAnimationFrame(function () {
+    wiWindowFrame = 0;
+    if (!wiWindow?.dragging) paintWIWindow();
+  });
+}
+
+function setWIWindow(list, rows, groups, scrollTop) {
+  if (!wiWindow) {
+    list.classList.add('wi-windowed');
+    setHTML(list, '<div aria-hidden="true"></div><div></div><div aria-hidden="true"></div>');
+    const [before, body, after] = list.children;
+    wiWindow = { list, before, body, after };
+    if (!list._wiWindowBound) {
+      list._wiWindowBound = true;
+      list.addEventListener('scroll', scheduleWIWindow, { passive: true });
+      if (window.ResizeObserver) new ResizeObserver(scheduleWIWindow).observe(list);
+      else window.addEventListener('resize', scheduleWIWindow);
+    }
+  }
+  Object.assign(wiWindow, { rows, groups, expanded: new Set() });
+  wiWindowOffsets(wiWindow);
+  paintWIWindow(scrollTop);
+  list._ccScrollTrack?.update();
+}
+
+function renderWI() {
+  const list = $("wi-list");
+  const wi = WI();
+  const cardId = CC()?.id || '';
+  const query = ($("wi-search")?.value || '').trim().toLowerCase();
+  const paged = S.opt?.listViewMode === 'page';
+  const large = wi.length > WI_WINDOW_THRESHOLD;
+  // Large lists only render the viewport. Avoid hashing all entry text on each edit or reopen.
+  const sig = large ? '' : JSON.stringify([cardId, query, paged, _wiPage, wi.map(entry => [
+    entry.comment, entry.name, entry.keyInput, entry.keys, entry.groupId, strHash32(entry.content || ''),
+    entry.enabled, entry.excludeFromContext, entry.constant, entry.position, entry.order, entry.probability
+  ])]);
+  if (sig && renderWI._sig === sig) return;
+  renderWI._sig = sig;
+
+  let matches = wi.map((entry, realIdx) => ({ entry, realIdx }));
+  const tokens = query && ccSearchParse(query);
+  if (tokens) {
+    matches = matches.map(item => {
+      const entry = item.entry;
+      const fields = [
+        { n: '标题', w: 100, s: String(entry.comment || entry.name || '').toLowerCase() },
+        { n: '关键词', w: 80, s: (entry.keys || []).join('').toLowerCase() },
+        { n: '内容', w: 40, s: String(entry.content || '').toLowerCase() }
+      ];
+      const flags = { const: { v: !!entry.constant, y: '常驻', n: '触发' },
+        enabled: { v: entry.enabled !== false, y: '启用', n: '禁用' } };
+      const result = ccSearchScore(fields, tokens, flags);
+      item.score = result.score;
+      item.hits = result.hits;
+      return item;
+    }).filter(item => item.score > 0).sort((a, b) => b.score - a.score);
+  }
+  setText($("wi-search-count"), query ? matches.length + '/' + wi.length : '');
+
+  let pager = '';
+  if (paged) {
+    const count = matches.length;
+    const pages = Math.max(1, Math.ceil(count / 10));
+    _wiPage = Math.max(1, Math.min(_wiPage, pages));
+    const start = (_wiPage - 1) * 10;
+    matches = matches.slice(start, start + 10);
+    pager = _blph(_wiPage, pages, 'wi-page-prev', 'wi-page-next', start + 1, start + matches.length, count);
+  }
+  const groups = new Map(getWiGroups().map(group => [group.id, group]));
+  const rows = query ? matches : buildWIListRows(matches, groups, wi);
+  const resetScroll = renderWI._cardId !== cardId || renderWI._query !== query;
+  renderWI._cardId = cardId;
+  renderWI._query = query;
+  if (large && !paged) setWIWindow(list, rows, groups, resetScroll ? 0 : list.scrollTop);
+  else {
+    if (wiWindow) {
+      list.classList.remove('wi-windowed');
+      wiWindow = null;
+    }
+    setHTML(list, pager + renderWIListRange(rows, groups, 0, rows.length));
+    if (resetScroll) list.scrollTop = 0;
+  }
+  cl($("wi-empty"), 'hidden', wi.length > 0);
+  const inContext = wi.reduce((count, entry) => count + !entry.excludeFromContext, 0);
+  setText($("wi-ctx-stat"), inContext + '/' + wi.length + ' 已加入');
+}
+
 
 function renderRX(){
 var rx=RX();
@@ -48905,6 +49013,14 @@ document.addEventListener("dblclick",function(e){
   if(!card)return;
   e.preventDefault();
   var idx=row.getAttribute("data-idx");
+  if(wiWindow){
+    const index=Number(idx);
+    if(!wiWindow.expanded.delete(index))wiWindow.expanded.add(index);
+    wiWindowOffsets(wiWindow);
+    paintWIWindow(wiWindow.list.scrollTop);
+    wiWindow.list._ccScrollTrack?.update();
+    return;
+  }
   var ib=$("wi-ib-"+idx);
   if(ib)ib.style.display=ib.style.display==="none"?"block":"none";
 });
@@ -49127,6 +49243,7 @@ document.addEventListener("pointerdown",function(e){
   var line=document.createElement("div");line.className="drag-line";line.style.left=(rc.left+20)+"px";line.style.top="0";line.style.width=(rc.width-40)+"px";document.body.appendChild(line);
   row.classList.add("drag-source");
   _drag={on:true,fromIdx:Number(row.getAttribute("data-idx")),isWI:!!row.closest("#wi-card"),ghost:ghost,line:line,srcRow:row,rows:rows,rects:rects,vi:vi,ti:vi,ox:e.clientX-rc.left,oy:e.clientY-rc.top,x:e.clientX,y:e.clientY,raf:0};
+  if(_drag.isWI&&wiWindow)wiWindow.dragging=true;
   if(e.target.setPointerCapture)e.target.setPointerCapture(e.pointerId);
 });
 document.addEventListener("pointermove",function(e){
@@ -49145,11 +49262,23 @@ document.addEventListener("pointerup",function(e){
   var fv=_drag.vi;var tv=_drag.ti;var fo=_drag.fromIdx;
   if(tv!==fv&&tv!==fv+1){
     var arr=_drag.isWI?WI():RX();
-    if(fo>=0&&fo<arr.length){var item=arr.splice(fo,1)[0];var to;if(tv>=_drag.rows.length)to=arr.length;else{to=Number(_drag.rows[tv].getAttribute("data-idx"));if(to>fo)to--}to=Math.max(0,Math.min(to,arr.length));arr.splice(to,0,item);if(_drag.isWI)ccMarkWorldInfoStructureChanged(CC());saveChars();if(_drag.isWI)renderWI();else renderRX();toast("已移动到第"+(to+1)+"位","success")}
+    if(fo>=0&&fo<arr.length){
+      let target=arr.length;
+      if(tv<_drag.rows.length)target=Number(_drag.rows[tv].dataset.idx);
+      else if(_drag.isWI&&wiWindow)target=Number(_drag.rows[_drag.rows.length-1].dataset.idx)+1;
+      const item=arr.splice(fo,1)[0];
+      const to=Math.max(0,Math.min(target>fo?target-1:target,arr.length));
+      arr.splice(to,0,item);
+      if(_drag.isWI)ccMarkWorldInfoStructureChanged(CC());
+      saveChars();
+      if(_drag.isWI)renderWI();else renderRX();
+      toast("已移动到第"+(to+1)+"位","success");
+    }
   }
   if(_drag.ghost&&_drag.ghost.parentNode)_drag.ghost.parentNode.removeChild(_drag.ghost);
   if(_drag.line&&_drag.line.parentNode)_drag.line.parentNode.removeChild(_drag.line);
   if(_drag.srcRow)_drag.srcRow.classList.remove("drag-source");
+  if(_drag.isWI&&wiWindow){wiWindow.dragging=false;scheduleWIWindow()}
   _drag={on:false,fromIdx:-1,isWI:false,ghost:null,line:null,srcRow:null,rows:null,rects:null,vi:-1,ti:-1,ox:0,oy:0,x:0,y:0,raf:0};
 });
 document.addEventListener("pointercancel",function(){
@@ -49157,6 +49286,7 @@ document.addEventListener("pointercancel",function(){
   if(_drag.ghost&&_drag.ghost.parentNode)_drag.ghost.parentNode.removeChild(_drag.ghost);
   if(_drag.line&&_drag.line.parentNode)_drag.line.parentNode.removeChild(_drag.line);
   if(_drag.srcRow)_drag.srcRow.classList.remove("drag-source");
+  if(_drag.isWI&&wiWindow){wiWindow.dragging=false;scheduleWIWindow()}
   _drag={on:false,fromIdx:-1,isWI:false,ghost:null,line:null,srcRow:null,rows:null,rects:null,vi:-1,ti:-1,ox:0,oy:0,x:0,y:0,raf:0};
 });
 }

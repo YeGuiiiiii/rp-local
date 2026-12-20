@@ -29,14 +29,7 @@
             row.className = 'btn btn-o rp-library-row';
             row.dataset.uuid = card.uuid;
             row.disabled = !!pending;
-            const title = document.createElement('span');
-            title.textContent = card.favorite ? '★ ' + card.name : card.name;
-            row.appendChild(title);
-            if (card.summary) {
-                const summary = document.createElement('small');
-                summary.textContent = card.summary;
-                row.appendChild(summary);
-            }
+            row.textContent = card.name;
             fragment.appendChild(row);
         }
         list.replaceChildren(fragment);

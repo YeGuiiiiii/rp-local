@@ -9421,8 +9421,8 @@ const app = createApp({
             const reply = result => sendZilinLibrary(frame, { type: 'RPHUB_ZILIN_LIBRARY_RESULT', requestId, ...result });
             if (action === 'list') {
                 reply({ cards: characterDirectoryRows.value.filter(({ char }) => typeof char.uuid === 'string' && char.uuid)
-                    .map(({ char, _favTime }) => ({ uuid: char.uuid, name: String(char.name || '未命名').slice(0, 200),
-                        summary: String(char.description || '').slice(0, 96), favorite: _favTime > 0 })) });
+                    .map(({ char }) => ({ uuid: char.uuid, name: String(char.name || '未命名').slice(0, 200),
+                        summary: String(char.description || '').slice(0, 96) })) });
                 return;
             }
             if (action !== 'read' || typeof uuid !== 'string') return;
