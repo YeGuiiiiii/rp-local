@@ -486,13 +486,22 @@ public final class LocalFiles {
      * （接口不返 Access-Control-Allow-Origin，真机报 Failed to fetch），改由原生取文本。
      * 只放行广场域名，避免这个接口变成任意 URL 的代理。
      */
+    private static boolean isTrustedPlazaUrl(java.net.URL url) {
+        String host = url.getHost();
+        return "https".equalsIgnoreCase(url.getProtocol())
+            && url.getUserInfo() == null
+            && (url.getPort() == -1 || url.getPort() == 443)
+            && ("rphforum.sta1n.cn".equalsIgnoreCase(host) || "rphforum.zeabur.app".equalsIgnoreCase(host));
+    }
+
     /** 广场接口统一出口：只放行广场域名，带上 Bearer 令牌与 WebView 里的登录 cookie。 */
     private String requestPlaza(String url, String method, String body, String token) {
         java.net.HttpURLConnection connection = null;
         try {
-            if (url == null || !url.startsWith("https://rphforum.zeabur.app/"))
-                throw new IOException("Blocked host");
-            connection = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+            if (url == null) throw new IOException("Blocked host");
+            java.net.URL target = new java.net.URL(url);
+            if (!isTrustedPlazaUrl(target)) throw new IOException("Blocked host");
+            connection = (java.net.HttpURLConnection) target.openConnection();
             connection.setConnectTimeout(6000);
             connection.setReadTimeout(15000);
             connection.setInstanceFollowRedirects(true);
@@ -556,7 +565,7 @@ public final class LocalFiles {
             java.net.URL target = new java.net.URL(url);
             if (!"https".equalsIgnoreCase(target.getProtocol()))
                 throw new IOException("Blocked scheme: " + target.getProtocol());
-            boolean plazaHost = "rphforum.zeabur.app".equalsIgnoreCase(target.getHost());
+            boolean plazaHost = isTrustedPlazaUrl(target);
             connection = (java.net.HttpURLConnection) target.openConnection();
             connection.setConnectTimeout(6000);
             connection.setReadTimeout(30000);
@@ -632,7 +641,7 @@ public final class LocalFiles {
             final java.net.URL target = new java.net.URL(url);
             if (!"https".equalsIgnoreCase(target.getProtocol()))
                 throw new IOException("Blocked scheme: " + target.getProtocol());
-            final boolean plazaHost = "rphforum.zeabur.app".equalsIgnoreCase(target.getHost());
+            final boolean plazaHost = isTrustedPlazaUrl(target);
             File dir = new File(context.getCacheDir(), "plaza-download");
             if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("缓存目录不可用");
             final File out = new File(dir, key + ".png");

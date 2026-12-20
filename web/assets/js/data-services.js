@@ -3504,7 +3504,7 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
     //   轮次只取决于「角色序列」，与正文无关；原来为了拿一个 turn 号，要把整份聊天逐条
     //   toPlainContextMessage，合并同角色消息时还要 join 正文，3099 条约 100ms。而这个
     //   函数会被「视野附近每条消息各调一次」，于是每次滚动都要重建几遍整份快照。
-    const buildTurnIndex = (messages) => {
+    const buildTurnIndex = (messages, { skipSystem = false } = {}) => {
         const list = Array.isArray(messages) ? messages : [];
         const byIndex = new Int32Array(list.length);
         const turns = [];
@@ -3515,6 +3515,7 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
             const message = list[index];
             if (!message || typeof message !== 'object') continue;
             const role = message.role;
+            if (skipSystem && role === 'system') continue;
             if (role !== 'user' && role !== 'assistant') { current = null; continue; }
             const preventMerge = message._preventContextMerge === true;
             if (current && current.role === role && current.preventMerge !== true && preventMerge !== true) {
@@ -4212,6 +4213,7 @@ ${content}
 
     const findUiTemplateUpdateBlock = (text) => {
         const source = String(text || '');
+        if (!/<ui_template_updates\b/i.test(source)) return null;
         const taggedCandidate = window.RPHubCardUtils.findLastUnprotectedMatch(
             source, /<ui_template_updates\b[^>]*>/i, { includeUiTemplateUpdates: true }
         );

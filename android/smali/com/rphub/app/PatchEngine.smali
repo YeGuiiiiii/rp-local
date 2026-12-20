@@ -95,7 +95,7 @@
 
 .field private static final PLAZA_SCRIPT_LOCK:Ljava/lang/Object;
 
-.field private static final PLAZA_SCRIPT_URL:Ljava/lang/String; = "https://rphforum.zeabur.app/theme.js"
+.field private static final PLAZA_SCRIPT_URL:Ljava/lang/String; = "https://rphforum.sta1n.cn/theme.js"
 
 .field private static final PROMOTE_PREFS:Ljava/lang/String; = "rphub_promote_health"
 
@@ -4392,6 +4392,14 @@
     goto :goto_1
 
     :cond_0
+    const-string v1, "https://rphforum.sta1n.cn/"
+
+    invoke-virtual {p0, v1}, Ljava/lang/String;->startsWith(Ljava/lang/String;)Z
+
+    move-result v1
+
+    if-nez v1, :cond_1
+
     const-string v1, "https://rphforum.zeabur.app/"
 
     .line 702
@@ -5341,7 +5349,7 @@
 
     :cond_2
     :try_start_1
-    const-string v1, "https://rphforum.zeabur.app/theme.js"
+    const-string v1, "https://rphforum.sta1n.cn/theme.js"
 
     const/16 v2, 0x5dc
 

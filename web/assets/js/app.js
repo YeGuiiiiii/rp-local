@@ -2485,26 +2485,10 @@ const app = createApp({
             createConversationTurnSnapshot(messages, options)
         );
 
-        // [rphub 2.9.053] 轮次索引缓存。
-        //   getConversationTurnAtIndex 原来每次都 buildConversationTurnSnapshot()：3099 条消息
-        //   逐条 toPlainContextMessage，合并同角色消息时还要拼接正文，一次 100ms 上下。
-        //   而 processMobileLazyUiTemplates 对视野附近的**每一条**消息各调一次 —— 每次滚动
-        //   等于重建几遍整份快照，表现就是「一直在滑，屏幕突然定住两三秒」。
-        //   轮次只取决于角色序列，按 role 走一遍即可，结果缓存到角色序列变化为止。
-        let _chatTurnIndexCache = { fingerprint: null, byIndex: null, turns: null };
-        const chatTurnIndex = (list = chatHistory.value) => {
-            const history = Array.isArray(list) ? list : [];
-            let fingerprint = history.length;
-            for (let index = 0; index < history.length; index++) {
-                const role = history[index]?.role;
-                fingerprint = (fingerprint + (role === 'user' ? 1 : role === 'assistant' ? 2 : 0) * (index + 1)) % 2147483647;
-            }
-            const cached = _chatTurnIndexCache;
-            if (cached.byIndex && cached.fingerprint === fingerprint && cached.byIndex.length === history.length) return cached;
-            const built = buildChatTurnIndex(history);
-            _chatTurnIndexCache = { fingerprint, byIndex: built.byIndex, turns: built.turns };
-            return _chatTurnIndexCache;
-        };
+        // Vue tracks the row order, roles and merge flags read by the index. Text edits do not invalidate it.
+        const currentChatTurnIndex = computed(() => buildChatTurnIndex(chatHistory.value));
+        const chatTurnIndex = (list = chatHistory.value) => list === chatHistory.value
+            ? currentChatTurnIndex.value : buildChatTurnIndex(list);
         const getConversationTurnAtIndex = (index) => {
             if (!Number.isFinite(index) || index < 0) return null;
             const { byIndex, turns } = chatTurnIndex();
@@ -8580,7 +8564,8 @@ const app = createApp({
         // ── [2.9.203] 迁移辅助：手动选目标卡 + 去广场查更新 ────────────────
         // 广场页面本身就是 App 里的一个 WebView 页面，卡片列表读的是公开接口
         // /api/cards?q=…&search_scope=work 用于检查新版，直接导入需要广场账号。
-        const PLAZA_API_ORIGIN = 'https://rphforum.zeabur.app';
+        const PLAZA_API_ORIGIN = 'https://rphforum.sta1n.cn';
+        const PLAZA_LEGACY_ORIGIN = 'https://rphforum.zeabur.app';
         // 卡名尾巴的版本号常贴着中文（奴隶少女希尔薇v2.5），MIGRATE_VERSION_SUFFIX
         // 要求前面是分隔符，剥不掉，这里单独用一条宽松规则：v2.5 / 2.5 / 2 版 都算。
         const MIGRATE_NAME_TAIL_VERSION = /(?:[\s\-_·]*[vV]\d+(?:\.\d+){0,3}|[\s\-_·]*\d+(?:\.\d+){1,3}|[\s\-_·]*\d+\s*版)\s*$/i;
@@ -8732,12 +8717,12 @@ const app = createApp({
         };
 
         const plazaImportUrl = (url, downloadPath) => {
-            // 直接导入的回执仅指向广场同源的对应卡片文件。保留回执的查询参数。
+            // 回执仅允许新旧广场域名下对应的卡片文件，保留回执的查询参数。
             if (typeof url !== 'string' || !url) throw new Error('广场没有返回下载地址');
             let target;
             try { target = new URL(url, PLAZA_API_ORIGIN + '/'); }
             catch (_) { throw new Error('广场返回的下载地址无效'); }
-            if (target.origin !== PLAZA_API_ORIGIN || target.username || target.password
+            if (![PLAZA_API_ORIGIN, PLAZA_LEGACY_ORIGIN].includes(target.origin) || target.username || target.password
                 || target.pathname !== downloadPath + '/file') {
                 throw new Error('广场返回的下载地址无效');
             }
@@ -9394,7 +9379,7 @@ const app = createApp({
 
         // Square State
         const isSquareLoading = ref(true);
-        const squareHomeUrl = 'https://rphforum.zeabur.app/';
+        const squareHomeUrl = PLAZA_API_ORIGIN + '/';
         const squareUrl = ref(squareHomeUrl);
 
         let pendingSquareCustomUrl = '';
@@ -14000,12 +13985,21 @@ const app = createApp({
         const stripDisabledImageGenContext = (text) => {
             if (!text) return text;
             if (isAutoImageGenEnabled.value) return text; // 生图开启时保留
-            return String(text)
-                .replace(/<image\b[^>]*>[\s\S]*?<\/image>/gi, '')
-                .replace(getImageTagRegex(), '')
-                .replace(/[ \t]+\n/g, '\n')
-                .replace(/\n{3,}/g, '\n\n')
-                .trim();
+            let source = String(text);
+            if (source.includes('<')) source = source.replace(/<image\b[^>]*>[\s\S]*?<\/image>/gi, '');
+            if (source.includes('###')) source = source.replace(getImageTagRegex(), '');
+            if (source.includes('\n')) source = source.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n');
+            return source.trim();
+        };
+        const cleanHistoryText = (content, keepUiTemplateUpdates = false) => {
+            let text = parseCot(content || '').main;
+            if (text.includes('<')) {
+                text = stripUiTemplateContextInjection(text);
+                if (!keepUiTemplateUpdates) text = stripUiTemplateUpdateBlock(text);
+                text = stripNextResponsePrompt(text);
+            }
+            text = stripDisabledImageGenContext(text);
+            return text.includes('[M') ? stripMemoryCitations(text) : text;
         };
         // 先确认能匹配再替换：全局替换不论命中与否都会先解析整段替换文本，
         // 卡里几百 KB 的界面模板会在每条消息的每个片段上被重复解析。
@@ -15764,7 +15758,8 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             const normalizedUiTemplateAnalysisDepth = Number.isFinite(uiTemplateAnalysisDepth)
                 ? Math.max(4, Math.min(10, uiTemplateAnalysisDepth))
                 : 4;
-            const sourceMessages = getPostprocessedChatMessages(contextMessages, { includeSystem: false })
+            const recentMessages = getPostprocessedChatMessages(contextMessages, { includeSystem: false })
+                .slice(-normalizedUiTemplateAnalysisDepth)
                 .map(m => ({
                     role: m.role,
                     name: m.role === 'user' ? user.name : (m.name || currentCharacter.value.name),
@@ -15773,7 +15768,6 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                         parseCot(stripUiTemplateUpdateBlock(m.content || '')).main
                     ))
                 }));
-            const recentMessages = sourceMessages.slice(-normalizedUiTemplateAnalysisDepth);
 
             const fallbackModel = (settings.uiTemplateModel || '').trim();
             if (!fallbackModel) {
@@ -16339,9 +16333,10 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             // --- Advanced World Info Processing ---
 
             // 中途检索的 assistant 已由原生调用消息携带，不能再作为普通聊天重复注入。
-            const postprocessedChatHistory = getPostprocessedChatMessages(chatHistory.value.map(message => (
-                message === continuationTargetMessage ? null : message
-            )), { includeSystem: false });
+            const contextHistory = continuationTargetMessage
+                ? chatHistory.value.map(message => message === continuationTargetMessage ? null : message)
+                : chatHistory.value;
+            const postprocessedChatHistory = getPostprocessedChatMessages(contextHistory, { includeSystem: false });
             const {
                 entries: budgetedEntries,
                 groups: wiGroups,
@@ -16594,10 +16589,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                         : [m];
                     const cleanSourceContent = (source) => {
                         // Remove internal thinking/COT from history before sending, then restore only the retained recent blocks.
-                        const parsedData = parseCot(source.content || '');
-                        let content = stripUiTemplateContextInjection(parsedData.main);
-                        if (!settings.uiTemplateEnabled || !settings.uiTemplateMainModelAnalysis) content = stripUiTemplateUpdateBlock(content);
-                        content = stripMemoryCitations(stripDisabledImageGenContext(stripNextResponsePrompt(content)));
+                        let content = cleanHistoryText(source.content, settings.uiTemplateEnabled && settings.uiTemplateMainModelAnalysis);
                         const recentThinking = source.role === 'assistant' ? recentThinkingByMessage.get(source) : '';
                         if (recentThinking) content = `${wrapAnalysis(retainedThinkingTag, recentThinking)}${content}`;
                         if (source === openingSourceMessage && openingThinking) content = `${openingThinking}${content}`;
@@ -17093,13 +17085,14 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             return changed ? chatTurnIndex() : snapshot;
         };
 
+        const classicMemoryCoverage = computed(() => ({
+            ids: new Set(classicMemories.value.flatMap(memory => memory.sourceAssistantIds || [])),
+            turns: new Set(classicMemories.value.map(memory => Number(memory.turn)))
+        }));
         const hasClassicMemoryForJob = (job) => {
-            const targetIds = new Set(job.sourceAssistantIds);
-            return classicMemories.value.some(memory => {
-                const memoryIds = memory.sourceAssistantIds || [];
-                if (targetIds.size > 0 && memoryIds.some(id => targetIds.has(id))) return true;
-                return targetIds.size === 0 && Number(memory.turn) === Number(job.turn);
-            });
+            const { ids, turns } = classicMemoryCoverage.value;
+            return job.sourceAssistantIds.length
+                ? job.sourceAssistantIds.some(id => ids.has(id)) : turns.has(Number(job.turn));
         };
 
         // [rphub 2.9.082] 轮次快照只保证有 userIndexes / assistantIndexes（2.9.055 起），
@@ -17941,9 +17934,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
 
         const getKeywordToolMessageText = (message) => {
             if (!message || typeof message.content !== 'string') return '';
-            const parsedData = parseCot(message.content || '');
-            const cleanMain = stripUiTemplateContextInjection(parsedData.main || '');
-            return trimMemoryText(stripMemoryCitations(stripDisabledImageGenContext(stripNextResponsePrompt(stripUiTemplateUpdateBlock(cleanMain)))), 5000);
+            return trimMemoryText(cleanHistoryText(message.content), 5000);
         };
 
         const buildKeywordToolSnippet = (text, matchedTerms) => {
@@ -17964,6 +17955,28 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             if (terms.length === 0) return [];
             const lowerTerms = terms.map(term => term.toLowerCase());
             const messages = getPostprocessedChatMessages(chatHistory.value, { includeSystem: false });
+            const maxResults = Math.trunc(Math.max(ACTIVE_TOOL_MIN_RESULT_COUNT,
+                Math.min(ACTIVE_TOOL_MAX_RESULT_COUNT, Number(limit) || ACTIVE_TOOL_DEFAULT_RESULT_COUNT)));
+            const matches = [];
+            for (let index = messages.length - 1; index >= 0; index--) {
+                const message = messages[index];
+                if (options.excludeMessageId && message.id === options.excludeMessageId) continue;
+                const text = getKeywordToolMessageText(message);
+                if (!text || isRoleMemoryContextContent(text)) continue;
+
+                const lowerText = text.toLowerCase();
+                const matchedTerms = terms.filter((term, termIndex) => lowerText.includes(lowerTerms[termIndex]));
+                if (!matchedTerms.length) continue;
+                const score = (lowerText.includes(lowerTerms[0]) ? 100 : 0) + matchedTerms.length;
+                if (matches.length === maxResults && score <= matches[matches.length - 1].score) continue;
+                const rank = matches.findIndex(item => item.score < score);
+                const match = { message, text, matchedTerms, score, index };
+                if (rank < 0) matches.push(match);
+                else matches.splice(rank, 0, match);
+                if (matches.length > maxResults) matches.pop();
+            }
+            if (!matches.length) return [];
+
             const snapshot = buildConversationTurnSnapshot(messages, { alreadyPostprocessed: true });
             const turnByMessageIndex = new Map();
             snapshot.turns.forEach(turnInfo => {
@@ -17972,39 +17985,19 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 });
             });
 
-            const scored = [];
-            messages.forEach((message, index) => {
-                if (!message || message.role === 'system') return;
-                if (options.excludeMessageId && message.id === options.excludeMessageId) return;
-                const text = getKeywordToolMessageText(message);
-                if (!text || isRoleMemoryContextContent(text)) return;
-
-                const lowerText = text.toLowerCase();
-                const matchedTerms = terms.filter((term, termIndex) => lowerText.includes(lowerTerms[termIndex]));
-                if (matchedTerms.length === 0) return;
-
-                const fullQueryMatched = lowerText.includes(lowerTerms[0]);
+            return matches.sort((a, b) => a.index - b.index).map(({ message, text, matchedTerms, score, index }) => {
                 const roleLabel = message.role === 'user' ? '用户' : '角色卡';
                 const speaker = message.name || (message.role === 'user' ? user.name : currentCharacter.value?.name) || roleLabel;
-                scored.push({
+                return {
                     turn: turnByMessageIndex.get(index) || getConversationTurnAtIndexFromSnapshot(snapshot, index) || '?',
                     role: message.role,
                     speaker,
                     matchedTerms,
-                    score: (fullQueryMatched ? 100 : 0) + matchedTerms.length,
+                    score,
                     messageIndex: index,
                     dialogueText: `${roleLabel}：${buildKeywordToolSnippet(text, matchedTerms)}`
-                });
+                };
             });
-
-            return scored
-                .sort((a, b) => {
-                    const scoreDiff = b.score - a.score;
-                    if (scoreDiff !== 0) return scoreDiff;
-                    return b.messageIndex - a.messageIndex;
-                })
-                .slice(0, Math.max(ACTIVE_TOOL_MIN_RESULT_COUNT, Math.min(ACTIVE_TOOL_MAX_RESULT_COUNT, Number(limit) || ACTIVE_TOOL_DEFAULT_RESULT_COUNT)))
-                .sort((a, b) => a.messageIndex - b.messageIndex);
         };
 
         const getTavilyErrorDetailText = (detail) => {
@@ -18694,8 +18687,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                     const safeTurnCount = isConversationBusy.value
                         ? Math.max(0, snapshot.turns.length - 1)
                         : snapshot.turns.length;
-                    const coveredIds = new Set(classicMemories.value.flatMap(memory => memory.sourceAssistantIds || []));
-                    const coveredTurns = new Set(classicMemories.value.map(memory => Number(memory.turn)));
+                    const { ids: coveredIds, turns: coveredTurns } = classicMemoryCoverage.value;
                     const jobs = [];
                     for (let index = 0; index < safeTurnCount; index++) {
                         const job = buildClassicSummaryJob(snapshot, index, false);
@@ -21733,15 +21725,43 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
         const classicMemoryPageCount = computed(() => Math.max(1, Math.ceil(classicMemories.value.length / LIST_PAGE_SIZE)));
         watch(classicMemoryPageCount, pageCount => { classicMemoryPage.value = Math.min(classicMemoryPage.value, pageCount); });
         watch(() => currentCharacter.value?.uuid, () => { classicMemoryPage.value = 1; });
-        const displayedClassicMemories = computed(() => {
-            const messagesById = new Map(
-                chatHistory.value.filter(message => message?.id).map(message => [message.id, message])
-            );
+        const classicMemoryMessagesById = computed(() => new Map(
+            chatHistory.value.filter(message => message?.id).map(message => [message.id, message])
+        ));
+        const sortedClassicMemoryTurns = computed(() => {
+            const memories = classicMemories.value;
+            if (!memories.length) return [];
             const currentTurnsByAssistantId = new Map();
-            const snapshot = buildConversationTurnSnapshot(chatHistory.value, { includeSystem: false });
-            snapshot.turns.forEach(turnInfo => {
-                getClassicTurnSourceIds(turnInfo, 'assistant').forEach(id => currentTurnsByAssistantId.set(id, turnInfo.turn));
-            });
+            const history = chatHistory.value;
+            const { turns } = buildChatTurnIndex(history, { skipSystem: true });
+            for (const turn of turns) {
+                for (const index of turn.assistantIndexes) {
+                    const sources = history[index]._sourceIndexes;
+                    for (const sourceIndex of Array.isArray(sources) ? sources : [index]) {
+                        const message = history[sourceIndex];
+                        if (message?.role === 'assistant' && message.id) currentTurnsByAssistantId.set(message.id, turn.turn);
+                    }
+                }
+            }
+            return memories.map(memory => {
+                const secondary = isSecondaryClassicMemory(memory);
+                const liveTurns = (memory.sourceAssistantIds || [])
+                    .map(id => currentTurnsByAssistantId.get(id))
+                    .filter(Number.isFinite);
+                const storedRange = getClassicMemoryTurnRange(memory);
+                const displayTurnStart = secondary
+                    ? (liveTurns.length ? Math.min(...liveTurns) : storedRange.start)
+                    : (liveTurns[0] || Number(memory.turn) || 1);
+                const displayTurnEnd = secondary
+                    ? (liveTurns.length ? Math.max(...liveTurns) : storedRange.end) : displayTurnStart;
+                return { memory, secondary, displayTurnStart, displayTurnEnd };
+            }).sort((a, b) => (b.displayTurnEnd || 0) - (a.displayTurnEnd || 0));
+        });
+        const displayedClassicMemories = computed(() => {
+            const start = (classicMemoryPage.value - 1) * LIST_PAGE_SIZE;
+            const page = sortedClassicMemoryTurns.value.slice(start, start + LIST_PAGE_SIZE);
+            if (!page.length) return [];
+            const messagesById = classicMemoryMessagesById.value;
             const getLiveLength = (ids, fallback) => {
                 const texts = (ids || [])
                     .map(id => messagesById.get(id))
@@ -21751,44 +21771,29 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                     ? texts.reduce((total, text) => total + text.length, 0)
                     : parseCot(fallback || '').main.length;
             };
-            const sortedMemories = [...classicMemories.value]
-                .map(memory => {
-                    // 用最底层基础总结的原文做兜底：三级结构里父节点的一层来源仍是压缩总结，
-                    // 那些节点没有逐轮原文，只取一层会算成「原文 0 字」。
-                    const sourceMemories = isSecondaryClassicMemory(memory)
-                        ? flattenClassicMemories([memory]).filter(item => !isSecondaryClassicMemory(item))
-                        : [];
-                    const userFallback = memory.sourceUserText
-                        || sourceMemories.map(item => item.sourceUserText || '').filter(Boolean).join('\n\n');
-                    const assistantFallback = memory.sourceAssistantText
-                        || sourceMemories.map(item => item.sourceAssistantText || '').filter(Boolean).join('\n\n');
-                    const userChars = getLiveLength(memory.sourceUserIds, userFallback);
-                    const assistantChars = getLiveLength(memory.sourceAssistantIds, assistantFallback);
-                    const summaryChars = parseCot(memory.summary || '').main.length;
-                    const liveTurns = (memory.sourceAssistantIds || [])
-                        .map(id => currentTurnsByAssistantId.get(id))
-                        .filter(Number.isFinite);
-                    const storedRange = getClassicMemoryTurnRange(memory);
-                    const displayTurnStart = isSecondaryClassicMemory(memory)
-                        ? (liveTurns.length ? Math.min(...liveTurns) : storedRange.start)
-                        : (liveTurns[0] || Number(memory.turn) || 1);
-                    const displayTurnEnd = isSecondaryClassicMemory(memory)
-                        ? (liveTurns.length ? Math.max(...liveTurns) : storedRange.end)
-                        : displayTurnStart;
-                    return {
-                        ...memory,
-                        displayTurn: displayTurnEnd,
-                        displayTurnStart,
-                        displayTurnEnd,
-                        originalChars: userChars + assistantChars,
-                        compressedChars: isSecondaryClassicMemory(memory)
-                            ? getClassicSecondaryMemoryMarker(memory).length + summaryChars
-                            : userChars + summaryChars
-                    };
-                })
-                .sort((a, b) => (b.displayTurnEnd || 0) - (a.displayTurnEnd || 0));
-            const start = (classicMemoryPage.value - 1) * LIST_PAGE_SIZE;
-            return sortedMemories.slice(start, start + LIST_PAGE_SIZE);
+            return page.map(({ memory, secondary, displayTurnStart, displayTurnEnd }) => {
+                // Use leaf summaries when the messages referenced by a compressed group are unavailable.
+                const sourceMemories = secondary
+                    ? flattenClassicMemories([memory]).filter(item => !isSecondaryClassicMemory(item))
+                    : [];
+                const userFallback = memory.sourceUserText
+                    || sourceMemories.map(item => item.sourceUserText || '').filter(Boolean).join('\n\n');
+                const assistantFallback = memory.sourceAssistantText
+                    || sourceMemories.map(item => item.sourceAssistantText || '').filter(Boolean).join('\n\n');
+                const userChars = getLiveLength(memory.sourceUserIds, userFallback);
+                const assistantChars = getLiveLength(memory.sourceAssistantIds, assistantFallback);
+                const summaryChars = parseCot(memory.summary || '').main.length;
+                return {
+                    ...memory,
+                    displayTurn: displayTurnEnd,
+                    displayTurnStart,
+                    displayTurnEnd,
+                    originalChars: userChars + assistantChars,
+                    compressedChars: secondary
+                        ? getClassicSecondaryMemoryMarker(memory).length + summaryChars
+                        : userChars + summaryChars
+                };
+            });
         });
         const memoryStats = computed(() => ({ activeTotal: classicMemories.value.length }));
 

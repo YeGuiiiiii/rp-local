@@ -4,6 +4,23 @@
 
 - **R260 认领**（RFLinggg / Codex，分支 `codex/release-2.9.260`）。合入构建正式候选 APK 的源码与验证记录，核对正式包 2.9.260 / 608 的原签名、包内网页、GitHub Release 和软件内稳定源。沿用已验收的正式候选包。S 包保留本地。
 
+## U207-F2 RP-Hub 官网 2.0.7 第二批同步
+
+- **U207-F2 认领**（RFLinggg / Codex，分支 codex/rp-hub-207-performance，基线为 2.9.259 第一批测试候选）。基准对照长聊天和记忆的热路径，将有限并发接入云备份现有分片、查重和恢复提交流程，交付两批合并的本地测试包。
+- ~~**U207-F2 源码与本地双包验证**~~（远程认领 a843a5c，本地认领 6e418e3，源码 da0e6aa）。轮次索引随角色顺序和合并标记变化更新，记忆字数按页计算，补录复用已有总结索引，聊天检索按原排序规则生成入选预览。云备份并发上传小分片，下载按档位与批次耗时调节。超过 256 KiB 的分片单独传输，大聊天流式进入暂存，全部校验通过才可确认恢复。保留相同聊天的本机总结，替换聊天沿用恢复确认。
+- 源码验证通过。命令包括 node scripts/build-stream.cjs、node scripts/compile-ui.cjs、node scripts/check-resources.mjs、git diff --check、test-memory-system.cjs、test-history-message-editor.cjs、test-high-floor-perf.cjs、test-chat-transport.cjs、test-release-notes.cjs --behavior-only、test-text-cache-budget.cjs、test-stream-import.cjs、test-backup-transfer.cjs、test-cloud-backup.cjs、test-cloud-long-chat.cjs。流式导入器生成文件只出现依赖路径注释差异，沿用第一批字节。24、80、1,600 楼的回放结果摘要与 2.9.259 相同。桌面 Edge CPU 降速 4 倍的 1,600 楼样本中，记忆翻页 120.7 → 3.5 毫秒，补录队列准备 1,205.5 → 19.4 毫秒。
+- 签名包正式版 **2.9.260 / 608**，10,328,407 字节，SHA256 2e5b207c12997a86d5b5ceac4cdbe3bf89ee3ed93e134dddd10a3dbe934db6fc。S 版 **2.9.260-S / 609**，10,672,627 字节，SHA256 05a6d601b3a38076aa2f1805b4698e84c2b6798b4810b0006862a1c6be0ba2bf。包名 com.rphub.local2、原 v1/v2/v3 签名、ZIP 对齐及 CRC 均通过。208/210 个网页文件与构建树逐字节一致，三份 DEX 与各自 2.9.259 基包一致。
+- 两包解出网页验证通过。test-webview-uuid-startup.cjs、test-plaza-card-update.cjs、test-image-providers.cjs、test-novel-navigation.cjs、test-floating-controls.cjs 均通过。云备份并发专项观察到 4 路上传、6 路下载，大分片单独传输。服务中断后重试跳过已确认分片，校验或暂存配额失败保留原数据。2.9.259 与候选生成相同云清单，嵌入 PNG、未知字段和同一聊天的原总结可读回。长聊天专项成功恢复 135,305,927 字节及 516 楼。正式包还通过分页聊天和 2.8.118 完整备份双向回放。旧备份回放在临时副本按现行默认导出去除接口密钥校验，旧备份导入仍读回原测试字段。
+- **U207-F2 真机待验**。按对应版覆盖安装，核对现有聊天、记忆和图片，实测长聊天、云备份弱网与重试，以及广场实际登录、导卡和 S 审卡台。源码在独立分支，本地交付在 outputs/RP-local-2.9.260-测试。交付前回读 GitHub Release 与软件内稳定源均为 2.9.258。
+
+## U207-F1 RP-Hub 官网 2.0.7 第一批同步
+
+- **U207-F1 认领**（RFLinggg / Codex，分支 codex/rp-hub-207-sync，正式版基线 v2.9.258 / 34941cd 与 S 版 2.9.258-S）。核对生图标签、站点参数和结束状态，对照广场域名及移动端界面修复，制作隔离测试双包。
+- ~~**U207-F1 第一批源码与本地双包验收**~~：远程认领 `0b2899a`，源码提交 `ddb535f`。万相广场首页、API、原生深链与主题脚本接入新域名，旧帖子链接与合法旧域回执通过回归。工坊标签、模型菜单、小说正文高度和检索定位完成修复，对话字号增加预览。确认 2.9.258 已在真实渲染链路编码生图标签，两版通过保留字符、自定义负面词和重画回归。
+- 验证命令包括 `node scripts/compile-ui.cjs`、`node scripts/check-resources.mjs`、`git diff --check`，以及 `test-online-gesture.cjs`、`test-plaza-card-update.cjs`、`test-role-card-workshops.cjs`、`test-ui-boundaries.cjs`、`test-novel-navigation.cjs`、`test-image-providers.cjs` 和 `test-webview-uuid-startup.cjs`。旧 `test-startup-home.cjs` 断言在线菜单为两项，2.9.258 基线和本版均读到四项。两版的首次打开、模拟旧 WebView、保存、重载和导入暂存通过 UUID 专项。
+- 本地测试双包为正式版 **2.9.259 / 606**、S 版 **2.9.259-S / 607**。原 v2/v3 签名、包名、安装序号、208/210 个网页资源和 SHA256 已回读。修复提交位于独立分支，开工复验的软件内更新源为 2.9.258。`outputs/RP-local-2.9.259-测试` 收录双包和验证说明。
+- **U207-F1 真机待验**：分别覆盖安装对应旧版，检查首次启动、保存的对话和记忆，以及新广场登录与真实卡片导入。长聊天与云备份性能按第二批计划独立验证。
+
 ## U91 2.9.258 双版本地包
 
 - **U91 认领**（RFLinggg / Codex，分支 codex/floating-review-clock，基线 2.9.257 / 602 与 2.9.257-S / 603）。合入 codex/webview-uuid 首次启动兼容，并包含 U89 时钟/审卡浮球、U90 版本迁移修复及当前分支已有修改；按原签名制作正式版 2.9.258 / 604 与 S 版 2.9.258-S / 605，逐包核对原证书、版本、网页、DEX 和双版差异。本轮只在本地交付，不上传 Release 或更新服务器。

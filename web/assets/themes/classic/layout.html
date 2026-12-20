@@ -1902,6 +1902,8 @@
                                         <label class="settings-label dieqi-setting-label"><shell-icon v-if="uiPack==='dieqi'" name="Type"/>对话字体大小</label>
                                         <custom-select v-model="settings.fontSize" :options="fontSizeOptions" button-class="settings-control" menu-class="text-sm">
                                         </custom-select>
+                                        <p class="markdown-body mt-2 rounded-lg border border-base-200 px-3 py-2"
+                                            :style="settings.fontSize ? { fontSize: settings.fontSize + 'px' } : {}">对话文字预览</p>
                                     </div>
                                     <div v-if="showSection('appearance')" class="min-w-0">
                                         <label class="settings-label">字体</label>
@@ -3452,6 +3454,8 @@
                                         <label class="settings-label">对话字体大小</label>
                                         <custom-select v-model="settings.fontSize" :options="fontSizeOptions" button-class="settings-control" menu-class="text-sm">
                                         </custom-select>
+                                        <p class="markdown-body mt-2 rounded-lg border border-base-200 px-3 py-2"
+                                            :style="settings.fontSize ? { fontSize: settings.fontSize + 'px' } : {}">对话文字预览</p>
                                     </div>
                                     <div class="min-w-0">
                                         <label class="settings-label">字体</label>

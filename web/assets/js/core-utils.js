@@ -47,7 +47,9 @@ const createTextCache = (maxBytes, weight = (key, value) => 96 + 2 * (key.length
 const parseCotCache = createTextCache(4 * 1048576, (text, parsed) => 192 + parsed.ranges.length * 64
     + 2 * (text.length + parsed.cot.length + parsed.rawCot.length + parsed.main.length + parsed.closingTags.length));
 const parseCot = (text) => {
-    if (!text) return { cot: '', rawCot: '', ranges: [], closingTags: '', main: '', isFinished: false };
+    if (!text || !text.includes('<')) {
+        return { cot: '', rawCot: '', ranges: [], closingTags: '', main: (text || '').trim(), isFinished: false };
+    }
     if (parseCotCache.has(text)) return parseCotCache.get(text);
 
     // 重复开标签仍属于分析；只有真正的闭合标签才能放行正文。
