@@ -4,6 +4,13 @@
 
 - **U94a 认领**（RFLinggg / Codex，分支 `codex/r2-backup-collapse`，基线 `c49dfef`）。根据 2.9.261-S 的界面反馈，让「Cloudflare R2 备份」默认收起，展开后仍可连接、备份和恢复。
 
+- ~~**U94a 源码与本地浏览器验收**~~（认领 `2a9b1a0`，源码 `fdd0f62`）。R2 备份默认收起，展开后读取连接设置；收起时保留表单内容并重新遮挡口令。Edge 与本地 HTTPS Wrangler 通过 `node scripts/test-r2-backup.cjs`，覆盖键盘展开、折叠高度、草稿保留、重进与约 11.6 MB 上传和恢复。`node scripts/compile-ui.cjs`、`node scripts/check-resources.mjs`（210 文件）、`git diff --check` 通过。
+- **U94a APK 与真机待验**：源码已在独立开发分支，等待含本次改动的 APK 和安卓现场验证。
+
+## U72b 紫临工坊选卡与大型世界书列表
+
+- **U72b 认领**（RFLinggg / Codex，分支 `codex/r2-backup-collapse`，基线 `fdd0f62`）。选卡每行只显示名称。合成数千条世界书复测导入、滚动与旧草稿恢复，保留世界书内容和未知扩展。
+
 ## U94 2.9.261 本地双包：紫临选卡与 Cloudflare R2 备份
 
 - **U94 认领**（RFLinggg / Codex，分支 `codex/dual-261`）。基于已发布的 2.9.260 / 608 及本地 S 版 / 609，合入 U72a 紫临工坊选卡与 U93 Cloudflare R2 备份，构建原签名 2.9.261 / 610 和 2.9.261-S / 611。仅交付本地双包，真实 Cloudflare 部署及真机覆盖安装单列。
