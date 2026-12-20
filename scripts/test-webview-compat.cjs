@@ -4,7 +4,10 @@ const assert = require('node:assert/strict');
 const { chromium } = require('./playwright.cjs');
 const installFileBridge = require('./mock-files.cjs');
 const root = path.resolve(__dirname, '..');
-const web = path.join(root, 'web');
+const web = path.resolve(process.argv[2] || path.join(root, 'web'));
+const versionMarker = fs.readFileSync(path.join(web, 'index.html'), 'utf8')
+    .match(/RP_LOCAL_VERSION\s*=\s*'([^']+)'\s*;\s*window\.RP_LOCAL_RELEASE\s*=\s*(\d+)/);
+assert.ok(versionMarker, 'The web version marker must be present');
 const output = path.join(root, '.impeccable/review/webview-compat-189');
 fs.mkdirSync(output, { recursive: true });
 
@@ -74,7 +77,7 @@ fs.mkdirSync(output, { recursive: true });
         }));
         assert.deepEqual(boot, {
             hasOwnType: 'undefined', dataError: null, detail: '',
-            version: '2.9.202', code: 508
+            version: versionMarker[1], code: Number(versionMarker[2])
         });
         await page.waitForFunction(() => !document.querySelector('.entry-transition'));
         const loaded = await page.evaluate(() => {
