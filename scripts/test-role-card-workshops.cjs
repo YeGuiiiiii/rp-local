@@ -59,6 +59,9 @@ async function openApp(browser, width, skin, calls, errors) {
     await page.evaluate(skin => {
         window.__qa = document.getElementById('app').__vue_app__._container._vnode.component.setupState;
         __qa.showUserSetupModal = false;
+        // The independent scheduled backup prompt can appear while testing the embedded workshop.
+        __qa.autoBackupConfig.enabled = false;
+        if (__qa.showConfirmModal && __qa.confirmMessage.includes('今天还没有确认成功的本地备份')) __qa.showConfirmModal = false;
         __qa.characters = [];
         __qa.user.name = '工坊测试';
         RPThemePacks.set(skin);
