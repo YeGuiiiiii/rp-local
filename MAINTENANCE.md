@@ -2,7 +2,9 @@
 
 ## U90 版本迁移空聊天分支报错
 
-- **U90 认领**（RFLinggg / Codex，分支 codex/floating-review-clock，基线 2.9.257 加 U89）。玲截图反馈 2.9.255-S 迁移失败并弹出 “existingCount is not defined”。核对原签名 255-S APK 与历史标签，复现旧卡某分支没有聊天而目标卡同名分支已有聊天的路径；补上目标分支已有消息数，并确保空源分支不清空目标对话、UI 变量和统计。当前版网页回放，签名包/真机另列。
+- ~~U90 源码与双版网页验证~~：修复提交 1aea98e。确认 2.9.255-S / 599 的原安装包（10,647,993 字节，SHA-256 deb70392f8a9b590dfcc1f98c62096d181052bb065982bf9a0266854b9702880）确实带有 if (messages.length || !existingCount) 这处未定义引用。迁移现在先读取目标分支现有消息数；旧卡该分支没有聊天时，保留目标聊天、UI 变量、变更记录和分支统计。跳过策略仍跳过已有聊天分支。
+- node scripts/compile-ui.cjs、node scripts/check-resources.mjs（208 项、0 错误）、JS 语法检查和 git diff --check 通过。node scripts/test-version-migration-ui.cjs <web> 在正式网页和从 2.9.257-S / 603 解出的网页加 U89 S 覆盖后都通过：覆盖、跳过、空源分支保留和写入失败保护均验过。
+- **待签名包与真机验收**：修复只进入当前开发分支；没有改写旧 2.9.255-S 安装包，也没有升版本、签发双包或发布。新包安装后仍需在设备上验证版本迁移结果。
 
 ## U89 双版本时钟悬浮窗与 S 版审卡入口
 
