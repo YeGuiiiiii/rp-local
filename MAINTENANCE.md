@@ -6,7 +6,7 @@
 - ~~U91 本地双包~~：源码与版本戳提交 af6d6c9，合并提交 036fd3b。正式版 2.9.258 / 604：10,324,311 字节，SHA-256 8d45058e2341292f378862d94409994ab13575dfb35d42009c337bd628f607a6。S 版 2.9.258-S / 605：10,672,627 字节，SHA-256 91c1681ef8fb8353ecdaacbc12d0130cb0fdb6aab1db95a3ff9fff2730970b22。两包均为 com.rphub.local2，原签名证书 5c60d5df…b57b，v1/v2/v3、zipalign、ZIP CRC、三份 DEX 校验通过；包内网页为正式 208 项、S 版 210 项，双版差异仅清单、S 审卡页面与对应网页、classes2.dex。classes2.dex 保留 S 版独有的审卡清理桥，并修正 PNG 捕获默认关闭和普通导出分流。
 - 双包解出页面回放通过：test-webview-uuid-startup.cjs、test-webview-compat.cjs、test-version-migration-ui.cjs、test-floating-controls.cjs、test-stream-import.cjs、test-gallery-reroll-cleanup.cjs、test-character-storage.cjs、test-storage.cjs、test-chat-storage.cjs、test-cloud-backup.cjs、test-image-settings.cjs、test-release-notes.cjs --behavior-only。交付目录为 outputs/RP-local-2.9.258。
 - ~~GitHub 正式发布~~：v2.9.258 已合入 origin/main 的 34941cd，GitHub Release 已公开，包含正式版 APK 和 SHA256SUMS 两个附件，回读摘要与本地一致。S 包仍只保留本地。
-- **服务器待同步与真机验收**：截至本次核对，公网 latest.json 仍是 2.9.255 / 598；服务器已有定时同步机制，但当前环境没有可用的服务器 SSH 密钥或 rpctl 命令，无法手动触发 sync.publish。待定时器拉取后需复核 2.9.258 / 604、10,324,311 字节和 SHA-256 8d45058e2341292f378862d94409994ab13575dfb35d42009c337bd628f607a6。覆盖安装与旧 WebView、迁移、悬浮球和 S 审卡台仍待玲实机验收。
+- ~~服务器稳定源同步~~：定时同步已切换公网 latest.json 到 2.9.258 / 604，返回 10,324,311 字节和 SHA-256 8d45058e2341292f378862d94409994ab13575dfb35d42009c337bd628f607a6。从公网完整下载回读的 APK 与正式 Release 逐字节一致。覆盖安装与旧 WebView、迁移、悬浮球和 S 审卡台仍待玲实机验收。
 
 ## U90 版本迁移空聊天分支报错
 
