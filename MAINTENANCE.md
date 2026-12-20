@@ -2,7 +2,9 @@
 
 ## U72a 紫临工坊从角色卡列表导入
 
-- **U72a 认领**（RFLinggg / Codex，分支 `codex/zilin-library-import`，基线 `3e409b7`）。在紫临工坊增加本地角色卡选择，复用导入预览，新建工坊副本。核对正式版共用网页、两套布局、原文件导入和公益模型规则。
+- ~~**U72a 源码与浏览器验收**~~（RFLinggg / Codex，分支 `codex/zilin-library-import`，基线 `3e409b7`，认领 `26a011c`，源码 `3eb5777`）。紫临工坊角色列表提供「从角色卡列表导入」。沿用 APP 目录顺序，可按卡名或简介搜索；仅在选中后读取该卡并预览。导入为工坊独立副本，原卡、工坊原稿、聊天数据和接口设置保持原样。
+- 构建与验收：`node scripts/build-stream.cjs`、`node scripts/compile-ui.cjs`、`node scripts/check-resources.mjs`（209 文件、0 错误）、`git diff --check` 通过。Edge 运行 `test-role-card-workshops.cjs`，在 360 px 现代布局和 1280 px 经典布局验证空库、48 张卡分页搜索、返回选卡、头像和世界书/正则/UI 模板回读、工坊保存、原文件入口与公益模型隔离。`test-back-navigation.cjs`（30 轮）与 `test-ui-boundaries.cjs` 通过。
+- **U72a APK 与真机待验**：本轮交付共用网页源码；未构建双包、未合入主线或发布。后续用对应 APP 包核对紫临工坊内的系统返回和真实角色卡导入。
 
 ## R260 2.9.260 正式发布与稳定源同步
 
