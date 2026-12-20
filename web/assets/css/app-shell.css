@@ -531,6 +531,11 @@ body.rphub-character-deck .app-navigation-item {
 .backup-details { border-top: 1px solid var(--shell-line); margin-top: 24px; }
 .backup-details summary { min-height: 52px; padding: 14px 0; cursor: pointer; font-weight: 600; }
 .backup-details .backup-field { margin: 0 0 16px; }
+.backup-section.backup-r2-section { padding: 0; }
+.backup-r2-section summary { min-height: 52px; padding: 14px 0; cursor: pointer; font-weight: 650; list-style: none; }
+.backup-r2-section summary::-webkit-details-marker { display: none; }
+.backup-r2-section details[open] { padding-bottom: 16px; }
+.backup-r2-section details[open] > summary > svg { transform: rotate(180deg); }
 .backup-file-picker { position: relative; overflow: hidden; }
 .backup-file-picker input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
 .backup-file-picker:focus-within { outline: 2px solid var(--shell-accent); outline-offset: 3px; }

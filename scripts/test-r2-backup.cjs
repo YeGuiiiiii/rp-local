@@ -27,6 +27,8 @@ async function openApp(browser, site, viewport, web) {
     });
     const page = await context.newPage();
     await page.goto(site);
+    const section = page.getByRole('region', { name: 'Cloudflare R2 备份' });
+    const summary = section.locator('summary');
     const enter = async () => {
         await page.waitForFunction(() => window.__rpDataReady && !document.querySelector('.entry-transition'));
         await page.evaluate(() => {
@@ -40,18 +42,36 @@ async function openApp(browser, site, viewport, web) {
             setup.onlineOpen = false;
             setup.navigateWorkspace('backup');
         });
+        await summary.waitFor();
+        assert.equal(await section.locator('details').evaluate(details => details.open), false);
+        assert.ok((await section.boundingBox()).height <= (await summary.boundingBox()).height + 2,
+            'the folded R2 entry only occupies its header');
     };
     await enter();
-    const section = page.getByRole('region', { name: 'Cloudflare R2 备份' });
     const connect = async (valid, first = false) => {
+        await summary.press('Enter');
         await section.getByRole('button', { name: first ? '开通 R2 备份' : '连接已有接口' }).click();
         if (first) {
             const deploy = new URL(await section.getByRole('link', { name: '前往 Cloudflare 开通' }).getAttribute('href'));
             assert.equal(deploy.origin, 'https://deploy.workers.cloudflare.com');
             assert.ok(deploy.searchParams.get('url').endsWith('/cloudflare/r2-backup'));
         }
-        await section.getByLabel('Worker 地址', { exact: true }).fill(endpoint);
-        await section.getByLabel('备份口令', { exact: true }).fill(valid ? token : '3'.repeat(64));
+        const address = section.getByLabel('Worker 地址', { exact: true });
+        const secret = section.getByLabel('备份口令', { exact: true });
+        const draft = valid ? token : '3'.repeat(64);
+        await address.fill(endpoint);
+        await secret.fill(draft);
+        if (first) {
+            await section.getByLabel('显示口令', { exact: true }).check();
+            assert.equal(await secret.getAttribute('type'), 'text');
+            await summary.click();
+            await secret.waitFor({ state: 'hidden' });
+            await summary.click();
+            await secret.waitFor();
+            assert.equal(await secret.getAttribute('type'), 'password');
+            assert.equal(await address.inputValue(), endpoint);
+            assert.equal(await secret.inputValue(), draft);
+        }
         await section.getByRole('button', { name: '验证并保存' }).click();
         if (valid) await section.getByRole('button', { name: '备份到 R2' }).waitFor();
         else {
@@ -60,7 +80,7 @@ async function openApp(browser, site, viewport, web) {
             assert.match(await alert.innerText(), /备份口令不匹配/);
         }
     };
-    return { page, context, section, enter, connect };
+    return { page, context, section, summary, enter, connect };
 }
 
 (async () => {
@@ -187,6 +207,7 @@ async function openApp(browser, site, viewport, web) {
         await dialog.getByRole('button', { name: '关闭导入弹窗' }).click();
         await Promise.all([target.page.waitForEvent('domcontentloaded', { timeout: 45000 }), openRestore()]);
         await target.enter();
+        await target.summary.click();
         await target.section.getByText(backupName, { exact: true }).waitFor();
         const restored = await target.page.evaluate(async () => {
             const cards = await RPHubStorage.readCharacterDirectory();
