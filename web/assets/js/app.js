@@ -9224,7 +9224,8 @@ const app = createApp({
                     if (!targetBranch) continue;
                     const sourceScope = getStoryBranchScopeId(source.uuid, branch.id);
                     const targetScope = getStoryBranchScopeId(target.uuid, targetBranchId);
-                    if (migrateStrategy.value === 'skip' && await storedChatCount(targetScope) > 0) {
+                    const existingCount = await storedChatCount(targetScope);
+                    if (migrateStrategy.value === 'skip' && existingCount > 0) {
                         skippedBranches += 1;
                         continue;
                     }
@@ -9236,10 +9237,12 @@ const app = createApp({
                     }
                     // A source with no saved chat does not replace an existing conversation.
                     if (messages.length || !existingCount) uiScopePairs.push([sourceScope, targetScope]);
-                    targetBranch.floorCount = postprocessChatHistory(messages, { includeSystem: false }).length;
-                    targetBranch.messageCount = messages.filter(message => ['user', 'assistant'].includes(message?.role)).length;
-                    targetBranch.wordCount = getConversationBodyLength(messages);
-                    targetBranch.updatedAt = Number(branch.updatedAt) || targetBranch.updatedAt;
+                    if (messages.length || !existingCount) {
+                        targetBranch.floorCount = postprocessChatHistory(messages, { includeSystem: false }).length;
+                        targetBranch.messageCount = messages.filter(message => ['user', 'assistant'].includes(message?.role)).length;
+                        targetBranch.wordCount = getConversationBodyLength(messages);
+                        targetBranch.updatedAt = Number(branch.updatedAt) || targetBranch.updatedAt;
+                    }
                     movedBranches += 1;
 
                     const sourceMemory = await getScopedStoredValue('classic_memories', sourceScope);
