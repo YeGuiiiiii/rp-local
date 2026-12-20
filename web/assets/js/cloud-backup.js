@@ -291,7 +291,7 @@
         const owners = await listScopedEntries(replaced.map(item => item.uuid));
         const removed = [...owners.values()].flat().filter(entry => !incomingKeys.has(`${entry.name}_${entry.id}`));
         const deletedMemory = id => ({ key: scopedStorageKeyFor('b1_memory_state', id),
-            value: { schema: 1, revision: crypto.randomUUID().replaceAll('-', ''), deleted: true } });
+            value: { schema: 1, revision: (window.RPHubUtils?.generateUUID?.() ?? crypto.randomUUID()).replace(/-/g, ''), deleted: true } });
         const cards = async function* () {
             for (const card of local) yield incoming.has(card.uuid) ? await download(incoming.get(card.uuid)) : await readCharacter(card);
             for (const item of added) yield await download(item);
