@@ -2,6 +2,7 @@ import { upgrade, database, deleteStagingDatabase, resultOf, completed, rangeOf,
 import { profile, profiles } from './profiles.mjs';
 import { verifyChunks, decodeChat } from './cloud.mjs';
 
+const generateUUID = () => window.RPHubUtils?.generateUUID?.() ?? crypto.randomUUID();
 const readSession = (db, id) => resultOf(db.transaction('restore_sessions').objectStore('restore_sessions').get(id));
 const commitKey = id => '__rp_restore_commit__:' + id;
 const webText = value => String(value ?? '');
@@ -12,7 +13,7 @@ const cancelled = signal => {
 };
 export async function stageEntries(entries, { limits = profile() } = {}) {
     // [rphub 2.9.147] 暂存写进独立库，不再落到正式库 RPHubDB。
-    const db = await database(), id = crypto.randomUUID().replaceAll('-', '');
+    const db = await database(), id = generateUUID().replace(/-/g, '');
     const sink = new StagingSink(db, id), encoder = new TextEncoder();
     try {
         await saveSession(db, { id, state: 'reading' });
@@ -268,7 +269,7 @@ async function prepareCharacters(main, stage, session, restoreValue, signal, pro
     const record = session.plan.find(item => item.key === 'rp_hub_characters');
     if (!record) return null;
     await discardPreparedCards(main, session);
-    session.cardRevision = crypto.randomUUID().replaceAll('-', '');
+    session.cardRevision = generateUUID().replace(/-/g, '');
     await saveSession(stage, session);
     const cards = [], ids = new Set();
     for (let part = 0; part < record.count; part++) {
@@ -281,7 +282,7 @@ async function prepareCharacters(main, stage, session, restoreValue, signal, pro
             throw new Error('角色卡内容不是对象，原数据未改动');
         if (card.rphubCardStub === 1 || card.avatar?.rphubCardImage === 1)
             throw new Error('备份缺少完整角色卡内容，原数据未改动');
-        const uuid = card.uuid || crypto.randomUUID();
+        const uuid = card.uuid || generateUUID();
         if (ids.has(uuid)) throw new Error('角色卡标识重复，原数据未改动');
         ids.add(uuid);
         const summary = { ...await window.RPHubStorage.toCharacterStub(card), uuid,
@@ -559,7 +560,7 @@ async function applySession(main, stage, id, { beforeApply, restoreValue, signal
                 for (const key of deleted) {
                     for (const entry of window.RPHubStorage.prepareRestoredMemoryEntries([
                         { key: key.replace('rp_hub_classic_memories_', 'rp_hub_b1_memory_state_'),
-                            value: { schema: 1, revision: crypto.randomUUID().replaceAll('-', ''), deleted: true } }
+                            value: { schema: 1, revision: generateUUID().replace(/-/g, ''), deleted: true } }
                     ])) store.put(entry.value, entry.key);
                     window.RPHubStorage.deleteStoredRecord(store, key);
                 }

@@ -239,7 +239,7 @@
   ]);
   var profile = (id) => profiles.find((item) => item.id === id) || profiles[1];
 
-  // scripts/ui-build/node_modules/@noble/hashes/esm/utils.js
+  // ../../r257/source/scripts/ui-build/node_modules/@noble/hashes/esm/utils.js
   function isBytes(a) {
     return a instanceof Uint8Array || ArrayBuffer.isView(a) && a.constructor.name === "Uint8Array";
   }
@@ -310,7 +310,7 @@
     return hashC;
   }
 
-  // scripts/ui-build/node_modules/@noble/hashes/esm/_md.js
+  // ../../r257/source/scripts/ui-build/node_modules/@noble/hashes/esm/_md.js
   function setBigUint64(view, byteOffset, value, isLE) {
     if (typeof view.setBigUint64 === "function")
       return view.setBigUint64(byteOffset, value, isLE);
@@ -430,7 +430,7 @@
     1541459225
   ]);
 
-  // scripts/ui-build/node_modules/@noble/hashes/esm/sha2.js
+  // ../../r257/source/scripts/ui-build/node_modules/@noble/hashes/esm/sha2.js
   var SHA256_K = /* @__PURE__ */ Uint32Array.from([
     1116352408,
     1899447441,
@@ -570,7 +570,7 @@
   };
   var sha256 = /* @__PURE__ */ createHasher(() => new SHA256());
 
-  // scripts/ui-build/node_modules/@streamparser/json/dist/mjs/utils/utf-8.js
+  // ../../r257/source/scripts/ui-build/node_modules/@streamparser/json/dist/mjs/utils/utf-8.js
   var charset;
   (function(charset2) {
     charset2[charset2["BACKSPACE"] = 8] = "BACKSPACE";
@@ -685,7 +685,7 @@
     [charset.LATIN_SMALL_LETTER_T]: charset.TAB
   };
 
-  // scripts/ui-build/node_modules/@streamparser/json/dist/mjs/utils/bufferedString.js
+  // ../../r257/source/scripts/ui-build/node_modules/@streamparser/json/dist/mjs/utils/bufferedString.js
   var NonBufferedString = class {
     constructor() {
       this.decoder = new TextDecoder("utf-8");
@@ -745,7 +745,7 @@
     }
   };
 
-  // scripts/ui-build/node_modules/@streamparser/json/dist/mjs/utils/types/tokenType.js
+  // ../../r257/source/scripts/ui-build/node_modules/@streamparser/json/dist/mjs/utils/types/tokenType.js
   var TokenType;
   (function(TokenType2) {
     TokenType2[TokenType2["LEFT_BRACE"] = 0] = "LEFT_BRACE";
@@ -763,7 +763,7 @@
   })(TokenType || (TokenType = {}));
   var tokenType_default = TokenType;
 
-  // scripts/ui-build/node_modules/@streamparser/json/dist/mjs/tokenizer.js
+  // ../../r257/source/scripts/ui-build/node_modules/@streamparser/json/dist/mjs/tokenizer.js
   var TokenizerStates;
   (function(TokenizerStates2) {
     TokenizerStates2[TokenizerStates2["START"] = 0] = "START";
@@ -1439,14 +1439,14 @@
     }
   };
 
-  // scripts/ui-build/node_modules/@streamparser/json/dist/mjs/utils/types/stackElement.js
+  // ../../r257/source/scripts/ui-build/node_modules/@streamparser/json/dist/mjs/utils/types/stackElement.js
   var TokenParserMode;
   (function(TokenParserMode2) {
     TokenParserMode2[TokenParserMode2["OBJECT"] = 0] = "OBJECT";
     TokenParserMode2[TokenParserMode2["ARRAY"] = 1] = "ARRAY";
   })(TokenParserMode || (TokenParserMode = {}));
 
-  // scripts/ui-build/node_modules/@streamparser/json/dist/mjs/tokenparser.js
+  // ../../r257/source/scripts/ui-build/node_modules/@streamparser/json/dist/mjs/tokenparser.js
   var TokenParserState;
   (function(TokenParserState2) {
     TokenParserState2[TokenParserState2["VALUE"] = 0] = "VALUE";
@@ -2417,6 +2417,7 @@
   }
 
   // scripts/stream-import/client.mjs
+  var generateUUID = () => window.RPHubUtils?.generateUUID?.() ?? crypto.randomUUID();
   var readSession = (db, id) => resultOf(db.transaction("restore_sessions").objectStore("restore_sessions").get(id));
   var commitKey = (id) => "__rp_restore_commit__:" + id;
   var webText = (value) => String(value ?? "");
@@ -2426,7 +2427,7 @@
     if (signal?.aborted) throw new DOMException("\u5BFC\u5165\u5DF2\u53D6\u6D88", "AbortError");
   };
   async function stageEntries(entries, { limits = profile() } = {}) {
-    const db = await database(), id = crypto.randomUUID().replaceAll("-", "");
+    const db = await database(), id = generateUUID().replace(/-/g, "");
     const sink = new StagingSink(db, id), encoder = new TextEncoder();
     try {
       await saveSession(db, { id, state: "reading" });
@@ -2693,7 +2694,7 @@
     const record = session.plan.find((item) => item.key === "rp_hub_characters");
     if (!record) return null;
     await discardPreparedCards(main, session);
-    session.cardRevision = crypto.randomUUID().replaceAll("-", "");
+    session.cardRevision = generateUUID().replace(/-/g, "");
     await saveSession(stage, session);
     const cards = [], ids = /* @__PURE__ */ new Set();
     for (let part = 0; part < record.count; part++) {
@@ -2704,7 +2705,7 @@
         throw new Error("\u89D2\u8272\u5361\u5185\u5BB9\u4E0D\u662F\u5BF9\u8C61\uFF0C\u539F\u6570\u636E\u672A\u6539\u52A8");
       if (card.rphubCardStub === 1 || card.avatar?.rphubCardImage === 1)
         throw new Error("\u5907\u4EFD\u7F3A\u5C11\u5B8C\u6574\u89D2\u8272\u5361\u5185\u5BB9\uFF0C\u539F\u6570\u636E\u672A\u6539\u52A8");
-      const uuid = card.uuid || crypto.randomUUID();
+      const uuid = card.uuid || generateUUID();
       if (ids.has(uuid)) throw new Error("\u89D2\u8272\u5361\u6807\u8BC6\u91CD\u590D\uFF0C\u539F\u6570\u636E\u672A\u6539\u52A8");
       ids.add(uuid);
       const summary = {
@@ -3013,7 +3014,7 @@
             for (const entry of window.RPHubStorage.prepareRestoredMemoryEntries([
               {
                 key: key.replace("rp_hub_classic_memories_", "rp_hub_b1_memory_state_"),
-                value: { schema: 1, revision: crypto.randomUUID().replaceAll("-", ""), deleted: true }
+                value: { schema: 1, revision: generateUUID().replace(/-/g, ""), deleted: true }
               }
             ])) store.put(entry.value, entry.key);
             window.RPHubStorage.deleteStoredRecord(store, key);

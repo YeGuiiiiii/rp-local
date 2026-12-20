@@ -31,21 +31,20 @@ function replaceOne(text, expression, replacement, label) {
     return text.replace(expression, replacement);
 }
 
-const commonFiles = [
-    'index.html',
-    'assets/themes/classic/layout.html',
-    'assets/js/app.js',
-    'assets/js/app-shell.js',
-    'assets/js/core-utils.js',
-    'assets/js/ui-components.js',
-    'assets/css/chat-controls.css'
-];
-for (const relative of commonFiles) {
-    const from = path.join(sourceWeb, relative);
-    const to = path.join(stageWeb, relative);
-    fs.mkdirSync(path.dirname(to), { recursive: true });
-    fs.copyFileSync(from, to);
+function copySharedTree(from, to) {
+    for (const entry of fs.readdirSync(from, { withFileTypes: true })) {
+        const source = path.join(from, entry.name);
+        const target = path.join(to, entry.name);
+        if (entry.isDirectory()) {
+            fs.mkdirSync(target, { recursive: true });
+            copySharedTree(source, target);
+        } else if (entry.isFile()) {
+            fs.mkdirSync(path.dirname(target), { recursive: true });
+            fs.copyFileSync(source, target);
+        }
+    }
 }
+copySharedTree(sourceWeb, stageWeb);
 const stagedIndex = readText(path.join(stageWeb, 'index.html'));
 stagedIndex.text = replaceOne(stagedIndex.text,
     /window\.RP_LOCAL_VERSION\s*=\s*'[^']+'\s*;\s*window\.RP_LOCAL_RELEASE\s*=\s*\d+\s*;/g,

@@ -1,6 +1,7 @@
 (function () {
     'use strict';
     const bridge = window.RPLocalFiles;
+    const generateUUID = () => window.RPHubUtils?.generateUUID?.() ?? crypto.randomUUID();
     const safeName = value => String(value || '未命名角色卡')
         .normalize('NFC').replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_')
         .replace(/^\.+|[. ]+$/g, '').slice(0, 80) || '未命名角色卡';
@@ -78,7 +79,7 @@
     const assignFolders = (list, activate = true) => {
         const used = new Set();
         list.forEach(card => {
-            if (!card.uuid) card.uuid = crypto.randomUUID();
+            if (!card.uuid) card.uuid = generateUUID();
             if (!card.importedName) card.importedName = card.name || '未命名角色卡';
             let folder = safeName(card.storageFolder || card.importedName);
             if (used.has(folder)) folder += '（' + String(card.uuid).slice(0, 8) + '）';
@@ -314,7 +315,7 @@
         }),
         saveBatch: entries => ordered(entries.map(([key]) => 'record:' + key), async () => {
             const previous = { ...inventory };
-            const revision = crypto.randomUUID().replace(/-/g, '');
+            const revision = generateUUID().replace(/-/g, '');
             try {
                 let sliceStart = performance.now();
                 for (const [key, value] of entries) {

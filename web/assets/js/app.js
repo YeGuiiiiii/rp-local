@@ -11975,7 +11975,7 @@ const app = createApp({
                     return;
                 }
                 // A reroll gets a distinct gallery identity even when it returns to an earlier tag order.
-                const reroll = { tag: imageFreezeTagOf(nextImageUrl.href), revision: crypto.randomUUID() };
+                const reroll = { tag: imageFreezeTagOf(nextImageUrl.href), revision: generateUUID() };
                 const newOwner = oldOwner && { ...oldOwner, revision: reroll.revision };
                 const oldPhoto = await oldGalleryImage;
                 if (!canReplace()) return;

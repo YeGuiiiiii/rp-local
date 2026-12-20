@@ -132,6 +132,7 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
     const LEGACY_STORAGE_PREFIX = String.fromCharCode(115, 105, 108, 108, 121, 95, 116, 97, 118, 101, 114, 110, 95);
     const DB_VERSION = 2;
     const LOCAL_MIRROR_KEY = '__rp_local_mirror_revision';
+    const generateUUID = () => window.RPHubUtils?.generateUUID?.() ?? crypto.randomUUID();
     const initialReads = new Map();
     const pendingCardReads = new Map();
     let pendingMirrors = 0, mirrorFailed = false, latestMirrorRevision;
@@ -230,7 +231,7 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
         const characters = entries.find(entry => entry.key === 'rp_hub_characters');
         if (characters) initialReads.set(characters.key, characters.value);
         if (!synchronized) {
-            const next = crypto.randomUUID();
+            const next = generateUUID();
             await dbSetTo(mainDb, LOCAL_MIRROR_KEY, next, { mirror: false, force: true });
             await window.RPLocalStore.saveRevision(next);
             mirrorFailed = false;
@@ -620,7 +621,7 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
         }
         const directory = {
             rphubChat: 1,
-            revision: crypto.randomUUID().replace(/-/g, ''),
+            revision: generateUUID().replace(/-/g, ''),
             seq: 1,
             parts: groups.length,
             length: value.length,
@@ -781,7 +782,7 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
         }
         const directory = {
             rphubMemory: 1,
-            revision: crypto.randomUUID().replace(/-/g, ''),
+            revision: generateUUID().replace(/-/g, ''),
             seq: 1,
             parts: groups.length,
             length: value.length,
@@ -1098,7 +1099,7 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
                 store.repairChatMirror = mirrorFailed || options.force === true;
                 const markMirror = () => {
                     if (mirrorRevision) return;
-                    mirrorRevision = crypto.randomUUID();
+                    mirrorRevision = generateUUID();
                     put(mirrorRevision, LOCAL_MIRROR_KEY);
                 };
                 store.put = (value, key) => {
@@ -1408,7 +1409,7 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
                 : (await readStorageKeys(mainDb)).filter(isPrivateCardKey);
             const ids = new Set();
             payload.forEach(card => {
-                if (!card.uuid) card.uuid = crypto.randomUUID();
+                if (!card.uuid) card.uuid = generateUUID();
                 if (ids.has(card.uuid)) throw storageWriteError('StorageDataError', '角色卡标识重复，未执行保存');
                 ids.add(card.uuid);
             });
