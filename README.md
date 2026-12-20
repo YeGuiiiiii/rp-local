@@ -2,7 +2,7 @@
 
 [下载安装包](https://github.com/YeGuiiiiii/rp-local/releases/latest) · [贡献与鸣谢](#贡献与鸣谢) · [源码来源与署名](#源码来源与署名) · [构建说明](BUILDING.md) · [协作说明](CONTRIBUTING.md)
 
-当前安装包为 **2.9.255 / 598**：[下载 APK](https://github.com/YeGuiiiiii/rp-local/releases/download/v2.9.255/RP-local-2.9.255.apk) · [SHA256 校验文件](https://github.com/YeGuiiiiii/rp-local/releases/download/v2.9.255/SHA256SUMS-2.9.255.txt)。本版改进本地备份的保存与恢复，修复聊天生图提示词被特殊字符截断的问题，并增加按站点设置的安卓原生 API 连接。发布及软件内更新验收见 [维护清单](MAINTENANCE.md)。
+当前安装包为 **2.9.260 / 608**。[下载 APK](https://github.com/YeGuiiiiii/rp-local/releases/download/v2.9.260/RP-local-2.9.260.apk) · [SHA256 校验文件](https://github.com/YeGuiiiiii/rp-local/releases/download/v2.9.260/SHA256SUMS-2.9.260.txt)。本版优化长聊天检索、记忆翻页与云备份传输，更新万相广场入口。发布及软件内更新验收见 [维护清单](MAINTENANCE.md)。
 
 ## 贡献与鸣谢
 
