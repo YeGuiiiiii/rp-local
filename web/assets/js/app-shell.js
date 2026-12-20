@@ -791,7 +791,7 @@
         },
         // [rphub 2.9.044] 占用统计与「历史备份」共用同一份目录清单。原来只在展开
         //   「历史备份」时才读，于是刚清完再进页面看到的还是旧数字（甚至根本不显示）。
-        mounted() { this.s.refreshPage?.(); },
+        mounted() { this.s.refreshPage?.(); this.s.r2?.load(); },
         template: `
           <div class="backup-page">
             <header class="backup-header">
@@ -831,6 +831,51 @@
                     <button type="button" class="backup-button" :disabled="s.cloud.busy" @click="s.openCloud('upload')"><icon name="Upload"/>云端上传</button>
                     <button type="button" class="backup-button" :disabled="s.cloud.busy" @click="s.openCloud('download')"><icon name="Download"/>云端下载</button>
                   </div>
+                </section>
+                <section v-if="s.r2" class="backup-section" aria-label="Cloudflare R2 备份">
+                  <h2>Cloudflare R2 备份</h2>
+                  <p class="backup-muted">把上面选定的内容备份到自己的 R2。换设备时，连接同一个接口即可选档恢复。导出时移除已知 API 密钥。</p>
+                  <p v-if="s.r2.error" class="shell-error" role="alert">{{s.r2.error}}</p>
+                  <p v-if="s.r2.loadingConfig" class="backup-muted" role="status">正在读取连接设置…</p>
+                  <form v-else-if="s.r2.editing" @submit.prevent="s.r2.save()">
+                    <template v-if="s.r2.firstSetup">
+                      <p class="backup-muted">复制备份口令并留存。Cloudflare 会引导你授权 GitHub 或 GitLab、开通 R2，然后创建存储桶和 Worker。把口令填入 BACKUP_TOKEN，部署后将 Worker 地址填回这里。</p>
+                      <div class="backup-actions">
+                        <button type="button" class="backup-button" :disabled="!!s.r2.action" @click="s.r2.makeToken()">{{s.r2.draftToken ? '复制备份口令' : '生成并复制口令'}}</button>
+                        <a class="backup-button backup-primary" :href="s.r2.deployUrl" target="_blank" rel="noopener noreferrer" @click="!s.r2.draftToken && s.r2.makeToken()">前往 Cloudflare 开通</a>
+                      </div>
+                    </template>
+                    <label class="backup-field"><span>Worker 地址</span><input type="url" v-model="s.r2.draftUrl" placeholder="https://rp-local-backup.example.workers.dev" autocomplete="off" spellcheck="false" required :disabled="!!s.r2.action"></label>
+                    <label class="backup-field"><span>备份口令</span><input :type="s.r2.revealToken ? 'text' : 'password'" v-model="s.r2.draftToken" autocomplete="off" spellcheck="false" required :disabled="!!s.r2.action"></label>
+                    <label class="backup-check"><input type="checkbox" v-model="s.r2.revealToken">显示口令</label>
+                    <div class="backup-actions">
+                      <button type="button" class="backup-button" :disabled="!!s.r2.action" @click="s.r2.closeSettings()">取消</button>
+                      <button type="submit" class="backup-button backup-primary" :disabled="!!s.r2.action || s.r2.blocked">{{s.r2.action === 'connect' ? '正在验证…' : '验证并保存'}}</button>
+                    </div>
+                  </form>
+                  <div v-else-if="!s.r2.endpoint" class="backup-actions">
+                    <button type="button" class="backup-button backup-primary" @click="s.r2.openSettings(true)">开通 R2 备份</button>
+                    <button type="button" class="backup-button" @click="s.r2.openSettings()">连接已有接口</button>
+                  </div>
+                  <template v-else>
+                    <div class="backup-line">
+                      <span class="backup-muted">{{s.r2.endpoint}}</span>
+                      <button type="button" class="backup-button" :disabled="!!s.r2.action || s.r2.blocked" @click="s.r2.openSettings()">连接设置</button>
+                    </div>
+                    <div class="backup-actions">
+                      <button type="button" class="backup-button backup-primary" :disabled="!!s.r2.action || s.r2.blocked" @click="s.r2.upload()"><icon name="Upload"/>备份到 R2</button>
+                      <button type="button" class="backup-button" :disabled="!!s.r2.action || s.r2.blocked" @click="s.r2.refresh()"><icon name="RefreshCw"/>刷新云端列表</button>
+                    </div>
+                    <p v-if="s.r2.action === 'list' || s.r2.action === 'load' || s.r2.action === 'connect'" class="backup-muted" role="status">正在读取云端列表…</p>
+                    <p v-else-if="s.r2.listed && !s.r2.files.length && !s.r2.cursor" class="backup-muted">存储桶还没有备份。</p>
+                    <article v-for="record in s.r2.files" :key="record.id" class="backup-file">
+                      <div class="backup-line">
+                        <div class="backup-file-info"><strong>{{record.fileName}}</strong><small>{{s.time(record.timestamp)}} · {{s.size(record.sizeBytes)}}</small></div>
+                        <button type="button" class="backup-button" :disabled="!!s.r2.action || s.r2.blocked" @click="s.r2.restore(record)">查看并恢复</button>
+                      </div>
+                    </article>
+                    <button v-if="s.r2.cursor" type="button" class="backup-button" :disabled="!!s.r2.action || s.r2.blocked" @click="s.r2.refresh(true)">加载更多</button>
+                  </template>
                 </section>
                 <section class="backup-section">
                 <label class="backup-line backup-switch"><span><strong>每日备份提醒</strong><small>{{s.config.enabled?'每天提醒一次，确认后才备份':'已关闭提醒'}}</small></span><span class="relative inline-flex"><input class="settings-toggle-input sr-only" type="checkbox" role="switch" aria-label="每日备份提醒" v-model="s.config.enabled"><span class="settings-toggle"></span></span></label>
