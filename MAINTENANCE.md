@@ -3,6 +3,10 @@
 ## U207-F1 RP-Hub 官网 2.0.7 第一批同步
 
 - **U207-F1 认领**（RFLinggg / Codex，分支 codex/rp-hub-207-sync，正式版基线 v2.9.258 / 34941cd 与 S 版 2.9.258-S）。核对生图标签、站点参数和结束状态，对照广场域名及移动端界面修复，制作隔离测试双包。
+- ~~**U207-F1 第一批源码与本地双包验收**~~：远程认领 `0b2899a`，源码提交 `ddb535f`。万相广场首页、API、原生深链与主题脚本接入新域名，旧帖子链接与合法旧域回执通过回归。工坊标签、模型菜单、小说正文高度和检索定位完成修复，对话字号增加预览。确认 2.9.258 已在真实渲染链路编码生图标签，两版通过保留字符、自定义负面词和重画回归。
+- 验证命令包括 `node scripts/compile-ui.cjs`、`node scripts/check-resources.mjs`、`git diff --check`，以及 `test-online-gesture.cjs`、`test-plaza-card-update.cjs`、`test-role-card-workshops.cjs`、`test-ui-boundaries.cjs`、`test-novel-navigation.cjs`、`test-image-providers.cjs` 和 `test-webview-uuid-startup.cjs`。旧 `test-startup-home.cjs` 断言在线菜单为两项，2.9.258 基线和本版均读到四项。两版的首次打开、模拟旧 WebView、保存、重载和导入暂存通过 UUID 专项。
+- 本地测试双包为正式版 **2.9.259 / 606**、S 版 **2.9.259-S / 607**。原 v2/v3 签名、包名、安装序号、208/210 个网页资源和 SHA256 已回读。修复提交位于独立分支，开工复验的软件内更新源为 2.9.258。`outputs/RP-local-2.9.259-测试` 收录双包和验证说明。
+- **U207-F1 真机待验**：分别覆盖安装对应旧版，检查首次启动、保存的对话和记忆，以及新广场登录与真实卡片导入。长聊天与云备份性能按第二批计划独立验证。
 
 ## U91 2.9.258 双版本地包
 
