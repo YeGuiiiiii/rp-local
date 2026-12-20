@@ -5,7 +5,8 @@ const { chromium } = require('./playwright.cjs');
 const installFiles = require('./mock-files.cjs');
 const web = path.resolve(process.argv[2] || path.join(__dirname, '..', 'web'));
 const origin = 'https://sta1n156.github.io';
-const plaza = 'https://rphforum.zeabur.app';
+const plaza = 'https://rphforum.sta1n.cn';
+const plazaLegacy = 'https://rphforum.zeabur.app';
 const authKey = 'rphub-plaza-auth-v1';
 const file = '/api/cards/plaza-fixture/download/file?receipt=fixture';
 const cardName = '广场专项测试 v2.0';
@@ -36,7 +37,7 @@ const testName = 'fixture-account';
                 page.on('pageerror', error => pageErrors.push(error.message));
                 await page.goto(origin + '/RP-Hub/');
                 await page.waitForFunction(() => window.__rpDataReady && !document.querySelector('.entry-transition'));
-                await page.evaluate(async ({ skin, plaza, file, cardName, testName }) => {
+                await page.evaluate(async ({ skin, plaza, plazaLegacy, file, cardName, testName }) => {
                     const qa = window.qa = document.getElementById('app').__vue_app__._container._vnode.component.setupState;
                     qa.closeAnnouncement();
                     qa.showUserSetupModal = false;
@@ -80,7 +81,7 @@ const testName = 'fixture-account';
                             if (plazaPlan.mode === 'network') return error('Read timed out');
                             if (plazaPlan.mode === 'invalid-url') return json({ download_url: 'https://outside.invalid' + file });
                             if (JSON.parse(body).delivery !== 'import') return error('此回执不能用于直接导入');
-                            return json({ download_url: file });
+                            return json({ download_url: skin === 'classic' ? file : plazaLegacy + file });
                         },
                         startPlazaDownload(url, token, key) {
                             log.files.push({ url, token, key });
@@ -100,7 +101,7 @@ const testName = 'fixture-account';
                     });
                     if (qa.classicUi !== (skin === 'classic')) throw Error('Wrong layout: ' + skin);
                     await qa.openCardUpdateCheck(0);
-                }, { skin, plaza, file, cardName, testName });
+                }, { skin, plaza, plazaLegacy, file, cardName, testName });
 
                 const download = page.getByRole('button', { name: '下载并导入', exact: true });
                 const username = page.getByPlaceholder('广场用户名');
@@ -164,7 +165,7 @@ const testName = 'fixture-account';
                 const after = await log();
                 assert.deepEqual(after.requests.slice(before.requests.length), [{ token: 'fresh-fixture', delivery: 'import' }]);
                 assert.equal(after.files.length, before.files.length + 1);
-                assert.equal(after.files.at(-1).url, plaza + file);
+                assert.equal(after.files.at(-1).url, (skin === 'classic' ? plaza : plazaLegacy) + file);
                 assert.equal(after.files.at(-1).token, 'fresh-fixture');
                 assert.deepEqual(after.released, after.files.map(entry => entry.key));
                 const saved = await page.evaluate(async name => {

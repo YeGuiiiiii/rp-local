@@ -6378,7 +6378,11 @@ return function render(_ctx, _cache) {
                                 options: fontSizeOptions,
                                 "button-class": "settings-control",
                                 "menu-class": "text-sm"
-                              }, null, 8 /* PROPS */, ["modelValue", "onUpdate:modelValue", "options"])
+                              }, null, 8 /* PROPS */, ["modelValue", "onUpdate:modelValue", "options"]),
+                              _createElementVNode("p", {
+                                class: "markdown-body mt-2 rounded-lg border border-base-200 px-3 py-2",
+                                style: _normalizeStyle(settings.fontSize ? { fontSize: settings.fontSize + 'px' } : {})
+                              }, "对话文字预览", 4 /* STYLE */)
                             ]),
                             _createCommentVNode(" [rphub 2.9.178] 字体族与界面字号 "),
                             _createElementVNode("div", _hoisted_571, [
@@ -16751,7 +16755,11 @@ return function render(_ctx, _cache) {
                                     options: fontSizeOptions,
                                     "button-class": "settings-control",
                                     "menu-class": "text-sm"
-                                  }, null, 8 /* PROPS */, ["modelValue", "onUpdate:modelValue", "options"])
+                                  }, null, 8 /* PROPS */, ["modelValue", "onUpdate:modelValue", "options"]),
+                                  _createElementVNode("p", {
+                                    class: "markdown-body mt-2 rounded-lg border border-base-200 px-3 py-2",
+                                    style: _normalizeStyle(settings.fontSize ? { fontSize: settings.fontSize + 'px' } : {})
+                                  }, "对话文字预览", 4 /* STYLE */)
                                 ]))
                               : _createCommentVNode("v-if", true),
                             (showSection('appearance'))
@@ -20591,7 +20599,11 @@ return function render(_ctx, _cache) {
                                 options: fontSizeOptions,
                                 "button-class": "settings-control",
                                 "menu-class": "text-sm"
-                              }, null, 8 /* PROPS */, ["modelValue", "onUpdate:modelValue", "options"])
+                              }, null, 8 /* PROPS */, ["modelValue", "onUpdate:modelValue", "options"]),
+                              _createElementVNode("p", {
+                                class: "markdown-body mt-2 rounded-lg border border-base-200 px-3 py-2",
+                                style: _normalizeStyle(settings.fontSize ? { fontSize: settings.fontSize + 'px' } : {})
+                              }, "对话文字预览", 4 /* STYLE */)
                             ]),
                             _createElementVNode("div", _hoisted_1107, [
                               _cache[430] || (_cache[430] = _createElementVNode("label", { class: "settings-label" }, "字体", -1 /* CACHED */)),

@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="rphub-update-api" content="https://rphub-presence.zeabur.app">
-    <script>window.RP_LOCAL_VERSION = '2.9.258'; window.RP_LOCAL_RELEASE = 604;</script>
+    <script>window.RP_LOCAL_VERSION = '2.9.259'; window.RP_LOCAL_RELEASE = 606;</script>
     <script>
         // [rphub 2.9.187] 本包不含审卡台页面（review.html 与其入口都没进公开线），必须显式关掉原生下载捕获：
         // MainActivity.writeBase64ToDownloads 在 capture=true 时把任何 PNG 交给 ReviewDownloads.handleBase64，
@@ -2819,6 +2819,8 @@
                                             button-class="settings-control"
                                             menu-class="text-sm">
                                         </custom-select>
+                                        <p class="markdown-body mt-2 rounded-lg border border-base-200 px-3 py-2"
+                                            :style="settings.fontSize ? { fontSize: settings.fontSize + 'px' } : {}">对话文字预览</p>
                                     </div>
                                     <!-- [rphub 2.9.178] 字体族与界面字号 -->
                                     <div class="min-w-0">

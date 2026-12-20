@@ -8580,7 +8580,8 @@ const app = createApp({
         // ── [2.9.203] 迁移辅助：手动选目标卡 + 去广场查更新 ────────────────
         // 广场页面本身就是 App 里的一个 WebView 页面，卡片列表读的是公开接口
         // /api/cards?q=…&search_scope=work 用于检查新版，直接导入需要广场账号。
-        const PLAZA_API_ORIGIN = 'https://rphforum.zeabur.app';
+        const PLAZA_API_ORIGIN = 'https://rphforum.sta1n.cn';
+        const PLAZA_LEGACY_ORIGIN = 'https://rphforum.zeabur.app';
         // 卡名尾巴的版本号常贴着中文（奴隶少女希尔薇v2.5），MIGRATE_VERSION_SUFFIX
         // 要求前面是分隔符，剥不掉，这里单独用一条宽松规则：v2.5 / 2.5 / 2 版 都算。
         const MIGRATE_NAME_TAIL_VERSION = /(?:[\s\-_·]*[vV]\d+(?:\.\d+){0,3}|[\s\-_·]*\d+(?:\.\d+){1,3}|[\s\-_·]*\d+\s*版)\s*$/i;
@@ -8732,12 +8733,12 @@ const app = createApp({
         };
 
         const plazaImportUrl = (url, downloadPath) => {
-            // 直接导入的回执仅指向广场同源的对应卡片文件。保留回执的查询参数。
+            // 回执仅允许新旧广场域名下对应的卡片文件，保留回执的查询参数。
             if (typeof url !== 'string' || !url) throw new Error('广场没有返回下载地址');
             let target;
             try { target = new URL(url, PLAZA_API_ORIGIN + '/'); }
             catch (_) { throw new Error('广场返回的下载地址无效'); }
-            if (target.origin !== PLAZA_API_ORIGIN || target.username || target.password
+            if (![PLAZA_API_ORIGIN, PLAZA_LEGACY_ORIGIN].includes(target.origin) || target.username || target.password
                 || target.pathname !== downloadPath + '/file') {
                 throw new Error('广场返回的下载地址无效');
             }
@@ -9394,7 +9395,7 @@ const app = createApp({
 
         // Square State
         const isSquareLoading = ref(true);
-        const squareHomeUrl = 'https://rphforum.zeabur.app/';
+        const squareHomeUrl = PLAZA_API_ORIGIN + '/';
         const squareUrl = ref(squareHomeUrl);
 
         let pendingSquareCustomUrl = '';

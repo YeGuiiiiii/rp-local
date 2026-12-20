@@ -74,6 +74,14 @@
 
     if-nez v2, :open_square
 
+    const-string v1, "rphforum.sta1n.cn"
+
+    invoke-virtual {v1, v0}, Ljava/lang/String;->equalsIgnoreCase(Ljava/lang/String;)Z
+
+    move-result v2
+
+    if-nez v2, :open_square
+
     const-string v1, "rphforum.zeabur.app"
 
     invoke-virtual {v1, v0}, Ljava/lang/String;->equalsIgnoreCase(Ljava/lang/String;)Z
