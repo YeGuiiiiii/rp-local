@@ -1,5 +1,9 @@
 # 维护问题清单
 
+## U94a 数据与备份的 R2 折叠入口
+
+- **U94a 认领**（RFLinggg / Codex，分支 `codex/r2-backup-collapse`，基线 `c49dfef`）。根据 2.9.261-S 的界面反馈，让「Cloudflare R2 备份」默认收起，展开后仍可连接、备份和恢复。
+
 ## U94 2.9.261 本地双包：紫临选卡与 Cloudflare R2 备份
 
 - **U94 认领**（RFLinggg / Codex，分支 `codex/dual-261`）。基于已发布的 2.9.260 / 608 及本地 S 版 / 609，合入 U72a 紫临工坊选卡与 U93 Cloudflare R2 备份，构建原签名 2.9.261 / 610 和 2.9.261-S / 611。仅交付本地双包，真实 Cloudflare 部署及真机覆盖安装单列。
