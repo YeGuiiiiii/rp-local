@@ -8,12 +8,34 @@
         .replace(/\/+$/, '');
     const MB = 1024 * 1024;
     const MAX_BACKUP_BYTES = 1024 * MB;
+    const PARALLEL_PIECE_BYTES = 256 * 1024;
     const SCOPED_NAMES = ['chat', 'branches'];
     const LAST_BACKUP_STORAGE_KEY = 'rp_hub_cloud_backup';
     const encoder = new TextEncoder();
     const storage = () => window.RPHubStorage;
     const formatBytes = bytes => bytes < 1024 ? `${Math.round(bytes)} B` : bytes < MB
         ? `${(bytes / 1024).toFixed(1)} KB` : `${(bytes / MB).toFixed(1)} MB`;
+
+    const cloudProfile = () => window.RPStreamImport.profile(localStorage.getItem('rp-backup-profile'));
+    const parallelLimit = () => ({ light: 2, balanced: 4, fast: 6 })[cloudProfile().id] || 4;
+    const isChatPiece = piece => !piece.uuid && piece.name === 'chat';
+
+    const transferProgress = (total, label, onProgress, ceiling = 100) => {
+        const active = new Map();
+        let done = 0;
+        const report = () => {
+            let covered = done;
+            for (const bytes of active.values()) covered += bytes;
+            covered = Math.min(covered, total);
+            onProgress({ label, percent: total ? covered / total * ceiling : ceiling,
+                detail: `${formatBytes(covered)} / ${formatBytes(total)}` });
+        };
+        report();
+        return {
+            update(piece, bytes) { active.set(piece, bytes); report(); },
+            finish(piece, bytes = piece.size) { active.delete(piece); done += bytes; report(); }
+        };
+    };
 
     const readError = (status, text) => {
         let message = '';
@@ -53,13 +75,16 @@
     });
     // The server sends pieces gzipped and the browser unpacks them, so the bytes counted here match a piece's size.
     const downloadPiece = async (key, piece, onBytes = () => {}) => {
-        const response = await request(`/v1/backup/${key}/blobs/${piece.hash}`);
-        const limits = window.RPStreamImport.profile(localStorage.getItem('rp-backup-profile'));
-        const chat = !piece.uuid && piece.name === 'chat';
+        const limits = cloudProfile();
+        const chat = isChatPiece(piece);
         const maxBytes = chat ? MAX_BACKUP_BYTES : limits.collectionBytes;
         if (piece.size > maxBytes) throw new Error('云端数据超过当前读取档位');
-        if (Number(response.headers.get('content-length')) > maxBytes) throw new Error('云端数据超过当前读取档位');
         const chunks = async function* () {
+            const response = await request(`/v1/backup/${key}/blobs/${piece.hash}`);
+            if (Number(response.headers.get('content-length')) > maxBytes) {
+                await response.body?.cancel().catch(() => {});
+                throw new Error('云端数据超过当前读取档位');
+            }
             const reader = response.body?.getReader?.();
             let received = 0;
             if (reader) {
@@ -142,7 +167,7 @@
         const total = characters.reduce((count, character) => count + 1 + owners.get(character.uuid).length, 0);
 
         // 1. Every piece is measured and named first, so an oversized backup fails before anything is sent.
-        //    `read` fetches it again for sending, so only one piece at a time is held in memory.
+        // Re-read each piece before sending without holding the whole backup in memory.
         const pieces = [];
         let totalBytes = 0;
         const measure = async (piece, value) => {
@@ -175,29 +200,52 @@
         }
         const skipped = pieces.filter(piece => !missing.has(piece.hash)).length;
 
-        // 3. Only those go up. A chat changed since step 1 goes up as it is now.
-        const sizes = new Map(pieces.map(piece => [piece.hash, piece.size]));
-        const uploadBytes = [...missing].reduce((sum, hash) => sum + sizes.get(hash), 0);
-        const sent = new Set();
-        let sentBytes = 0;
-        const report = (extra = 0) => onProgress({
-            label: '正在上传',
-            percent: uploadBytes ? (sentBytes + extra) / uploadBytes * 100 : 100,
-            detail: `${formatBytes(Math.min(uploadBytes, sentBytes + extra))} / ${formatBytes(uploadBytes)}`
-        });
-        report();
-        for (const piece of pieces) {
-            if (!missing.has(piece.hash) || sent.has(piece.hash)) continue;
-            const planned = piece.size;
-            const bytes = await encode(await piece.read());
-            Object.assign(piece, { hash: await sha256(bytes), size: bytes.length });
-            if (!sent.has(piece.hash)) {
-                const packed = await gzip(bytes);
-                await putPiece(piece.hash, packed || bytes, packed ? 'gzip' : 'identity', fraction => report(fraction * planned));
-                sent.add(piece.hash);
+        const pending = pieces.filter(piece => missing.has(piece.hash));
+        const uploadBytes = pending.reduce((sum, piece) => sum + piece.size, 0);
+        const progress = transferProgress(uploadBytes, '正在上传', onProgress);
+        const present = new Set(hashes.filter(hash => !missing.has(hash)));
+        const active = new Map();
+        const slots = Math.min(4, parallelLimit());
+        let uploadError;
+        const drain = async () => {
+            await Promise.all(active.values());
+            active.clear();
+            if (uploadError) throw uploadError;
+        };
+        try {
+            for (const piece of pending) {
+                const planned = piece.size;
+                if (active.size >= slots || planned > PARALLEL_PIECE_BYTES) await drain();
+                if (uploadError) throw uploadError;
+                const current = await piece.read();
+                if (current === undefined) throw new Error('备份期间有记录被移除，请重新备份');
+                const bytes = await encode(current);
+                totalBytes += bytes.length - planned;
+                if (totalBytes > MAX_BACKUP_BYTES) throw new Error('角色卡和聊天加起来超过 1GB，超出单次备份上限');
+                Object.assign(piece, { hash: await sha256(bytes), size: bytes.length });
+
+                const existing = active.get(piece.hash);
+                if (existing) await existing;
+                if (uploadError) throw uploadError;
+                if (present.has(piece.hash)) {
+                    progress.finish(piece, planned);
+                    continue;
+                }
+                const large = bytes.length > PARALLEL_PIECE_BYTES;
+                if (large) await drain();
+                const upload = async () => {
+                    const packed = await gzip(bytes);
+                    await putPiece(piece.hash, packed || bytes, packed ? 'gzip' : 'identity',
+                        fraction => progress.update(piece, fraction * planned));
+                    present.add(piece.hash);
+                    progress.finish(piece, planned);
+                };
+                active.set(piece.hash, upload().catch(error => { uploadError ||= error; }));
+                if (large) await drain();
             }
-            sentBytes += planned;
-            report();
+            await drain();
+        } finally {
+            await Promise.all(active.values());
         }
         onProgress({ label: '正在生成密钥', percent: 100, detail: '' });
         return { ...await postJson('/v1/backup', { characters: manifest, replaces }), total: pieces.length, skipped };
@@ -265,25 +313,60 @@
         const items = [...added, ...replaced];
         const entries = items.flatMap(item => item.entries);
         const totalBytes = [...items, ...entries].reduce((sum, piece) => sum + piece.size, 0);
-        let doneBytes = 0;
-        const report = (extra = 0) => onProgress({
-            label: '正在下载',
-            percent: totalBytes ? Math.min(90, (doneBytes + extra) / totalBytes * 90) : 90,
-            detail: `${formatBytes(doneBytes + extra)} / ${formatBytes(totalBytes)}`
-        });
-        const finish = (piece) => {
-            doneBytes += piece.size;
-            report();
-        };
+        const progress = transferProgress(totalBytes, '正在下载', onProgress, 90);
         const download = async (piece) => {
-            const value = await downloadPiece(key, piece, report);
+            const value = await downloadPiece(key, piece, bytes => progress.update(piece, bytes));
             if (piece.uuid && (!value || value.uuid !== piece.uuid || Array.isArray(value))) throw new Error('云端角色卡内容与目录不符');
-            if (!piece.uuid && piece.name === 'chat') return (async function* () {
+            if (isChatPiece(piece)) return (async function* () {
                 yield* value;
-                finish(piece);
+                progress.finish(piece);
             })();
-            finish(piece);
+            progress.finish(piece);
             return value;
+        };
+
+        // Only small pieces can be buffered. Large chats go straight through the streaming decoder to staging.
+        const limit = parallelLimit();
+        let slots = Math.min(2, limit);
+        const downloadInOrder = async function* (queue) {
+            let batch = [];
+            const flush = async function* () {
+                if (!batch.length) return;
+                const results = await Promise.all(batch);
+                batch = [];
+                const failure = results.find(result => result.error);
+                if (failure) throw failure.error;
+                if (results.length >= slots) {
+                    const longest = Math.max(...results.map(result => result.elapsed));
+                    if (longest > 1500) slots = Math.max(1, slots - 1);
+                    else if (longest < 600) slots = Math.min(limit, slots + 1);
+                }
+                yield* results;
+            };
+            const buffer = async item => {
+                const start = performance.now();
+                let value = await download(item.piece);
+                if (isChatPiece(item.piece)) {
+                    const rows = [];
+                    for await (const message of value) rows.push(message);
+                    value = rows;
+                }
+                return { ...item, value, elapsed: performance.now() - start };
+            };
+            try {
+                for await (const item of queue) {
+                    if (item.piece.size > PARALLEL_PIECE_BYTES) {
+                        yield* flush();
+                        yield { ...item, value: await download(item.piece) };
+                    } else {
+                        batch.push(buffer(item).catch(error => ({ error })));
+                        if (batch.length >= slots) yield* flush();
+                    }
+                }
+                yield* flush();
+            } finally {
+                await Promise.all(batch);
+            }
         };
 
         const local = await readCharacterDirectory(), incoming = new Map(items.map(item => [item.uuid, item]));
@@ -293,18 +376,32 @@
         const deletedMemory = id => ({ key: scopedStorageKeyFor('b1_memory_state', id),
             value: { schema: 1, revision: (window.RPHubUtils?.generateUUID?.() ?? crypto.randomUUID()).replace(/-/g, ''), deleted: true } });
         const cards = async function* () {
-            for (const card of local) yield incoming.has(card.uuid) ? await download(incoming.get(card.uuid)) : await readCharacter(card);
-            for (const item of added) yield await download(item);
+            const pieces = [...local.map(card => incoming.get(card.uuid)).filter(Boolean), ...added];
+            const remote = downloadInOrder(pieces.map(piece => ({ piece })));
+            try {
+                for (const card of local) {
+                    if (incoming.has(card.uuid)) yield (await remote.next()).value.value;
+                    else yield await readCharacter(card);
+                }
+                for await (const result of remote) yield result.value;
+            } finally {
+                await remote.return();
+            }
+        };
+        const changedEntries = async function* () {
+            for (const entry of entries) {
+                const previous = await getScopedStoredValue(entry.name, entry.id);
+                if (previous !== undefined && await sha256(await encode(previous)) === entry.hash) progress.finish(entry);
+                else yield { piece: entry, hadPrevious: previous !== undefined };
+            }
         };
         let changedChats = 0, removedChats = 0;
         const records = async function* () {
             yield { key: 'rp_hub_characters', value: cards() };
-            for (const entry of entries) {
-                const previous = await getScopedStoredValue(entry.name, entry.id);
-                if (previous !== undefined && await sha256(await encode(previous)) === entry.hash) { finish(entry); continue; }
-                yield { key: scopedStorageKeyFor(entry.name, entry.id), value: await download(entry) };
+            for await (const { piece: entry, value, hadPrevious } of downloadInOrder(changedEntries())) {
+                yield { key: scopedStorageKeyFor(entry.name, entry.id), value };
                 if (entry.name === 'chat') {
-                    if (previous !== undefined || (await storage().readMemoryState(entry.id)).list?.length) changedChats++;
+                    if (hadPrevious || (await storage().readMemoryState(entry.id)).list?.length) changedChats++;
                     yield { key: scopedStorageKeyFor('classic_memories', entry.id), value: [] };
                 }
             }
@@ -314,7 +411,7 @@
             }
         };
         const session = await window.RPStreamImport.stageEntries(records(), {
-            limits: window.RPStreamImport.profile(localStorage.getItem('rp-backup-profile'))
+            limits: cloudProfile()
         });
         await window.RPStreamImport.apply(session, {
             beforeApply: async () => {
