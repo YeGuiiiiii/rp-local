@@ -10,6 +10,13 @@
 - 构建与验收：`node scripts/build-stream.cjs`、`node scripts/compile-ui.cjs`、`node scripts/check-resources.mjs`（209 文件、0 错误）、`git diff --check` 通过。Edge 运行 `test-role-card-workshops.cjs`，在 360 px 现代布局和 1280 px 经典布局验证空库、48 张卡分页搜索、返回选卡、头像和世界书/正则/UI 模板回读、工坊保存、原文件入口与公益模型隔离。`test-back-navigation.cjs`（30 轮）与 `test-ui-boundaries.cjs` 通过。
 - **U72a APK 与真机待验**：本轮交付共用网页源码；未构建双包、未合入主线或发布。后续用对应 APP 包核对紫临工坊内的系统返回和真实角色卡导入。
 
+## U93 自有 Cloudflare R2 备份
+
+- **U93 认领**（RFLinggg / Codex，分支 codex/r2-backup，基线 3e409b7）。在「数据与备份」增加用户自有的 Cloudflare R2 存储，验证部署入口、完整备份分块上传、另一端列出与流式恢复、凭据隔离和失败保护。
+- ~~**U93 源码与隔离验证**~~（认领 `7de69cf`，功能 `25f2518`）。「数据与备份」提供 Cloudflare 部署入口、连接验证、上传和按档恢复。使用私有 R2 绑定，凭据保存在独立的本机数据库。沿用备份内容开关与 v8 格式，移除已知 API 密钥。Worker 按 5 MiB 分块接收，仅列出完成的备份。恢复沿用现有的选择、确认与回滚。
+- Wrangler 4.176.0 本地 HTTPS 和两套隔离 Edge 存档通过 `node scripts/test-r2-backup.cjs`。跨来源读回 11,597,258 字节、12 楼聊天、角色卡未知字段与记忆。首块和完成回执丢失后重试只产生一份备份，取消会话未生成对象，下载截断时保留本机角色卡。无口令访问被拒，导出内容不含测试口令与已知测试接口密钥。Worker dry-run、网页编译、209 项资源检查、`git diff --check`、`test-backup-transfer.cjs`、`test-backup-managed-flow.cjs`、`test-cloud-backup.cjs` 和 `test-stream-import.cjs` 通过。
+- **U93 待联调**。需要真实 Cloudflare 账户完成 R2 开通与部署，随后在安卓与桌面安装环境验证外部浏览器跳转、联网、存档恢复与升级。当前交付为独立开发分支，主线合并和正式包发布分别验收。部署按钮当前指向该分支的模板，模板进入主线后可切换至主线链接。
+
 ## R260 2.9.260 正式发布与稳定源同步
 
 - **R260 认领**（RFLinggg / Codex，分支 `codex/release-2.9.260`）。合入构建正式候选 APK 的源码与验证记录，核对正式包 2.9.260 / 608 的原签名、包内网页、GitHub Release 和软件内稳定源。沿用已验收的正式候选包。S 包保留本地。

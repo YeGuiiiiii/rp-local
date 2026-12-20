@@ -408,13 +408,16 @@
             //   fileRef.url 是「从备份列表恢复」那条路径，流是一次性的，所以每一趟都重新 fetch。
             const launch = async (extra, expect) => {
                 const run = generation;
-                watchdog(10000);
+                watchdog(fileRef.openStream ? 30000 : 10000);
                 const response = await fetch('assets/js/stream-import-worker.js?v=' + window.RP_LOCAL_VERSION);
                 if (!response.ok) throw new Error('导入组件加载失败，请重新打开软件');
                 const code = await response.text();
                 if (disposed || run !== generation) return null;
                 let stream;
-                if (fileRef.url || typeof fileRef.resolveUrl === 'function') {
+                if (typeof fileRef.openStream === 'function') {
+                    readController = new AbortController();
+                    stream = await fileRef.openStream(readController.signal);
+                } else if (fileRef.url || typeof fileRef.resolveUrl === 'function') {
                     readController = new AbortController();
                     // [rphub 2.9.138] 原生读取令牌只能用一次：清点一趟、导入一趟，第二趟拿旧令牌必被拒
                     //   （表现为「读取本地备份失败，请重新选择文件」）。这里在每趟 fetch 之前重新要一个。
@@ -573,7 +576,7 @@
                 const isBlob = file instanceof Blob;
                 fileRef = isBlob
                     ? { file, name: String(file.name || ''), size: Number(file.size) || 0 }
-                    : { url: file.url, name: String(file.name || ''), size: Number(file.size) || 0, resolveUrl: file.resolveUrl };
+                    : { url: file.url, name: String(file.name || ''), size: Number(file.size) || 0, resolveUrl: file.resolveUrl, openStream: file.openStream };
                 generation++;
                 transfer = { bytes: fileRef.size };
                 Object.assign(state, { legacy: [], cleanLegacy: false, hasMoments: false, includeMoments: false, progress: 0, committed: false, timing: {}, clock: 0, message: '', name: fileRef.name, bytes: fileRef.size, read: 0, error: '', errorPath: '',
@@ -753,7 +756,7 @@
                 expanded, page, pages, pageRows, pickedSet, toggleRow, changePage, selectionText, MOMENTS,
                 reload: () => window.location.reload(),
                 startUrl: async (url, name, bytes, options) => {
-                    await start({ target: { value: '', files: [{ url, name, size: bytes, resolveUrl: options?.resolveUrl }] } });
+                    await start({ target: { value: '', files: [{ url, name, size: bytes, resolveUrl: options?.resolveUrl, openStream: options?.openStream }] } });
                     if (options?.preview && state.phase === 'confirm') return customRestore();
                 } };
         },

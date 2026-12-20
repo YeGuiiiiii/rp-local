@@ -405,11 +405,12 @@ const app = createApp({
             Object.assign(backupTask, { percent: 100, locked: false, message });
             backupExportDismissTimer = setTimeout(dismissBackupExport, 6500);
         };
-        const allowCancelBackupExport = () => {
+        const allowCancelBackupExport = onCancel => {
             let cancelled = false;
             backupTask.cancelExport = () => {
                 cancelled = true;
                 Object.assign(backupTask, { message: '正在取消…', cancelExport: null });
+                onCancel?.();
             };
             return () => {
                 if (cancelled) throw Object.assign(new Error('已取消备份，旧备份和软件数据保持原样'), { name: 'AbortError' });
@@ -7653,7 +7654,7 @@ const app = createApp({
             if (!pickedToken) throw Object.assign(new Error('已取消保存，原数据未改动'), { name: 'AbortError' });
             return { bridge, token: pickedToken, target: 'picker' };
         };
-        const exportAllData = async (pickLocation = false, safetyCopy = false) => {
+        const exportAllData = async (pickLocation = false, safetyCopy = false, cloudClient = null) => {
             if (isExportingAllData.value) {
                 showToast('正在导出，请稍候', 'info');
                 return;
@@ -7663,11 +7664,13 @@ const app = createApp({
             if (!operationToken) return;
             isExportingAllData.value = true;
             backupCapturingData.value = true;
-            beginBackupTask('导出备份', 'export');
+            beginBackupTask(cloudClient ? '上传 R2 备份' : '导出备份', 'export');
             const fixedFolder = pickLocation === 'folder';
-            const checkCancelled = allowCancelBackupExport();
+            const controller = cloudClient ? new AbortController() : null;
+            const checkCancelled = allowCancelBackupExport(() => controller?.abort());
             let session = null;
             let browserWriter;
+            let cloudOutput;
             const failureContext = { operation: 'export', stage: 'prepare', kind: 'store' };
             const missingCovers = new Set();
             try {
@@ -7676,6 +7679,7 @@ const app = createApp({
                 await requireBackupReady();
                 // 同次导出固定范围；两种兼容格式共用一次本地存储快照。
                 const scope = safetyCopy === true ? { ...BACKUP_SCOPE_DEFAULTS } : normalizeBackupScope(backupScope.value);
+                if (cloudClient) scope.secrets = false;
                 const backupSettings = await snapshotBackupSettings(scope);
                 const local = scope.localData ? collectLocalStorageEntries() : [];
                 let fileName = safetyCopy === true ? 'RP本地版-恢复前快照-' + new Date().toISOString().replace(/[:.]/g, '-') + '.json' : buildBackupFileName();
@@ -7688,32 +7692,38 @@ const app = createApp({
                     return name.slice(0, -5) + '-' + suffix + '.json';
                 };
                 if (fixedFolder && native && !String(backupFileName.value || '').trim() && safetyCopy !== true) fileName = uniqueName(fileName);
-                const nativeExportTarget = native ? (fixedFolder || typeof nativeBridge.createBackupFileToDownloads !== 'function'
+                const nativeExportTarget = !cloudClient && native ? (fixedFolder || typeof nativeBridge.createBackupFileToDownloads !== 'function'
                     ? 'folder' : 'downloads') : '';
                 const before = fixedFolder ? snapshotLegacyBackupIds(nativeBridge) : null;
-                const usePicker = pickLocation === true && typeof nativeBridge?.beginPickerSave === 'function';
-                await inspectOperationSpace(failureContext, usePicker ? 'picker' : nativeExportTarget || 'picker',
-                    backupSizeReport.value?.totalBytes);
-                checkCancelled();
-                failureContext.stage = 'create-output'; failureContext.kind = 'output';
-                if (pickLocation === true) session = await openBackupPicker(fileName);
-                if (!session && nativeExportTarget) {
-                    const target = fixedFolder ? 'managed' : nativeExportTarget;
-                    try { session = startChunkedBackup(fileName, target); }
-                    catch (error) {
-                        if (!fixedFolder || !error?.message?.includes('备份文件已存在')) throw error;
-                        fileName = uniqueName(fileName);
-                        session = startChunkedBackup(fileName, target);
+                if (cloudClient) {
+                    checkCancelled();
+                    Object.assign(failureContext, { stage: 'create-output', kind: 'output', target: 'r2' });
+                    cloudOutput = await cloudClient.createOutput(fileName, controller.signal);
+                } else {
+                    const usePicker = pickLocation === true && typeof nativeBridge?.beginPickerSave === 'function';
+                    await inspectOperationSpace(failureContext, usePicker ? 'picker' : nativeExportTarget || 'picker',
+                        backupSizeReport.value?.totalBytes);
+                    checkCancelled();
+                    failureContext.stage = 'create-output'; failureContext.kind = 'output';
+                    if (pickLocation === true) session = await openBackupPicker(fileName);
+                    if (!session && nativeExportTarget) {
+                        const target = fixedFolder ? 'managed' : nativeExportTarget;
+                        try { session = startChunkedBackup(fileName, target); }
+                        catch (error) {
+                            if (!fixedFolder || !error?.message?.includes('备份文件已存在')) throw error;
+                            fileName = uniqueName(fileName);
+                            session = startChunkedBackup(fileName, target);
+                        }
                     }
-                }
-                if (fixedFolder && native && !session) throw new Error('当前环境无法写入常用备份目录，请使用另存为');
-                if (!session && !fixedFolder) session = await openBackupPicker(fileName);
-                if (!session && !nativeBridge?.isNativeApp?.() && window.showSaveFilePicker) {
-                    browserWriter = await (await window.showSaveFilePicker({ suggestedName: fileName,
-                        types: [{ description: 'JSON 备份', accept: { 'application/json': ['.json'] } }] })).createWritable();
+                    if (fixedFolder && native && !session) throw new Error('当前环境无法写入常用备份目录，请使用另存为');
+                    if (!session && !fixedFolder) session = await openBackupPicker(fileName);
+                    if (!session && !nativeBridge?.isNativeApp?.() && window.showSaveFilePicker) {
+                        browserWriter = await (await window.showSaveFilePicker({ suggestedName: fileName,
+                            types: [{ description: 'JSON 备份', accept: { 'application/json': ['.json'] } }] })).createWritable();
+                    }
+                    bindBackupOutput(failureContext, session, browserWriter ? 'picker' : nativeExportTarget ? 'unknown' : 'browser');
                 }
                 checkCancelled();
-                bindBackupOutput(failureContext, session, browserWriter ? 'picker' : nativeExportTarget ? 'unknown' : 'browser');
                 const managed = fixedFolder && !!session;
                 const sources = [getMainDb(), getLegacyDb()].filter(Boolean);
                 const parts = [];
@@ -7725,9 +7735,13 @@ const app = createApp({
                     transformRaw: entry => withBackupSettings(slimBackupEntry(entry, true, scope), backupSettings, scope),
                     companions: collectCompanionDatabasesDump,
                     webStorage: () => collectLocalStorageDump(local),
-                    progress: updateBackupExportProgress,
+                    progress: cloudOutput ? value => Object.assign(backupTask, {
+                        percent: Math.min(99, value.percent), message: '正在上传 R2 备份',
+                        detail: value.done + ' / ' + value.total + ' 项 · 已上传 ' + fmtMB(cloudOutput.uploadedBytes)
+                    }) : updateBackupExportProgress,
                     write: async text => {
                         failureContext.stage = 'write-output'; failureContext.kind = 'output';
+                        if (cloudOutput) return cloudOutput.write(text);
                         if (session) return { bytes: writeBackupText(session, text, failureContext) };
                         else if (browserWriter) {
                             await browserWriter.write(text);
@@ -7743,10 +7757,20 @@ const app = createApp({
                     }
                 });
                 checkCancelled();
-                backupTask.cancelExport = null;
                 failureContext.stage = 'finish-output'; failureContext.kind = 'output';
                 if (result.bytes <= 0 || (Number.isFinite(failureContext.progressBytes) && result.bytes !== failureContext.progressBytes))
                     throw new Error('备份写入的字节数不符，请重试');
+                if (cloudOutput) {
+                    const record = await cloudOutput.finish(result.bytes, () => {
+                        checkCancelled();
+                        Object.assign(backupTask, { cancelExport: null, message: '正在核对云端备份', detail: '已上传 ' + fmtMB(result.bytes) });
+                    });
+                    finishBackupExport('R2 备份已保存');
+                    if (missingCovers.size) showToast(missingCovers.size + ' 张角色卡缺封面，已用空封面导出（其余数据完整）', 'warning', 7000);
+                    else showToast('R2 备份已保存', 'success');
+                    return record;
+                }
+                backupTask.cancelExport = null;
                 // 原生通道（分块 / saveFile）自己会弹带真实路径的 Toast，JS 不再叠一条。
                 let nativeReported = false;
                 if (session) { await finishChunkedBackup(session, result.count); nativeReported = true; }
@@ -7792,10 +7816,11 @@ const app = createApp({
                 if (error?.name !== 'AbortError') console.error('Full backup failed:', error);
                 const message = error?.name === 'AbortError' ? error.message : describeStorageFailure(error, failureContext, session);
                 abortChunkedBackup(session);
+                await cloudOutput?.abort();
                 try { await browserWriter?.abort(); } catch (_) { /* Keep the original write failure. */ }
                 Object.assign(backupTask, { locked: false, error: message,
                     message: error?.name === 'AbortError' ? '备份已取消' : '备份未完成',
-                    retryExport: () => exportAllData(pickLocation, safetyCopy),
+                    retryExport: cloudClient ? () => r2Backup.upload() : () => exportAllData(pickLocation, safetyCopy),
                     chooseExportFolder: fixedFolder && window.AndroidBridge?.chooseBackupFolder ? () => {
                         backupTask.active = false;
                         chooseAppBackupFolder();
@@ -21885,8 +21910,14 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             if (thirdPersonPreset) thirdPersonPreset.enabled = user.person === 'third';
         };
 
+        const r2Backup = window.RPLocalR2.useBackup({
+            upload: client => exportAllData(false, false, client),
+            restore: (record, openStream) => streamImportPanel.value?.startUrl('', record.fileName, record.sizeBytes, { openStream }),
+            blocked: () => isExportingAllData.value || backupUiBusy.value || !!streamImportPanel.value?.isOpen,
+            toast: (...args) => showToast(...args)
+        });
         const backupUi = reactive({
-            cloud: cloudBackup, openCloud: openCloudBackup,
+            cloud: cloudBackup, openCloud: openCloudBackup, r2: r2Backup,
             create: () => exportAllData('folder'), saveAsNew: () => exportAllData(true),
             canChooseFolder: computed(() => !!window.AndroidBridge?.chooseBackupFolder),
             latest: latestManagedBackup, viewLatest: async () => {
