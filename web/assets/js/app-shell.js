@@ -126,6 +126,11 @@
             <label class="min-w-0 md:col-span-2"><span class="settings-label">API 地址</span>
               <input type="url" class="settings-control" aria-label="生图 API 地址" :placeholder="api.current.protocol === 'jobs' ? 'https://example.com' : api.current.protocol === 'novelai' ? 'https://example.com/ai/generate-image' : 'https://example.com/v1/images/generations'" autocomplete="off" autocapitalize="none" spellcheck="false" :value="api.current.url" @input="api.update('url', $event.target.value)"></label>
             <template v-if="api.current.protocol === 'openai'">
+              <label v-if="api.nativeAvailable" class="flex items-start gap-2 md:col-span-2">
+                <input type="checkbox" role="switch" class="mt-1" aria-label="生图安卓原生连接"
+                    :checked="api.current.nativeConnection === true" @change="api.update('nativeConnection', $event.target.checked)">
+                <span><span class="settings-label">安卓原生连接</span><small class="block text-gray-500">适合网页无法连接的 HTTPS 站点，当前站点的模型列表和生图都使用此连接。</small></span>
+              </label>
               <div class="min-w-0">
                 <label class="settings-label" :for="'image-model-' + fieldId">生图模型</label>
                 <div class="flex items-center gap-2">

@@ -391,11 +391,64 @@ fs.mkdirSync(output, { recursive: true });
                 }
             }
         }
+        const mockNativeImage = png => {
+            window.__nativeImageCalls = [];
+            window.__denyNativeImage = false;
+            const api = { supported: () => true, request: async (url, { apiKey, body, operation, signal }) => {
+                if (signal?.aborted) throw signal.reason;
+                __nativeImageCalls.push({ url, apiKey, body: body ? JSON.parse(body) : null, operation });
+                if (!body) return Response.json({ data: [{ id: 'fixture-native-image' }] });
+                if (__denyNativeImage) return Response.json({ error: { message: 'fixture image access denied' } }, { status: 403 });
+                return Response.json({ data: [{ b64_json: png }] });
+            } };
+            Object.defineProperty(window, 'RPHubAndroidApi', { configurable: true, get: () => api, set: () => {} });
+        };
+        const png = fs.readFileSync(path.join(root, 'dist/app-icon.png')).toString('base64');
+        await context.addInitScript(mockNativeImage, png);
+        await page.evaluate(mockNativeImage, png);
+        await page.setViewportSize({ width: 390, height: 844 });
+        await imagePage();
         await page.getByLabel('生图接口', { exact: true }).selectOption(b);
+        const nativeSwitch = () => page.getByRole('switch', { name: '生图安卓原生连接', exact: true });
+        assert.equal(await nativeSwitch().isChecked(), false);
+        await nativeSwitch().check();
+        await page.getByRole('option', { name: 'fixture-native-image', exact: true }).waitFor({ state: 'attached' });
+        await page.getByLabel('可用生图模型', { exact: true }).selectOption('fixture-native-image');
+        await page.getByLabel('生图接口', { exact: true }).selectOption(novel);
+        assert.equal(await nativeSwitch().count(), 0, 'NovelAI keeps its own transport');
+        await page.getByLabel('生图接口', { exact: true }).selectOption(b);
+        await page.evaluate(() => __qa.imageApi.flush());
+        await page.reload(); await ready(); await imagePage();
+        assert.equal(await nativeSwitch().isChecked(), true, 'Native connection is saved on its own profile');
+        await page.getByRole('option', { name: 'fixture-native-image', exact: true }).waitFor({ state: 'attached' });
+        const nativeModels = await page.evaluate(() => __nativeImageCalls.find(item => item.url.endsWith('/v1/models')));
+        assert.equal(nativeModels.url, 'https://images-b.test/v1/models');
+        assert.equal(nativeModels.apiKey, '4343');
+        assert.equal(nativeModels.body, null);
+        assert.equal(nativeModels.operation, undefined);
+        const webPostCount = () => requests.filter(item => item.method === 'POST').length;
+        const beforeNativeImage = webPostCount();
+        await generate('native-success', b);
+        await page.waitForFunction(() => document.querySelector('.generated-image-card img')?.naturalWidth > 0);
+        await page.evaluate(() => { window.__denyNativeImage = true; });
+        const rejected = await generate('native-rejected', b);
+        await rejected.getByText('fixture image access denied', { exact: true }).waitFor();
+        const nativePosts = await page.evaluate(() => __nativeImageCalls.filter(call => call.body));
+        assert.equal(nativePosts.length, 2, 'Success and failure both submit once');
+        for (const call of nativePosts) {
+            assert.equal(call.url, 'https://images-b.test/v1/images/generations');
+            assert.equal(call.apiKey, '4343');
+            assert.equal(call.operation, 'image-generation');
+            assert.equal(call.body.model, 'fixture-native-image');
+        }
+        assert.equal(webPostCount(), beforeNativeImage, 'Do not retry a native POST via the WebView');
+        await imagePage();
+        await nativeSwitch().uncheck();
+        await page.getByRole('option', { name: 'fixture-image-2', exact: true }).waitFor({ state: 'attached' });
         await page.getByRole('button', { name: '删除生图接口', exact: true }).click();
         await page.getByRole('button', { name: '删除', exact: true }).last().click();
         assert.equal(await page.getByLabel('生图接口', { exact: true }).locator(`option[value="${b}"]`).count(), 0);
         assert.deepEqual(errors, []);
-        console.log('PASS per-site configuration, reserved characters in three protocols, custom negatives and reroll, explicit/custom/omitted/auto sizes, URL/base64/data URI, single-attempt errors, all skin modes');
+        console.log('PASS per-site configuration, reserved characters in three protocols, custom negatives and reroll, explicit/custom/omitted/auto sizes, URL/base64/data URI, single-attempt errors, all skin modes, native image list/generation and per-profile persistence');
     } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

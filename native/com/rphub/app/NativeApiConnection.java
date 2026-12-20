@@ -24,7 +24,7 @@ import javax.net.ssl.SSLException;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-/** HTTPS access for the selected chat API from the bundled main page. */
+/** HTTPS access for the selected chat and image APIs from the bundled main page. */
 public final class NativeApiConnection {
     private static final String ORIGIN = "https://sta1n156.github.io";
     private static final String READY = "rplocal-native-api-ready";
@@ -113,7 +113,11 @@ public final class NativeApiConnection {
             }
             URL url = new URL(data.getString("url"));
             String body = data.has("body") ? data.getString("body") : null;
-            String suffix = body == null ? "/models" : "/chat/completions";
+            String operation = data.optString("operation", "");
+            boolean imageGeneration = "image-generation".equals(operation);
+            if (!operation.isEmpty() && (!imageGeneration || body == null || body.length() > 256 * 1024
+                    || url.getQuery() != null)) throw new IllegalArgumentException();
+            String suffix = body == null ? "/models" : (imageGeneration ? "/images/generations" : "/chat/completions");
             String apiKey = data.getString("apiKey");
             if (!"https".equals(url.getProtocol()) || url.getHost().isEmpty() || url.getUserInfo() != null
                     || url.getRef() != null || !url.getPath().endsWith(suffix) || apiKey.isEmpty()

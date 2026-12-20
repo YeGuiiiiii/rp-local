@@ -1189,7 +1189,7 @@ const app = createApp({
         };
         const imageApi = window.RPImageProviders.create(IMAGE_GEN_BASE_URL);
         watch(() => imageApi.current.key, key => { settings.imageGenKey = key; });
-        watch(() => [imageApi.selectedId, imageApi.current.url, imageApi.current.protocol], () => {
+        watch(() => [imageApi.selectedId, imageApi.current.url, imageApi.current.protocol, imageApi.current.nativeConnection], () => {
             fetchQuota();
             imageGenStatus.value = 'unknown';
         });
@@ -2055,8 +2055,14 @@ const app = createApp({
             //   原来为此调用 buildConversationTurnSnapshot，把整份聊天后处理成消息对象；
             //   而它挂在 displayedChatMessages 这种每次重算的 computed 上。
             const turns = chatTurnIndex(history).turns;
-            const firstKeptTurn = Math.max(1, turns.length - getUiTemplateKeepFloors() + 1);
+            const keepFloors = getUiTemplateKeepFloors();
+            const firstKeptTurn = Math.max(1, turns.length - keepFloors + 1);
             const keptIndexes = new Set();
+            // The opening assistant message can precede the first user/assistant turn.
+            if (turns.length < keepFloors) {
+                const opening = history.findIndex(message => message?.role === 'assistant' || message?.role === 'user');
+                if (history[opening]?.role === 'assistant') keptIndexes.add(opening);
+            }
             turns.forEach(turnInfo => {
                 if (Number(turnInfo?.turn) < firstKeptTurn) return;
                 (turnInfo?.indexes || []).forEach(index => keptIndexes.add(index));
@@ -11557,20 +11563,23 @@ const app = createApp({
             const decoder = new TextDecoder();
             let text = '';
             let bytes = 0;
+            let finished = false;
             try {
                 while (bytes < limit) {
                     const chunk = await reader.read();
-                    if (chunk.done) { text += decoder.decode(); break; }
+                    if (chunk.done) { text += decoder.decode(); finished = true; break; }
                     const take = chunk.value.subarray(0, limit - bytes);
                     bytes += take.byteLength;
                     text += decoder.decode(take, { stream: true });
                 }
             } finally {
+                // Release the native connection as well when the response reaches its read limit.
+                if (!finished) void reader.cancel().catch(() => {});
                 try { reader.releaseLock(); } catch (_) { }
             }
             return text;
         };
-        const fetchImageJobJson = async (url, options = {}) => {
+        const fetchImageJobJson = async (url, {request = fetch, ...options} = {}) => {
             const isCreate = String(options.method || 'GET').toUpperCase() === 'POST';
             const timeoutMs = Number(options.timeoutMs) || (isCreate ? IMAGE_JOB_CREATE_TIMEOUT_MS : IMAGE_JOB_POLL_TIMEOUT_MS);
             const controller = new AbortController();
@@ -11583,7 +11592,7 @@ const app = createApp({
             let timedOut = false;
             const timer = setTimeout(() => { timedOut = true; try { controller.abort(); } catch (_) { } }, timeoutMs);
             try {
-                const response = await fetch(url, { ...options, signal: controller.signal });
+                const response = await request(url, { ...options, signal: controller.signal });
                 const text = await readImageJobBody(response, options.bodyLimit);
                 let payload = {};
                 try { payload = text ? JSON.parse(text) : {}; } catch { /* 交给下方统一报错 */ }
@@ -11780,7 +11789,7 @@ const app = createApp({
                     publish({ status: 'running' });
                     const payload = await fetchImageJobJson(task.baseUrl, {
                         method: 'POST', timeoutMs: 180000, bodyLimit: 32 * 1024 * 1024,
-                        headers: { 'content-type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
+                        request: (url, init) => imageApi.requestOpenAI(provider, url, init),
                         body: JSON.stringify({ model: provider.model.trim(), n: 1, ...(size ? { size } : {}),
                             prompt: [request.searchParams.get('tag'), request.searchParams.get('artist')].filter(Boolean).join(', ') })
                     });
@@ -13243,8 +13252,8 @@ const app = createApp({
             const wrapped = lazyUi ? {
                 ...message,
                 uiTemplateBlocks: {
-                    top: [buildMobileUiLazyBlock(index, 'top')],
-                    bottom: [buildMobileUiLazyBlock(index, 'bottom')],
+                    top: message.uiTemplateBlocks.top?.length ? [buildMobileUiLazyBlock(index, 'top')] : [],
+                    bottom: message.uiTemplateBlocks.bottom?.length ? [buildMobileUiLazyBlock(index, 'bottom')] : [],
                     lazy: true
                 }
             } : { ...message };
@@ -13321,12 +13330,15 @@ const app = createApp({
             // 一、只读：所有矩形一次取完，避免读写交替触发重排。
             const measured = nodes.map(node => {
                 const rect = node.getBoundingClientRect();
+                // Vue's initial lazy HTML places the marker inside this wrapper.
+                const marker = node.firstElementChild?.classList.contains('rphub-ui-lazy')
+                    ? node.firstElementChild : node;
                 return {
                     node,
                     top: rect.top,
                     bottom: rect.bottom,
-                    lazy: node.dataset.rphubUiLazy || '',
-                    placement: node.dataset.rphubUiPlacement || ''
+                    lazy: marker.dataset.rphubUiLazy || '',
+                    placement: marker.dataset.rphubUiPlacement || node.dataset.rphubUiPlacement || ''
                 };
             });
 
@@ -14518,6 +14530,16 @@ const app = createApp({
         };
 
         const checkImageGenStatus = async () => {
+            const provider = { ...imageApi.current };
+            if (provider.protocol === 'openai' && provider.nativeConnection === true && imageApi.nativeAvailable) {
+                const isCurrent = () => ['id', 'url', 'protocol', 'key', 'nativeConnection']
+                    .every(field => imageApi.current[field] === provider[field]);
+                return checkConnectionStatus(imageGenStatus, imageGenLatency, 'Image API', async signal => {
+                    const response = await imageApi.requestOpenAI(provider, imageApi.modelsEndpoint(provider), { signal });
+                    void response.body?.cancel().catch(() => {});
+                    if (!response.ok) throw new Error('HTTP ' + response.status);
+                }, isCurrent);
+            }
             let address;
             try { address = imageApi.endpoint(); }
             catch (_) { imageGenStatus.value = 'error'; return; }

@@ -46,6 +46,7 @@
             ready: false, error: '', selectedId: 'builtin', models: [], modelsLoading: false, modelsError: '',
             profiles: [{ id: 'builtin', name: '默认站点（STA1N）', protocol: 'jobs', url: baseUrl, key: '', model: '', size: 'auto' }],
             get current() { return this.profiles.find(item => item.id === this.selectedId) || this.profiles[0]; },
+            get nativeAvailable() { return window.RPHubAndroidApi?.supported?.() === true; },
             async load(legacyKey) {
                 try {
                     const saved = window.RPLocalFiles ? JSON.parse(native('readText', file) || 'null')
@@ -69,15 +70,15 @@
             add() {
                 if (!api.ready) return;
                 const profile = { id: window.RPHubUtils.generateUUID(), name: '自定义接口', protocol: 'openai',
-                    url: '', key: '', model: '', size: '1024x1024' };
+                    url: '', key: '', model: '', size: '1024x1024', nativeConnection: false };
                 api.profiles.push(profile);
                 api.selectedId = profile.id;
                 return save();
             },
             update(field, value) {
-                if (!api.ready || !['name', 'protocol', 'url', 'key', 'model', 'size', 'customNegativesOnly'].includes(field)) return;
+                if (!api.ready || !['name', 'protocol', 'url', 'key', 'model', 'size', 'customNegativesOnly', 'nativeConnection'].includes(field)) return;
                 if (field === 'protocol' && !protocols.includes(value)) return;
-                api.current[field] = field === 'customNegativesOnly' ? value === true : String(value);
+                api.current[field] = field === 'customNegativesOnly' || field === 'nativeConnection' ? value === true : String(value);
                 if (field === 'url') api.current.protocol = detectProtocol(value) || api.current.protocol;
                 return save();
             },
@@ -100,6 +101,25 @@
                 if (provider.protocol === 'jobs') address = address.replace(/\/api\/jobs$/i, '');
                 return address;
             },
+            modelsEndpoint(provider = api.current) {
+                return api.endpoint(provider).replace(/\/images\/generations$/, '/models');
+            },
+            requestOpenAI(provider, url, { body, signal } = {}) {
+                const apiKey = provider.key.trim();
+                const generate = typeof body === 'string';
+                if (provider.nativeConnection === true && api.nativeAvailable) {
+                    const target = new URL(url);
+                    if (target.protocol !== 'https:' || target.origin !== new URL(api.endpoint(provider)).origin)
+                        throw new Error('安卓原生连接需要当前站点的 HTTPS 地址');
+                    if (!apiKey) throw new Error('请先填写此生图站点的 API 密钥');
+                    return window.RPHubAndroidApi.request(url, { apiKey, body, signal,
+                        operation: generate ? 'image-generation' : undefined });
+                }
+                return fetch(url, { method: generate ? 'POST' : 'GET', body, signal, headers: {
+                    ...(generate ? { 'Content-Type': 'application/json' } : {}),
+                    ...(apiKey ? { Authorization: 'Bearer ' + apiKey } : {})
+                } });
+            },
             async fetchModels() {
                 modelController?.abort();
                 const controller = modelController = new AbortController();
@@ -109,9 +129,7 @@
                 api.modelsLoading = true;
                 const timer = setTimeout(() => controller.abort(), 15000);
                 try {
-                    const endpoint = api.endpoint(provider).replace(/\/images\/generations$/, '/models');
-                    const response = await fetch(endpoint, { signal: controller.signal,
-                        headers: provider.key.trim() ? { Authorization: 'Bearer ' + provider.key.trim() } : {} });
+                    const response = await api.requestOpenAI(provider, api.modelsEndpoint(provider), { signal: controller.signal });
                     const payload = await response.json();
                     if (!response.ok) throw new Error(payload.error?.message || 'HTTP ' + response.status);
                     const models = [...new Set((Array.isArray(payload.data) ? payload.data : [])
@@ -121,8 +139,13 @@
                         if (!models.length) api.modelsError = '此接口未返回模型列表，可手动填写';
                     }
                 } catch (error) {
-                    if (modelController === controller)
-                        api.modelsError = '模型列表读取失败，可手动填写或重试';
+                    if (modelController === controller) {
+                        const reason = String(error?.message || '');
+                        const key = provider.key.trim();
+                        const detail = (key ? reason.split(key).join('…') : reason).slice(0, 160);
+                        api.modelsError = detail && provider.nativeConnection && api.nativeAvailable && error.name !== 'AbortError'
+                            ? '模型列表读取失败：' + detail : '模型列表读取失败，可手动填写或重试';
+                    }
                 } finally {
                     clearTimeout(timer);
                     if (modelController === controller) api.modelsLoading = false;
@@ -136,7 +159,7 @@
                 return current;
             }
         });
-        Vue.watch(() => [api.ready, api.selectedId, api.current.url, api.current.key, api.current.protocol], () => {
+        Vue.watch(() => [api.ready, api.selectedId, api.current.url, api.current.key, api.current.protocol, api.current.nativeConnection], () => {
             clearTimeout(modelTimer);
             modelController?.abort();
             modelController = null;

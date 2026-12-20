@@ -28642,37 +28642,42 @@ const _hoisted_11 = { class: "min-w-0" }
 const _hoisted_12 = ["value", "onChange"]
 const _hoisted_13 = { class: "min-w-0 md:col-span-2" }
 const _hoisted_14 = ["placeholder", "value", "onInput"]
-const _hoisted_15 = { class: "min-w-0" }
-const _hoisted_16 = ["for"]
-const _hoisted_17 = { class: "flex items-center gap-2" }
-const _hoisted_18 = ["id", "value", "onInput"]
-const _hoisted_19 = ["disabled", "onClick"]
-const _hoisted_20 = ["value", "onChange"]
-const _hoisted_21 = ["value"]
-const _hoisted_22 = {
+const _hoisted_15 = {
+  key: 0,
+  class: "flex items-start gap-2 md:col-span-2"
+}
+const _hoisted_16 = ["checked", "onChange"]
+const _hoisted_17 = { class: "min-w-0" }
+const _hoisted_18 = ["for"]
+const _hoisted_19 = { class: "flex items-center gap-2" }
+const _hoisted_20 = ["id", "value", "onInput"]
+const _hoisted_21 = ["disabled", "onClick"]
+const _hoisted_22 = ["value", "onChange"]
+const _hoisted_23 = ["value"]
+const _hoisted_24 = {
   key: 1,
   class: "mt-2 text-sm text-gray-500",
   role: "status"
 }
-const _hoisted_23 = { class: "min-w-0" }
-const _hoisted_24 = ["for"]
-const _hoisted_25 = ["value", "onChange"]
-const _hoisted_26 = {
+const _hoisted_25 = { class: "min-w-0" }
+const _hoisted_26 = ["for"]
+const _hoisted_27 = ["value", "onChange"]
+const _hoisted_28 = {
   key: 0,
   value: "custom",
   disabled: ""
 }
-const _hoisted_27 = ["value"]
-const _hoisted_28 = ["id", "value", "onInput"]
-const _hoisted_29 = {
+const _hoisted_29 = ["value"]
+const _hoisted_30 = ["id", "value", "onInput"]
+const _hoisted_31 = {
   key: 1,
   class: "settings-toggle-row mt-4"
 }
-const _hoisted_30 = { class: "min-w-0" }
-const _hoisted_31 = ["id"]
-const _hoisted_32 = { class: "relative inline-flex flex-none" }
-const _hoisted_33 = ["aria-describedby", "checked", "onChange"]
-const _hoisted_34 = {
+const _hoisted_32 = { class: "min-w-0" }
+const _hoisted_33 = ["id"]
+const _hoisted_34 = { class: "relative inline-flex flex-none" }
+const _hoisted_35 = ["aria-describedby", "checked", "onChange"]
+const _hoisted_36 = {
   key: 2,
   class: "mt-2 text-sm text-red-600",
   role: "alert"
@@ -28763,12 +28768,28 @@ return function render(_ctx, _cache) {
             ]),
             (api.current.protocol === 'openai')
               ? (_openBlock(), _createElementBlock(_Fragment, { key: 0 }, [
-                  _createElementVNode("div", _hoisted_15, [
+                  (api.nativeAvailable)
+                    ? (_openBlock(), _createElementBlock("label", _hoisted_15, [
+                        _createElementVNode("input", {
+                          type: "checkbox",
+                          role: "switch",
+                          class: "mt-1",
+                          "aria-label": "生图安卓原生连接",
+                          checked: api.current.nativeConnection === true,
+                          onChange: $event => (api.update('nativeConnection', $event.target.checked))
+                        }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_16),
+                        _cache[4] || (_cache[4] = _createElementVNode("span", null, [
+                          _createElementVNode("span", { class: "settings-label" }, "安卓原生连接"),
+                          _createElementVNode("small", { class: "block text-gray-500" }, "适合网页无法连接的 HTTPS 站点，当前站点的模型列表和生图都使用此连接。")
+                        ], -1 /* CACHED */))
+                      ]))
+                    : _createCommentVNode("v-if", true),
+                  _createElementVNode("div", _hoisted_17, [
                     _createElementVNode("label", {
                       class: "settings-label",
                       for: 'image-model-' + fieldId
-                    }, "生图模型", 8 /* PROPS */, _hoisted_16),
-                    _createElementVNode("div", _hoisted_17, [
+                    }, "生图模型", 8 /* PROPS */, _hoisted_18),
+                    _createElementVNode("div", _hoisted_19, [
                       _createElementVNode("input", {
                         id: 'image-model-' + fieldId,
                         class: "settings-control min-w-0 flex-1",
@@ -28776,7 +28797,7 @@ return function render(_ctx, _cache) {
                         placeholder: "模型名称",
                         value: api.current.model,
                         onInput: $event => (api.update('model', $event.target.value))
-                      }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_18),
+                      }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_20),
                       _createElementVNode("button", {
                         type: "button",
                         class: "settings-icon-button",
@@ -28786,7 +28807,7 @@ return function render(_ctx, _cache) {
                         onClick: $event => (api.fetchModels())
                       }, [
                         _createVNode(_component_shell_icon, { name: "RefreshCw" })
-                      ], 8 /* PROPS */, _hoisted_19)
+                      ], 8 /* PROPS */, _hoisted_21)
                     ]),
                     (api.models.length)
                       ? (_openBlock(), _createElementBlock("select", {
@@ -28796,7 +28817,7 @@ return function render(_ctx, _cache) {
                           value: api.models.includes(api.current.model) ? api.current.model : '',
                           onChange: $event => ($event.target.value && api.update('model', $event.target.value))
                         }, [
-                          _cache[4] || (_cache[4] = _createElementVNode("option", {
+                          _cache[5] || (_cache[5] = _createElementVNode("option", {
                             value: "",
                             disabled: ""
                           }, "选择模型", -1 /* CACHED */)),
@@ -28804,19 +28825,19 @@ return function render(_ctx, _cache) {
                             return (_openBlock(), _createElementBlock("option", {
                               key: model,
                               value: model
-                            }, _toDisplayString(model), 9 /* TEXT, PROPS */, _hoisted_21))
+                            }, _toDisplayString(model), 9 /* TEXT, PROPS */, _hoisted_23))
                           }), 128 /* KEYED_FRAGMENT */))
-                        ], 40 /* PROPS, NEED_HYDRATION */, _hoisted_20))
+                        ], 40 /* PROPS, NEED_HYDRATION */, _hoisted_22))
                       : _createCommentVNode("v-if", true),
                     (api.modelsLoading || api.modelsError)
-                      ? (_openBlock(), _createElementBlock("p", _hoisted_22, _toDisplayString(api.modelsLoading ? '正在读取模型…' : api.modelsError), 1 /* TEXT */))
+                      ? (_openBlock(), _createElementBlock("p", _hoisted_24, _toDisplayString(api.modelsLoading ? '正在读取模型…' : api.modelsError), 1 /* TEXT */))
                       : _createCommentVNode("v-if", true)
                   ]),
-                  _createElementVNode("div", _hoisted_23, [
+                  _createElementVNode("div", _hoisted_25, [
                     _createElementVNode("label", {
                       class: "settings-label",
                       for: 'image-size-' + fieldId
-                    }, "输出尺寸", 8 /* PROPS */, _hoisted_24),
+                    }, "输出尺寸", 8 /* PROPS */, _hoisted_26),
                     _createElementVNode("select", {
                       class: "settings-control mb-2",
                       "aria-label": "常用输出尺寸",
@@ -28824,15 +28845,15 @@ return function render(_ctx, _cache) {
                       onChange: $event => (api.update('size', $event.target.value))
                     }, [
                       (!sizes.includes(api.current.size))
-                        ? (_openBlock(), _createElementBlock("option", _hoisted_26, "自定义尺寸"))
+                        ? (_openBlock(), _createElementBlock("option", _hoisted_28, "自定义尺寸"))
                         : _createCommentVNode("v-if", true),
                       (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(sizes, (size) => {
                         return (_openBlock(), _createElementBlock("option", {
                           key: size,
                           value: size
-                        }, _toDisplayString(size || '服务端默认'), 9 /* TEXT, PROPS */, _hoisted_27))
+                        }, _toDisplayString(size || '服务端默认'), 9 /* TEXT, PROPS */, _hoisted_29))
                       }), 128 /* KEYED_FRAGMENT */))
-                    ], 40 /* PROPS, NEED_HYDRATION */, _hoisted_25),
+                    ], 40 /* PROPS, NEED_HYDRATION */, _hoisted_27),
                     _createElementVNode("input", {
                       id: 'image-size-' + fieldId,
                       class: "settings-control",
@@ -28840,22 +28861,22 @@ return function render(_ctx, _cache) {
                       placeholder: "服务端默认",
                       value: api.current.size,
                       onInput: $event => (api.update('size', $event.target.value))
-                    }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_28)
+                    }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_30)
                   ])
                 ], 64 /* STABLE_FRAGMENT */))
               : _createCommentVNode("v-if", true)
           ]))
         : _createCommentVNode("v-if", true),
       (api.ready && api.current.protocol !== 'openai')
-        ? (_openBlock(), _createElementBlock("label", _hoisted_29, [
-            _createElementVNode("span", _hoisted_30, [
-              _cache[5] || (_cache[5] = _createTextVNode("仅发送自定义负面词 ", -1 /* CACHED */)),
+        ? (_openBlock(), _createElementBlock("label", _hoisted_31, [
+            _createElementVNode("span", _hoisted_32, [
+              _cache[6] || (_cache[6] = _createTextVNode("仅发送自定义负面词 ", -1 /* CACHED */)),
               _createElementVNode("small", {
                 id: 'image-custom-negatives-help-' + fieldId,
                 class: "mt-0.5 block text-xs text-gray-500"
-              }, "使用「生图风格」里的自定义负面词。", 8 /* PROPS */, _hoisted_31)
+              }, "使用「生图风格」里的自定义负面词。", 8 /* PROPS */, _hoisted_33)
             ]),
-            _createElementVNode("span", _hoisted_32, [
+            _createElementVNode("span", _hoisted_34, [
               _createElementVNode("input", {
                 type: "checkbox",
                 role: "switch",
@@ -28864,8 +28885,8 @@ return function render(_ctx, _cache) {
                 "aria-describedby": 'image-custom-negatives-help-' + fieldId,
                 checked: api.current.customNegativesOnly === true,
                 onChange: $event => (api.update('customNegativesOnly', $event.target.checked))
-              }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_33),
-              _cache[6] || (_cache[6] = _createElementVNode("span", {
+              }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_35),
+              _cache[7] || (_cache[7] = _createElementVNode("span", {
                 class: "settings-toggle",
                 "aria-hidden": "true"
               }, null, -1 /* CACHED */))
@@ -28873,7 +28894,7 @@ return function render(_ctx, _cache) {
           ]))
         : _createCommentVNode("v-if", true),
       (api.error)
-        ? (_openBlock(), _createElementBlock("p", _hoisted_34, _toDisplayString(api.error), 1 /* TEXT */))
+        ? (_openBlock(), _createElementBlock("p", _hoisted_36, _toDisplayString(api.error), 1 /* TEXT */))
         : _createCommentVNode("v-if", true)
     ]))
   }

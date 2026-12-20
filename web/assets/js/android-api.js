@@ -54,7 +54,7 @@
     }
     window.addEventListener('message', install);
 
-    const request = async (url, { apiKey, body, signal }) => {
+    const request = async (url, { apiKey, body, signal, operation }) => {
         const channel = await getPort(signal);
         if (signal?.aborted) throw abortReason(signal);
         const id = String(++nextId);
@@ -113,7 +113,7 @@
                 }
             });
             signal?.addEventListener('abort', onAbort, { once: true });
-            try { send('request', { url, apiKey, body }); }
+            try { send('request', { url, apiKey, body, operation }); }
             catch (error) { fail(error); }
         });
     };
