@@ -2027,8 +2027,8 @@ const app = createApp({
         const switchingCharacterIndex = ref(-1);
 
         const chatHistory = ref([]);
-        // 乐观删除进行中：这段时间不触发自动保存，等事务自己写或回滚。
-        let _chatOptimisticPending = false;
+        // 删除提交期间暂停其他聊天变更和自动保存，避免旧聊天被重新写回。
+        let _chatDeletionPending = false;
         // 编辑任意消息时收起底部输入栏：键盘弹出会把输入栏顶上去，压住编辑区的保存/取消按钮
         const isAnyMessageEditing = computed(() => chatHistory.value.some(m => m && m.isEditing_Message));
         const CHAT_RENDER_INITIAL_LIMIT = 20;
@@ -9745,7 +9745,7 @@ const app = createApp({
         let _chatHydrated = false;
         const saveChatHistoryNow = (storyScopeId = getCurrentStoryBranchScopeId(), history = chatHistory.value, extraGuard = () => true, explicitChange = false) => {
             // 乐观删除中的临时数组不得被其他自动保存路径提前写入。
-            if (_chatOptimisticPending && !explicitChange) return Promise.resolve(false);
+            if (_chatDeletionPending && !explicitChange) return Promise.resolve(false);
             if (chatHistorySaveTimer) {
                 clearTimeout(chatHistorySaveTimer);
                 chatHistorySaveTimer = null;
@@ -9920,7 +9920,7 @@ const app = createApp({
         };
 
         const scheduleChatHistorySave = () => {
-            if (_chatOptimisticPending) return;
+            if (_chatDeletionPending) return;
             if (chatHistorySaveTimer) clearTimeout(chatHistorySaveTimer);
             const delay = isGenerating.value ? 1500 : 300;
             chatHistorySaveTimer = setTimeout(() => {
@@ -9930,7 +9930,7 @@ const app = createApp({
         };
 
         const flushPendingChatHistorySave = async () => {
-            if (_chatOptimisticPending) throw new Error('删除尚未完成，请稍后重试');
+            if (_chatDeletionPending) throw new Error('删除尚未完成，请稍后重试');
             let saved = chatHistorySaveTimer ? await saveChatHistoryNow() : await chatHistorySaveQueue;
             if (saved !== true) saved = await saveChatHistoryNow();
             if (saved !== true) throw Object.assign(new Error('聊天记录未保存，已停止后续操作'), { name: 'ChatSaveError' });
@@ -10344,8 +10344,8 @@ const app = createApp({
             }
         };
         // 聊天与记忆放进同一个事务：任一侧基线被别的写者改过，就整体不提交，不留半套数据。
-        const commitConversationState = async ({ storyScopeId, history, intent, memories, uiDrafts }) => {
-            if (_chatOptimisticPending && Vue.toRaw(chatHistory.value) !== history) {
+        const commitConversationState = async ({ storyScopeId, history, intent, memories, uiDrafts, confirmedClear = false }) => {
+            if (_chatDeletionPending && !confirmedClear && Vue.toRaw(chatHistory.value) !== history) {
                 return { ok: false, published: false, error: new Error('请等待删除完成') };
             }
             const epoch = _b1ScopeEpoch;
@@ -10386,17 +10386,11 @@ const app = createApp({
                 //   消息就把渲染进程顶死的那部分。
                 const chatBaseline = await window.RPHubStorage.readChatBaseline(chatKey);
                 const chatPayload = window.RPHubStorage.snapshotChatHistory(storyScopeId, history);
-                // [rphub 2.8.106] 同一个不变量在事务路径上再拦一次：空数组不许覆盖非空。
-                //   4 个调用点共用这里，其中「重新生成第 1 条」必然传 []（chatHistory.slice(0, 0)）。
-                //   返回 ok:false 之后调用方会在 chatHistory.value = nextHistory 之前 return，
-                //   于是内存和库都停在原值 —— 这是唯一能做到「零改动退出」的位置。
-                if (Array.isArray(chatPayload) && chatPayload.length === 0) {
-                    const keptCount = chatBaseline.length;
-                    if (keptCount > 0) {
-                        console.warn('[ChatScope] 拒绝提交空聊天（事务路径） | key=' + chatKey + ' | 现有=' + keptCount + ' 条');
-                        showToast('第 1 条消息前面没有内容，重建会让整段记录变空，已取消。若要重来请先新建分支再操作', 'warning', 8000);
-                        return { ok: false, published: false, refusedEmpty: true };
-                    }
+                // 只有用户确认的整段清空可以用空聊天覆盖已有记录，仍须核对聊天和记忆基线。
+                if (!confirmedClear && Array.isArray(chatPayload) && chatPayload.length === 0 && chatBaseline.length > 0) {
+                    console.warn('[ChatScope] 拒绝提交空聊天（事务路径） | key=' + chatKey + ' | 现有=' + chatBaseline.length + ' 条');
+                    showToast('第 1 条消息前面没有内容，重建会让整段记录变空，已取消。若要重来请先新建分支再操作', 'warning', 8000);
+                    return { ok: false, published: false, refusedEmpty: true };
                 }
                 const result = await commitMemoryTransform(intent, () => memories, {
                     cloneInput: false,
@@ -12271,9 +12265,8 @@ const app = createApp({
         // Message edits and generation completion still call saveData/saveChatHistoryNow directly.
         watch(() => chatHistory.value.length, () => {
             if (_isApplyingCharacterScopedData) return;
-            // [rphub 2.9.055] 乐观删除期间的自动保存要压住：这一窗口里的数组还没落库，
-            //   交给 commitConversationState 自己写（它会用 chatWriteIntents 顶掉排队中的旧写）。
-            if (_chatOptimisticPending) return;
+            // 删除由 commitConversationState 写入，排队中的旧保存会失效。
+            if (_chatDeletionPending) return;
             scheduleChatHistorySave();
         });
 
@@ -14770,7 +14763,7 @@ const app = createApp({
 
         const sendMessage = async () => {
             if (chatSendStarting || !canStartChatGeneration()) return;
-            if (_chatOptimisticPending) { showToast('请等待删除完成', 'warning'); return; }
+            if (_chatDeletionPending) { showToast('请等待删除完成', 'warning'); return; }
             flushChatInput();
             if ((!userInput.value.trim() && pendingChatImages.value.length === 0 && !pendingCardInteraction.value) || isConversationBusy.value || pendingChatImageReadCount.value > 0) return;
 
@@ -14779,7 +14772,7 @@ const app = createApp({
             const imageAttachments = pendingChatImages.value.map(({ dataUrl }) => ({ dataUrl }));
             // 刚开启记忆时，先等到正文可用再清空输入。等待期间改过的草稿留给用户再次确认发送。
             if (memorySettings.enabled && hasDeferredMemories()) {
-                if (!await prepareGenerationMemories() || chatSendStarting || _chatOptimisticPending || isConversationBusy.value
+                if (!await prepareGenerationMemories() || chatSendStarting || _chatDeletionPending || isConversationBusy.value
                     || pendingChatImageReadCount.value || userInput.value.trim() !== content || cardInteraction !== pendingCardInteraction.value
                     || imageAttachments.length !== pendingChatImages.value.length
                     || imageAttachments.some((image, i) => image.dataUrl !== pendingChatImages.value[i]?.dataUrl)) return;
@@ -15463,44 +15456,50 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             return Object.assign(fl, { clamped, preview, openPanel, closePanel, clearWindow, exitWindow, setInput, step, jump, submit });
         })();
         const clearChat = () => {
+            const storyScopeId = getCurrentStoryBranchScopeId();
+            if (!storyScopeId) return;
+            const scopeEpoch = _b1ScopeEpoch;
+            const current = () => scopeEpoch === _b1ScopeEpoch && storyScopeId === getCurrentStoryBranchScopeId();
             confirmAction('确定要清空聊天记录吗？记忆也将一并清空，此操作无法撤销。', async () => {
-                clearPendingChatImages();
-                clearPendingCardInteraction();
-                abortConversationBackgroundWork();
-                resetChatRenderWindow();
-                const nextHistory = [];
-                if (currentCharacter.value && currentCharacter.value.first_mes) {
-                    nextHistory.push({
-                        role: 'assistant',
-                        name: currentCharacter.value.name,
-                        content: currentCharacter.value.first_mes
-                    });
+                if (!current()) { showToast('当前对话已切换，请重新确认清空', 'warning'); return; }
+                if (_chatDeletionPending || chatSendStarting || isConversationBusy.value) {
+                    showToast('请等待当前聊天操作完成再清空', 'warning');
+                    return;
                 }
-                const storyScopeId = getCurrentStoryBranchScopeId();
-                // [rphub 2.8.93] 清空是用户显式意图，先解除「读到空」保护，否则这次清空写不进库
-                if (storyScopeId) _chatScopePristineRead.delete(storyScopeId);
-                if (storyScopeId) {
-                    let committed;
-                    try {
-                        committed = await commitConversationState({
-                            storyScopeId,
-                            history: nextHistory,
-                            intent: await tryBeginMemoryIntent('清空对话'),
-                            memories: []
-                        });
-                    } catch (error) {
-                        console.error('Clear chat failed:', error);
-                        committed = { ok: false, error };
+                const hadPendingSave = !!chatHistorySaveTimer;
+                if (hadPendingSave) { clearTimeout(chatHistorySaveTimer); chatHistorySaveTimer = null; }
+                _chatDeletionPending = true;
+                let committed;
+                try {
+                    clearPendingChatImages();
+                    clearPendingCardInteraction();
+                    abortConversationBackgroundWork();
+                    // 清空聊天和记忆需要同一次提交，按需读取当前分支的记忆基线。
+                    if (!await ensureCurrentCharacterMemories()) throw new Error(classicMemoryLoad.error || '记忆读取失败，请重试');
+                    if (!current()) return;
+                    const nextHistory = createInitialChatHistory(currentCharacter.value);
+                    const intent = await beginMemoryIntent('清空对话');
+                    if (!current()) return;
+                    committed = await commitConversationState({ storyScopeId, history: nextHistory, intent, memories: [], confirmedClear: true });
+                    if (!current()) return;
+                    if (!committed.ok) throw committed.error || new Error('请重试');
+                    _chatScopePristineRead.delete(storyScopeId);
+                    resetChatRenderWindow();
+                    chatHistory.value = nextHistory;
+                    resetUiTemplateRuntimeState();
+                    const saved = await saveData({ saveMemories: false, saveCharacters: false, saveChat: false });
+                    if (!saved.ok) throw saved.error || new Error('请重试保存设置');
+                    showToast('聊天记录、记忆和变量记录已清空', 'success');
+                } catch (error) {
+                    console.error('Clear chat failed:', error);
+                    if (current()) {
+                        showToast(committed?.committed ? '聊天和记忆已提交清空，请重新载入核对设置'
+                            : `清空未完整保存：${error.message || '请重试'}`, 'error');
                     }
-                    if (!committed.ok) {
-                        showToast(`清空未完整保存：${committed.error?.message || '请重试'}`, 'error');
-                        return;
-                    }
+                } finally {
+                    _chatDeletionPending = false;
+                    if (hadPendingSave && !committed?.committed && current()) scheduleChatHistorySave();
                 }
-                chatHistory.value = nextHistory;
-                resetUiTemplateRuntimeState();
-                await saveData({ saveMemories: false, saveCharacters: false });
-                showToast('聊天记录、记忆和变量记录已清空', 'success');
             });
         };
 
@@ -15716,7 +15715,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
         };
 
         const saveEditMessage = async (index) => {
-            if (_chatOptimisticPending) { showToast('请等待删除完成', 'warning'); return; }
+            if (_chatDeletionPending) { showToast('请等待删除完成', 'warning'); return; }
             const msg = chatHistory.value[index];
             if (msg) {
                 const contentChanged = String(msg.editMessageContent || '') !== String(msg.originalEditMessageContent || '');
@@ -16076,7 +16075,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             trimClassicMemoriesToTurn(source, firstRemovedTurn - 1);
 
         const deleteMessage = (index) => {
-            if (_chatOptimisticPending) return;
+            if (_chatDeletionPending) return;
             const targetMessage = chatHistory.value[index];
             if (!targetMessage || !canDeleteMessage(index)) return;
             const deletesUserTurn = targetMessage.role === 'user';
@@ -16084,13 +16083,13 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 ? '确定要删除该轮次吗？该轮的相关项也将一并删除。'
                 : '确定要删除这条 AI 消息吗？该轮的相关项也将一并删除。';
             confirmAction(message, async () => {
-                if (_chatOptimisticPending || chatHistory.value[index] !== targetMessage || !canDeleteMessage(index)) return;
+                if (_chatDeletionPending || chatHistory.value[index] !== targetMessage || !canDeleteMessage(index)) return;
                 const scopeId = getCurrentStoryBranchScopeId();
                 const epoch = _b1ScopeEpoch;
                 const current = () => scopeId === getCurrentStoryBranchScopeId() && epoch === _b1ScopeEpoch;
                 abortConversationBackgroundWork();
                 const snapshot = await ensureConversationMessageIds();
-                if (!current() || _chatOptimisticPending || chatHistory.value[index] !== targetMessage || !canDeleteMessage(index)) return;
+                if (!current() || _chatDeletionPending || chatHistory.value[index] !== targetMessage || !canDeleteMessage(index)) return;
                 const removedIndexes = new Set([index]);
                 if (deletesUserTurn) {
                     for (let nextIndex = index + 1; nextIndex < chatHistory.value.length; nextIndex++) {
@@ -16121,7 +16120,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 };
                 const hadTimer = !!chatHistorySaveTimer;
                 if (hadTimer) { clearTimeout(chatHistorySaveTimer); chatHistorySaveTimer = null; }
-                _chatOptimisticPending = true;
+                _chatDeletionPending = true;
                 let committed;
                 try {
                     chatRenderLimit.value = Math.max(1, oldLimit - removedIndexes.size);
@@ -16160,7 +16159,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                     }
                     showToast((committed?.committed ? '聊天已删除，附加设置未保存：' : '删除失败：') + error.message, 'error');
                 } finally {
-                    _chatOptimisticPending = false;
+                    _chatDeletionPending = false;
                     if (hadTimer && !committed?.committed && current()) scheduleChatHistorySave();
                 }
             });
@@ -16168,7 +16167,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
 
         const regenerateMessage = async (index) => {
             if (!canStartChatGeneration()) return;
-            if (_chatOptimisticPending) { showToast('请等待删除完成', 'warning'); return; }
+            if (_chatDeletionPending) { showToast('请等待删除完成', 'warning'); return; }
             if (chatSendStarting || isConversationBusy.value) return;
 
             const startTime = Date.now(); // Record click time
@@ -19739,7 +19738,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
         };
 
         const saveCurrentStoryBranchState = async (switchEpoch = null) => {
-            if (_chatOptimisticPending) { showToast('请等待删除完成', 'warning'); return false; }
+            if (_chatDeletionPending) { showToast('请等待删除完成', 'warning'); return false; }
             readerSession.capture();
             const char = currentCharacter.value;
             const storyScopeId = getCurrentStoryBranchScopeId();
@@ -20250,7 +20249,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
         });
 
         const selectCharacter = async (index, isNewImport = false, { silent = false, recordOpen = true } = {}) => {
-            if (_chatOptimisticPending) { showToast('请等待删除完成', 'warning'); return; }
+            if (_chatDeletionPending) { showToast('请等待删除完成', 'warning'); return; }
             let char = characters.value[index];
             if (!char) {
                 showToast('角色不存在，无法读取聊天记录', 'error');

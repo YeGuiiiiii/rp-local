@@ -10,7 +10,8 @@ fs.mkdirSync(output, { recursive: true });
 (async () => {
     const browser = await chromium.launch({ channel: 'msedge', headless: true });
     const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
-    await context.addInitScript(bridge);
+    await context.addInitScript(bridge, { persistFiles: false });
+    await context.addInitScript(() => localStorage.setItem('rp-local-release-shown', '999999'));
     const page = await context.newPage(), errors = [], logs = [];
     page.on('pageerror', error => errors.push(error.message));
     page.on('console', message => { if (message.type() === 'error') logs.push(message.text()); });
@@ -45,6 +46,9 @@ fs.mkdirSync(output, { recursive: true });
         await page.evaluate(() => {
             window.__qa = document.getElementById('app').__vue_app__._container._vnode.component.setupState;
             __qa.showUserSetupModal = false;
+            __qa.closeAnnouncement();
+            __qa.autoBackupConfig.enabled = false;
+            if (__qa.showConfirmModal && __qa.confirmMessage.includes('今天还没有确认成功的本地备份')) __qa.handleCancel();
         });
     }
     async function remove(index = null) {
@@ -58,6 +62,89 @@ fs.mkdirSync(output, { recursive: true });
     async function send(text) {
         await page.getByPlaceholder('输入消息...', { exact: true }).fill(text);
         await page.evaluate(() => __qa.sendMessage());
+    }
+    async function clearConversation(action = '确认', expected = '聊天记录、记忆和变量记录已清空') {
+        await page.evaluate(() => { __qa.toasts = []; });
+        await page.locator('button[title="清空聊天"]:visible').click();
+        await page.getByText('确定要清空聊天记录吗？记忆也将一并清空，此操作无法撤销。', { exact: true }).waitFor();
+        await page.getByRole('button', { name: action, exact: true }).click();
+        if (action === '确认') await page.waitForFunction(message => __qa.toasts.some(toast => toast.message.includes(message)), expected);
+    }
+    async function checkClearWithoutOpening() {
+        const scope = await page.evaluate(async () => {
+            const storage = RPHubStorage;
+            const uuid = 'clear-chat-card';
+            const branchId = 'clear-chat-existing-branch';
+            const branchScope = RPHubStoryBranches.getStoryBranchScopeId(uuid, branchId);
+            const card = { uuid, name: '无开场白测试', first_mes: '', worldInfo: [], regexScripts: [], uiTemplates: [] };
+            const messages = Array.from({ length: 70 }, (_, i) => ({
+                id: 'clear-line-' + i, role: i % 2 ? 'assistant' : 'user', content: '清空测试 ' + i
+            }));
+            const memories = Array.from({ length: 2 }, (_, i) => ({
+                id: 'clear-memory-' + i, classicMemory: true, turn: i + 1, summary: '清空测试记忆 ' + i,
+                sourceUserIds: ['clear-line-' + (i * 2)], sourceAssistantIds: ['clear-line-' + (i * 2 + 1)],
+                sourceAssistantText: '测'.repeat(1200000) + i
+            }));
+            await storage.setStoredValue('characters', [...storage.cloneForStorage(__qa.characters), card]);
+            for (const scopeId of [uuid, branchScope]) {
+                await storage.setScopedStoredValue('chat', scopeId, messages);
+                await storage.replaceMemoryScopeList(scopeId, memories);
+            }
+            await storage.setScopedStoredValue('branches', uuid, { version: 1, activeBranchId: branchId, branches: [
+                { id: 'main', name: '主线', messageCount: 70, floorCount: 70 },
+                { id: branchId, name: '待清空分支', parentId: 'main', messageCount: 70, floorCount: 70 }
+            ] });
+            __qa.characters = await storage.readCharacterDirectory();
+            __qa.memorySettings.enabled = false;
+            await storage.setStoredValue('memory_settings', storage.cloneForStorage(__qa.memorySettings));
+            await __qa.selectCharacter(__qa.characters.findIndex(item => item.uuid === uuid));
+            return { uuid, branchId, branchScope, active: __qa.currentStoryBranch.id };
+        });
+        assert.equal(scope.active, scope.branchId);
+        const read = () => page.evaluate(async ({ uuid, branchScope }) => {
+            const storage = RPHubStorage;
+            const branch = await storage.getScopedStoredValue('chat', branchScope);
+            const main = await storage.getScopedStoredValue('chat', uuid);
+            return { visible: __qa.chatHistory.length, branch: branch.length, main: main.length, mainTail: main.at(-1).id,
+                branchMemories: (await storage.readMemoryState(branchScope)).list.map(item => item.id),
+                mainMemories: (await storage.readMemoryState(uuid)).list.map(item => item.id) };
+        }, scope);
+        const memoryIds = ['clear-memory-0', 'clear-memory-1'];
+        const intact = { visible: 70, branch: 70, main: 70, mainTail: 'clear-line-69',
+            branchMemories: memoryIds, mainMemories: memoryIds };
+        assert.deepEqual(await read(), intact);
+        await clearConversation('取消');
+        assert.deepEqual(await read(), intact, 'Cancelling must preserve both branches');
+
+        const accidental = await page.evaluate(async () => {
+            __qa.chatHistory = [];
+            return (await __qa.saveData({ saveMemories: false, saveCharacters: false })).chat;
+        });
+        assert.equal(accidental, 'error');
+        assert.deepEqual(await read(), { ...intact, visible: 0 }, 'An ordinary empty save must preserve existing data');
+        await page.reload(); await ready();
+        await page.waitForFunction(id => __qa.currentStoryBranch?.id === id && __qa.chatHistory.length === 70, scope.branchId);
+        assert.equal(await page.evaluate(() => __qa.classicMemoryLoad.status), 'deferred');
+
+        await page.evaluate(branchScope => {
+            const put = IDBObjectStore.prototype.put;
+            window.__restoreClearPut = () => { IDBObjectStore.prototype.put = put; };
+            IDBObjectStore.prototype.put = function (value, key) {
+                if (key === 'rp_hub_chat_' + branchScope) throw new DOMException('Test clear disk failure', 'QuotaExceededError');
+                return put.call(this, value, key);
+            };
+        }, scope.branchScope);
+        try { await clearConversation('确认', '清空未完整保存'); }
+        finally { await page.evaluate(() => __restoreClearPut()); }
+        assert.deepEqual(await read(), intact, 'Failed clear must roll back rather than leave only one of chat and memory');
+
+        await clearConversation();
+        const cleared = { ...intact, visible: 0, branch: 0, branchMemories: [] };
+        assert.deepEqual(await read(), cleared, 'Only the confirmed branch should be cleared');
+        await page.evaluate(() => RPLocalStore.flush());
+        await page.reload(); await ready();
+        await page.waitForFunction(id => __qa.currentStoryBranch?.id === id, scope.branchId);
+        assert.deepEqual(await read(), cleared, 'Clear must persist across reload with the main branch intact');
     }
     try {
         await page.goto('https://sta1n156.github.io/RP-Hub/'); await ready();
@@ -121,12 +208,17 @@ fs.mkdirSync(output, { recursive: true });
         await remove();
         assert.equal(await page.evaluate(() => __qa.chatHistory.length), 2, 'Deletion works again after storage recovers');
         await page.screenshot({ path: path.join(output, 'deleted.png') });
+        await clearConversation();
+        assert.deepEqual(await page.evaluate(() => __qa.chatHistory.map(item => item.content)), ['旅人抵达钟楼。'],
+            'Clearing a card with an opening should only keep the opening');
+        await checkClearWithoutOpening();
         assert.deepEqual(errors, []);
         fs.writeFileSync(path.join(output, 'report.json'), JSON.stringify({ errors, logs,
             deleteAfterFailure: true, deleteNextSuccess: true, deleteUserTurn: true,
             deleteAfterCancel: true, deletionPersists: true,
-            storageFailurePreservesChat: true, storageRecovery: true, realApiUsed: false }, null, 2));
-        console.log('PASS: deletion after model failure/cancel, subsequent success, restart and storage recovery');
+            storageFailurePreservesChat: true, storageRecovery: true, clearWithoutOpening: true, clearBranchIsolated: true,
+            clearSurvivesReload: true, clearFailureRollsBackChatAndMemory: true, accidentalEmptySaveRejected: true, realApiUsed: false }, null, 2));
+        console.log('PASS: message deletion, confirmed clear with and without an opening, branch isolation and storage rollback');
     } catch (error) {
         await page.screenshot({ path: path.join(output, 'failure.png') });
         console.error({ errors, logs });
