@@ -1198,8 +1198,9 @@ const app = createApp({
             imageGenStatus.value = 'unknown';
         });
         const removeImageProvider = async () => {
+            const id = imageApi.selectedId;
             if (await showVueConfirmModal('删除生图接口', '删除「' + imageApi.current.name + '」及其本机密钥？',
-                { confirmText: '删除' })) imageApi.remove();
+                { confirmText: '删除' }) && imageApi.selectedId === id) imageApi.remove();
         };
         const tokenUsageRetentionOptions = Object.freeze([
             { value: 500, label: '保留 500 条' },
@@ -1294,6 +1295,7 @@ const app = createApp({
         const normalizeWorkbenchImage = (value) => {
             const source = value && typeof value === 'object' ? value : {};
             return {
+                ...source,
                 station: source.station === 'custom' ? 'custom' : 'sta1n',
                 sta1nKey: typeof source.sta1nKey === 'string' ? source.sta1nKey.trim() : '',
                 customUrl: typeof source.customUrl === 'string' ? source.customUrl.trim() : '',
@@ -1380,6 +1382,9 @@ const app = createApp({
         const selectCustomArtist = (index) => {
             const list = Array.isArray(settings.customImageArtists) ? settings.customImageArtists : [];
             list.forEach((item, i) => { if (item && typeof item === 'object') item.selected = (i === index); });
+        };
+        const addCustomArtist = () => {
+            settings.customImageArtists.push({ name: '', artists: '', negative: '', previewImage: '', selected: false });
         };
         const removeCustomArtist = (index) => {
             const list = Array.isArray(settings.customImageArtists) ? settings.customImageArtists : [];
@@ -10541,7 +10546,7 @@ const app = createApp({
                 if (!Array.isArray(settings.customImageArtists)) settings.customImageArtists = [];
                 settings.customImageArtists = settings.customImageArtists.map(item => {
                     if (item && typeof item === 'object') {
-                        return { name: String(item.name == null ? '' : item.name), artists: String(item.artists == null ? '' : item.artists), negative: String(item.negative == null ? '' : item.negative), previewImage: typeof item.previewImage === 'string' ? item.previewImage : '', selected: item.selected === true };
+                        return { ...item, name: String(item.name == null ? '' : item.name), artists: String(item.artists == null ? '' : item.artists), negative: String(item.negative == null ? '' : item.negative), previewImage: typeof item.previewImage === 'string' ? item.previewImage : '', selected: item.selected === true };
                     }
                     return { name: '', artists: String(item == null ? '' : item), negative: '', selected: false };
                 });
@@ -11298,10 +11303,7 @@ const app = createApp({
             const token = provider.id === 'builtin'
                 ? settings.imageGenKey.trim() || request.searchParams.get('token') || '' : provider.key.trim();
             request.searchParams.set('token', token);
-            try { applyImageGenParams(request.searchParams); } catch (e) { /* 参数覆盖失败不能阻断生图 */ }
-            if (provider.customNegativesOnly === true && provider.protocol !== 'openai') {
-                request.searchParams.set('negative', cardUtils.normalizeCustomNegatives(settings.customImageArtists));
-            }
+            applyProviderImageParams(request.searchParams, provider);
             return request;
         };
         const imageRequestIdentity = (provider, url) => JSON.stringify([
@@ -11546,6 +11548,21 @@ const app = createApp({
                 params.set(name, String(value));
             });
         };
+        const applyProviderImageParams = (params, provider) => {
+            applyImageGenParams(params);
+            if (provider.customNegativesOnly === true && provider.protocol !== 'openai') {
+                params.set('negative', cardUtils.normalizeCustomNegatives(settings.customImageArtists));
+            }
+        };
+
+        const workbenchImageParams = (prompt, negative, provider) => {
+            const customNegative = cardUtils.normalizeCustomNegatives(settings.customImageArtists);
+            const params = new URLSearchParams({ tag: prompt, token: provider.key.trim(), model: settings.imageModel,
+                artist: cardUtils.getImageStyleArtists(settings.imageStyle, settings.customImageArtists), size: settings.imageSize,
+                negative: [customNegative, negative].filter(Boolean).join(','), nocache: '1' });
+            applyProviderImageParams(params, provider);
+            return Object.fromEntries(params);
+        };
 
         // ===== 2.8.79：生图任务接口补超时与正文上限 =====
         // 原来是无超时的裸 fetch，两个真症状：
@@ -11586,21 +11603,19 @@ const app = createApp({
             }
             return text;
         };
-        const fetchImageJobJson = async (url, {request = fetch, ...options} = {}) => {
+        const fetchImageJobJson = async (url, { request = fetch, signal: outer, timeoutMs: requestTimeout, bodyLimit, ...options } = {}) => {
             const isCreate = String(options.method || 'GET').toUpperCase() === 'POST';
-            const timeoutMs = Number(options.timeoutMs) || (isCreate ? IMAGE_JOB_CREATE_TIMEOUT_MS : IMAGE_JOB_POLL_TIMEOUT_MS);
+            const timeoutMs = requestTimeout || (isCreate ? IMAGE_JOB_CREATE_TIMEOUT_MS : IMAGE_JOB_POLL_TIMEOUT_MS);
             const controller = new AbortController();
-            const outer = options.signal;
-            const onOuterAbort = () => { try { controller.abort(); } catch (_) { } };
-            if (outer) {
-                if (outer.aborted) controller.abort();
-                else outer.addEventListener('abort', onOuterAbort, { once: true });
-            }
+            const onOuterAbort = () => controller.abort();
+            if (outer?.aborted) throw new DOMException('请求已取消', 'AbortError');
+            outer?.addEventListener('abort', onOuterAbort, { once: true });
             let timedOut = false;
             const timer = setTimeout(() => { timedOut = true; try { controller.abort(); } catch (_) { } }, timeoutMs);
             try {
                 const response = await request(url, { ...options, signal: controller.signal });
-                const text = await readImageJobBody(response, options.bodyLimit);
+                const text = await readImageJobBody(response, bodyLimit);
+                if (controller.signal.aborted) throw new DOMException('请求已取消', 'AbortError');
                 let payload = {};
                 try { payload = text ? JSON.parse(text) : {}; } catch { /* 交给下方统一报错 */ }
                 if (!response.ok) {
@@ -11619,6 +11634,101 @@ const app = createApp({
                 clearTimeout(timer);
                 if (outer) outer.removeEventListener('abort', onOuterAbort);
             }
+        };
+
+        const requestGeneratedImage = async (provider, endpoint, params, {
+            publish, signal, cachedImageUrl = '', jobTimeoutMs = Infinity, queueTimeoutMs = Infinity
+        }) => {
+            if (provider.protocol === 'novelai') {
+                publish({ status: 'running' });
+                if (cachedImageUrl) return { status: 'done', imageUrl: cachedImageUrl };
+                const model = String(provider.model || params.model || '');
+                const learned = readImageModelLimits(model);
+                const restricted = /-medium/i.test(model) || !!learned;
+                let overrides = { ...learned };
+                for (let attempt = 0; ; attempt += 1) {
+                    try {
+                        const imageUrl = await window.RPImageProviders.generateNovelImage({ ...provider, endpoint },
+                            { ...params, ...(restricted ? { minimal: '1' } : {}), ...overrides }, signal);
+                        return { status: 'done', imageUrl };
+                    } catch (error) {
+                        if (signal?.aborted || attempt >= 3) throw error;
+                        const patch = parseImageModelLimit(error?.message, params, overrides);
+                        if (!patch) throw error;
+                        overrides = { ...overrides, ...patch };
+                        memoryImageModelLimits(model, patch);
+                        setImageGenParam('steps', Number(overrides.steps) || imageGenParams.value.steps);
+                        showToast('该模型限制已自动适配：' + Object.keys(patch).join(' / ') + '，正在重试', 'info', 4000);
+                    }
+                }
+            }
+            if (provider.protocol === 'openai') {
+                if (!provider.model.trim()) throw new Error('请填写此接口的生图模型名称');
+                const size = provider.size.trim().replace(/^(\d+)\s*[x×]\s*(\d+)$/i, '$1x$2');
+                publish({ status: 'running' });
+                const payload = await fetchImageJobJson(endpoint, {
+                    method: 'POST', signal, timeoutMs: 180000, bodyLimit: 32 * 1024 * 1024,
+                    request: (url, init) => imageApi.requestOpenAI(provider, url, init),
+                    body: JSON.stringify({ model: provider.model.trim(), n: 1, ...(size ? { size } : {}),
+                        prompt: [params.tag, params.artist].filter(Boolean).join(', ') })
+                });
+                const image = payload.data?.[0];
+                let imageUrl = image?.url ? new URL(image.url, endpoint).href : '';
+                if (image?.b64_json) {
+                    const mime = image.b64_json.startsWith('/9j/') ? 'image/jpeg'
+                        : image.b64_json.startsWith('UklGR') ? 'image/webp' : 'image/png';
+                    imageUrl = image.b64_json.startsWith('data:image/') ? image.b64_json
+                        : 'data:' + mime + ';base64,' + image.b64_json;
+                }
+                if (!imageUrl) throw new Error(payload.error?.message || '生图接口未返回图片，请检查接口格式和模型');
+                return { status: 'done', imageUrl };
+            }
+
+            const abortError = () => new DOMException('请求已取消', 'AbortError');
+            const start = Date.now();
+            const url = endpoint + '/api/jobs';
+            const token = params.token || '';
+            const headers = provider.jobsAuthHeaders && token ? { 'x-user-token': token, Authorization: 'Bearer ' + token } : {};
+            // 迁移的旧生图台接口可能需要 x-user-token。带该请求头时禁止重定向到其他站点。
+            const redirect = headers['x-user-token'] ? 'error' : undefined;
+            let job = await fetchImageJobJson(url, {
+                method: 'POST', signal, redirect, headers: { 'content-type': 'application/json', ...headers },
+                body: JSON.stringify(params)
+            });
+            let queuedAt = 0, failures = 0;
+            while (job.status !== 'done' && job.status !== 'failed') {
+                if (!job.id) throw new Error('接口没有返回任务号');
+                publish(job);
+                const now = Date.now();
+                queuedAt = job.status === 'queued' ? queuedAt || now : 0;
+                const queueDeadline = queuedAt ? queuedAt + queueTimeoutMs : Infinity;
+                const deadline = Math.min(start + jobTimeoutMs, queueDeadline);
+                const timeoutError = () => new Error(deadline === queueDeadline
+                    ? '排队超过 2 分钟，请稍后再试' : '生图任务已超时，请稍后再试');
+                if (signal?.aborted) throw abortError();
+                if (now >= deadline) throw timeoutError();
+                const pollInterval = signal ? (queuedAt ? 1000 : 450) : 150;
+                await new Promise((resolve, reject) => {
+                    const timer = setTimeout(() => { signal?.removeEventListener('abort', abort); resolve(); },
+                        Math.min(pollInterval, deadline - now));
+                    const abort = () => { clearTimeout(timer); reject(abortError()); };
+                    signal?.addEventListener('abort', abort, { once: true });
+                });
+                const timeLeft = deadline - Date.now();
+                if (timeLeft <= 0) throw timeoutError();
+                try {
+                    const next = await fetchImageJobJson(url + '/' + encodeURIComponent(job.id) + '?token=' + encodeURIComponent(token), {
+                        signal, redirect, headers, timeoutMs: Math.min(IMAGE_JOB_POLL_TIMEOUT_MS, timeLeft)
+                    });
+                    if (!next.status) throw new Error('轮询未返回任务状态');
+                    job = { ...next, id: next.id || job.id };
+                    failures = 0;
+                } catch (error) {
+                    if (signal?.aborted || ++failures >= 5) throw error;
+                    if (Date.now() >= deadline) throw timeoutError();
+                }
+            }
+            return job;
         };
 
         const renderGeneratedImageJob = (card, task, job) => {
@@ -11755,84 +11865,9 @@ const app = createApp({
             })();
             task.promise = (async () => {
                 task.baseUrl = imageApi.endpoint(provider);
-                if (provider.protocol === 'novelai') {
-                    publish({ status: 'running' });
-                    const imageParams = Object.fromEntries(request.searchParams.entries());
-                    // medium 档与「学到过限制」的模型：只发必需字段，其余用站点默认值。
-                    const restrictedModel = /-medium/i.test(String(provider.model || imageParams.model || ''))
-                        || !!readImageModelLimits(String(provider.model || imageParams.model || ''));
-                    const paint = (extra = {}) => window.RPImageProviders.generateNovelImage(
-                        { ...provider, endpoint: task.baseUrl },
-                        { ...imageParams, ...(restrictedModel ? { minimal: '1' } : {}), ...extra });
-                    // 站点对部分模型锁死了生成参数：medium 档步数只能 14、不许改 sampler / 噪声调度。
-                    // 做法是「学一次，记下来」：从报错里解析出被锁的字段，改好再画一次，
-                    // 并把这条限制存进 rphub-image-model-limits，下次选到这个模型直接用正确参数。
-                    const limitKey = String(provider.model || imageParams.model || '');
-                    const learned = readImageModelLimits(limitKey);
-                    let overrides = { ...(learned || {}) };
-                    let attempt = 0;
-                    const imageUrl = cachedImageUrl || await (async () => {
-                        for (;;) {
-                            try {
-                                return await paint(overrides);
-                            } catch (error) {
-                                attempt += 1;
-                                const patch = parseImageModelLimit(error?.message, imageParams, overrides);
-                                if (!patch || attempt >= 4) throw error;
-                                overrides = { ...overrides, ...patch };
-                                memoryImageModelLimits(limitKey, patch);
-                                setImageGenParam('steps', Number(overrides.steps) || imageGenParams.value.steps);
-                                showToast('该模型限制已自动适配：' + Object.keys(patch).join(' / ') + '，正在重试', 'info', 4000);
-                            }
-                        }
-                    })();
-                    const job = { status: 'done', imageUrl };
-                    publish(job);
-                    return job;
-                }
-                if (provider.protocol === 'openai') {
-                    if (!provider.model.trim()) throw new Error('请在生图设置中填写此接口的模型名称');
-                    const size = provider.size.trim().replace(/^(\d+)\s*[x×]\s*(\d+)$/i, '$1x$2');
-                    publish({ status: 'running' });
-                    const payload = await fetchImageJobJson(task.baseUrl, {
-                        method: 'POST', timeoutMs: 180000, bodyLimit: 32 * 1024 * 1024,
-                        request: (url, init) => imageApi.requestOpenAI(provider, url, init),
-                        body: JSON.stringify({ model: provider.model.trim(), n: 1, ...(size ? { size } : {}),
-                            prompt: [request.searchParams.get('tag'), request.searchParams.get('artist')].filter(Boolean).join(', ') })
-                    });
-                    const image = payload.data?.[0];
-                    let imageUrl = image?.url ? new URL(image.url, task.baseUrl).href : '';
-                    if (image?.b64_json) {
-                        const mime = image.b64_json.startsWith('/9j/') ? 'image/jpeg'
-                            : image.b64_json.startsWith('UklGR') ? 'image/webp' : 'image/png';
-                        imageUrl = image.b64_json.startsWith('data:image/') ? image.b64_json
-                            : 'data:' + mime + ';base64,' + image.b64_json;
-                    }
-                    if (!imageUrl) throw new Error(payload.error?.message || '生图接口未返回图片，请检查接口格式和模型');
-                    const job = { status: 'done', imageUrl };
-                    publish(job);
-                    return job;
-                }
-                let job = await fetchImageJobJson(`${task.baseUrl}/api/jobs`, {
-                    method: 'POST',
-                    headers: { 'content-type': 'application/json' },
-                    body: JSON.stringify(Object.fromEntries(request.searchParams.entries()))
-                });
-                publish(job);
-                let pollFailures = 0;
-                while (!['done', 'failed'].includes(job.status)) {
-                    await new Promise(resolve => setTimeout(resolve, 150));
-                    try {
-                        job = await fetchImageJobJson(`${task.baseUrl}/api/jobs/${encodeURIComponent(job.id)}?token=${encodeURIComponent(task.token)}`);
-                        pollFailures = 0;
-                    } catch (error) {
-                        if (++pollFailures < 5) continue;
-                        throw error;
-                    }
-                    publish(job);
-                }
-                return job;
+                return requestGeneratedImage(provider, task.baseUrl, Object.fromEntries(request.searchParams), { publish, cachedImageUrl });
             })().then((job) => {
+                publish(job);
                 // [rphub 2.9.085] 重新生成（fresh）必须把任务按「去掉 nocache 的规范 URL」重新登记。
                 //   原来这段只写在 jobs 协议分支末尾，而 novelai / openai 两个分支是提前 return 的，
                 //   永远走不到 —— 于是重渲染按规范 URL 查不到任务，另起一条新的，
@@ -17203,6 +17238,8 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
         // ===== [rphub 2.9.182] 生图台桥接 =====
         //   工作台放在独立文件 assets/js/image-workbench.js 里，这里把需要的能力交出去。
         //   全部用箭头函数延迟取值：setup 里的 const 在定义前引用会撞 TDZ，桥接又必须早于 return 建立。
+        const imageWorkbenchHost = ref(null);
+        const imageWorkbenchPanels = Vue.shallowRef(null);
         window.RPImageWorkbenchBridge = {
             // ref 要在这里 unwrap：模块拿到的必须是值，不是 ref 对象。
             state: () => ({
@@ -17214,7 +17251,10 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 maxChatImages: MAX_CHAT_IMAGES,
                 providers: imageApi.profiles || []
             }),
-            generate: (card, requestUrl, options) => loadGeneratedImageCard(card, requestUrl, options),
+            setPanels: targets => { imageWorkbenchPanels.value = targets; },
+            buildParams: workbenchImageParams,
+            generate: (provider, endpoint, params, signal, publish) => requestGeneratedImage(provider, endpoint, params,
+                { signal, publish, jobTimeoutMs: 300000, queueTimeoutMs: 120000 }),
             attachChatImage: payload => handleChatImageSelection(payload),
             toast: (text, type, duration) => showToast(text, type, duration),
             imageStyleArtists: (style, custom) => cardUtils.getImageStyleArtists(style, custom),
@@ -17222,6 +17262,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             //   靠它把滑块还原（app.js setImageGenParam 的 if (input) input.value = …）。
             //   之前只传两个参数，那条还原分支永不执行 —— 参数回 28 而滑块停在 40。
             setImageGenParam: (name, value, input) => setImageGenParam(name, value, input),
+            resetImageGenParams,
             navigate: view => navigateWorkspace(view),
             styleOptions: () => availableImageStyleOptions.value,
             modelOptions: () => imageModelOptionList.value,
@@ -17231,18 +17272,6 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             setModel: value => { settings.imageModel = value; },
             setSize: value => { settings.imageSize = value; },
             setCount: value => { settings.imageGenCount = Math.max(1, Math.min(8, Number(value) || 1)); },
-            // [rphub 2.9.186] 生图台「画师 / 质量前缀」：仅自定义画风可写，写回当前选中的自定义条目。
-            // 必须换数组引用：生图设置那处的 watch 监听的是 settings.customImageArtists 本身，原地改字段不会落盘。
-            setCustomArtists: value => {
-                const text = String(value == null ? '' : value);
-                const list = Array.isArray(settings.customImageArtists) ? settings.customImageArtists.slice() : [];
-                let index = list.findIndex(item => item && item.selected === true);
-                if (index < 0) index = 0;
-                const current = list[index] && typeof list[index] === 'object'
-                    ? list[index] : { name: '', artists: '', negative: '', selected: true };
-                list[index] = { ...current, artists: text, selected: true };
-                settings.customImageArtists = list;
-            },
             quota: () => ({ label: quotaLabel.value, loading: quotaLoading.value, error: quotaError.value }),
             refreshQuota: () => fetchQuota(),
             openSettings: section => openSettingsSection(section),
@@ -17252,20 +17281,19 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             setWorkbenchImage: patch => {
                 settings.workbenchImage = normalizeWorkbenchImage({ ...(settings.workbenchImage || {}), ...(patch || {}) });
             },
-            imageKeyReady: () => {
-                const api = imageApi.current || {};
-                return String(api.id === 'builtin' ? settings.imageGenKey : api.key || '').trim().length > 0;
-            },
             imageGenParamSpec: IMAGE_GEN_PARAM_SPEC,
             samplerOptions: IMAGE_GEN_SAMPLER_OPTIONS,
             noiseOptions: IMAGE_GEN_NOISE_OPTIONS
         };
         window.RPImageWorkbench && window.RPImageWorkbench.mount && window.RPImageWorkbench.mount();
-        // [rphub 2.9.239] 路由切换直接驱动生图台挂载/卸载，替代全文档 document.body MutationObserver。
-        watch(currentView, (view) => {
-            if (view === 'image-workbench') nextTick(() => window.RPImageWorkbench?.attach?.());
-            else window.RPImageWorkbench?.detach?.();
-        }, { immediate: true });
+        watch(imageWorkbenchHost, target => {
+            if (target) window.RPImageWorkbench?.mount(target);
+            else window.RPImageWorkbench?.detach();
+        }, { flush: 'post' });
+        watch(() => [imageApi.ready, imageApi.error, imageApi.selectedId, imageApi.current.url, imageApi.current.key, imageApi.current.protocol,
+            imageApi.current.model, imageApi.current.size, imageApi.current.customNegativesOnly, imageApi.current.nativeConnection,
+            settings.imageStyle, settings.imageModel, settings.imageSize, settings.workbenchImage.count, imageGenParams.value],
+            () => window.RPImageWorkbench?.sync(), { flush: 'post' });
 
         // --- Memory Extraction ---
         let _classicBatchExtractAbort = null;
@@ -21530,7 +21558,8 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             }
             // [rphub 2.8.64 / audit fix] 必须在 loadData() 恢复 savedSettings 之后执行一次性默认开启迁移。
             try { isImageFreezeEnabled(); } catch (_) {}
-            await imageApi.load(settings.imageGenKey);
+            const migratedWorkbench = await imageApi.load(settings.imageGenKey, settings.workbenchImage);
+            if (migratedWorkbench) settings.workbenchImage.sharedConfigMigrated = true;
             if (imageApi.ready) settings.imageGenKey = imageApi.current.key;
             syncAppBackupFolderBridge();
             fetchQuota(); // Fetch quota after saved settings are loaded
@@ -22161,6 +22190,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             androidApiSupported, androidNativeApiConnection,
             toggleAutoImageGen, setWorldInfoEnabled, handleGeneratedImageReroll, toggleRerollGalleryCleanup,
             quotaValue, quotaLoading, quotaError, quotaLabel, fetchQuota, imageApi, removeImageProvider,
+            imageWorkbenchHost, imageWorkbenchPanels, addCustomArtist,
             // Memory System Exports
             classicMemoryPage, classicMemoryPageCount, classicMemoryLoad, ensureCurrentCharacterMemories,
             memorySettings, retryingClassicMemoryId, retryClassicMemory,
@@ -22575,6 +22605,7 @@ app.component('ShellWorkshopPicker', window.RPAppShell.WorkshopPicker);
 app.component('ImageDownloadSheet', window.RPAppShell.ImageDownloadSheet);
 app.component('CardNightSelect', window.RPAppShell.CardNightSelect);
 app.component('ImageProviderSettings', window.RPAppShell.ImageProviderSettings);
+app.component('ImageArtistEditor', window.RPAppShell.ImageArtistEditor);
 app.component('ReplyNotificationSetting', window.RPAppShell.ReplyNotificationSetting);
 app.component('BackupPage', window.RPAppShell.BackupPage);
 app.component('ResourceBatchActions', window.RPAppShell.ResourceBatchActions);

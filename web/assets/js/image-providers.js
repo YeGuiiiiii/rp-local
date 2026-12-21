@@ -39,27 +39,42 @@
     function create(baseUrl) {
         let pending = Promise.resolve();
         let modelController, modelTimer;
+        let configExtras = {};
         const snapshot = () => validateConfig(JSON.parse(JSON.stringify({
-            selectedId: api.selectedId, profiles: api.profiles
+            ...configExtras, selectedId: api.selectedId, profiles: api.profiles
         })));
         const api = Vue.reactive({
             ready: false, error: '', selectedId: 'builtin', models: [], modelsLoading: false, modelsError: '',
             profiles: [{ id: 'builtin', name: '默认站点（STA1N）', protocol: 'jobs', url: baseUrl, key: '', model: '', size: 'auto' }],
             get current() { return this.profiles.find(item => item.id === this.selectedId) || this.profiles[0]; },
             get nativeAvailable() { return window.RPHubAndroidApi?.supported?.() === true; },
-            async load(legacyKey) {
+            async load(legacyKey, legacyWorkbench) {
                 try {
                     const saved = window.RPLocalFiles ? JSON.parse(native('readText', file) || 'null')
                         : await browserStore('readonly');
                     if (saved) {
-                        const config = validateConfig(saved);
-                        api.profiles = config.profiles;
+                        const { profiles, selectedId, ...extras } = validateConfig(saved);
+                        configExtras = extras;
+                        api.profiles = profiles;
                         api.profiles.forEach(provider => { provider.protocol = detectProtocol(provider.url) || provider.protocol; });
                         Object.assign(api.profiles.find(item => item.id === 'builtin'), { url: baseUrl, protocol: 'jobs' });
-                        api.selectedId = config.selectedId;
+                        api.selectedId = selectedId;
                     } else api.current.key = String(legacyKey || '');
+                    const needsMigration = legacyWorkbench && !legacyWorkbench.sharedConfigMigrated
+                        && (legacyWorkbench.sta1nKey || legacyWorkbench.customUrl || legacyWorkbench.customKey);
+                    if (needsMigration) {
+                        try {
+                            const config = migrateWorkbench(snapshot(), legacyWorkbench);
+                            await persistConfig(config);
+                            api.profiles = config.profiles;
+                            api.selectedId = config.selectedId;
+                            api.error = '';
+                            api.ready = true;
+                            return true;
+                        } catch (_) { api.error = '旧生图台的接口暂未同步，请重启后重试'; }
+                    }
                     api.ready = true;
-                    if (!saved && legacyKey) await save();
+                    if (!needsMigration && !saved && legacyKey) await save();
                 } catch (error) { api.error = error.message; }
             },
             select(id) {
@@ -169,6 +184,27 @@
             if (api.ready && api.current.protocol === 'openai' && api.current.url.trim())
                 modelTimer = setTimeout(() => api.fetchModels(), 600);
         });
+        function migrateWorkbench(config, legacy) {
+            const { profiles } = config;
+            const keepSelection = api.selectedId !== 'builtin' || !!api.current.key.trim();
+            const builtin = profiles.find(item => item.id === 'builtin');
+            if (!builtin.key.trim() && legacy.sta1nKey) builtin.key = legacy.sta1nKey;
+            if (!legacy.customUrl && !legacy.customKey) return config;
+
+            const protocol = detectProtocol(legacy.customUrl) || 'jobs';
+            const profile = { id: window.RPHubUtils.generateUUID(), name: '生图台旧接口', protocol,
+                url: legacy.customUrl, key: legacy.customKey, model: '', size: protocol === 'openai' ? '1024x1024' : 'auto',
+                ...(protocol === 'jobs' ? { jobsAuthHeaders: true } : {}) };
+            const addressOf = item => {
+                try { return api.endpoint(item); } catch (_) { return item.url.trim(); }
+            };
+            const address = addressOf(profile);
+            const match = address && profiles.find(item => item.protocol === protocol && addressOf(item) === address);
+            if (!match) profiles.push(profile);
+            else if (!match.key.trim()) match.key = profile.key;
+            if (!keepSelection && legacy.station === 'custom') config.selectedId = (match || profile).id;
+            return config;
+        }
         function save() {
             try {
                 const current = snapshot();
@@ -184,7 +220,7 @@
         }
         return api;
     }
-    const generateNovelImage = async (provider, params) => {
+    const generateNovelImage = async (provider, params, signal) => {
         const input = [params.tag, params.artist].filter(Boolean).join(', ');
         const size = params.size;
         let [width, height] = /横/.test(size) ? [1216, 832] : /方/.test(size) ? [1024, 1024] : [832, 1216];
@@ -211,7 +247,11 @@
             parameters.v4_prompt = { caption: { base_caption: input, char_captions: [] }, use_coords: false, use_order: true };
             parameters.v4_negative_prompt = { caption: { base_caption: parameters.negative_prompt, char_captions: [] } };
         }
-        const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 180000);
+        const controller = new AbortController();
+        const abort = () => controller.abort();
+        if (signal?.aborted) throw new DOMException('请求已取消', 'AbortError');
+        signal?.addEventListener('abort', abort, { once: true });
+        const timer = setTimeout(abort, 180000);
         const limit = 32 * 1024 * 1024;
         try {
             const response = await (window.RPNativeNetwork?.fetch || window.fetch.bind(window))(provider.endpoint, {
@@ -259,9 +299,12 @@
                 file.readAsDataURL(blob);
             });
         } catch (error) {
-            if (controller.signal.aborted) throw new Error('生图请求超时，请稍后重试');
+            if (controller.signal.aborted && !signal?.aborted) throw new Error('生图请求超时，请稍后重试');
             throw error;
-        } finally { clearTimeout(timer); }
+        } finally {
+            clearTimeout(timer);
+            signal?.removeEventListener('abort', abort);
+        }
     };
     window.RPImageProviders = Object.freeze({ create, generateNovelImage, validateConfig, persistConfig });
 })();

@@ -2803,7 +2803,7 @@
     const work = local.workbenchImage;
     if ((work?.sta1nKey || work?.customKey) && !incoming.workbenchImage?.sta1nKey && !incoming.workbenchImage?.customKey) {
       incoming.workbenchImage = { ...incoming.workbenchImage };
-      keep(["sta1nKey", "customKey", "customUrl", "station"], incoming.workbenchImage, work);
+      keep(["sta1nKey", "customKey", "customUrl", "station", "sharedConfigMigrated"], incoming.workbenchImage, work);
     }
   }
   async function applySession(main, stage, id, { beforeApply, restoreValue, signal, progress, onCommitted, mode, includeMoments }) {

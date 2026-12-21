@@ -100,6 +100,77 @@
           </div>
         </div>`
     };
+    const ImageArtistEditor = {
+        props: { items: Array, active: Object, expanded: Boolean },
+        emits: ['update:expanded', 'add', 'select', 'remove', 'preview'],
+        template: `<div class="custom-artist-editor-container rounded-2xl border border-gray-200/80 bg-white/60 dark:bg-gray-800/60 shadow-sm backdrop-blur-sm overflow-hidden transition-all">
+          <button type="button" @click="$emit('update:expanded', !expanded)" :aria-expanded="expanded"
+              class="flex w-full items-center justify-between gap-3 px-3.5 py-3 text-left hover:bg-gray-50/50 dark:hover:bg-gray-700/50 active:scale-[0.99] transition-all">
+              <div class="flex items-center gap-2.5 min-w-0 flex-1">
+                  <span class="inline-flex items-center justify-center w-7 h-7 rounded-xl bg-gradient-to-br from-indigo-500 to-primary-600 text-white shadow-sm shadow-primary-500/20 flex-shrink-0">
+                      <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21a4 4 0 01-4-4V5a2 2 0 012-2h4a2 2 0 012 2v12a4 4 0 01-4 4zm0 0h12a2 2 0 002-2v-4a2 2 0 00-2-2h-2.343M11 7.343l1.657-1.657a2 2 0 012.828 0l2.829 2.829a2 2 0 010 2.828l-8.486 8.485M7 17h.01"></path>
+                      </svg>
+                  </span>
+                  <div class="min-w-0 flex-1">
+                      <div class="flex items-center gap-1.5">
+                          <span class="block text-xs font-bold text-gray-700 dark:text-gray-200">自定义画师串管理</span>
+                          <span class="px-1.5 py-0.2 rounded-full text-[10px] font-semibold bg-primary-50 text-primary-600 border border-primary-100/80">{{ items.length }}</span>
+                      </div>
+                      <span class="mt-0.5 block truncate text-[11px] text-gray-400 dark:text-gray-400">使用中：<b class="font-medium text-gray-600 dark:text-gray-300">{{ active.name || active.artists || '（未填写）' }}</b></span>
+                  </div>
+              </div>
+              <svg class="h-4 w-4 shrink-0 text-gray-400 transition-transform duration-200" :class="{ 'rotate-180': expanded }" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
+              </svg>
+          </button>
+          <div v-if="expanded"
+              class="border-t border-gray-100 dark:border-gray-700/60 bg-gradient-to-b from-gray-50/50 to-white/80 dark:from-gray-800/80 dark:to-gray-900/60 p-3 space-y-2.5 max-h-96 overflow-y-auto custom-scrollbar">
+              <div v-for="(customArtistEntry, customArtistIdx) in items"
+                  :key="'rphub-custom-artist-' + customArtistIdx"
+                  :class="['rounded-xl border p-3 shadow-sm transition-all space-y-2', customArtistEntry.selected ? 'bg-primary-50/40 dark:bg-primary-950/20 border-primary-300 dark:border-primary-700/80 ring-1 ring-primary-400/30' : 'bg-white/90 dark:bg-gray-800/90 border-gray-200/70 dark:border-gray-700 hover:border-gray-300']">
+                  <div class="flex items-center justify-between gap-2">
+                      <button type="button" class="flex min-w-0 flex-1 items-center gap-2 text-left group cursor-pointer"
+                          @click="$emit('select', customArtistIdx)" :aria-pressed="customArtistEntry.selected">
+                          <span :class="['flex-none w-4 h-4 rounded-full border flex items-center justify-center transition-all', customArtistEntry.selected ? 'border-primary-600 bg-primary-600 text-white' : 'border-gray-300 bg-transparent group-hover:border-primary-400']">
+                              <span v-if="customArtistEntry.selected" class="w-1.5 h-1.5 rounded-full bg-white"></span>
+                          </span>
+                          <span :class="['truncate text-xs font-bold transition-colors', customArtistEntry.selected ? 'text-primary-700 dark:text-primary-300' : 'text-gray-700 dark:text-gray-300 group-hover:text-primary-600']">
+                              {{ customArtistEntry.name || ('画师串 ' + (customArtistIdx + 1)) }}
+                          </span>
+                          <span v-if="customArtistEntry.selected" class="flex-shrink-0 px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-primary-600 text-white shadow-2xs">
+                              生效中
+                          </span>
+                      </button>
+                      <div class="flex flex-none items-center gap-1.5">
+                          <button type="button"
+                              class="inline-flex items-center gap-1 rounded-lg border border-gray-200/80 bg-white/80 px-2 py-1 text-[11px] font-bold text-gray-600 hover:bg-gray-50 active:scale-95 transition-all shadow-2xs"
+                              @click.stop="$emit('preview', customArtistIdx)" title="查看画风示例" aria-label="查看画风示例">
+                              <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M4 5h16v14H4zM4 15l4.5-4.5L13 15l2.5-2.5L20 17"></path><circle cx="9" cy="9" r="1.5"></circle></svg>
+                              预览
+                          </button>
+                          <button v-if="items.length > 1" type="button"
+                              class="rounded-lg border border-red-200/80 bg-red-50/80 hover:bg-red-100 text-red-600 px-2 py-1 text-[11px] font-bold active:scale-95 transition-all shadow-2xs"
+                              @click="$emit('remove', customArtistIdx)">删除</button>
+                      </div>
+                  </div>
+                  <input type="text" v-model="customArtistEntry.name" aria-label="画师串名称" class="settings-control !py-1.5 !text-xs !bg-white/90 dark:!bg-gray-700/80" placeholder="条目备注名称（如：厚涂水彩 / 赛博朋克）">
+                  <textarea v-model="customArtistEntry.artists" aria-label="正面画师串" rows="2"
+                      class="settings-control resize-y custom-scrollbar !text-xs !bg-white/90 dark:!bg-gray-700/80 leading-relaxed font-mono"
+                      :placeholder="'正面画师串（用英文逗号分隔，如：artgerm, wlop, greg rutkowski）'"></textarea>
+                  <textarea v-model="customArtistEntry.negative" aria-label="画师串负面词" rows="2"
+                      class="settings-control resize-y custom-scrollbar !text-xs !bg-white/90 dark:!bg-gray-700/80 leading-relaxed font-mono"
+                      :placeholder="'该画师串绑定的专属负面词（选填，例如：worst quality, low quality）'"></textarea>
+              </div>
+              <button type="button"
+                  class="w-full py-2 px-3 rounded-xl border border-dashed border-primary-300 dark:border-primary-700/80 bg-primary-50/60 hover:bg-primary-50 dark:bg-primary-950/20 text-xs font-bold text-primary-600 dark:text-primary-400 active:scale-[0.99] transition-all flex items-center justify-center gap-1.5 shadow-2xs"
+                  @click="$emit('add')">
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+                  + 添加新画师串
+              </button>
+          </div>
+      </div>`
+    };
     const ImageProviderSettings = {
         props: { api: Object },
         emits: ['remove'],
@@ -1483,5 +1554,5 @@
         },
         template: '<button ref="element" type="button" class="review-desk-bubble" aria-label="打开审卡台" title="点击打开审卡台，拖动调整位置" :style="positionStyle" :inert="disabled" @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="up" @lostpointercapture="up" @click="isTap($event) && open()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h8l4 4v14H7z"></path><path d="M15 3v5h5M10 12h6M10 16h6"></path></svg></button>'
     };
-    window.RPAppShell = Object.freeze({ Icon, ReturnChat, ResourceBatchActions, ThemeMascot, PersonaAvatar, PokeMascot, MascotHeader, Dock, WorkshopPicker, ChatMenu, CardNightSelect, ImageProviderSettings, ReplyNotificationSetting, BackupPage, CompetitionList, CompetitionDetail, Advanced, ImageManagement, Settings, Utilities, UpdatePanel, UpdateNotice, ImageDownloadSheet, ClockFace, PageClock, ReviewDeskFloatingBall, ReleaseAnnouncement });
+    window.RPAppShell = Object.freeze({ Icon, ReturnChat, ResourceBatchActions, ThemeMascot, PersonaAvatar, PokeMascot, MascotHeader, Dock, WorkshopPicker, ChatMenu, CardNightSelect, ImageArtistEditor, ImageProviderSettings, ReplyNotificationSetting, BackupPage, CompetitionList, CompetitionDetail, Advanced, ImageManagement, Settings, Utilities, UpdatePanel, UpdateNotice, ImageDownloadSheet, ClockFace, PageClock, ReviewDeskFloatingBall, ReleaseAnnouncement });
 })();
