@@ -3,6 +3,9 @@
 ## U96 无开场白的角色卡清空聊天失败
 
 - **U96 认领**（RFLinggg / Codex，分支 `codex/clear-chat`，基线 `b9386b7`）。2.9.260、2.9.262 在无开场白时会把用户确认的清空当成误写空聊天。修复确认后的清空路径，验证当前分支的聊天与记忆回读、原分支隔离及防误覆盖。
+- ~~**U96 源码与浏览器验收**~~（认领 `85285ed`，源码 `b7c60f8`）。只有确认「清空聊天」才允许将当前分支写成空聊天，聊天和记忆在同一事务提交。带开场白的卡仍保留开场白。普通保存的空写入保护继续生效。
+- `node scripts/test-chat-delete.cjs` 通过。使用现有两分支各 70 条聊天、两条分块记忆的样本，验证取消、清空失败回滚、关闭记忆功能时按需读取、只清空所选分支、重进回读和自动保存防误覆盖。`node scripts/test-chat-storage.cjs`、`node scripts/test-chat-page-io.cjs`、`node scripts/test-memory-io.cjs`、`node scripts/build-stream.cjs`、`node scripts/compile-ui.cjs`、`node scripts/check-resources.mjs`（210 项）和 `git diff --check` 通过。流式导入生成物仅有本地依赖路径注释差异，保留原文件。
+- **U96 APK 与真机待验**。开发分支源码已同步，等待含修复的新包和安卓现场试用。
 
 ## U95 2.9.262 双包：生图原生连接、开局 UI 与工坊修复
 
