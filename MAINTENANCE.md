@@ -4,6 +4,12 @@
 
 - **R263 认领**（RFLinggg / Codex，分支 `codex/release-2.9.263`，构建源码 `eea6938`）。沿用 U98 已验收的正式 APK 2.9.263 / 614，合入源码、公开 GitHub 正式附件，并逐项核验软件内稳定源。S 版沿用本地交付。
 
+- ~~**R263 主线与 GitHub 正式发布**~~。构建提交 `eea6938` 已合入主线。标签 `v2.9.263` 对应 `13625b3`。GitHub Release `491169281` 于北京时间 2026-12-21 20:42:26 公开为最新正式版，附件为正式 APK 和对应 SHA256 文件。公开前完整回读两份附件并逐字节比对，公开后检查匿名下载。正式包为 `com.rphub.local2`，安装序号 614，10,349,068 字节，SHA-256 `ec4593b4dad5e68988ed73b6bd8fae99b4a9684d0a50e5d4a495a924214d3bad`。原证书 v1/v2/v3、ZIP 对齐与 CRC，以及 210 个网页文件与构建提交逐项比对通过。
+- `python -X utf8 -B scripts/check-release.py 2.9.263 --latest v2.9.260`、`python -X utf8 -B -m unittest discover -s scripts -p test_release_preflight.py -v`（6 项）、`python -X utf8 -B -m unittest discover -s scripts/update-server -p test_sync.py -v`（7 项）及 `git diff --check` 通过。
+- ~~**R263 软件内稳定源**~~。服务器直拉较慢，暂存从 GitHub 完整回读并复核 SHA-256 的正式附件，经既有 `rpctl publish` 入口于北京时间 20:46:32 完成校验和切换。公网 `latest.json` 的包名、版本、安装序号、大小、SHA-256 与说明一致，完整下载的 APK 与 GitHub 和本地正式包逐字节一致。复跑 `rpctl sync` 确认 `Release already mirrored: v2.9.263`，服务 `Result=success`、`ExecMainStatus=0`，定时器保持运行。
+- `Get-Content -Raw D:/rpl3/release263/stable-readback/replay-live.json | node D:/rpl3/release263/stable-readback/replay.cjs` 使用公网清单和实际 APK 内的更新控制器回放。2.9.260 / 608、2.9.262 / 612 均提示 614 并向模拟原生下载桥传递正确版本、URL、大小和 SHA-256。2.9.263 / 614 显示当前版本。
+- **R263 真机待验**。安卓真机覆盖安装、旧存档与真实工具站点仍待实测。S 版沿用本地交付。
+
 ## U98 2.9.263 本地双包
 
 - **U98 认领**（RFLinggg / Codex，分支 `codex/dual-263`，源码基线 `94ea0cb`）。以已验签的 2.9.262 / 612 与 2.9.262-S / 613 为安装包基线，带入 U96 清空聊天修复和 U97 工具调用专用 API，补写软件内更新日志，交付原签名 2.9.263 / 614 与 2.9.263-S / 615。包内回放、APK 核验与真机覆盖安装分别记录。
