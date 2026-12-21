@@ -427,7 +427,7 @@
                 </div>
               </div>
 
-              <div data-rpwb-artists></div>
+              <div class="settings-view" data-rpwb-artists></div>
 
               <div class="rpwb-field">
                 <div class="rpwb-label-row">
@@ -533,7 +533,7 @@
 
             <section class="rpwb-page" role="tabpanel" id="rpwb-panel-connection" aria-labelledby="rpwb-tab-connection" data-rpwb-page="connection" hidden>
               <p class="rpwb-note">生图台和「生图设置」使用同一份站点与密钥，修改后自动保存。</p>
-              <div data-rpwb-providers></div>
+              <div class="settings-view" data-rpwb-providers></div>
             </section>
 
           </div>
