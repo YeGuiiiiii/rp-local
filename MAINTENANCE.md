@@ -4,6 +4,12 @@
 
 - **R264 认领**（RFLinggg / Codex，分支 `codex/release-2.9.264`，构建源码 `4cc5682`）。发布 U101 已验收的正式 APK 2.9.264 / 617，合入源码、核对 GitHub 附件与软件内稳定源。
 
+- ~~**R264 主线与 GitHub 正式发布**~~。构建提交 `4cc5682` 已合入主线。标签 `v2.9.264` 指向 `2a294b4`。GitHub Release `491537821` 于北京时间 2026-12-22 00:58:30 公开为最新正式版。公开前完整回读 APK 和 SHA256 文件并与本地附件比对，公开后验证两个匿名下载入口。正式包为 `com.rphub.local2`，安装序号 617，10,340,876 字节，SHA-256 `53521d1d3f3de8a55c79162bd313105e5f4f28632d8beb058629dac19a98f475`。`aapt dump badging`、`apksigner verify --verbose --print-certs` 通过，v1/v2/v3 和原证书一致。ZIP CRC 与 210 个网页文件比对通过。
+- `python -X utf8 -B scripts/check-release.py 2.9.264 --latest v2.9.263`、`python -X utf8 -B -m unittest discover -s scripts -p test_release_preflight.py -v`（6 项）、`python -X utf8 -B -m unittest discover -s scripts/update-server -p test_sync.py -v`（7 项）通过。
+- ~~**R264 软件内稳定源**~~。公网清单于北京时间 2026-12-22 01:11:35 切到 2.9.264 / 617。通过清单 URL 完整下载 APK，核对包名、版本、安装序号、长度、SHA-256、ZIP CRC 和原签名。APK 与 GitHub 附件、本地正式包逐字节一致，清单更新说明与正式版说明一致。
+- `Get-Content -Raw D:/rpl3/release264/stable-readback/replay-live.json | node D:/rpl3/release264/stable-readback/replay.cjs` 使用实际 APK 内的控制器和公网清单回放。2.9.263 / 614 提示更新并向模拟原生下载桥传递 617 的正确 URL、大小及 SHA-256。2.9.264 / 617 显示当前版本。
+- **R264 真机待验**。已有 Android 14 模拟器覆盖安装记录。真机覆盖升级和原反馈生图站仍待实测。S 版仅本地交付。
+
 ## U101 生图台接口兼容与共享配置
 
 - **U101 认领**（RFLinggg / Codex，分支 `codex/image-workbench-sync`，基线 `2701f3c`）。核对生图台与聊天生图的真实请求，统一接口和画师串配置，补齐自定义串及高级设置恢复默认。回归正式版与 S 版两套网页和旧配置。
