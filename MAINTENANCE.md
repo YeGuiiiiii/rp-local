@@ -3,6 +3,9 @@
 ## U97 工具调用专用 API
 
 - **U97 认领**（RFLinggg / Codex，分支 `codex/tool-api`，基线 `78dea99`）。工具全局设置可独立选用已有站点和模型，让它决定是否调用工具并生成参数。验证跟随聊天、专用调用、结果回传、失败取消及两套布局回读。
+- ~~**U97 源码与浏览器验收**~~（认领 `57c796a`，源码 `b2328ad`）。现代与经典布局可选「工具调用 API」，默认跟随聊天。专用模式读取最近最多 8 条对话文字，每轮判断一次并执行最多 5 项工具。站点使用各自保存的密钥，聊天模型接收应用执行的结果。工具站失败或配置缺失时提示并继续聊天，用户中止会取消整轮。
+- `node scripts/test-active-tool-api.cjs` 在隔离 Edge 用两个模拟站点验证模型列表、分站凭据、随机和本地检索、强制和自适应、JSON 与流式正文、缺少密钥、错误、取消、关闭全部工具及跨布局重开回读。`node scripts/test-api-scheduling.cjs`、`node scripts/test-chat-transport.cjs`、`node scripts/test-reply-notifications.cjs`、`node scripts/compile-ui.cjs`、`node scripts/check-resources.mjs`（210 项）和 `git diff --check` 通过。流式导入编译成功，产物只出现本机依赖路径注释变化，保留原文件。
+- **U97 待打包与真机验证**。开发分支已验收，待用含此功能的 APK 验证安卓及真实专用站点。
 
 ## U96 无开场白的角色卡清空聊天失败
 
