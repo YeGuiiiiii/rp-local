@@ -232,7 +232,7 @@
         const idleMs = fixedMs || limitsSec.idle * 1000;
         const totalMs = chat ? limitsSec.total * 1000 : Infinity;
         const diagnostic = chat && typeof options.onDiagnostic === 'function' ? {
-            kind: options.type === 'tool_continuation' ? 'tool_continuation' : 'chat',
+            kind: ['tool_continuation', 'tool_selection'].includes(options.type) ? options.type : 'chat',
             attempt: options.chatAttempt, stream: !!options.stream,
             limitsSec: { first: firstMs / 1000, idle: idleMs / 1000, total: totalMs / 1000 },
             messages: Array.isArray(options.body.messages) ? options.body.messages.length : 0,

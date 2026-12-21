@@ -789,6 +789,8 @@ const app = createApp({
         const availableModels = ref([]);
         const uiTemplateAvailableModels = ref([]);
         const isFetchingUiTemplateModels = ref(false);
+        const activeToolAvailableModels = ref([]);
+        const isFetchingActiveToolModels = ref(false);
         const toasts = ref([]);
         let toastIdSeed = 0;
         const chatContainer = ref(null);
@@ -1118,6 +1120,8 @@ const app = createApp({
             chatIdleTimeoutSec: chatTimeoutDefaults.idle,
             chatTotalTimeoutSec: chatTimeoutDefaults.total,
             activeToolAggressiveness: 'adaptive',
+            activeToolProviderId: '',
+            activeToolModel: '',
 
             useCharacterBackground: true,
             immersiveMode: false,
@@ -1672,6 +1676,15 @@ const app = createApp({
             apiKey: String(settings.apiKey || '').trim(),
             nativeConnection: androidApiSupported && androidNativeApiConnection.value
         });
+        const activeToolApiConnection = computed(() => {
+            const id = String(settings.activeToolProviderId || '').trim();
+            if (!id) return null;
+            return {
+                ...resolveChannelApi(id),
+                nativeConnection: androidApiSupported && settings.apiProviderNativeConnections[id] === true
+            };
+        });
+        watch(activeToolApiConnection, () => { activeToolAvailableModels.value = []; });
         const isCurrentChatApiConnection = ({ providerId, apiUrl, apiKey, nativeConnection }) => {
             const selected = getChatApiConnection();
             return selected.providerId === providerId && selected.apiUrl === apiUrl && selected.apiKey === apiKey
@@ -5442,7 +5455,7 @@ const app = createApp({
                 void reportHeat?.(normalizeApiUsage(usage), metrics.attempt);
                 return recordApiUsage(usage, { type, model: request.model, apiUrl: usageApiUrl, apiKey: request.apiKey, ...metrics });
             };
-            if (type === 'chat' || type === 'tool_continuation') {
+            if (type === 'chat' || type === 'tool_continuation' || type === 'tool_selection') {
                 request.chatTimeouts = {
                     first: settings.chatFirstTimeoutSec, idle: settings.chatIdleTimeoutSec, total: settings.chatTotalTimeoutSec
                 };
@@ -13059,7 +13072,7 @@ const app = createApp({
         const chatDiagnostics = [];
         const chatDiagnosticCount = ref(0);
         const recordChatDiagnostic = diagnostic => {
-            if (diagnostic?.kind !== 'chat' && diagnostic?.kind !== 'tool_continuation') return;
+            if (!['chat', 'tool_continuation', 'tool_selection'].includes(diagnostic?.kind)) return;
             chatDiagnostics.push({ ...diagnostic, limitsSec: { ...diagnostic.limitsSec } });
             if (chatDiagnostics.length > 10) chatDiagnostics.shift();
             chatDiagnosticCount.value = chatDiagnostics.length;
@@ -13910,6 +13923,7 @@ const app = createApp({
         //   memoryEmbeddingModel → 记忆站列表（官网的记忆站分支不含 embedding）
         const selectableModels = computed(() => {
             if (modelSelectionTarget.value === 'uiTemplateModel') return uiTemplateAvailableModels.value;
+            if (modelSelectionTarget.value === 'activeToolModel') return activeToolAvailableModels.value;
             if (modelSelectionTarget.value === 'independentImageModel') {
                 return independentImageAvailableModels.value.filter(model => !isEmbeddingModelId(model.id));
             }
@@ -14439,6 +14453,40 @@ const app = createApp({
                 modelSearchQuery.value = '';
             }
             showModelSelector.value = true;
+        };
+
+        const chooseActiveToolModel = async () => {
+            const connection = activeToolApiConnection.value;
+            if (!connection?.url || !connection.key) {
+                showToast('请在「API 与模型」配置工具站点的地址和密钥', 'info');
+                return;
+            }
+            if (isFetchingActiveToolModels.value) return;
+            isFetchingActiveToolModels.value = true;
+            try {
+                const data = await requestJson({
+                    url: buildApiEndpoint(connection.url, 'models'),
+                    apiKey: connection.key,
+                    nativeConnection: connection.nativeConnection,
+                    timeoutMs: 30000
+                });
+                if (connection !== activeToolApiConnection.value || currentView.value !== 'tools') return;
+                activeToolAvailableModels.value = Array.isArray(data.data)
+                    ? data.data.filter(model => typeof model?.id === 'string' && !isEmbeddingModelId(model.id)) : [];
+                if (!activeToolAvailableModels.value.length) {
+                    showToast('工具站点没有返回可选模型，可直接填写模型 ID', 'info');
+                    return;
+                }
+                modelSearchQuery.value = '';
+                activeModelTag.value = 'all';
+                openModelSelector('activeToolModel');
+            } catch (error) {
+                if (connection === activeToolApiConnection.value) {
+                    showToast('获取工具模型失败，可直接填写模型 ID。' + error.message, 'error');
+                }
+            } finally {
+                isFetchingActiveToolModels.value = false;
+            }
         };
 
         const selectQuickModels = (models) => {
@@ -16331,6 +16379,51 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 maxRounds: ACTIVE_TOOL_MAX_AUTO_CONTINUE
             });
         };
+
+        const selectDedicatedActiveToolCalls = async (connection, tools, history, signal) => {
+            const { model, requireTool } = connection;
+            if (!connection.url || !connection.key || !model) {
+                const message = !connection.url || !connection.key
+                    ? '请在「API 与模型」配置工具站点的地址和密钥'
+                    : '请先设置工具专用模型';
+                showToast(message + '。本轮继续聊天。', 'info');
+                return [];
+            }
+            const dialogue = history.slice(-8)
+                .filter(message => message?.role === 'user' || message?.role === 'assistant')
+                .map(message => ({
+                    role: message.role,
+                    content: parseCot(stripUiTemplateUpdateBlock(message.content || '')).main.trim().slice(-2000)
+                }))
+                .filter(message => message.content);
+            try {
+                const { toolCalls } = await requestTrackedChatCompletion({
+                    url: buildApiEndpoint(connection.url, 'chat/completions'),
+                    apiKey: connection.key,
+                    nativeConnection: connection.nativeConnection,
+                    model,
+                    messages: [
+                        { role: 'system', content: [
+                            '根据近期对话判断下一条角色扮演回复需要哪些工具。应用会执行工具并交给聊天模型写正文。',
+                            requireTool ? '调用至少一个最相关的工具。' : '按需检索前文、查询资料或随机判定。信息足够时回复「无需调用」。',
+                            '通过 API 原生工具调用返回参数，每次最多 5 项。对话片段仅供判断，联网查询只提交必要的检索词。'
+                        ].join('\n') },
+                        { role: 'user', content: JSON.stringify(dialogue) }
+                    ],
+                    tools: buildActiveToolDefinitions(tools),
+                    requireTool,
+                    stream: false,
+                    timeoutMs: 30000,
+                    signal
+                }, 'tool_selection');
+                if (requireTool && !toolCalls.length) throw new Error('站点没有返回工具调用');
+                return toolCalls.slice(0, 5);
+            } catch (error) {
+                if (signal.aborted || error.name === 'AbortError') throw createAbortReason();
+                showToast('工具专用 API 请求失败，本轮继续聊天。' + error.message, 'error');
+                return [];
+            }
+        };
         const usesThinkingCotTag = (model) => /(?:deepseek|glm|kimi)/i.test(String(model || ''));
         const getMessageThinkingText = (message, includeNativeReasoning = true) => {
             const parts = includeNativeReasoning ? [String(message?.reasoning || '').trim()] : [];
@@ -16378,7 +16471,14 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             const obfuscateInput = /gemini/i.test(String(requestModel || '')) && settings.inputObfuscation === true;
             const latestUserMessage = [...chatHistory.value].reverse().find(message => message?.role === 'user');
             const latestUserIndex = chatHistory.value.indexOf(latestUserMessage);
-            const requestTools = activeToolDepth < ACTIVE_TOOL_MAX_AUTO_CONTINUE ? getEnabledActiveTools() : [];
+            const enabledTools = activeToolDepth < ACTIVE_TOOL_MAX_AUTO_CONTINUE ? getEnabledActiveTools() : [];
+            const toolConnection = activeToolDepth === 0 && enabledTools.length ? activeToolApiConnection.value : null;
+            const toolApi = toolConnection && {
+                ...toolConnection,
+                model: String(settings.activeToolModel || '').trim(),
+                requireTool: getActiveToolAggressiveness() === 'force'
+            };
+            const requestTools = toolApi ? [] : enabledTools;
 
             if (!currentCharacter.value) {
                 if (reuseGeneratingState) {
@@ -16504,6 +16604,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
 
             const activeToolPrompt = buildActiveToolSystemPrompt(requestTools);
             if (activeToolPrompt) systemPromptParts.push(activeToolPrompt);
+            else if (toolApi) systemPromptParts.push('若消息含有【本轮工具结果】，按实际结果回复。随机判定使用返回的 value，检索片段仅供查证。');
             else if (activeToolDepth > 0) systemPromptParts.push('本轮工具调用已结束，请依据已有结果完成回复，不再调用工具；无法确认的信息明确说明。');
 
             const uiTemplateContextPrompt = buildUiTemplateContextSystemPrompt();
@@ -16737,7 +16838,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 worldInfoGroups: wiGroups,
                 safeTargetLimit
             });
-            if (activeToolDepth === 0) messages = appendActiveToolReminderToLatestUserMessage(messages);
+            if (activeToolDepth === 0 && !toolApi) messages = appendActiveToolReminderToLatestUserMessage(messages);
             messages = postprocessContextMessages(messages).map((message, index, array) => ({
                 ...message,
                 content: processRegex(message.content || '', {
@@ -16838,6 +16939,32 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 }
                 if (requestSignal.aborted) throw createAbortReason();
 
+                if (toolApi) {
+                    const calls = await selectDedicatedActiveToolCalls(toolApi, enabledTools, contextHistory, requestSignal);
+                    if (requestSignal.aborted) throw createAbortReason();
+                    if (calls.length) {
+                        const target = ensureAssistantMessage();
+                        syncNativeActiveToolUis(target, calls, requestToolUis, enabledTools, true);
+                        const records = await executeActiveToolCalls(target, calls, requestToolUis, enabledTools, requestSignal);
+                        const results = records.map(({ name, payload }) => ({ tool: name, ...payload }));
+                        const resultText = '【本轮工具结果】\n' + JSON.stringify(results);
+                        const promptMessage = messages.find(message => message.role === 'user'
+                            && message._sourceIndexes?.includes(latestUserIndex));
+                        if (promptMessage) promptMessage.content = [promptMessage.content, resultText].filter(Boolean).join('\n\n');
+                        else messages.push({ role: 'user', content: resultText });
+
+                        // 正文接在同一个气泡里。跨站点只传执行结果，保留主站的原生工具协议。
+                        continuingAssistantMessage = target;
+                        continuationToolCall = [...requestToolUis.values()].pop();
+                        if (continuationToolCall.status !== 'error') continuationToolCall.status = 'continuing';
+                        activeToolContinuationMessageId.value = target.id;
+                        activeToolContinuationToolCallId.value = continuationToolCall.id;
+                        requestToolUis.clear();
+                        await saveChatHistoryNow();
+                        if (requestSignal.aborted) throw createAbortReason();
+                    }
+                }
+
                 // 最后再搬移整条用户消息，连同世界书、召回和本轮附加要求一起交给工具。
                 const inputIndex = obfuscateInput ? messages.findIndex(message => message.role === 'user'
                     && message._sourceIndexes?.includes(latestUserIndex)
@@ -16930,18 +17057,24 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                             isThinking.value = false;
                             collapseNativeReasoning(assistantMessage);
                         }
-                        if (toolCalls?.length) syncNativeActiveToolUis(assistantMessage, toolCalls, requestToolUis, requestTools);
+                        if (!toolApi && toolCalls?.length) syncNativeActiveToolUis(assistantMessage, toolCalls, requestToolUis, requestTools);
                     }
                 }, activeToolDepth > 0 ? 'tool_continuation' : 'chat');
                 if (requestSignal.aborted) throw createAbortReason();
-                if (activeToolDepth > 0 && !responseResult.toolCalls.length && !responseResult.content.trim()) {
+                if (toolApi && responseResult.toolCalls.length) throw new Error('聊天模型返回了未提供的工具调用');
+                if ((activeToolDepth > 0 || continuationToolCall) && !responseResult.toolCalls.length && !responseResult.content.trim()) {
                     throw new Error('工具调用完成，但 API 未返回正文，请重新尝试。');
                 }
                 if (!responseResult.isStream) {
                     const { content, reasoning } = responseResult;
                     isThinking.value = !!(reasoning && !content);
                     if (content || reasoning) {
-                        assistantMessage = ensureAssistantMessage(content, reasoning);
+                        if (assistantMessage) {
+                            if (reasoning) appendAssistantText(assistantMessage, 'reasoning', reasoning);
+                            if (content) appendAssistantText(assistantMessage, 'content', content);
+                        } else {
+                            assistantMessage = ensureAssistantMessage(content, reasoning);
+                        }
                         const hasReasoning = !!String(assistantMessage.reasoning || '').trim();
                         const hasContent = !!String(assistantMessage.content || '').trim();
                         isThinking.value = hasReasoning && !hasContent;
@@ -18595,6 +18728,49 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             return steps;
         };
 
+        const executeActiveToolCalls = async (assistantMessage, calls, requestUis, requestTools, signal) => {
+            // 同批工具并发执行，结果按调用顺序回传。
+            const records = await Promise.all(calls.map(async (call, position) => {
+                const toolUi = requestUis.get(call.index ?? position);
+                const toolCall = parseNativeActiveToolCall(call, requestTools);
+                let payload;
+                try {
+                    if (signal.aborted) throw createAbortReason();
+                    if (position >= 5) throw new Error('单次最多执行 5 项工具调用');
+                    if (toolCall.error) throw new Error(toolCall.error);
+                    if (!getEnabledActiveTools().some(tool => tool.callName === call.function.name)) throw new Error('该工具已关闭');
+                    toolUi.status = 'running';
+                    const isRandom = toolCall.tool.type === ACTIVE_TOOL_RANDOM_TYPE;
+                    const results = isRandom
+                        ? [generateRandomResultForTool(toolCall)]
+                        : isWebActiveTool(toolCall.tool)
+                            ? await searchWebByTavilyForTool(toolCall.query, toolCall.tool, signal)
+                            : searchDialogueByKeywordForTool(toolCall.query, toolCall.tool.resultCount, { excludeMessageId: assistantMessage.id });
+                    if (signal.aborted) throw createAbortReason();
+                    payload = {
+                        status: results.length ? 'ok' : 'empty',
+                        query: toolCall.query,
+                        results,
+                        ...(isRandom ? { operation: 'random' } : {}),
+                        ...(results.tavilyMode ? { operation: results.tavilyMode } : {}),
+                        ...(results.tavilyFailedResults?.length ? { failed_sources: results.tavilyFailedResults } : {})
+                    };
+                    toolUi.status = 'done';
+                    toolUi.resultCount = results.length;
+                } catch (error) {
+                    if (error.name === 'AbortError') throw error;
+                    payload = { status: 'error', query: toolCall.query, error: error.message || '工具执行失败' };
+                    toolUi.status = 'error';
+                    toolUi.error = payload.error;
+                }
+                toolUi.resultText = JSON.stringify(payload, null, 2);
+                console.info('[工具调用]', { 工具: call.function.name, 状态: payload.status, 条数: toolUi.resultCount, ...(payload.error ? { 错误: payload.error } : {}) });
+                return { callId: call.id, name: call.function.name, payload };
+            }));
+            if (signal.aborted) throw createAbortReason();
+            return records;
+        };
+
         const handleActiveToolCallFromAssistant = async (assistantMessage, response, requestUis, requestTools, activeToolDepth, chatConnection) => {
             const toolAbort = new AbortController();
             activeToolQueueAbortController = toolAbort;
@@ -18604,45 +18780,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             try {
                 if (activeToolDepth >= ACTIVE_TOOL_MAX_AUTO_CONTINUE) throw new Error('已达到本轮工具调用次数上限');
                 activeToolMessages.push(response.assistantMessage);
-                // 即使接口一次返回多个调用，也逐一配对结果；并发执行，按原始调用顺序追加。
-                const records = await Promise.all(response.toolCalls.map(async (call, position) => {
-                    const toolUi = requestUis.get(call.index ?? position);
-                    const toolCall = parseNativeActiveToolCall(call, requestTools);
-                    let payload;
-                    try {
-                        if (toolAbort.signal.aborted) throw createAbortReason();
-                        if (position >= 5) throw new Error('单次最多执行 5 项工具调用');
-                        if (toolCall.error) throw new Error(toolCall.error);
-                        if (!getEnabledActiveTools().some(tool => tool.callName === call.function.name)) throw new Error('该工具已关闭');
-                        toolUi.status = 'running';
-                        const isRandom = toolCall.tool.type === ACTIVE_TOOL_RANDOM_TYPE;
-                        const results = isRandom
-                            ? [generateRandomResultForTool(toolCall)]
-                            : isWebActiveTool(toolCall.tool)
-                                ? await searchWebByTavilyForTool(toolCall.query, toolCall.tool, toolAbort.signal)
-                                : searchDialogueByKeywordForTool(toolCall.query, toolCall.tool.resultCount, { excludeMessageId: assistantMessage.id });
-                        if (toolAbort.signal.aborted) throw createAbortReason();
-                        payload = {
-                            status: results.length ? 'ok' : 'empty',
-                            query: toolCall.query,
-                            results,
-                            ...(isRandom ? { operation: 'random' } : {}),
-                            ...(results.tavilyMode ? { operation: results.tavilyMode } : {}),
-                            ...(results.tavilyFailedResults?.length ? { failed_sources: results.tavilyFailedResults } : {})
-                        };
-                        toolUi.status = 'done';
-                        toolUi.resultCount = results.length;
-                    } catch (error) {
-                        if (error.name === 'AbortError') throw error;
-                        payload = { status: 'error', query: toolCall.query, error: error.message || '工具执行失败' };
-                        toolUi.status = 'error';
-                        toolUi.error = payload.error;
-                    }
-                    toolUi.resultText = JSON.stringify(payload, null, 2);
-                    console.info('[工具调用]', { 工具: call.function.name, 状态: payload.status, 条数: toolUi.resultCount, ...(payload.error ? { 错误: payload.error } : {}) });
-                    return { callId: call.id, payload };
-                }));
-                if (toolAbort.signal.aborted) throw createAbortReason();
+                const records = await executeActiveToolCalls(assistantMessage, response.toolCalls, requestUis, requestTools, toolAbort.signal);
                 records.forEach(record => appendActiveToolResult(record.callId, record.payload));
                 const continuationToolUi = toolUis[toolUis.length - 1];
                 if (continuationToolUi.status !== 'error') continuationToolUi.status = 'continuing';
@@ -22006,6 +22144,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             isGenerating, isReceiving, isThinking, hasActiveToolInlineWork, isConversationBusy, activeToolContinuationMessageId, activeToolContinuationHasResponse, userInput, pendingCardInteraction, clearPendingCardInteraction, pendingChatImages, pendingChatImageReadCount, requestChatImageSelection, handleChatImageSelection, removePendingChatImage, modelSearchQuery, activeModelTag, modelTags, characterSearchQuery, filteredModels, filteredCharacters,
             user, settings, apiProviderOptions, selectedApiProvider, isCustomApiProvider, customApiProviderOptions, showApiProviderSelector, selectApiProvider, createCustomApiProvider, onCustomApiEntryClick, requestRemoveCustomApiProvider, removeCustomApiProvider, updateCustomApiProvider, updateCustomApiKey, showCustomArtistEditor, showCustomApiSites, activeCustomArtist, selectCustomArtist, removeCustomArtist, showArtistPreview, previewArtistEntry, openArtistPreview, closeArtistPreview, setArtistPreviewImage, removeArtistPreviewImage, toggleFreezeGeneratedImages, characters, currentCharacter, currentCharacterAvatar, currentCharacterIndex, switchingCharacterIndex, chatHistory, displayedChatMessages, runtimeEnv, refreshRuntimeEnv, copyRuntimeEnv, handleChatScroll, chatAtBottom, jumpChatToBottom, chatTools, chatBall, chatFind, chatAutoRead, chatFloor, fontFamilyOptions: FONT_FAMILY_OPTIONS, uiFontSizeOptions, fontFaceCss, independentImageConfigured, independentImageBusyIndex, independentImageHasPrompts, independentImageAvailableModels, isFetchingIndependentImageModels, openIndependentImageModelSelector, requestIndependentImage, autoIndependentImageFor, channelProviderOptions, resolveChannelApi, independentImageProviderOptions, independentImageDefaultInstruction: INDEPENDENT_IMAGE_INSTRUCTION, presets, presetRoleOptions, fontSizeOptions, availableImageStyleOptions, imageModelOptions, imageModelOptionList, imageModelFetchState, fetchImageGenModels, imageSizeOptions, imageGenCountOptions, imageGenParams, setImageGenParam, resetImageGenParams, imageGenSamplerOptions: IMAGE_GEN_SAMPLER_OPTIONS, imageGenNoiseOptions: IMAGE_GEN_NOISE_OPTIONS, scopeOptions, uiTemplatePlacementOptions, worldInfoPositionOptions, getPresetRoleLabel, getPresetRoleDisplayLabel, getPresetRoleBadgeClass, getSortableItemKey, regexScripts, worldInfo,
             activeTools, activeToolAggressivenessOptions: ACTIVE_TOOL_AGGRESSIVENESS_OPTIONS, editingActiveTool, normalizeActiveTools, isWebActiveTool, getActiveToolDisplayDescription, getActiveToolResultCountMin, getActiveToolResultCountMax,
+            isFetchingActiveToolModels, chooseActiveToolModel,
             getToolCallModeText, hasThinkingOrTools, isMessageThinkingOrRunning, isThinkingSummaryOpen, toggleThinkingSummary, markThinkingSummaryDetailOpened, getTimelineSteps,
             isStyleFilterDetailsOpen, toggleStyleFilterDetails, getStyleFilterHitSegments,
             chatRoundStats, conversationBodyLength, summaryCompressedBodyLength, summaryCompressionRate,

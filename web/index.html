@@ -3305,6 +3305,32 @@
                                         {{ option.label }}
                                     </button>
                                 </div>
+                                <div class="settings-field mt-3 space-y-2">
+                                    <label for="active-tool-provider" class="text-sm font-semibold text-gray-700">工具调用 API</label>
+                                    <select id="active-tool-provider" v-model="settings.activeToolProviderId"
+                                        @change="settings.activeToolModel = ''"
+                                        class="w-full h-10 bg-gray-50 border border-gray-200 rounded-xl px-3 text-sm text-gray-800">
+                                        <option v-if="settings.activeToolProviderId &amp;&amp; !resolveChannelApi(settings.activeToolProviderId).selected"
+                                            :value="settings.activeToolProviderId" disabled>站点已失效</option>
+                                        <option v-for="option in channelProviderOptions" :key="option.value" :value="option.value">
+                                            {{ option.value ? option.label : '跟随聊天 API' }}
+                                        </option>
+                                    </select>
+                                    <template v-if="settings.activeToolProviderId">
+                                        <label for="active-tool-model" class="text-xs font-semibold text-gray-700">工具专用模型</label>
+                                        <div class="flex gap-2">
+                                            <input id="active-tool-model" v-model.trim="settings.activeToolModel" type="text"
+                                                autocomplete="off" spellcheck="false" placeholder="填写模型 ID"
+                                                class="min-w-0 flex-1 h-10 bg-gray-50 border border-gray-200 rounded-xl px-3 text-sm text-gray-800">
+                                            <button type="button" @click="chooseActiveToolModel" :disabled="isFetchingActiveToolModels"
+                                                class="shrink-0 h-10 rounded-xl border border-gray-200 px-3 text-xs font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-50">
+                                                {{ isFetchingActiveToolModels ? '获取中…' : '选模型' }}
+                                            </button>
+                                        </div>
+                                        <p class="text-xs leading-relaxed text-gray-500">开启工具后，所选站点会收到最近最多 8 条对话的文字，由支持工具调用的模型判断是否使用工具。</p>
+                                    </template>
+                                    <p v-else class="text-xs text-gray-500">可选用「API 与模型」中保存的站点。</p>
+                                </div>
                             </div>
                         </div>
                     </div>
