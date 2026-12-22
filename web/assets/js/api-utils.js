@@ -225,6 +225,7 @@
     const startRequestClock = (options, controller, body) => {
         const chat = !!(options.chatAttempt && (options.stream || options.chatTimeouts || options.onDiagnostic
             || options.type === 'chat' || options.type === 'tool_continuation'));
+        const unlimited = chat && options.chatTimeouts?.unlimited === true;
         const limitsSec = normalizeChatTimeouts(options.chatTimeouts);
         const override = Number(options.timeoutMs);
         const fixedMs = Number.isFinite(override) && override > 0 ? override : 0;
@@ -234,7 +235,8 @@
         const diagnostic = chat && typeof options.onDiagnostic === 'function' ? {
             kind: ['tool_continuation', 'tool_selection'].includes(options.type) ? options.type : 'chat',
             attempt: options.chatAttempt, stream: !!options.stream,
-            limitsSec: { first: firstMs / 1000, idle: idleMs / 1000, total: totalMs / 1000 },
+            limitsSec: unlimited ? { first: null, idle: null, total: null }
+                : { first: firstMs / 1000, idle: idleMs / 1000, total: totalMs / 1000 },
             messages: Array.isArray(options.body.messages) ? options.body.messages.length : 0,
             requestBytes: null, httpStatus: null, contentType: null, format: null,
             headersMs: null, firstOutputMs: null, lastOutputMs: null
@@ -251,7 +253,7 @@
         let waitingForNetwork = true;
         const stop = () => clearTimeout(timer);
         const checkDeadline = now => {
-            if (controller.signal.aborted || now < Math.min(until, totalMs)) return;
+            if (unlimited || controller.signal.aborted || now < Math.min(until, totalMs)) return;
             expired = totalMs <= until ? 'total' : phase;
             controller.abort();
         };
@@ -260,8 +262,9 @@
             checkDeadline(now);
             if (!controller.signal.aborted) timer = setTimeout(expire, Math.min(until, totalMs) - now);
         };
-        timer = setTimeout(expire, Math.min(firstMs, totalMs));
+        if (!unlimited) timer = setTimeout(expire, Math.min(firstMs, totalMs));
         return {
+            unlimited,
             stop,
             signal: controller.signal,
             cancelled: () => controller.signal.aborted && !expired,
@@ -292,6 +295,7 @@
                     if (diagnostic.firstOutputMs === null) diagnostic.firstOutputMs = now;
                     diagnostic.lastOutputMs = now;
                 }
+                if (unlimited) return; // Keep diagnostics and cancellation even without a request deadline.
                 until = now + idleMs;
                 if (phase === 'first') {
                     phase = 'idle';
@@ -415,7 +419,8 @@
             throwIfChatAborted(options.signal);
             options.signal?.addEventListener('abort', abort, { once: true });
             const response = options.nativeConnection === true
-                ? await window.RPHubAndroidApi.request(options.url, { apiKey: options.apiKey, body, signal: controller.signal })
+                ? await window.RPHubAndroidApi.request(options.url, { apiKey: options.apiKey, body, signal: controller.signal,
+                    noTimeout: clock.unlimited || undefined })
                 : await fetch(options.url, {
                     method: body === undefined ? 'GET' : 'POST',
                     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${options.apiKey}` },

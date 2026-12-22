@@ -1568,11 +1568,22 @@
 
                                 <section class="chat-timeout-settings space-y-3">
                                     <h4 class="settings-subheading">聊天超时（秒）</h4>
-                                    <p class="text-xs text-gray-500">所有站点共用，下次聊天生效。正文、思考和工具输出都算响应。达到总时限后，即使仍在输出也会停止。</p>
+                                    <p class="text-xs text-gray-500">所有站点共用，下次聊天生效。</p>
+                                    <label class="settings-toggle-row">
+                                        <span class="min-w-0">不设限
+                                            <small class="mt-0.5 block text-xs text-gray-500">应用不会因等待过久停止聊天。仍可手动停止，站点也可能自行断开。</small>
+                                        </span>
+                                        <span class="relative inline-flex flex-none">
+                                            <input v-model="settings.chatTimeoutUnlimited" type="checkbox" role="switch" class="settings-toggle-input sr-only" aria-label="不设限">
+                                            <span class="settings-toggle" aria-hidden="true"></span>
+                                        </span>
+                                    </label>
+                                    <p v-if="!settings.chatTimeoutUnlimited" class="text-xs text-gray-500">正文、思考和工具输出都算响应。达到总时限后，即使仍在输出也会停止。</p>
                                     <label v-for="field in chatTimeoutFields" :key="field.key" class="flex items-center justify-between gap-3">
                                         <span class="min-w-0 text-sm">{{ field.label }}<small class="block text-gray-500">{{ field.min }}–{{ field.max }} 秒</small></span>
                                         <input type="number" inputmode="numeric" class="settings-control" style="max-width: 7rem" :aria-label="field.label + '（秒）'"
-                                            :min="field.min" :max="field.max" step="1" :value="settings[field.key]" @change="updateChatTimeout(field, $event.target)">
+                                            :min="field.min" :max="field.max" step="1" :value="settings[field.key]"
+                                            :disabled="settings.chatTimeoutUnlimited" @change="updateChatTimeout(field, $event.target)">
                                     </label>
                                     <div class="flex flex-wrap gap-2">
                                         <button type="button" class="settings-action flex-1" @click="resetChatTimeouts">恢复默认时限</button>
@@ -3107,11 +3118,22 @@
 
                                 <section class="chat-timeout-settings space-y-3">
                                     <h4 class="settings-subheading">聊天超时（秒）</h4>
-                                    <p class="text-xs text-gray-500">所有站点共用，下次聊天生效。正文、思考和工具输出都算响应。达到总时限后，即使仍在输出也会停止。</p>
+                                    <p class="text-xs text-gray-500">所有站点共用，下次聊天生效。</p>
+                                    <label class="settings-toggle-row">
+                                        <span class="min-w-0">不设限
+                                            <small class="mt-0.5 block text-xs text-gray-500">应用不会因等待过久停止聊天。仍可手动停止，站点也可能自行断开。</small>
+                                        </span>
+                                        <span class="relative inline-flex flex-none">
+                                            <input v-model="settings.chatTimeoutUnlimited" type="checkbox" role="switch" class="settings-toggle-input sr-only" aria-label="不设限">
+                                            <span class="settings-toggle" aria-hidden="true"></span>
+                                        </span>
+                                    </label>
+                                    <p v-if="!settings.chatTimeoutUnlimited" class="text-xs text-gray-500">正文、思考和工具输出都算响应。达到总时限后，即使仍在输出也会停止。</p>
                                     <label v-for="field in chatTimeoutFields" :key="field.key" class="flex items-center justify-between gap-3">
                                         <span class="min-w-0 text-sm">{{ field.label }}<small class="block text-gray-500">{{ field.min }}–{{ field.max }} 秒</small></span>
                                         <input type="number" inputmode="numeric" class="settings-control" style="max-width: 7rem" :aria-label="field.label + '（秒）'"
-                                            :min="field.min" :max="field.max" step="1" :value="settings[field.key]" @change="updateChatTimeout(field, $event.target)">
+                                            :min="field.min" :max="field.max" step="1" :value="settings[field.key]"
+                                            :disabled="settings.chatTimeoutUnlimited" @change="updateChatTimeout(field, $event.target)">
                                     </label>
                                     <div class="flex flex-wrap gap-2">
                                         <button type="button" class="settings-action flex-1" @click="resetChatTimeouts">恢复默认时限</button>

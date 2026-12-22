@@ -1116,6 +1116,7 @@ const app = createApp({
             temperature: 1.0,
             reasoningEffort: '',
             stream: true,
+            chatTimeoutUnlimited: false,
             chatFirstTimeoutSec: chatTimeoutDefaults.first,
             chatIdleTimeoutSec: chatTimeoutDefaults.idle,
             chatTotalTimeoutSec: chatTimeoutDefaults.total,
@@ -1188,6 +1189,7 @@ const app = createApp({
             if (input) input.value = settings[key];
         };
         const resetChatTimeouts = () => {
+            settings.chatTimeoutUnlimited = false;
             for (const { key, phase } of chatTimeoutFields) settings[key] = chatTimeoutDefaults[phase];
             showToast('已恢复默认聊天时限');
         };
@@ -5462,6 +5464,7 @@ const app = createApp({
             };
             if (type === 'chat' || type === 'tool_continuation' || type === 'tool_selection') {
                 request.chatTimeouts = {
+                    unlimited: settings.chatTimeoutUnlimited === true,
                     first: settings.chatFirstTimeoutSec, idle: settings.chatIdleTimeoutSec, total: settings.chatTotalTimeoutSec
                 };
                 request.onDiagnostic = recordChatDiagnostic;
@@ -10537,6 +10540,7 @@ const app = createApp({
                     settings.imageSize = legacySize.includes('横') ? '横图' : legacySize.includes('方') ? '方图' : '竖图';
                 }
                 settings.imageGenCount = Math.min(8, Math.max(2, Math.round(Number(settings.imageGenCount) || 2)));
+                settings.chatTimeoutUnlimited = settings.chatTimeoutUnlimited === true;
                 for (const field of chatTimeoutFields) updateChatTimeout(field);
                 settings.chatRenderMessageLimit = normalizeChatRenderMessageLimit(settings.chatRenderMessageLimit);
                 settings.uiTemplateKeepFloors = normalizeUiTemplateKeepFloors(settings.uiTemplateKeepFloors);

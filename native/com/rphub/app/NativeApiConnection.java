@@ -124,7 +124,9 @@ public final class NativeApiConnection {
                     || apiKey.indexOf('\r') >= 0 || apiKey.indexOf('\n') >= 0) {
                 throw new IllegalArgumentException();
             }
-            Call call = new Call(id, url, apiKey, body);
+            // Only chat POSTs may opt out; model lists and image requests keep their socket timeout.
+            boolean noTimeout = body != null && !imageGeneration && data.optBoolean("noTimeout", false);
+            Call call = new Call(id, url, apiKey, body, noTimeout ? 0 : SOCKET_TIMEOUT_MS);
             calls.put(id, call);
             NETWORK.execute(call::run);
         }
@@ -142,15 +144,17 @@ public final class NativeApiConnection {
             private final URL url;
             private final String apiKey;
             private final String body;
+            private final int socketTimeoutMs;
             private final Semaphore reads = new Semaphore(0);
             private volatile boolean cancelled;
             private volatile HttpsURLConnection connection;
 
-            Call(String id, URL url, String apiKey, String body) {
+            Call(String id, URL url, String apiKey, String body, int socketTimeoutMs) {
                 this.id = id;
                 this.url = url;
                 this.apiKey = apiKey;
                 this.body = body;
+                this.socketTimeoutMs = socketTimeoutMs;
             }
 
             void readNext() {
@@ -176,11 +180,11 @@ public final class NativeApiConnection {
                 try {
                     connection = (HttpsURLConnection) url.openConnection();
                     if (cancelled) return;
-                    // Leave credentials on the configured origin and honor the app's earlier AbortSignal deadlines.
+                    // Leave credentials on the configured origin and honor cancellation from the page.
                     connection.setInstanceFollowRedirects(false);
                     connection.setUseCaches(false);
-                    connection.setConnectTimeout(SOCKET_TIMEOUT_MS);
-                    connection.setReadTimeout(SOCKET_TIMEOUT_MS);
+                    connection.setConnectTimeout(socketTimeoutMs);
+                    connection.setReadTimeout(socketTimeoutMs);
                     connection.setRequestProperty("Authorization", "Bearer " + apiKey);
                     connection.setRequestProperty("Content-Type", "application/json");
                     if (body != null) {

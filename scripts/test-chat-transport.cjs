@@ -29,7 +29,14 @@ const server = http.createServer(async (req, res) => {
     const later = (ms, fn) => timers.push(setTimeout(fn, ms));
     res.on('close', () => timers.forEach(clearTimeout));
     if (name === 'network' || name === 'networkControl') return res.destroy();
-    if (name === 'headers') return;
+    if (name === 'headers' || name === 'unlimitedCancel') return;
+    if (name === 'unlimitedGateway') {
+        later(1000, () => {
+            res.writeHead(504, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ error: { message: 'private-do-not-copy' } }));
+        });
+        return;
+    }
     const status = { gateway: 504, limited: 429, slowError: 504 }[name] || 200;
     res.writeHead(status, { 'Content-Type': (mime[name] || 'text/event-stream') + '; charset=utf-8',
         'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store' });
@@ -44,6 +51,16 @@ const server = http.createServer(async (req, res) => {
     if (name === 'json' || name === 'falseSse') return res.end(ordinary);
     if (name === 'broken') return res.end('data: {"choices":\n\n');
     if (name === 'empty') return res.end(event({ role: 'assistant' }) + 'data: {"choices":[],"usage":{"completion_tokens":0}}\n\n' + end);
+    if (name === 'unlimitedSlow') {
+        later(1000, () => res.write(event({ content: '继续' })));
+        later(2000, () => res.end(event({ content: '输出' }) + end));
+        return;
+    }
+    if (name === 'unlimitedTotal') {
+        timers.push(setInterval(() => res.write(event({ content: '字' })), 150));
+        later(31000, () => res.end(event({ content: '超过原总时限' }) + end));
+        return;
+    }
     if (name === 'earlyDone') { res.write(event({ content: '结束' }) + 'data: [DONE]\n'); return; }
     if (name === 'lateTimer') { later(900, () => res.end(event({ content: '迟到' }) + end)); return; }
     if (name === 'reply') {
@@ -90,7 +107,9 @@ async function run(browser, name) {
             const controller = new AbortController();
             const start = performance.now();
             if (name === 'cancel') setTimeout(() => controller.abort(), 220);
-            const timeout = setTimeout(() => controller.abort(), name === 'total' ? 35000 : 8000);
+            if (name === 'unlimitedCancel') setTimeout(() => controller.abort(), 1100);
+            const checkTotal = name === 'total' || name === 'unlimitedTotal';
+            const timeout = setTimeout(() => controller.abort(), checkTotal ? 35000 : 8000);
             if (name === 'lateTimer') {
                 const timer = window.setTimeout;
                 window.setTimeout = (fn, ms, ...args) => timer(fn, ms + 1200, ...args);
@@ -100,7 +119,8 @@ async function run(browser, name) {
                     url: `${location.origin}/${name}/private-do-not-copy`, model: 'private-do-not-copy',
                     apiKey: 'private-do-not-copy', messages: [{ role: 'user', content: '私密中文🌸private-do-not-copy' }],
                     stream: name !== 'noStream', signal: controller.signal,
-                    ...(name === 'total' ? { chatTimeouts: { first: 10, idle: 10, total: 30 } } : { timeoutMs: 720 }),
+                    ...(checkTotal ? { chatTimeouts: { first: 10, idle: 10, total: 30, unlimited: name === 'unlimitedTotal' } }
+                        : { timeoutMs: 720, chatTimeouts: { unlimited: name.startsWith('unlimited') } }),
                     replyInTool: name === 'headers' || name === 'reply',
                     onDiagnostic: entry => test.diagnostics.push(entry),
                     onUsage: usage => { test.usage = usage; },
@@ -143,9 +163,11 @@ async function run(browser, name) {
         assert.equal(out.diagnostics.length, 1);
         assert.doesNotMatch(JSON.stringify(d), /private-do-not-copy|私密中文|127\.0\.0\.1|思考中|雪🌸/);
         assert.equal(d.requestBytes, sizes.get(name));
+        if (name.startsWith('unlimited')) assert.deepEqual(d.limitsSec, { first: null, idle: null, total: null });
         const expected = { headers: 'timeout-first', first: 'timeout-first', lateTimer: 'timeout-first', idle: 'timeout-idle', total: 'timeout-total',
-            gateway: 'gateway-timeout', limited: 'rate-limited', slowError: 'gateway-timeout',
-            cancel: 'cancelled', network: 'network-error', disconnect: 'network-error', broken: 'response-error', empty: 'response-error' }[name] || 'success';
+            gateway: 'gateway-timeout', limited: 'rate-limited', slowError: 'gateway-timeout', unlimitedGateway: 'gateway-timeout',
+            cancel: 'cancelled', unlimitedCancel: 'cancelled', network: 'network-error', disconnect: 'network-error',
+            broken: 'response-error', empty: 'response-error' }[name] || 'success';
         assert.equal(d.outcome, expected, `${name}: ${JSON.stringify(out)}`);
         if (expected.startsWith('timeout-')) {
             assert.equal(out.error.name, 'TimeoutError');
@@ -153,12 +175,12 @@ async function run(browser, name) {
             assert.equal(d.firstOutputMs === null, expected === 'timeout-first');
             assert.equal(d.headersMs === null, name === 'headers');
             if (name === 'total') assert.ok(d.durationMs >= 29990 && d.lastOutputMs > 28000);
-        } else if (name === 'cancel') assert.equal(out.error.name, 'AbortError');
+        } else if (expected === 'cancelled') assert.equal(out.error.name, 'AbortError');
         else if (name === 'reply') assert.equal(out.text, '中 文\n排版');
         else if (name === 'empty') assert.equal(out.usage.completion_tokens, 0);
         else if (name === 'disconnect') assert.equal(out.text, '正文起始');
         else if (name === 'limited') assert.equal(out.error.status, 429);
-        else if (name === 'gateway' || name === 'slowError') {
+        else if (expected === 'gateway-timeout') {
             assert.equal(out.error.status, 504);
             assert.equal(out.error.incomplete, name === 'slowError');
         } else if (name === 'tool') {
@@ -172,6 +194,13 @@ async function run(browser, name) {
             assert.equal(out.first, null);
         } else if (name === 'multi') assert.equal(out.text, '甲乙');
         else if (name === 'earlyDone') assert.equal(out.text, '结束');
+        else if (name === 'unlimitedSlow') {
+            assert.equal(out.text, '继续输出');
+            assert.ok(d.firstOutputMs > 720 && d.lastOutputMs - d.firstOutputMs > 720);
+        } else if (name === 'unlimitedTotal') {
+            assert.match(out.text, /^字+超过原总时限$/);
+            assert.ok(d.durationMs >= 30900);
+        }
         else if (expected === 'success') {
             assert.equal(out.result.content, '雪🌸落下');
             assert.equal(d.format, 'sse');
@@ -191,7 +220,8 @@ async function run(browser, name) {
     let browser;
     try {
         browser = await chromium.launch({ channel: process.env.RPHUB_BROWSER_CHANNEL || 'msedge', headless: true });
-        const groups = [['total'], ['plain', 'jsonLabel', 'binary', 'unknown', 'noStream'],
+        const groups = [['total'], ['unlimitedTotal'], ['unlimitedSlow', 'unlimitedCancel', 'unlimitedGateway'],
+            ['plain', 'jsonLabel', 'binary', 'unknown', 'noStream'],
             ['headers', 'first', 'idle', 'cancel', 'gateway', 'limited', 'slowError'], ['network', 'disconnect'],
             ['json', 'falseSse', 'broken', 'earlyDone', 'multi', 'tool', 'reply', 'empty', 'lateTimer']];
         const results = await Promise.allSettled(groups.map(async group => {

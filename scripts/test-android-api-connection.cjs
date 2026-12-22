@@ -28,7 +28,7 @@ function mockAndroidChannel() {
         const done = 'data: [DONE]\n\n';
         native.port2.onmessage = ({ data }) => {
             const message = JSON.parse(data);
-            const { id, type, url, body } = message;
+            const { id, type, url, body, operation, noTimeout } = message;
             if (type === 'cancel') {
                 requests.find(request => request.id === id).cancelled = true;
                 frames.delete(id);
@@ -42,9 +42,12 @@ function mockAndroidChannel() {
                 }
             } else if (type === 'request') {
                 const payload = body && JSON.parse(body);
-                requests.push({ id, url, payload });
+                requests.push({ id, url, payload, noTimeout });
                 if (!payload) {
                     frames.set(id, [btoa(JSON.stringify({ data: [{ id: 'native-model' }] }))]);
+                    send({ id, type: 'headers', status: 200, contentType: 'application/json' });
+                } else if (operation === 'image-generation') {
+                    frames.set(id, [btoa(JSON.stringify({ data: [{ url: 'https://cdn.test/image.png' }] }))]);
                     send({ id, type: 'headers', status: 200, contentType: 'application/json' });
                 } else if (payload.messages.some(message => message.role === 'tool')) {
                     stream(id, [event({ content: '工具完成' }), event({}, 'stop'), done]);
@@ -130,6 +133,20 @@ async function verify(browser, skin) {
             assert.equal(await toggle.count(), 1);
             await advancedImage.waitFor();
         }
+        await page.locator('.chat-timeout-settings:visible label').filter({
+            has: page.getByRole('switch', { name: '不设限', exact: true })
+        }).click();
+        await page.evaluate(async () => {
+            await qa.fetchModels(true);
+            const image = await RPHubAndroidApi.request('https://native-connection.test/v1/images/generations', {
+                apiKey: 'fixture', body: JSON.stringify({ prompt: 'fixture' }), operation: 'image-generation'
+            });
+            await image.json();
+        });
+        assert.deepEqual(await page.evaluate(() => nativeRequests.slice(-2).map(({ url, noTimeout }) => [url, noTimeout ?? false])), [
+            ['https://native-connection.test/v1/models', false],
+            ['https://native-connection.test/v1/images/generations', false]
+        ]);
         await page.evaluate(async () => {
             qa.characters = [{ uuid: 'native-api-test', name: 'Android API', first_mes: '', worldInfo: [], regexScripts: [] }];
             await RPHubStorage.setStoredValue('characters', RPHubStorage.cloneForStorage(qa.characters));
@@ -143,14 +160,16 @@ async function verify(browser, skin) {
         await page.getByPlaceholder('输入消息...').fill('工具测试');
         await page.getByTitle('发送', { exact: true }).click();
         await page.waitForFunction(() => qa.chatHistory.some(message => message.content === '工具完成') && !qa.isConversationBusy);
-        const posts = await page.evaluate(() => nativeRequests.filter(request => request.payload));
+        const posts = await page.evaluate(() => nativeRequests.filter(request => request.payload?.messages));
         assert.equal(posts.length, 2);
         assert.ok(posts.every(request => request.url === 'https://native-connection.test/v1/chat/completions' && request.payload.stream));
+        assert.ok(posts.every(request => request.noTimeout === true));
         assert.ok(posts[1].payload.messages.some(message => message.role === 'tool' && message.tool_call_id === 'fixture-roll'));
         await page.evaluate(() => {
             const send = (content, signal) => RPHubApiClient.requestChatCompletion({
                 url: 'https://native-connection.test/v1/chat/completions', apiKey: 'fixture', nativeConnection: true,
-                stream: true, model: 'native-model', messages: [{ role: 'user', content }], signal
+                stream: true, model: 'native-model', messages: [{ role: 'user', content }], signal,
+                chatTimeouts: { unlimited: content === 'hold' }
             });
             const controller = new AbortController();
             const hold = send('hold', controller.signal).catch(error => error.name);
@@ -160,15 +179,17 @@ async function verify(browser, skin) {
             };
         });
         const findRequest = content => page.evaluate(content => nativeRequests.filter(request =>
-            request.payload?.messages.some(message => message.content === content)), content);
-        await page.waitForFunction(() => nativeRequests.some(request => request.payload?.messages.some(message => message.content === 'hold')));
+            request.payload?.messages?.some(message => message.content === content)), content);
+        await page.waitForFunction(() => nativeRequests.some(request => request.payload?.messages?.some(message => message.content === 'hold')));
         assert.deepEqual(await page.evaluate(() => testDisconnect()), {
             aborted: 'AbortError', dropped: '网络连接失败或中断，请检查网络和站点地址'
         });
         assert.equal((await findRequest('hold'))[0].cancelled, true);
+        assert.equal((await findRequest('hold'))[0].noTimeout, true);
         assert.equal((await findRequest('drop')).length, 1);
+        assert.equal((await findRequest('drop'))[0].noTimeout, undefined);
         assert.deepEqual(errors, []);
-        console.log(skin + ': model routing, per-site persistence, image settings, streaming tool continuation, cancellation and no replay on connection error');
+        console.log(skin + ': model and image deadlines kept, unlimited chat and tool continuation, cancellation and no replay on connection error');
     } catch (error) {
         console.error(await page.evaluate(() => ({
             generating: qa?.isConversationBusy,

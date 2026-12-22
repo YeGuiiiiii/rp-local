@@ -44,7 +44,9 @@ async function check(browser, skin) {
         page.on('pageerror', err => errors.push(err.message));
         page.setDefaultTimeout(10000);
         const section = page.locator('.chat-timeout-settings:visible');
-        const inputs = section.locator('input');
+        const inputs = section.locator('input[type=number]');
+        const toggle = section.getByRole('switch', { name: '不设限', exact: true });
+        const toggleLabel = section.locator('label').filter({ has: page.getByRole('switch', { name: '不设限', exact: true }) });
         const reset = section.getByRole('button', { name: '恢复默认时限' });
         const copy = section.getByRole('button', { name: '复制聊天诊断' });
         const open = async () => {
@@ -66,22 +68,24 @@ async function check(browser, skin) {
                 await inputs.nth(i).press('Tab');
             }
         };
-        const persisted = async list => {
-            await page.waitForFunction(([first, idle, total]) => {
+        const persisted = async (list, unlimited = false) => {
+            await page.waitForFunction(([first, idle, total, unlimited]) => {
                 const index = JSON.parse(__qaNativeFiles['个人数据/文件索引.json'].text);
                 const saved = JSON.parse(__qaNativeFiles[index.rp_hub_settings]?.text || '{}').value;
-                return saved?.chatFirstTimeoutSec === first && saved.chatIdleTimeoutSec === idle && saved.chatTotalTimeoutSec === total;
-            }, list);
+                return saved?.chatFirstTimeoutSec === first && saved.chatIdleTimeoutSec === idle
+                    && saved.chatTotalTimeoutSec === total && saved.chatTimeoutUnlimited === unlimited;
+            }, [...list, unlimited]);
             await page.evaluate(() => RPLocalStore.flush());
             assert.deepEqual(await page.evaluate(async () => {
                 const saved = await RPHubStorage.getStoredValue('settings');
-                return [saved.chatFirstTimeoutSec, saved.chatIdleTimeoutSec, saved.chatTotalTimeoutSec];
-            }), list);
+                return [saved.chatFirstTimeoutSec, saved.chatIdleTimeoutSec, saved.chatTotalTimeoutSec, saved.chatTimeoutUnlimited];
+            }), [...list, unlimited]);
         };
 
         await page.goto(base);
         await open();
         assert.deepEqual(await values(), defaults);
+        assert.equal(await toggle.isChecked(), false);
         assert.equal(await copy.isDisabled(), true);
         assert.equal(await section.evaluate(el => el.scrollWidth <= el.clientWidth + 1), true, 'Mobile timeout layout fits');
         if (output) {
@@ -91,6 +95,7 @@ async function check(browser, skin) {
         await page.evaluate(async () => {
             const legacy = { ...__qa.settings, preservedExtension: { future: 'pass' }, chatIdleTimeoutSec: 'invalid', chatTotalTimeoutSec: 88888 };
             delete legacy.chatFirstTimeoutSec;
+            delete legacy.chatTimeoutUnlimited;
             RPHubStorage.setWritesPaused(true);
             await RPHubStorage.setStoredValue('settings', legacy, { force: true });
             await RPLocalStore.flush();
@@ -98,6 +103,7 @@ async function check(browser, skin) {
         await page.reload();
         await open();
         assert.deepEqual(await values(), [300, 180, 3600]);
+        assert.equal(await toggle.isChecked(), false);
         await set([1, 9999, 12]);
         assert.deepEqual(await values(), [10, 1800, 30]);
         await set(['', -1, 0]);
@@ -105,10 +111,19 @@ async function check(browser, skin) {
         await set([510.6, 65, 1234]);
         assert.deepEqual(await values(), custom);
         await persisted(custom);
+        await toggleLabel.click();
+        await persisted(custom, true);
         await page.reload();
         await open();
+        if (skin === 'classic') await page.getByRole('button', { name: '全部设置', exact: true }).click();
+        assert.equal(await toggle.isChecked(), true);
         assert.deepEqual(await values(), custom);
+        assert.deepEqual(await inputs.evaluateAll(nodes => nodes.map(input => input.disabled)), [true, true, true]);
         assert.deepEqual(await page.evaluate(async () => (await RPHubStorage.getStoredValue('settings')).preservedExtension), { future: 'pass' });
+        await toggleLabel.click();
+        await persisted(custom);
+        assert.deepEqual(await values(), custom);
+        assert.deepEqual(await inputs.evaluateAll(nodes => nodes.map(input => input.disabled)), [false, false, false]);
         await page.evaluate(async () => {
             __qa.memorySettings.enabled = false;
             __qa.characters = [{ uuid: 'timeout-chat', name: 'PRIVATE-name', first_mes: 'PRIVATE-opening',
@@ -120,6 +135,10 @@ async function check(browser, skin) {
         });
         // A mislabeled event stream and a gateway rejection go through the real chat dispatch and clipboard wrapper.
         for (let i = 1; i <= 11; i++) {
+            if (i === 11) {
+                await open();
+                await toggleLabel.click();
+            }
             await page.evaluate(async n => {
                 __qa.userInput = `PRIVATE-prompt-${n}`;
                 await Vue.nextTick();
@@ -142,7 +161,9 @@ async function check(browser, skin) {
         assert.ok(success.requestBytes > 0 && success.firstOutputMs !== null);
         assert.equal(chatDiagnostics.at(-1).httpStatus, 504);
         assert.equal(chatDiagnostics.at(-1).outcome, 'gateway-timeout');
+        assert.deepEqual(chatDiagnostics.at(-1).limitsSec, { first: null, idle: null, total: null });
         await reset.click();
+        assert.equal(await toggle.isChecked(), false);
         assert.deepEqual(await values(), defaults);
         await persisted(defaults);
         await page.reload();
