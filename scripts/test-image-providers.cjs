@@ -203,7 +203,7 @@ fs.mkdirSync(output, { recursive: true });
             await generate(id, novel);
             await page.waitForFunction(() => document.querySelector('.generated-image-card')?.dataset.imageJobState === 'done');
             const { input, model, parameters } = requests.filter(item => item.method === 'POST').at(-1).body;
-            assert.equal(input, chatPrompt(id) + ', ' + artist);
+            assert.equal(input, artist + '\n' + chatPrompt(id));
             assert.equal(model, 'nai-diffusion-4-5-full');
             assert.deepEqual([parameters.width, parameters.height, parameters.steps, parameters.sampler], [1216, 832, 24, 'k_euler']);
             assert.equal(parameters.v4_prompt.caption.base_caption, input);

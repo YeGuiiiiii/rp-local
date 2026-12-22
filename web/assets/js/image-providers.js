@@ -221,7 +221,10 @@
         return api;
     }
     const generateNovelImage = async (provider, params, signal) => {
-        const input = [params.tag, params.artist].filter(Boolean).join(', ');
+        // Match the STA1N jobs adapter: artist preset first and normalize typed line breaks.
+        const input = [params.artist, params.tag]
+            .map(part => String(part ?? '').replace(/\\n/g, '\n').trim())
+            .filter(Boolean).join('\n');
         const size = params.size;
         let [width, height] = /横/.test(size) ? [1216, 832] : /方/.test(size) ? [1024, 1024] : [832, 1216];
         const dimensions = /^(\d+)[x×](\d+)$/i.exec(size || '');

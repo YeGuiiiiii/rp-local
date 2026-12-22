@@ -162,10 +162,12 @@ async function run(browser, skin) {
         await editor.getByRole('button', { name: /自定义画师串管理/ }).click();
         assert.equal(await editor.getByRole('textbox', { name: '画师串名称', exact: true }).count(), 11);
         assert.equal(await editor.getByRole('textbox', { name: '正面画师串', exact: true }).last().inputValue(), 'charcoal ink');
-        await editor.getByRole('textbox', { name: '正面画师串', exact: true }).last().fill('soft charcoal ink');
+        const savedArtist = 'soft charcoal ink\\nsoft shadows';
+        const renderedArtist = 'soft charcoal ink\nsoft shadows';
+        await editor.getByRole('textbox', { name: '正面画师串', exact: true }).last().fill(savedArtist);
         await autoGenerate('chat novel');
         assert.equal(posts().at(-1).url, 'https://novel.test/proxy/ai/generate-image');
-        assert.equal(posts().at(-1).body.input, 'chat novel, soft charcoal ink');
+        assert.equal(posts().at(-1).body.input, renderedArtist + '\nchat novel');
         await openWorkbench();
         await workbench.locator('#rpwb-size').selectOption('横图');
         await tab('参数');
@@ -177,10 +179,12 @@ async function run(browser, skin) {
         assert.equal(await workbench.locator('[data-rpwb-slider="steps"] input').inputValue(), '28');
         assert.equal(await workbench.locator('#rpwb-noise').inputValue(), 'karras');
         await tab('生图');
-        await prompt.fill('workbench novel'); await generate(); await waitImage();
+        await prompt.fill('workbench novel\\nrainy window'); await generate(); await waitImage();
         const painted = posts().at(-1).body;
-        assert.equal(painted.input, 'workbench novel, soft charcoal ink');
+        assert.equal(painted.input, renderedArtist + '\nworkbench novel\nrainy window');
+        assert.equal(painted.parameters.v4_prompt.caption.base_caption, painted.input);
         assert.equal(painted.parameters.negative_prompt, 'low contrast');
+        assert.equal(painted.parameters.uncond_scale, 1);
         assert.deepEqual([painted.parameters.width, painted.parameters.height], [1216, 832]);
         assert.deepEqual([painted.parameters.steps, painted.parameters.scale, painted.parameters.cfg_rescale, painted.parameters.sampler, painted.parameters.noise_schedule],
             [28, 6, 0, 'k_dpmpp_2m_sde', 'karras']);
@@ -197,6 +201,8 @@ async function run(browser, skin) {
         const job = posts().at(-1);
         assert.equal(job.url, 'https://jobs.test/api/jobs');
         assert.equal(job.body.token, 'fixture-jobs');
+        assert.equal(job.body.tag, 'workbench jobs');
+        assert.equal(job.body.artist, savedArtist);
         assert.match(job.body.negative, /^low contrast,.*bad anatomy/);
         assert.ok(requests.some(item => item.url === 'https://jobs.test/api/jobs/job?token=fixture-jobs'));
 
@@ -211,7 +217,7 @@ async function run(browser, skin) {
         assert.equal(await page.evaluate(() => __qa.imageApi.current.key), 'fixture-jobs');
         assert.deepEqual(await page.evaluate(() => [__qa.imageApi.profiles[0].key, __qa.settings.workbenchImage.count,
             __qa.settings.workbenchImage.extension, __qa.settings.workbenchImage.sharedConfigMigrated]), ['fixture-builtin', 2, 'retained', true]);
-        assert.equal(await page.evaluate(() => __qa.settings.customImageArtists.at(-1).artists), 'soft charcoal ink');
+        assert.equal(await page.evaluate(() => __qa.settings.customImageArtists.at(-1).artists), savedArtist);
         const migration = await page.evaluate(async () => {
             const legacy = { station: 'custom', sta1nKey: '', customUrl: 'https://restored.test/ai/generate-image', customKey: 'fixture-only-old' };
             const api = RPImageProviders.create(__qa.imageApi.profiles[0].url);
