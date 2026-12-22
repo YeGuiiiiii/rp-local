@@ -4,6 +4,10 @@
 
 - **U103 认领**（RFLinggg / Codex，分支 `codex/nai-prompt-order`，基线 `9acf3ec` / 2.9.265）。聊天与生图台的 NAI 原生请求统一为画师串在前、画面词在后，并按 STA1N 的做法处理正面词的换行；保留原负面词、模型参数及其他接口协议。用本地模拟接口核对实际请求。
 
+- ~~**U103 源码与本地回放**~~（修复 `121a7c2`）。聊天和生图台共用的 NAI 原生请求将画师串放在前面、画面词放在下一行；两段正面词的字面 `\n` 均转换成实际换行，空段略过。`input` 和 V4/V5 的 `base_caption` 一致；`uncond_scale` 保留原值，负面词、其他参数、STA1N 任务接口和 OpenAI 协议不变。
+- `node scripts/test-image-workbench.cjs`、`node scripts/test-image-providers.cjs`、`node scripts/compile-ui.cjs` 和 `node scripts/check-resources.mjs`（210 项）通过。用内置 GalGame 画师串拦截请求，与 STA1N 公开后端 `6877b159` 的提示词拼接结果逐字比对一致；常规 NAI 原生请求的 `uncond_scale` 仍为 `1`。
+- **U103 真机和真实出图待验**：后续在安装包含修复的 APK 后，用同一画师串和画面词验证原生站点。此分支尚未合入主线，未打包或发布。
+
 ## R265 2.9.265 正式发布与稳定源同步
 
 - **R265 认领**（RFLinggg / Codex，分支 `codex/release-2.9.265`，构建源码 `f407179`）。发布 U102 已验收的正式 APK 2.9.265 / 619，合入主线，核对 GitHub 正式附件和软件内稳定源。S 版保留本地。开工时 GitHub 与稳定源均为 2.9.264 / 617。
