@@ -4,6 +4,9 @@
 
 - **R266 认领**（RFLinggg / Codex，分支 `codex/release-2.9.266`，基线 `9acf3ec`，纳入 U103 `121a7c2`）。构建正式版 2.9.266 / 621，沿用原签名，核对主线、GitHub Release 和软件内稳定源。本轮只构建正式版。开工时 GitHub 和稳定源均为 2.9.265 / 619。
 
+- ~~**R266 正式 APK 构建与本地验收**~~。构建 `dd029e2`，修复 `121a7c2`。正式包 `com.rphub.local2`，版本 **2.9.266 / 621**，10,344,972 字节，SHA-256 `62ae7727b4cf55b1bd13e69c0ef7a360ed2e6d339d166db69e773e070c0a67f8`。`aapt dump badging`、原证书 v1/v2/v3 签名、ZIP 对齐及 CRC 均通过。210 项网页文件与构建提交逐字节一致；包体仅变更版本、更新说明、NAI 提示词，原生代码一致。
+- `node scripts/build-stream.cjs`、`node scripts/compile-ui.cjs`（67 个组件）、`node scripts/check-resources.mjs`（210 项）、`node scripts/test-release-notes.cjs --behavior-only`、发布预检 6 项、稳定源同步 7 项通过。用 APK 内实装资源运行 `test-image-providers.cjs`、`test-image-workbench.cjs` 和 GalGame 正面词对照，常规 NAI 的 `uncond_scale` 保持 `1`。
+
 ## U103 NAI 原生正面提示词顺序
 
 - **U103 认领**（RFLinggg / Codex，分支 `codex/nai-prompt-order`，基线 `9acf3ec` / 2.9.265）。聊天与生图台的 NAI 原生请求统一为画师串在前、画面词在后，并按 STA1N 的做法处理正面词的换行；保留原负面词、模型参数及其他接口协议。用本地模拟接口核对实际请求。
