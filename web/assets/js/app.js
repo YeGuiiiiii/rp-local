@@ -615,6 +615,7 @@ const app = createApp({
                 showPresetBatchMoveModal, showPresetGroupForm]) {
                 if (modal.value) { modal.value = false; return true; }
             }
+            if (currentView.value === 'chat' && chatBall.artistPickerOpen) { chatBall.closeArtistPicker(); return true; }
             if (currentView.value === 'chat' && chatFloor.open) { chatFloor.closePanel(); return true; }
             if (currentView.value === 'chat' && chatAutoRead.active) { chatAutoRead.stop(true); return true; }
             if (currentView.value === 'chat' && chatFind.mode) { chatFind.close(); return true; }
@@ -707,7 +708,9 @@ const app = createApp({
         // 仅保存本轮原生 assistant/tool 消息，不写入用户消息或长期记忆。
         const activeToolMessages = [];
         const tempUserSetup = reactive({ name: '', description: '', person: 'second' });
-        const characterDisplayLimit = ref(8);
+        const CHARACTER_DISPLAY_INITIAL_LIMIT = 8;
+        const CHARACTER_DISPLAY_PAGE_SIZE = 30;
+        const characterDisplayLimit = ref(CHARACTER_DISPLAY_INITIAL_LIMIT);
         const hasOpenedCharacterManager = ref(false);
         const hasOpenedChat = ref(false);
         const isDesktopCharacterLayout = ref(window.innerWidth >= 768);
@@ -13057,7 +13060,7 @@ const app = createApp({
         onBeforeUnmount(() => releaseListAvatars());
 
         const loadMoreCharacters = () => {
-            characterDisplayLimit.value += 8;
+            characterDisplayLimit.value += CHARACTER_DISPLAY_PAGE_SIZE;
         };
 
         const resetChatRenderWindow = () => {
@@ -13104,7 +13107,7 @@ const app = createApp({
                 heapUsed: toMb(heapUsed),
                 heapRatio: (heapLimit > 0 && heapUsed > 0) ? Math.round(heapUsed / heapLimit * 100) + '%' : '不可用',
                 renderWindow: CHAT_RENDER_INITIAL_LIMIT + ' 条起，上限 ' + (Number(settings.chatRenderMessageLimit) || 0) + ' 条',
-                charPage: characterDisplayLimit.value + ' 张起，每次 +8'
+                charPage: CHARACTER_DISPLAY_INITIAL_LIMIT + ' 张起，每次 +' + CHARACTER_DISPLAY_PAGE_SIZE
             };
         };
         // API 层只传计时、计数和枚举值。仅在本次运行内保存快照，不进入 settings 或备份。
@@ -13718,7 +13721,7 @@ const app = createApp({
             clearTimeout(characterSearchDebounceTimer);
             characterSearchDebounceTimer = setTimeout(() => {
                 characterSearchQueryApplied.value = value;
-                characterDisplayLimit.value = 8;
+                characterDisplayLimit.value = CHARACTER_DISPLAY_INITIAL_LIMIT;
             }, 180);
         }, { immediate: true });
 
@@ -15041,7 +15044,23 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             const clockText = ref('');
             const outsideChat = computed(() => currentView.value !== 'chat');
             const setShape = id => { if (shapeIds.has(id)) settings.chatBallShape = id; };
-            const b = Vue.reactive({x:0,y:0,expanded:false,dragging:false,dim:false,left:false,below:false,shapes,shape,shapeLabel,clockShape,clockText,setShape});
+            const artistGroups = computed(() => {
+                const style = settings.imageStyle === 'default' ? 'vertical' : settings.imageStyle === 'hentai' ? 'r18' : settings.imageStyle;
+                const builtIn = availableImageStyleOptions.value.filter(option => option.value !== 'custom')
+                    .map(({ value, label }) => ({ id: value, label, active: style === value }));
+                const custom = [];
+                const list = Array.isArray(settings.customImageArtists) ? settings.customImageArtists : [];
+                list.forEach((artist, index) => {
+                    if (!artist || typeof artist !== 'object') return;
+                    const active = style === 'custom' && artist === activeCustomArtist.value;
+                    const name = artist.name?.trim();
+                    if (!active && !name && !artist.artists?.trim() && !artist.negative?.trim()) return;
+                    custom.push({ id: 'custom-' + index, label: name || '自定义画师串 ' + (index + 1), index, active });
+                });
+                return [{ label: '自定义画师串', options: custom }, { label: '内置画风', options: builtIn }].filter(group => group.options.length);
+            });
+            const b = Vue.reactive({x:0,y:0,expanded:false,dragging:false,dim:false,left:false,below:false,shapes,shape,shapeLabel,clockShape,clockText,setShape,
+                artistPickerOpen:false,artistGroups});
             let drag, timer, observer, frame, suppress = false;
             let clockTimer;
             function bounds() {
@@ -15076,6 +15095,26 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             function resize() { cancelAnimationFrame(frame); frame=requestAnimationFrame(place); }
             function idle() { clearTimeout(timer); b.dim=false; timer=setTimeout(()=>{ if (!drag && !b.expanded) b.dim=true; },2600); }
             function close(){ b.expanded=false; idle(); }
+            function openArtistPicker() {
+                close();
+                b.artistPickerOpen = true;
+            }
+            function closeArtistPicker() {
+                b.artistPickerOpen = false;
+                Vue.nextTick(() => {
+                    if (currentView.value !== 'chat' || b.artistPickerOpen) return;
+                    chatContainer.value?.closest('.chat-view-root')?.querySelector('.cb-handle')?.focus({ preventScroll: true });
+                });
+            }
+            function chooseArtist(option) {
+                if (option.index === undefined) {
+                    settings.imageStyle = option.id;
+                } else {
+                    selectCustomArtist(option.index);
+                    settings.imageStyle = 'custom';
+                }
+                closeArtistPicker();
+            }
             function down(e){
                 if (!e.isPrimary || e.button!==0) return;
                 const box=bounds(); if (!box) return;
@@ -15101,7 +15140,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             }
             function outside(e) { if (b.expanded && !e.target.closest?.('.cb-root')) close(); }
             function attach(){
-                observer?.disconnect(); close(); drag=null;b.dragging=false;
+                observer?.disconnect(); close(); b.artistPickerOpen=false; drag=null;b.dragging=false;
                 if (!settings.chatBallEnabled || (outsideChat.value && !clockShape.value)) return;
                 const root=outsideChat.value ? null : chatContainer.value?.closest('.chat-view-root');
                 if (root && window.ResizeObserver) {
@@ -15148,7 +15187,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 }
                 suppress = false;
             }
-            return Object.assign(b, { down, move, up, close, toggle });
+            return Object.assign(b, { down, move, up, close, toggle, openArtistPicker, closeArtistPicker, chooseArtist });
         })();
 
         // Search plain message bodies in cancellable slices. A jump renders only the local neighborhood.
@@ -22603,6 +22642,7 @@ app.component('PokeMascot', window.RPAppShell.PokeMascot);
 app.component('ShellDock', window.RPAppShell.Dock);
 app.component('ShellChatMenu', window.RPAppShell.ChatMenu);
 app.component('ClockFace', window.RPAppShell.ClockFace);
+app.component('ChatArtistPicker', window.RPAppShell.ChatArtistPicker);
 app.component('PageClock', window.RPAppShell.PageClock);
 app.component('ReviewDeskFloatingBall', window.RPAppShell.ReviewDeskFloatingBall);
 app.component('ShellWorkshopPicker', window.RPAppShell.WorkshopPicker);

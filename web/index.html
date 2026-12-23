@@ -691,9 +691,12 @@
     <button type="button" @click.stop="chatBall.close();chatAutoRead.start()"><svg viewBox="0 0 24 24"><path d="M12 4v12m-5-5 5 5 5-5"/><path d="M6 20h12"/></svg>自动阅读</button>
     <button type="button" @click.stop="chatBall.close();chatFloor.openPanel()"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h10M4 17h7"/><path d="m17 11 3 3-3 3m3-3h-6"/></svg>定位楼层</button>
     <button type="button" @click.stop="chatBall.close();chatFind.open()"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>搜索聊天</button>
+    <button type="button" @click.stop="chatBall.openArtistPicker"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m13.5 6.5 4 4M13 15l7.5-7.5a2.8 2.8 0 0 0-4-4L9 11l4 4ZM9 11c-3 0-4 2-4 4.5S3 19 3 19s6.5 1.5 9-1c.8-.8 1-1.8 1-3"/></svg>画师串</button>
     <button type="button" @click.stop="chatBall.close();jumpChatToBottom()"><svg viewBox="0 0 24 24"><path d="M12 3v13m-6-6 6 6 6-6M5 21h14"/></svg>回到底部</button>
   </div>
 </div>
+<chat-artist-picker v-if="chatBall.artistPickerOpen" :groups="chatBall.artistGroups"
+    @close="chatBall.closeArtistPicker" @select="chatBall.chooseArtist"></chat-artist-picker>
 <div v-if="chatAutoRead.active" class="cb-auto-bar" :class="{'cb-auto-stacked':chatFloor.windowed || chatFind.mode==='reader','cb-auto-hold':chatAutoRead.holding}" role="region" aria-label="自动阅读控制" @pointerdown.stop @touchstart.stop>
   <button type="button" class="cb-auto-main" @click="chatAutoRead.togglePause">{{chatAutoRead.paused?'继续':chatAutoRead.holding?'按住':'暂停'}}</button>
   <button type="button" class="cb-auto-step" aria-label="减慢速度" :disabled="!chatAutoRead.canSlower" @click="chatAutoRead.slower">−</button>

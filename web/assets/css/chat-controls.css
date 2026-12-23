@@ -61,6 +61,21 @@
 .cb-menu button,.cf-sheet button,.cf-nav button,.ct-settings button,.cb-auto-bar button{color:inherit;border-radius:10px;min-height:36px;padding:5px 9px;font-size:13px;line-height:1.4}
 .cb-menu button{display:flex;gap:10px;align-items:center;width:100%;min-height:42px}.cb-menu svg,.ct-preview svg{width:18px;height:18px;stroke:currentColor;stroke-width:1.8;fill:none;stroke-linecap:round;stroke-linejoin:round;color:var(--ct-accent)}
 .cb-menu button:active,.cf-sheet button[aria-pressed=true],.cf-result:active,.ct-moving,.ct-settings button:active,.cb-auto-bar button:active{background:var(--ct-wash);color:var(--ct-accent)}
+.cb-artist-dialog {
+    position:fixed; inset:0; margin:auto; width:min(360px,calc(100% - 24px)); max-height:min(72vh,460px);
+    padding:0; border:1px solid var(--c-border); border-radius:18px; color:var(--c-text);
+    background:var(--c-surface); box-shadow:0 8px 30px rgb(0 0 0 / .24); overflow:hidden;
+}
+.cb-artist-dialog[open] {display:flex;flex-direction:column}
+.cb-artist-dialog::backdrop {background:rgb(0 0 0 / .28)}
+.cb-artist-head {display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 14px;border-bottom:1px solid var(--c-border)}
+.cb-artist-head > div {min-width:0}
+.cb-artist-head small {display:block;font-size:12px;color:var(--c-text-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cb-artist-close {min-width:44px;min-height:44px;flex:none;border-radius:10px;color:var(--c-text-2)}
+.cb-artist-list {min-height:0;overflow:auto;overscroll-behavior:contain;padding:0 10px 10px}
+.cb-artist-list h3 {margin:12px 8px 3px;font-size:12px;color:var(--c-text-2)}
+.cb-artist-option {display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:44px;padding:8px 10px;border-radius:9px;text-align:left;font-size:14px;overflow-wrap:anywhere}
+.cb-artist-option[aria-pressed=true],.cb-artist-option:active,.cb-artist-close:active {color:rgb(var(--primary-700));background:rgb(var(--primary-600) / .14)}
 .cf-mask{position:absolute;inset:0;display:flex;justify-content:center;align-items:flex-start;padding:clamp(8px,7vh,64px) 10px 12px;z-index:45;background:rgb(0 0 0 / .22)}
 .cf-sheet{width:min(100%,480px);border-radius:20px;max-height:100%;display:flex;flex-direction:column;gap:8px;padding:12px 14px;overflow:auto}
 .cf-sheet .cf-input{width:100%;font-size:16px;padding:10px 12px;border-radius:12px;background:var(--c-raised);color:inherit;border:1px solid var(--c-border);outline-color:var(--ct-accent)}

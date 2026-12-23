@@ -165,6 +165,29 @@ async function run(browser, skin) {
         const savedArtist = 'soft charcoal ink\\nsoft shadows';
         const renderedArtist = 'soft charcoal ink\nsoft shadows';
         await editor.getByRole('textbox', { name: '正面画师串', exact: true }).last().fill(savedArtist);
+        await editor.getByRole('textbox', { name: '画师串名称', exact: true }).first().fill('备用串');
+        await editor.getByRole('textbox', { name: '正面画师串', exact: true }).first().fill('watercolor');
+        await editor.getByRole('button', { name: '备用串', exact: true }).click();
+        await page.evaluate(() => __qa.navigateWorkspace('chat'));
+        const picker = page.getByRole('dialog', { name: '切换画师串' });
+        const openArtistPicker = async () => {
+            await page.locator('.cb-root:not(.cb-clock-float) .cb-handle').click();
+            await page.getByRole('button', { name: '画师串', exact: true }).click();
+            await picker.waitFor();
+        };
+        await openArtistPicker();
+        assert.equal(await picker.getByRole('button', { name: '备用串', exact: true }).getAttribute('aria-pressed'), 'true');
+        assert.equal(await picker.getByRole('region', { name: '自定义画师串' }).getByRole('button').count(), 2);
+        await picker.getByRole('button', { name: 'GalGame风', exact: true }).click();
+        await picker.waitFor({ state: 'hidden' });
+        await openArtistPicker();
+        assert.equal(await picker.getByRole('button', { name: 'GalGame风', exact: true }).getAttribute('aria-pressed'), 'true');
+        assert.equal(await page.evaluate(() => window.rphubHandleBack()), true);
+        await picker.waitFor({ state: 'hidden' });
+        assert.equal(await page.evaluate(() => __qa.currentView), 'chat');
+        await openArtistPicker();
+        await picker.getByRole('button', { name: '生图台串', exact: true }).click();
+        await picker.waitFor({ state: 'hidden' });
         await autoGenerate('chat novel');
         assert.equal(posts().at(-1).url, 'https://novel.test/proxy/ai/generate-image');
         assert.equal(posts().at(-1).body.input, renderedArtist + '\nchat novel');
@@ -218,6 +241,7 @@ async function run(browser, skin) {
         assert.deepEqual(await page.evaluate(() => [__qa.imageApi.profiles[0].key, __qa.settings.workbenchImage.count,
             __qa.settings.workbenchImage.extension, __qa.settings.workbenchImage.sharedConfigMigrated]), ['fixture-builtin', 2, 'retained', true]);
         assert.equal(await page.evaluate(() => __qa.settings.customImageArtists.at(-1).artists), savedArtist);
+        assert.deepEqual(await page.evaluate(() => [__qa.settings.imageStyle, __qa.activeCustomArtist.name]), ['custom', '生图台串']);
         const migration = await page.evaluate(async () => {
             const legacy = { station: 'custom', sta1nKey: '', customUrl: 'https://restored.test/ai/generate-image', customKey: 'fixture-only-old' };
             const api = RPImageProviders.create(__qa.imageApi.profiles[0].url);
@@ -238,7 +262,7 @@ async function run(browser, skin) {
         });
         assert.deepEqual(migration, [jobs, [['fixture-only-old', 'novelai']]]);
         assert.deepEqual(errors, []);
-        console.log('Passed ' + skin + ': shared providers and artists, OpenAI/native/URL, NovelAI, Jobs, reset, cancellation, download, attachment, legacy migration.');
+        console.log('Passed ' + skin + ': shared providers and artists, chat artist shortcut, OpenAI/native/URL, NovelAI, Jobs, reset, cancellation, download, attachment, legacy migration.');
     } finally { await context.close(); }
 }
 

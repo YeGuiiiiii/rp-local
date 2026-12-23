@@ -19,6 +19,33 @@
             </div>
         </div>`
     };
+    const ChatArtistPicker = {
+        props: { groups: { type: Array, required: true } },
+        emits: ['close', 'select'],
+        setup(props) {
+            const dialog = ref(null);
+            const current = computed(() => props.groups.flatMap(group => group.options).find(option => option.active)?.label);
+            onMounted(() => dialog.value.showModal());
+            onBeforeUnmount(() => dialog.value?.close());
+            return { dialog, current };
+        },
+        template: `<dialog ref="dialog" class="cb-artist-dialog" aria-label="切换画师串"
+            @cancel.prevent="$emit('close')" @click.self="$emit('close')">
+          <header class="cb-artist-head">
+            <div><strong>切换画师串</strong><small v-if="current" :title="current">当前：{{ current }}</small></div>
+            <button class="cb-artist-close" type="button" autofocus @click="$emit('close')">关闭</button>
+          </header>
+          <div class="cb-artist-list">
+            <section v-for="group in groups" :key="group.label" :aria-label="group.label">
+              <h3>{{ group.label }}</h3>
+              <button v-for="option in group.options" :key="option.id" class="cb-artist-option" type="button"
+                :aria-pressed="option.active" @click="$emit('select', option)">
+                <span>{{ option.label }}</span><span v-if="option.active" aria-hidden="true">✓</span>
+              </button>
+            </section>
+          </div>
+        </dialog>`
+    };
     const ReplyNotificationSetting = {
         setup() {
             const status = ref(null);
@@ -1554,5 +1581,5 @@
         },
         template: '<button ref="element" type="button" class="review-desk-bubble" aria-label="打开审卡台" title="点击打开审卡台，拖动调整位置" :style="positionStyle" :inert="disabled" @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="up" @lostpointercapture="up" @click="isTap($event) && open()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h8l4 4v14H7z"></path><path d="M15 3v5h5M10 12h6M10 16h6"></path></svg></button>'
     };
-    window.RPAppShell = Object.freeze({ Icon, ReturnChat, ResourceBatchActions, ThemeMascot, PersonaAvatar, PokeMascot, MascotHeader, Dock, WorkshopPicker, ChatMenu, CardNightSelect, ImageArtistEditor, ImageProviderSettings, ReplyNotificationSetting, BackupPage, CompetitionList, CompetitionDetail, Advanced, ImageManagement, Settings, Utilities, UpdatePanel, UpdateNotice, ImageDownloadSheet, ClockFace, PageClock, ReviewDeskFloatingBall, ReleaseAnnouncement });
+    window.RPAppShell = Object.freeze({ Icon, ReturnChat, ResourceBatchActions, ThemeMascot, PersonaAvatar, PokeMascot, MascotHeader, Dock, WorkshopPicker, ChatMenu, CardNightSelect, ImageArtistEditor, ImageProviderSettings, ReplyNotificationSetting, BackupPage, CompetitionList, CompetitionDetail, Advanced, ImageManagement, Settings, Utilities, UpdatePanel, UpdateNotice, ImageDownloadSheet, ClockFace, PageClock, ChatArtistPicker, ReviewDeskFloatingBall, ReleaseAnnouncement });
 })();
