@@ -4,6 +4,10 @@
 
 - **U104 认领**（RFLinggg / Codex，分支 `codex/card-pagination-artist-shortcut`，基线 `e410511` / 2.9.266）。角色卡列表首屏保留 8 张，点「加载更多角色」每次追加最多 30 张；聊天悬浮球选择内置画风或已保存的自定义画师串，共用已有生图设置。核对现代、经典布局与选择后的生图请求。
 
+- ~~**U104 源码与浏览器回归**~~（修复 `ea2985e`）。角色网格首屏 8 张，每点一次最多追加 30 张，原排序和封面懒加载保留。聊天悬浮球新增「画师串」，列出现有自定义画师串与可用的内置画风，当前项标记并保存到共用生图设置。
+- 两套布局的 73 张测试卡回放均从 8 → 38 → 68 → 73；原卡片顺序保留，收藏置顶，搜索重置到 8 张。`node scripts/test-image-workbench.cjs` 验证从悬浮球切换内置、自定义串、返回键关闭、实际模拟请求和重启回读；`test-floating-controls.cjs`、`test-character-loading.cjs` 通过，320 × 520 视口长列表滚动和焦点返回通过。`node scripts/build-stream.cjs`、`node scripts/compile-ui.cjs`（68 个组件）、`node scripts/check-resources.mjs`（210 项）通过。
+- **U104 真机待验**：本轮未打包和发布，实际安卓 WebView 的触控体验待在包含改动的 APK 中验证。
+
 ## R266 2.9.266 正式发布与稳定源同步
 
 - **R266 认领**（RFLinggg / Codex，分支 `codex/release-2.9.266`，基线 `9acf3ec`，纳入 U103 `121a7c2`）。构建正式版 2.9.266 / 621，沿用原签名，核对主线、GitHub Release 和软件内稳定源。本轮只构建正式版。开工时 GitHub 和稳定源均为 2.9.265 / 619。
