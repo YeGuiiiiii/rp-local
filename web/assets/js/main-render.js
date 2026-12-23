@@ -301,7 +301,7 @@ const _hoisted_155 = {
   key: 3,
   class: "ui-template-message-block ui-template-message-block-top"
 }
-const _hoisted_156 = ["onClick", "innerHTML"]
+const _hoisted_156 = ["onClick"]
 const _hoisted_157 = {
   key: 4,
   class: "ui-template-message-block ui-template-message-block-top"
@@ -316,7 +316,7 @@ const _hoisted_161 = {
   key: 6,
   class: "ui-template-message-block ui-template-message-block-bottom"
 }
-const _hoisted_162 = ["onClick", "innerHTML"]
+const _hoisted_162 = ["onClick"]
 const _hoisted_163 = {
   key: 7,
   class: "ui-template-message-block ui-template-message-block-bottom"
@@ -1787,7 +1787,7 @@ const _hoisted_1043 = ["onClick", "disabled"]
 
 return function render(_ctx, _cache) {
   with (_ctx) {
-    const { createTextVNode: _createTextVNode, resolveDynamicComponent: _resolveDynamicComponent, withCtx: _withCtx, openBlock: _openBlock, createBlock: _createBlock, createCommentVNode: _createCommentVNode, toDisplayString: _toDisplayString, renderList: _renderList, Fragment: _Fragment, createElementBlock: _createElementBlock, createElementVNode: _createElementVNode, normalizeClass: _normalizeClass, TransitionGroup: _TransitionGroup, createVNode: _createVNode, resolveComponent: _resolveComponent, normalizeStyle: _normalizeStyle, Transition: _Transition, withModifiers: _withModifiers, withKeys: _withKeys, vModelText: _vModelText, withDirectives: _withDirectives, vShow: _vShow, vModelCheckbox: _vModelCheckbox, Teleport: _Teleport, vModelSelect: _vModelSelect, createStaticVNode: _createStaticVNode } = _Vue
+    const { createTextVNode: _createTextVNode, resolveDynamicComponent: _resolveDynamicComponent, withCtx: _withCtx, openBlock: _openBlock, createBlock: _createBlock, createCommentVNode: _createCommentVNode, toDisplayString: _toDisplayString, renderList: _renderList, Fragment: _Fragment, createElementBlock: _createElementBlock, createElementVNode: _createElementVNode, normalizeClass: _normalizeClass, TransitionGroup: _TransitionGroup, createVNode: _createVNode, resolveComponent: _resolveComponent, normalizeStyle: _normalizeStyle, Transition: _Transition, withModifiers: _withModifiers, withKeys: _withKeys, vModelText: _vModelText, withDirectives: _withDirectives, vShow: _vShow, resolveDirective: _resolveDirective, vModelCheckbox: _vModelCheckbox, Teleport: _Teleport, vModelSelect: _vModelSelect, createStaticVNode: _createStaticVNode } = _Vue
 
     const _component_shell_chat_menu = _resolveComponent("shell-chat-menu")
     const _component_shell_dock = _resolveComponent("shell-dock")
@@ -1850,6 +1850,7 @@ return function render(_ctx, _cache) {
     const _component_context_viewer_modal = _resolveComponent("context-viewer-modal")
     const _component_story_branch_modal = _resolveComponent("story-branch-modal")
     const _component_retry_confirm_modal = _resolveComponent("retry-confirm-modal")
+    const _directive_chat_ui_panel = _resolveDirective("chat-ui-panel")
 
     return (_openBlock(), _createElementBlock(_Fragment, null, [
       (settings.fontSize)
@@ -2723,7 +2724,7 @@ return function render(_ctx, _cache) {
                       ]))
                     : _createCommentVNode("v-if", true),
                 (currentCharacter && chatHistory.length > 0)
-                  ? (_openBlock(true), _createElementBlock(_Fragment, { key: 2 }, _renderList(displayedChatMessages, ({ msg, index, hasUserBefore, hasSelfAfter, skipReveal, shouldAnimate }, displayIndex) => {
+                  ? (_openBlock(true), _createElementBlock(_Fragment, { key: 2 }, _renderList(displayedChatMessages, ({ msg, index, hasUserBefore, hasSelfAfter, skipReveal, shouldAnimate, keepUi, deferBody }, displayIndex) => {
                       return _withDirectives((_openBlock(), _createElementBlock("div", {
                         key: msg.id || ('idx-' + index),
                         ref_for: true,
@@ -3046,12 +3047,13 @@ return function render(_ctx, _cache) {
                                           (msg.role === 'assistant' && msg.uiTemplateBlocks && msg.uiTemplateBlocks.top && msg.uiTemplateBlocks.top.length)
                                             ? (_openBlock(), _createElementBlock("div", _hoisted_155, [
                                                 (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(msg.uiTemplateBlocks.top, (html, tIndex) => {
-                                                  return (_openBlock(), _createElementBlock("div", {
+                                                  return _withDirectives((_openBlock(), _createElementBlock("div", {
                                                     key: 'msg-ui-top-' + (msg.id || index) + '-' + tIndex,
                                                     class: "w-full ui-template-render",
-                                                    onClick: handleUiTemplateClick,
-                                                    innerHTML: renderChatUiBlock(msg, html, 'top', tIndex)
-                                                  }, null, 8 /* PROPS */, _hoisted_156))
+                                                    onClick: handleUiTemplateClick
+                                                  }, null, 8 /* PROPS */, _hoisted_156)), [
+                                                    [_directive_chat_ui_panel, { html, keep: keepUi, index, userName: user.name }]
+                                                  ])
                                                 }), 128 /* KEYED_FRAGMENT */))
                                               ]))
                                             : _createCommentVNode("v-if", true),
@@ -3061,7 +3063,7 @@ return function render(_ctx, _cache) {
                                               ]))
                                             : _createCommentVNode("v-if", true),
                                           _createCommentVNode(" Main Part "),
-                                          (messageBody(msg).hasMain)
+                                          (messageBody(msg, false, deferBody).hasMain)
                                             ? (_openBlock(), _createElementBlock(_Fragment, { key: 5 }, [
                                                 (index === chatHistory.length - 1 && isGenerating)
                                                   ? (_openBlock(), _createElementBlock(_Fragment, { key: 0 }, [
@@ -3091,19 +3093,20 @@ return function render(_ctx, _cache) {
                                                       key: 1,
                                                       class: "markdown-body",
                                                       style: _normalizeStyle(settings.fontSize ? { fontSize: settings.fontSize + 'px' } : {}),
-                                                      innerHTML: messageBody(msg).html
+                                                      innerHTML: messageBody(msg, false, deferBody).html
                                                     }, null, 12 /* STYLE, PROPS */, _hoisted_160))
                                               ], 64 /* STABLE_FRAGMENT */))
                                             : _createCommentVNode("v-if", true),
                                           (msg.role === 'assistant' && msg.uiTemplateBlocks && msg.uiTemplateBlocks.bottom && msg.uiTemplateBlocks.bottom.length)
                                             ? (_openBlock(), _createElementBlock("div", _hoisted_161, [
                                                 (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(msg.uiTemplateBlocks.bottom, (html, tIndex) => {
-                                                  return (_openBlock(), _createElementBlock("div", {
+                                                  return _withDirectives((_openBlock(), _createElementBlock("div", {
                                                     key: 'msg-ui-bottom-' + (msg.id || index) + '-' + tIndex,
                                                     class: "w-full ui-template-render",
-                                                    onClick: handleUiTemplateClick,
-                                                    innerHTML: renderChatUiBlock(msg, html, 'bottom', tIndex)
-                                                  }, null, 8 /* PROPS */, _hoisted_162))
+                                                    onClick: handleUiTemplateClick
+                                                  }, null, 8 /* PROPS */, _hoisted_162)), [
+                                                    [_directive_chat_ui_panel, { html, keep: keepUi, index, userName: user.name }]
+                                                  ])
                                                 }), 128 /* KEYED_FRAGMENT */))
                                               ]))
                                             : _createCommentVNode("v-if", true),
@@ -10045,7 +10048,7 @@ const _hoisted_154 = {
   key: 3,
   class: "ui-template-message-block ui-template-message-block-top"
 }
-const _hoisted_155 = ["onClick", "innerHTML"]
+const _hoisted_155 = ["onClick"]
 const _hoisted_156 = {
   key: 4,
   class: "ui-template-message-block ui-template-message-block-top"
@@ -10060,7 +10063,7 @@ const _hoisted_160 = {
   key: 6,
   class: "ui-template-message-block ui-template-message-block-bottom"
 }
-const _hoisted_161 = ["onClick", "innerHTML"]
+const _hoisted_161 = ["onClick"]
 const _hoisted_162 = {
   key: 7,
   class: "ui-template-message-block ui-template-message-block-bottom"
@@ -12048,7 +12051,7 @@ const _hoisted_1333 = ["onClick", "disabled"]
 
 return function render(_ctx, _cache) {
   with (_ctx) {
-    const { createCommentVNode: _createCommentVNode, resolveComponent: _resolveComponent, createVNode: _createVNode, createTextVNode: _createTextVNode, resolveDynamicComponent: _resolveDynamicComponent, withCtx: _withCtx, openBlock: _openBlock, createBlock: _createBlock, toDisplayString: _toDisplayString, renderList: _renderList, Fragment: _Fragment, createElementBlock: _createElementBlock, createElementVNode: _createElementVNode, normalizeClass: _normalizeClass, TransitionGroup: _TransitionGroup, normalizeStyle: _normalizeStyle, Transition: _Transition, withModifiers: _withModifiers, withKeys: _withKeys, vModelText: _vModelText, withDirectives: _withDirectives, vShow: _vShow, vModelCheckbox: _vModelCheckbox, Teleport: _Teleport, vModelSelect: _vModelSelect, createStaticVNode: _createStaticVNode } = _Vue
+    const { createCommentVNode: _createCommentVNode, resolveComponent: _resolveComponent, createVNode: _createVNode, createTextVNode: _createTextVNode, resolveDynamicComponent: _resolveDynamicComponent, withCtx: _withCtx, openBlock: _openBlock, createBlock: _createBlock, toDisplayString: _toDisplayString, renderList: _renderList, Fragment: _Fragment, createElementBlock: _createElementBlock, createElementVNode: _createElementVNode, normalizeClass: _normalizeClass, TransitionGroup: _TransitionGroup, normalizeStyle: _normalizeStyle, Transition: _Transition, withModifiers: _withModifiers, withKeys: _withKeys, vModelText: _vModelText, withDirectives: _withDirectives, vShow: _vShow, resolveDirective: _resolveDirective, vModelCheckbox: _vModelCheckbox, Teleport: _Teleport, vModelSelect: _vModelSelect, createStaticVNode: _createStaticVNode } = _Vue
 
     const _component_app_navigation = _resolveComponent("app-navigation")
     const _component_stream_import_panel = _resolveComponent("stream-import-panel")
@@ -12106,6 +12109,7 @@ return function render(_ctx, _cache) {
     const _component_story_branch_modal = _resolveComponent("story-branch-modal")
     const _component_retry_confirm_modal = _resolveComponent("retry-confirm-modal")
     const _component_artist_preview_modal = _resolveComponent("artist-preview-modal")
+    const _directive_chat_ui_panel = _resolveDirective("chat-ui-panel")
 
     return (_openBlock(), _createElementBlock(_Fragment, null, [
       _createCommentVNode(" Generated from the user-provided RP-Hub 2.8.118 APK by scripts/prepare-classic.cjs. Shared data and local dialogs are retained. "),
@@ -12931,7 +12935,7 @@ return function render(_ctx, _cache) {
                       ]))
                     : _createCommentVNode("v-if", true),
                 (currentCharacter && chatHistory.length > 0)
-                  ? (_openBlock(true), _createElementBlock(_Fragment, { key: 2 }, _renderList(displayedChatMessages, ({ msg, index, hasUserBefore, hasSelfAfter, skipReveal, shouldAnimate }, displayIndex) => {
+                  ? (_openBlock(true), _createElementBlock(_Fragment, { key: 2 }, _renderList(displayedChatMessages, ({ msg, index, hasUserBefore, hasSelfAfter, skipReveal, shouldAnimate, keepUi, deferBody }, displayIndex) => {
                       return _withDirectives((_openBlock(), _createElementBlock("div", {
                         key: msg.id || ('idx-' + index),
                         ref_for: true,
@@ -13254,12 +13258,13 @@ return function render(_ctx, _cache) {
                                           (msg.role === 'assistant' && msg.uiTemplateBlocks && msg.uiTemplateBlocks.top && msg.uiTemplateBlocks.top.length)
                                             ? (_openBlock(), _createElementBlock("div", _hoisted_154, [
                                                 (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(msg.uiTemplateBlocks.top, (html, tIndex) => {
-                                                  return (_openBlock(), _createElementBlock("div", {
+                                                  return _withDirectives((_openBlock(), _createElementBlock("div", {
                                                     key: 'msg-ui-top-' + (msg.id || index) + '-' + tIndex,
                                                     class: "w-full ui-template-render",
-                                                    onClick: handleUiTemplateClick,
-                                                    innerHTML: renderChatUiBlock(msg, html, 'top', tIndex)
-                                                  }, null, 8 /* PROPS */, _hoisted_155))
+                                                    onClick: handleUiTemplateClick
+                                                  }, null, 8 /* PROPS */, _hoisted_155)), [
+                                                    [_directive_chat_ui_panel, { html, keep: keepUi, index, userName: user.name }]
+                                                  ])
                                                 }), 128 /* KEYED_FRAGMENT */))
                                               ]))
                                             : _createCommentVNode("v-if", true),
@@ -13269,7 +13274,7 @@ return function render(_ctx, _cache) {
                                               ]))
                                             : _createCommentVNode("v-if", true),
                                           _createCommentVNode(" Main Part "),
-                                          (messageBody(msg).hasMain)
+                                          (messageBody(msg, false, deferBody).hasMain)
                                             ? (_openBlock(), _createElementBlock(_Fragment, { key: 5 }, [
                                                 (index === chatHistory.length - 1 && isGenerating)
                                                   ? (_openBlock(), _createElementBlock(_Fragment, { key: 0 }, [
@@ -13299,19 +13304,20 @@ return function render(_ctx, _cache) {
                                                       key: 1,
                                                       class: "markdown-body",
                                                       style: _normalizeStyle(settings.fontSize ? { fontSize: settings.fontSize + 'px' } : {}),
-                                                      innerHTML: messageBody(msg).html
+                                                      innerHTML: messageBody(msg, false, deferBody).html
                                                     }, null, 12 /* STYLE, PROPS */, _hoisted_159))
                                               ], 64 /* STABLE_FRAGMENT */))
                                             : _createCommentVNode("v-if", true),
                                           (msg.role === 'assistant' && msg.uiTemplateBlocks && msg.uiTemplateBlocks.bottom && msg.uiTemplateBlocks.bottom.length)
                                             ? (_openBlock(), _createElementBlock("div", _hoisted_160, [
                                                 (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(msg.uiTemplateBlocks.bottom, (html, tIndex) => {
-                                                  return (_openBlock(), _createElementBlock("div", {
+                                                  return _withDirectives((_openBlock(), _createElementBlock("div", {
                                                     key: 'msg-ui-bottom-' + (msg.id || index) + '-' + tIndex,
                                                     class: "w-full ui-template-render",
-                                                    onClick: handleUiTemplateClick,
-                                                    innerHTML: renderChatUiBlock(msg, html, 'bottom', tIndex)
-                                                  }, null, 8 /* PROPS */, _hoisted_161))
+                                                    onClick: handleUiTemplateClick
+                                                  }, null, 8 /* PROPS */, _hoisted_161)), [
+                                                    [_directive_chat_ui_panel, { html, keep: keepUi, index, userName: user.name }]
+                                                  ])
                                                 }), 128 /* KEYED_FRAGMENT */))
                                               ]))
                                             : _createCommentVNode("v-if", true),

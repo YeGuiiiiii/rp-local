@@ -110,11 +110,14 @@ const site = 'https://sta1n156.github.io/RP-Hub/';
         await page.waitForFunction(() => qa.chatHistory[2].uiTemplateBlocks.bottom[0] === panel(2));
         assert.deepEqual(await page.evaluate(() => [qa.chatFind.hits[0].index, io.gets,
             qa.displayedChatMessages.some(m => m.index === 2 && m.msg.uiTemplateBlocks.bottom[0] === panel(2))]), [2, 1, true]);
-        const large = page.locator('[data-chat-index="0"] [data-rphub-large-chat-ui]');
-        await large.evaluate(button => button.click());
+        // Bring the oversized saved panel itself into view while staying in the search window.
+        const large = page.locator('[data-chat-index="0"] .ui-template-render');
+        await large.evaluate(node => {
+            const box = qa.chatContainer;
+            box.scrollTop += node.getBoundingClientRect().top - box.getBoundingClientRect().top - 140;
+        });
         await page.waitForFunction(() => document.querySelector('[data-chat-index="0"] .ui-template-render p')?.textContent.startsWith('面板-0-'));
-        assert.equal(await large.getAttribute('aria-expanded'), 'true');
-        await large.evaluate(button => button.click());
+        assert.equal(await large.locator('button[data-rphub-large-chat-ui]').count(), 0);
         await page.evaluate(() => qa.chatFind.close());
         await page.waitForFunction(() => !qa.chatHistory[2].uiTemplateBlocks.bottom[0]);
         const leave = await page.evaluate(async () => {

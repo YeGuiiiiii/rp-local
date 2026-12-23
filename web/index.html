@@ -826,7 +826,7 @@
                     </div>
 
                     <template v-if="currentCharacter && chatHistory.length > 0">
-                    <template v-for="({ msg, index, hasUserBefore, hasSelfAfter, skipReveal, shouldAnimate }, displayIndex) in displayedChatMessages" :key="msg.id || ('idx-' + index)">
+                    <template v-for="({ msg, index, hasUserBefore, hasSelfAfter, skipReveal, shouldAnimate, keepUi, deferBody }, displayIndex) in displayedChatMessages" :key="msg.id || ('idx-' + index)">
                     <div ref="messageElements"
                         :data-role="msg.role"
                         :data-chat-index="index"
@@ -1021,14 +1021,14 @@
                                                 <div v-for="(html, tIndex) in msg.uiTemplateBlocks.top"
                                                     :key="'msg-ui-top-' + (msg.id || index) + '-' + tIndex"
                                                     class="w-full ui-template-render" @click="handleUiTemplateClick"
-                                                    v-html="renderChatUiBlock(msg, html, 'top', tIndex)"></div>
+                                                    v-chat-ui-panel="{ html, keep: keepUi, index, userName: user.name }"></div>
                                             </div>
                                             <div v-if="msg.role === 'assistant' && uiTemplateUpdateStatus.state === 'running' && uiTemplateUpdateStatus.targetMessageId === msg.id && activeUiTemplates.some(t => t.placement === 'top')"
                                                 class="ui-template-message-block ui-template-message-block-top">
                                                 <ui-template-pending></ui-template-pending>
                                             </div>
                                             <!-- Main Part -->
-                                            <template v-if="messageBody(msg).hasMain">
+                                            <template v-if="messageBody(msg, false, deferBody).hasMain">
                                                 <template
                                                     v-if="index === chatHistory.length - 1 && isGenerating">
                                                     <div v-if="messageBody(msg, true).text"
@@ -1047,7 +1047,7 @@
                                                 <template v-else>
                                                     <div class="markdown-body"
                                                         :style="settings.fontSize ? { fontSize: settings.fontSize + 'px' } : {}"
-                                                        v-html="messageBody(msg).html">
+                                                        v-html="messageBody(msg, false, deferBody).html">
                                                     </div>
                                                 </template>
                                             </template>
@@ -1057,7 +1057,7 @@
                                                 <div v-for="(html, tIndex) in msg.uiTemplateBlocks.bottom"
                                                     :key="'msg-ui-bottom-' + (msg.id || index) + '-' + tIndex"
                                                     class="w-full ui-template-render" @click="handleUiTemplateClick"
-                                                    v-html="renderChatUiBlock(msg, html, 'bottom', tIndex)"></div>
+                                                    v-chat-ui-panel="{ html, keep: keepUi, index, userName: user.name }"></div>
                                             </div>
                                             <div v-if="msg.role === 'assistant' && uiTemplateUpdateStatus.state === 'running' && uiTemplateUpdateStatus.targetMessageId === msg.id && activeUiTemplates.some(t => t.placement === 'bottom')"
                                                 class="ui-template-message-block ui-template-message-block-bottom">

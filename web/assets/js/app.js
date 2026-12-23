@@ -2086,17 +2086,11 @@ const app = createApp({
                 const opening = history.findIndex(message => message?.role === 'assistant' || message?.role === 'user');
                 if (history[opening]?.role === 'assistant') keptIndexes.add(opening);
             }
-            turns.forEach(turnInfo => {
-                if (Number(turnInfo?.turn) < firstKeptTurn) return;
-                (turnInfo?.indexes || []).forEach(index => keptIndexes.add(index));
-            });
+            for (let offset = firstKeptTurn - 1; offset < turns.length; offset++) {
+                for (const index of turns[offset].indexes) keptIndexes.add(index);
+            }
             return { firstKeptTurn, keptIndexes };
         };
-        const buildMobileUiLazyBlock = (index, placement) => (
-            '<div class="rphub-ui-lazy" data-rphub-ui-lazy="' + index + '" data-rphub-ui-placement="' + placement + '">' +
-            '<div class="text-[11px] text-gray-400 bg-gray-50 border border-gray-100 rounded-xl px-3 py-2 text-center">UI 模板已延迟，滚动到此处加载</div>' +
-            '</div>'
-        );
         const CHAT_RENDER_BATCH_SIZE = 10;
         const findIndex = ref(-1);
         const chatRenderLimit = ref(CHAT_RENDER_INITIAL_LIMIT);
@@ -12458,7 +12452,7 @@ const app = createApp({
             && activeUiTemplates.value.length > 0;
 
         const handleUiTemplateClick = (event) => {
-            if (handleLargeChatUiClick(event)) return;
+            if (retryChatUiPanel(event)) return;
             const trigger = event.target?.closest?.('[data-slash]');
             if (!trigger) return;
             const command = trigger.getAttribute('data-slash');
@@ -13154,88 +13148,89 @@ const app = createApp({
         };
         refreshRuntimeEnv();
 
-        const hasMobileUiTemplateBlocks = (message) => Boolean(
-            message?.role === 'assistant'
-            && message.uiTemplateBlocks
-            && ((Array.isArray(message.uiTemplateBlocks.top) && message.uiTemplateBlocks.top.length)
-                || (Array.isArray(message.uiTemplateBlocks.bottom) && message.uiTemplateBlocks.bottom.length))
-        );
-
-        // Use a cheap code-unit check, not HTML parsing, to decide whether a saved block may mount.
-        // A single saved panel can contain megabytes of executable srcdoc; the floor count alone is not a budget.
-        const LARGE_CHAT_UI_THRESHOLD = 512 * 1024;
-        const isLargeChatUi = html => typeof html === 'string' && RPLarge.size(html) >= LARGE_CHAT_UI_THRESHOLD;
-        const chatUiPlacements = ['top', 'bottom'];
-        const hasLargeChatUi = message => hasMobileUiTemplateBlocks(message)
-            && chatUiPlacements.some(placement => message.uiTemplateBlocks[placement]?.some?.(isLargeChatUi));
-        const openLargeChatUi = Vue.shallowRef(null);
-        let largeChatUiRequest = 0;
-        const closeLargeChatUi = () => { largeChatUiRequest++; openLargeChatUi.value = null; };
-        watch([currentView, getCurrentStoryBranchScopeId, uiPack], closeLargeChatUi, { flush: 'sync' });
-        watch(() => {
-            const open = openLargeChatUi.value;
-            if (!open) return false;
-            const history = chatHistory.value;
-            const { start, end } = chatDisplayRange(history.length, chatRenderLimit.value, findIndex.value);
-            for (let index = start; index < end; index++) {
-                const message = history[index];
-                if (Vue.toRaw(message) === open.message && message.uiTemplateBlocks?.[open.placement]?.[open.block] === open.html) return false;
+        // One host owns one saved block. Reclaiming its DOM never changes the saved HTML.
+        const LARGE_CHAT_UI_THRESHOLD = 512 * 1024; // uncompressed UTF-16 code units
+        const chatUiPanels = new Map();
+        const chatUiPlaceholder = (panel, failed = false) => {
+            const marker = document.createElement('div');
+            marker.className = 'rphub-ui-lazy text-xs text-gray-500 bg-gray-50 border border-gray-100 rounded-xl px-3 py-2 text-center';
+            marker.style.minHeight = Math.min(24000, Math.max(32, Math.ceil(panel.height || 0))) + 'px';
+            marker.textContent = failed ? '面板加载失败 ' : '面板加载中…';
+            panel.retry = null;
+            if (failed) {
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'underline';
+                button.textContent = '重试';
+                marker.appendChild(button);
+                panel.retry = button;
             }
-            return true;
-        }, detached => { if (detached) closeLargeChatUi(); }, { flush: 'pre' });
-        const buildLargeChatUiButton = (placement, block, opened) => (
-            '<button type="button" class="block mx-auto my-2 px-3 py-2 border border-gray-300 rounded-lg text-sm text-primary-700 bg-white"' +
-            ' data-rphub-large-chat-ui="' + placement + ':' + block + '" aria-expanded="' + opened + '">' +
-            (opened ? '关闭此楼大型面板' : '加载此楼大型面板') + '</button>'
-        );
-        const handleLargeChatUiClick = event => {
-            const button = event.target?.closest?.('button[data-rphub-large-chat-ui]');
-            if (!button || button.parentElement !== event.currentTarget || currentView.value !== 'chat') return false;
-            const [placement, blockText] = button.dataset.rphubLargeChatUi.split(':');
-            const block = Number(blockText);
-            const index = Number(button.closest('[data-chat-index]')?.dataset.chatIndex);
-            const source = chatHistory.value[index];
-            if (!chatUiPlacements.includes(placement) || !Number.isSafeInteger(block) || block < 0 || !source) return false;
-            const html = source.uiTemplateBlocks?.[placement]?.[block];
-            if (!isLargeChatUi(html)) return false;
+            panel.node.textContent = '';
+            panel.node.appendChild(marker);
+            panel.state = failed ? 'failed' : 'waiting';
+        };
+        const syncChatUiPanel = (node, { html, keep, index, userName }) => {
+            const owner = Vue.toRaw(chatHistory.value[index]);
+            const previous = chatUiPanels.get(node);
+            const sameOwner = previous && previous.owner === owner;
+            if (sameOwner && previous.html === html && previous.userName === userName) {
+                if (previous.keep !== keep || previous.index !== index) {
+                    previous.keep = keep;
+                    previous.index = index;
+                    scheduleMobileLazyUiTemplates();
+                }
+                return;
+            }
+            const panel = { node, owner, index, html, userName, keep,
+                large: RPLarge.size(html) >= LARGE_CHAT_UI_THRESHOLD, height: sameOwner ? previous.height : 0 };
+            chatUiPanels.set(node, panel);
+            chatUiPlaceholder(panel);
+            scheduleMobileLazyUiTemplates();
+        };
+        const removeChatUiPanel = node => { chatUiPanels.delete(node); };
+        const mountChatUiPanel = panel => {
+            try {
+                panel.node.innerHTML = replaceUserNamePlaceholder(RPLarge.expand(panel.html));
+                panel.state = 'mounted';
+                panel.retry = null;
+            } catch (error) {
+                console.warn('[聊天] 面板展开失败:', error?.message || '未知错误');
+                chatUiPlaceholder(panel, true);
+            }
+        };
+        const retryChatUiPanel = event => {
+            const panel = chatUiPanels.get(event.currentTarget);
+            if (!panel?.retry || event.target !== panel.retry || currentView.value !== 'chat') return false;
             event.preventDefault();
             event.stopPropagation();
-            const message = Vue.toRaw(source);
-            const open = openLargeChatUi.value;
-            closeLargeChatUi();
-            if (open?.message === message && open.placement === placement && open.block === block) return true;
-            const request = largeChatUiRequest;
-            const scope = getCurrentStoryBranchScopeId();
-            // Detach the previous document before connecting another; otherwise Vue's patch order can mount both.
-            nextTick(() => {
-                if (request !== largeChatUiRequest || currentView.value !== 'chat' || scope !== getCurrentStoryBranchScopeId()) return;
-                const current = chatHistory.value[index];
-                if (Vue.toRaw(current) !== message || current.uiTemplateBlocks?.[placement]?.[block] !== html) return;
-                openLargeChatUi.value = { message, placement, block, html };
-            });
+            panel.state = 'waiting';
+            scheduleMobileLazyUiTemplates();
             return true;
         };
 
-        const renderChatUiBlock = (message, html, placement, block) => {
-            if (!isLargeChatUi(html)) return replaceUserNamePlaceholder(RPLarge.expand(html));
-            const open = openLargeChatUi.value;
-            const opened = open?.message === Vue.toRaw(deferredBodySourceMap.get(message) || message)
-                && open.placement === placement && open.block === block && open.html === html;
-            const button = buildLargeChatUiButton(placement, block, opened);
-            return opened ? button + replaceUserNamePlaceholder(RPLarge.expand(html)) : button;
-        };
         // [rphub 2.9.239] 正文显示正则产出的 iframe（.executable-html-frame）纳入视口懒挂载与离屏回收。
         const lazyMsgFrameStore = new Map();
         let lazyMsgFrameSeq = 0;
         const LAZY_MSG_FRAME_MAX_ENTRIES = 160;
-        const clearLazyMsgFrameStore = () => { lazyMsgFrameStore.clear(); };
-        const putLazyMsgFrame = (html) => {
-            if (lazyMsgFrameStore.size >= LAZY_MSG_FRAME_MAX_ENTRIES) {
+        const LAZY_MSG_FRAME_MAX_TOTAL = 4 * 1024 * 1024; // code units; counts the serialized iframe
+        let lazyMsgFrameSize = 0;
+        const clearLazyMsgFrameStore = () => { lazyMsgFrameStore.clear(); lazyMsgFrameSize = 0; };
+        const cacheLazyMsgFrame = (token, html) => {
+            if (!html || html.length >= LARGE_CHAT_UI_THRESHOLD || lazyMsgFrameStore.has(token)) return;
+            while (lazyMsgFrameStore.size >= LAZY_MSG_FRAME_MAX_ENTRIES
+                || lazyMsgFrameSize + html.length > LAZY_MSG_FRAME_MAX_TOTAL) {
                 const oldest = lazyMsgFrameStore.keys().next().value;
-                if (oldest !== undefined) lazyMsgFrameStore.delete(oldest);
+                lazyMsgFrameSize -= lazyMsgFrameStore.get(oldest).length;
+                lazyMsgFrameStore.delete(oldest);
             }
-            const token = 'mf' + (++lazyMsgFrameSeq);
             lazyMsgFrameStore.set(token, html);
+            lazyMsgFrameSize += html.length;
+        };
+        const rememberLazyMsgFrame = (frame, previousToken) => {
+            const token = previousToken || 'mf' + (++lazyMsgFrameSeq);
+            if (!lazyMsgFrameStore.has(token) && (frame.getAttribute('srcdoc')?.length || 0) < LARGE_CHAT_UI_THRESHOLD) {
+                cacheLazyMsgFrame(token, frame.outerHTML);
+            }
             return token;
         };
         const buildLazyMsgFrameElement = (doc, token, frameOrder, minHeight = 180) => {
@@ -13258,7 +13253,7 @@ const app = createApp({
                 frames.forEach(frame => {
                     if (frame.classList.contains('ui-template-iframe')) return;
                     const frameOrder = order++;
-                    const token = putLazyMsgFrame(frame.outerHTML);
+                    const token = rememberLazyMsgFrame(frame);
                     frame.replaceWith(buildLazyMsgFrameElement(doc, token, frameOrder, 180));
                     changed = true;
                 });
@@ -13283,36 +13278,6 @@ const app = createApp({
                 return '';
             }
         };
-        const deferredBodyMessages = new WeakSet();
-        const deferredBodySourceMap = new WeakMap();
-        const lazyDisplayMessageCache = new WeakMap();
-        const buildMobileUiTemplateDisplayMessage = (message, index, retention, deferBody = false) => {
-            // 编辑框和底部输入栏都要读写同一条响应式消息，不能使用懒渲染副本。
-            if (message?.isEditing_Message) return message;
-            const lazyUi = !hasLargeChatUi(message) && !retention?.keptIndexes?.has(index)
-                && hasMobileUiTemplateBlocks(message) && activeUiTemplates.value.length > 0;
-            if (!lazyUi && !deferBody) return message;
-            const raw = Vue.toRaw(message);
-            const cached = lazyDisplayMessageCache.get(raw);
-            if (cached && cached.index === index && cached.source === message
-                && cached.blocks === message.uiTemplateBlocks
-                && cached.lazyUi === lazyUi && cached.deferBody === deferBody) return cached.wrapped;
-            const wrapped = lazyUi ? {
-                ...message,
-                uiTemplateBlocks: {
-                    top: message.uiTemplateBlocks.top?.length ? [buildMobileUiLazyBlock(index, 'top')] : [],
-                    bottom: message.uiTemplateBlocks.bottom?.length ? [buildMobileUiLazyBlock(index, 'bottom')] : [],
-                    lazy: true
-                }
-            } : { ...message };
-            if (deferBody) {
-                deferredBodyMessages.add(wrapped);
-                deferredBodySourceMap.set(wrapped, message);
-            }
-            lazyDisplayMessageCache.set(raw, { index, source: message, blocks: message.uiTemplateBlocks, lazyUi, deferBody, wrapped });
-            return wrapped;
-        };
-
         const captureLazyChatViewport = container => {
             const history = chatHistory.value;
             const length = history.length;
@@ -13358,186 +13323,137 @@ const app = createApp({
             };
         };
 
-        // [rphub 2.9.053] 懒加载 UI 改成「先读后写 + 迟滞回收」。
-        //   原来在同一个循环里既 getBoundingClientRect 又改 innerHTML：改一次就强制重排，
-        //   而块内容里常带大图（data URL），来回滑动会把已经渲染好的块反复拆掉重建。
-        //   录屏里「一直滑着，屏幕突然定住两三秒」正是这类抖动叠加重排。
-        //   现在：矩形一次性读完（只触发一次布局）再统一写；只有离屏超过两屏才回收，
-        //   每趟最多回收 6 个、渲染 8 个，避免单帧做太多事。
+        // Measure first and write in batches. A large panel starts when visible. After it leaves view,
+        // keep at most two nearby neighbors (and never reclaim the panel the reader is interacting with).
         const processMobileLazyUiTemplates = () => {
             const container = chatContainer.value;
-            if (!container || currentView.value !== 'chat') return;
-            const retention = getMobileUiTemplateRetention(chatHistory.value);
-            const viewportHeight = window.innerHeight || 720;
+            if (!container || currentView.value !== 'chat' || document.hidden) return;
+            const bounds = container.getBoundingClientRect();
+            const viewport = window.visualViewport;
+            const screenTop = viewport?.offsetTop || 0;
+            const top = Math.max(screenTop, bounds.top);
+            const bottom = Math.min(screenTop + (viewport?.height || window.innerHeight || 720), bounds.bottom);
+            if (bottom <= top) return;
             const nearMargin = 420;
-            const keepMargin = Math.max(viewportHeight * 2, 720);
-            const nodes = Array.from(container.querySelectorAll('.ui-template-render'));
-            if (!nodes.length
-                && !container.querySelector('.markdown-body .rphub-msg-frame-lazy, .markdown-body iframe.executable-html-frame')) return;
-
-            // 一、只读：所有矩形一次取完，避免读写交替触发重排。
-            const measured = nodes.map(node => {
-                const rect = node.getBoundingClientRect();
-                // Vue's initial lazy HTML places the marker inside this wrapper.
-                const marker = node.firstElementChild?.classList.contains('rphub-ui-lazy')
-                    ? node.firstElementChild : node;
-                return {
-                    node,
-                    top: rect.top,
-                    bottom: rect.bottom,
-                    lazy: marker.dataset.rphubUiLazy || '',
-                    placement: marker.dataset.rphubUiPlacement || node.dataset.rphubUiPlacement || ''
-                };
-            });
-
-            // 二、分拣：该渲染的、该回收的。
-            const renderQueue = [];
-            const demoteQueue = [];
-            for (const item of measured) {
-                const near = item.bottom > -nearMargin && item.top < viewportHeight + nearMargin;
-                if (item.lazy) {
-                    if (near) renderQueue.push(item);
+            const keepMargin = Math.max((bottom - top) * 2, 720);
+            const intersects = (rect, margin = 0) => rect.bottom > top - margin && rect.top < bottom + margin;
+            const distance = rect => Math.max(0, top - rect.bottom, rect.top - bottom);
+            const historyList = chatHistory.value;
+            const latest = lastChatAssistantIndex.value;
+            const focused = document.activeElement;
+            const renderQueue = [], demoteQueue = [], nearbyLarge = [];
+            for (const panel of chatUiPanels.values()) {
+                if (!container.contains(panel.node) || Vue.toRaw(historyList[panel.index]) !== panel.owner) continue;
+                const rect = panel.node.getBoundingClientRect();
+                const visible = intersects(rect);
+                if (panel.state === 'waiting') {
+                    if (visible || (!panel.large && intersects(rect, nearMargin))) {
+                        renderQueue.push({ panel, priority: visible ? (panel.index === latest ? 0 : 1) : 2,
+                            distance: Math.abs((rect.top + rect.bottom - top - bottom) / 2) });
+                    }
                     continue;
                 }
-                const messageNode = item.node.closest('[data-chat-index]');
-                const index = Number(messageNode?.dataset.chatIndex);
-                if (!Number.isFinite(index) || retention.keptIndexes.has(index) || hasLargeChatUi(chatHistory.value[index])) continue;
-                // 迟滞：跑出两屏以上才回收，进出视口附近不再反复拆建。
-                if (item.bottom > -keepMargin && item.top < viewportHeight + keepMargin) continue;
-                demoteQueue.push({ ...item, index });
+                if (panel.state !== 'mounted') continue;
+                panel.height = rect.height || panel.height;
+                if (visible || panel.node.contains(focused) || (!panel.large && panel.keep)) continue;
+                const entry = { panel, distance: distance(rect) };
+                if (!intersects(rect, keepMargin)) demoteQueue.push(entry);
+                else if (panel.large) nearbyLarge.push(entry);
             }
+            nearbyLarge.sort((a, b) => a.distance - b.distance);
+            demoteQueue.push(...nearbyLarge.slice(2));
+            demoteQueue.sort((a, b) => b.distance - a.distance);
+            renderQueue.sort((a, b) => a.priority - b.priority || a.distance - b.distance);
+            // 正文显示正则生成的 iframe 不是 UI 模板。也先量位置，再与面板一起提交 DOM 改动。
+            const evictFrames = [], mountPlaceholders = [];
+            for (const node of container.querySelectorAll('.markdown-body .rphub-msg-frame-lazy')) {
+                const rect = node.getBoundingClientRect();
+                if (intersects(rect, nearMargin)) mountPlaceholders.push({ node, distance: distance(rect) });
+            }
+            for (const frame of container.querySelectorAll('.markdown-body iframe.executable-html-frame:not(.ui-template-iframe)')) {
+                const index = Number(frame.closest('[data-chat-index]')?.dataset.chatIndex);
+                if (!Number.isFinite(index) || index === latest || index === historyList.length - 1
+                    || index === findIndex.value || frame === focused) continue;
+                const rect = frame.getBoundingClientRect();
+                if (!intersects(rect, keepMargin)) evictFrames.push({ frame, height: rect.height });
+            }
+            mountPlaceholders.sort((a, b) => a.distance - b.distance);
+            if (!demoteQueue.length && !renderQueue.length && !evictFrames.length && !mountPlaceholders.length) return;
 
-            // 三、只写：先回收离得最远的几个，再补渲染最靠近视口的几个。
-            const hasUiWork = demoteQueue.length > 0 || renderQueue.length > 0;
-            // 非贴底阅读按可见楼层对齐，避免下方收起面板时把阅读位置拉到旧楼。
-            let keepViewport = hasUiWork ? captureLazyChatViewport(container) : null;
+            const keepViewport = captureLazyChatViewport(container);
             let mutated = false;
-            if (hasUiWork) demoteQueue.slice(0, 6).forEach(item => {
-                const placement = item.placement
-                    || (item.node.classList.contains('ui-template-message-block-top') ? 'top' : 'bottom');
-                item.node.dataset.rphubUiLazy = String(item.index);
-                item.node.dataset.rphubUiPlacement = placement;
-                item.node.innerHTML = buildMobileUiLazyBlock(item.index, placement);
+            for (const { panel } of demoteQueue.slice(0, 6)) {
+                chatUiPlaceholder(panel);
                 mutated = true;
-            });
-
-            if (hasUiWork) renderQueue
-                .sort((left, right) => Math.abs(left.top) - Math.abs(right.top))
-                .slice(0, 8)
-                .forEach(entry => {
-                const node = entry.node;
-                const index = Number(entry.lazy);
-                const placement = entry.placement === 'bottom' ? 'bottom' : 'top';
-                if (!Number.isFinite(index)) return;
-                const source = chatHistory.value[index];
-                if (window.RPHubStorage.isPendingChatPanel(source?.uiTemplateBlocks)) return;
-                if (hasLargeChatUi(source)) return; // The explicit-load projection owns this floor.
-                if (!source || source.role !== 'assistant') {
-                    node.innerHTML = '<div class="text-[11px] text-gray-400 bg-gray-50 border border-gray-100 rounded-xl px-3 py-2 text-center">此楼没有 UI 状态</div>';
-                    node.removeAttribute('data-rphub-ui-lazy');
-                    return;
-                }
-                const turnInfo = getConversationTurnAtIndex(index);
-                const turn = Number(turnInfo?.turn) || 0;
-                const savedBlocks = source.uiTemplateBlocks?.lazy !== true && source.uiTemplateBlocks?.[placement];
-                const html = Array.isArray(savedBlocks) ? savedBlocks.map(RPLarge.expand).join('') : activeUiTemplates.value
-                    .filter(template => template.placement === placement)
-                    .map(template => renderUiTemplateHtml({
-                        htmlTemplate: template.htmlTemplate,
-                        variableState: buildUiTemplateStateAtTurn(template, turn)
-                    }))
-                    .filter(Boolean)
-                    .join('');
-                node.innerHTML = html || '<div class="text-[11px] text-gray-400 bg-gray-50 border border-gray-100 rounded-xl px-3 py-2 text-center">此楼没有 UI 状态</div>';
-                node.dataset.rphubUiPlacement = placement;
-                node.dataset.rphubUiLoaded = 'true';
-                node.removeAttribute('data-rphub-ui-lazy');
+            }
+            let largeBudget = 1, regularBudget = 6;
+            for (const { panel } of renderQueue) {
+                if (panel.large ? largeBudget <= 0 : regularBudget <= 0) continue;
+                if (panel.large) largeBudget--; else regularBudget--;
+                mountChatUiPanel(panel);
                 mutated = true;
-            });
-            // 四、[rphub 2.9.239] 正文可执行 iframe（.executable-html-frame）视口懒挂载与两屏离屏回收。
-            const historyList = chatHistory.value;
-            let lastAssistantIndex = -1;
-            for (let idx = historyList.length - 1; idx >= 0; idx--) {
-                if (historyList[idx]?.role === 'assistant') { lastAssistantIndex = idx; break; }
             }
-            const bodyPlaceholders = Array.from(container.querySelectorAll('.markdown-body .rphub-msg-frame-lazy'));
-            const bodyFrames = Array.from(container.querySelectorAll('.markdown-body iframe.executable-html-frame'))
-                .filter(frame => !frame.classList.contains('ui-template-iframe'));
-            if (bodyPlaceholders.length || bodyFrames.length) {
-                const measuredPlaceholders = bodyPlaceholders.map(node => {
-                    const rect = node.getBoundingClientRect();
-                    return { node, top: rect.top, bottom: rect.bottom };
-                });
-                const measuredFrames = bodyFrames.map(frame => {
-                    const rect = frame.getBoundingClientRect();
-                    const msgNode = frame.closest('[data-chat-index]');
-                    const index = Number(msgNode?.dataset.chatIndex);
-                    return { frame, top: rect.top, bottom: rect.bottom, height: rect.height, index };
-                });
-                const evictFrames = [];
-                for (const item of measuredFrames) {
-                    if (!Number.isFinite(item.index)) continue;
-                    if (item.index === lastAssistantIndex || item.index === historyList.length - 1 || item.index === findIndex.value) continue;
-                    if (item.bottom > -keepMargin && item.top < viewportHeight + keepMargin) continue;
-                    evictFrames.push(item);
-                }
-                const mountPlaceholders = measuredPlaceholders
-                    .filter(item => item.bottom > -nearMargin && item.top < viewportHeight + nearMargin)
-                    .sort((a, b) => Math.abs((a.top + a.bottom) / 2 - viewportHeight / 2) - Math.abs((b.top + b.bottom) / 2 - viewportHeight / 2));
-
-                if (evictFrames.length || mountPlaceholders.length) {
-                    keepViewport ||= captureLazyChatViewport(container);
-                    evictFrames.slice(0, 8).forEach(item => {
-                        const existingToken = item.frame.dataset.rphubMsgFrameToken || '';
-                        const token = existingToken && lazyMsgFrameStore.has(existingToken)
-                            ? existingToken
-                            : putLazyMsgFrame(item.frame.outerHTML);
-                        const order = Number(item.frame.dataset.rphubMsgFrameOrder) || 0;
-                        const placeholder = buildLazyMsgFrameElement(document, token, order, item.height || 180);
-                        item.frame.replaceWith(placeholder);
-                        mutated = true;
-                    });
-                    mountPlaceholders.slice(0, 3).forEach(item => {
-                        const token = item.node.dataset.rphubMsgFrameLazy || '';
-                        const order = Number(item.node.dataset.rphubMsgFrameOrder) || 0;
-                        const msgNode = item.node.closest('[data-chat-index]');
-                        const chatIdx = Number(msgNode?.dataset.chatIndex);
-                        let frameHtml = lazyMsgFrameStore.get(token) || '';
-                        if (!frameHtml && Number.isFinite(chatIdx)) {
-                            frameHtml = restoreMessageBodyFrameFromSource(chatIdx, order);
-                            if (frameHtml && token) lazyMsgFrameStore.set(token, frameHtml);
-                        }
-                        if (!frameHtml) return;
-                        const host = document.createElement('div');
-                        host.innerHTML = frameHtml;
-                        const frame = host.querySelector('iframe.executable-html-frame');
-                        if (!frame) return;
-                        if (token) frame.dataset.rphubMsgFrameToken = token;
-                        frame.dataset.rphubMsgFrameOrder = String(order);
-                        item.node.replaceWith(frame);
-                        mutated = true;
-                    });
-                }
+            for (const { frame, height } of evictFrames.slice(0, 8)) {
+                const token = rememberLazyMsgFrame(frame, frame.dataset.rphubMsgFrameToken);
+                const order = Number(frame.dataset.rphubMsgFrameOrder) || 0;
+                const placeholder = buildLazyMsgFrameElement(document, token, order, height || 180);
+                frame.replaceWith(placeholder);
+                mutated = true;
             }
-
-            if (mutated) {
-                keepViewport();
-                const restoredTop = container.scrollTop;
+            for (const { node } of mountPlaceholders.slice(0, 3)) {
+                const token = node.dataset.rphubMsgFrameLazy;
+                const order = Number(node.dataset.rphubMsgFrameOrder) || 0;
+                const chatIdx = Number(node.closest('[data-chat-index]')?.dataset.chatIndex);
+                let frameHtml = lazyMsgFrameStore.get(token) || '';
+                if (!frameHtml && Number.isFinite(chatIdx)) {
+                    frameHtml = restoreMessageBodyFrameFromSource(chatIdx, order);
+                    if (frameHtml && token) cacheLazyMsgFrame(token, frameHtml);
+                }
+                if (!frameHtml) continue;
+                const host = document.createElement('div');
+                host.innerHTML = frameHtml;
+                const frame = host.querySelector('iframe.executable-html-frame');
+                if (!frame) continue;
+                if (token) frame.dataset.rphubMsgFrameToken = token;
+                frame.dataset.rphubMsgFrameOrder = String(order);
+                node.replaceWith(frame);
+                mutated = true;
+            }
+            if (!mutated) return;
+            keepViewport();
+            const restoredTop = container.scrollTop;
+            requestAnimationFrame(() => {
                 // 用户已移到新位置时，下一帧不能回写旧锚点。
-                requestAnimationFrame(() => {
-                    if (Math.abs(container.scrollTop - restoredTop) <= 1) keepViewport();
-                });
-            }
+                if (Math.abs(container.scrollTop - restoredTop) <= 1) keepViewport();
+            });
+            // A resized slot can reveal more work even if the reader stopped scrolling.
+            scheduleMobileLazyUiTemplates();
         };
 
-        let mobileUiLazyTimer = null;
+        let mobileUiLazyTimer = null, mobileUiLazyFrame = null;
         const scheduleMobileLazyUiTemplates = () => {
-            if (mobileUiLazyTimer) clearTimeout(mobileUiLazyTimer);
+            if (mobileUiLazyTimer !== null || mobileUiLazyFrame !== null) return;
             mobileUiLazyTimer = setTimeout(() => {
                 mobileUiLazyTimer = null;
-                requestAnimationFrame(processMobileLazyUiTemplates);
+                mobileUiLazyFrame = requestAnimationFrame(() => {
+                    mobileUiLazyFrame = null;
+                    processMobileLazyUiTemplates();
+                });
             }, 40);
         };
+        onMounted(() => {
+            window.addEventListener('resize', scheduleMobileLazyUiTemplates);
+            window.visualViewport?.addEventListener('resize', scheduleMobileLazyUiTemplates);
+            document.addEventListener('visibilitychange', scheduleMobileLazyUiTemplates);
+        });
+        onBeforeUnmount(() => {
+            clearTimeout(mobileUiLazyTimer);
+            if (mobileUiLazyFrame !== null) cancelAnimationFrame(mobileUiLazyFrame);
+            window.removeEventListener('resize', scheduleMobileLazyUiTemplates);
+            window.visualViewport?.removeEventListener('resize', scheduleMobileLazyUiTemplates);
+            document.removeEventListener('visibilitychange', scheduleMobileLazyUiTemplates);
+            chatUiPanels.clear();
+        });
 
         watch(() => settings.chatRenderMessageLimit, value => {
             const normalized = normalizeChatRenderMessageLimit(value);
@@ -13560,7 +13476,7 @@ const app = createApp({
                 cleanup(() => { live = false; });
                 const range = chatDisplayRange(length, limit, target);
                 window.RPHubStorage.resolveChatPanels(scope, history, { ...range, current: () => live,
-                    release: row => lazyDisplayMessageCache.delete(row) })
+                    release: row => messageBodyCache.delete(row) })
                     .then(loaded => { if (live && loaded) nextTick(scheduleMobileLazyUiTemplates); })
                     .catch(error => {
                         if (!live) return;
@@ -13569,51 +13485,42 @@ const app = createApp({
                     });
             });
 
+        const lastChatAssistantIndex = computed(() => {
+            const history = chatHistory.value;
+            for (let index = history.length - 1; index >= 0; index--) {
+                if (history[index]?.role === 'assistant') return index;
+            }
+            return -1;
+        });
         const displayedChatMessages = computed(() => {
             const history = chatHistory.value;
             const target = findIndex.value;
             const { start: startIndex, end: endIndex } = chatDisplayRange(history.length, chatRenderLimit.value, target);
-            const uiTemplateRetention = getMobileUiTemplateRetention(history);
-            // [rphub 2.9.053] 模板里原来对每条消息各做一次 chatHistory.slice(...).some(...)：
-            //   渲染 100 条就要新建 100 个数组、拷几十万个引用，还把整份 chatHistory 拖进依赖。
-            //   改成一次前后缀扫描，两个布尔值随行带出去。
-            const hasUserBefore = new Uint8Array(history.length);
-            let userSeen = false;
-            for (let index = 0; index < history.length; index++) {
-                hasUserBefore[index] = userSeen ? 1 : 0;
-                if (history[index]?.role === 'user') userSeen = true;
-            }
-            const hasSelfAfter = new Uint8Array(history.length);
-            let selfSeen = false;
-            for (let index = history.length - 1; index >= 0; index--) {
-                hasSelfAfter[index] = selfSeen ? 1 : 0;
-                if (history[index]?.isSelf) selfSeen = true;
-            }
-            let lastAssistantIndex = -1;
-            for (let idx = history.length - 1; idx >= 0; idx--) {
-                if (history[idx]?.role === 'assistant') { lastAssistantIndex = idx; break; }
-            }
-            const items = new Array(Math.max(0,endIndex - startIndex));
+            const { keptIndexes } = getMobileUiTemplateRetention(history);
+            const firstUser = history.findIndex(message => message?.role === 'user');
+            let lastSelf = history.length - 1;
+            while (lastSelf >= 0 && !history[lastSelf]?.isSelf) lastSelf--;
+            const lastAssistant = lastChatAssistantIndex.value;
+            const items = new Array(Math.max(0, endIndex - startIndex));
             for (let offset = 0; offset < items.length; offset++) {
                 const index = startIndex + offset;
-                const message = history[index];
-                const revealed = revealedHistoryRows.has(Vue.toRaw(message));
-                const deferBody = message?.role === 'assistant'
-                    && index !== lastAssistantIndex
-                    && index !== history.length - 1
-                    && index !== target;
+                const msg = history[index];
+                const revealed = revealedHistoryRows.has(Vue.toRaw(msg));
                 items[offset] = {
-                    msg: buildMobileUiTemplateDisplayMessage(message, index, uiTemplateRetention, deferBody),
+                    msg,
                     index,
-                    skipReveal: revealed || message.skipReveal,
-                    shouldAnimate: !revealed && message.shouldAnimate,
-                    hasUserBefore: hasUserBefore[index] === 1,
-                    hasSelfAfter: hasSelfAfter[index] === 1
+                    deferBody: msg?.role === 'assistant' && !msg.isEditing_Message
+                        && index !== lastAssistant && index !== history.length - 1 && index !== target,
+                    keepUi: keptIndexes.has(index),
+                    skipReveal: revealed || msg.skipReveal,
+                    shouldAnimate: !revealed && msg.shouldAnimate,
+                    hasUserBefore: firstUser >= 0 && firstUser < index,
+                    hasSelfAfter: lastSelf > index
                 };
             }
             return items;
         });
-        watch([currentView, () => chatHistory.value.length, getCurrentStoryBranchScopeId, findIndex], () => {
+        watch([currentView, chatContainer, () => chatHistory.value.length, getCurrentStoryBranchScopeId, findIndex], () => {
             if (currentView.value === 'chat') nextTick(scheduleMobileLazyUiTemplates);
         });
         watch([getCurrentStoryBranchScopeId, () => currentCharacter.value?.uuid], () => {
@@ -13694,6 +13601,7 @@ const app = createApp({
         };
 
         const handleChatScroll = () => {
+            scheduleMobileLazyUiTemplates();
             if (findIndex.value >= 0) return;
             const container = chatContainer.value;
             if (!container) {
@@ -13702,7 +13610,6 @@ const app = createApp({
             const distance = container.scrollHeight - container.scrollTop - container.clientHeight;
             chatAtBottom.value = distance < 200;
             readerSession.schedule();
-            scheduleMobileLazyUiTemplates();
             if (hiddenChatMessageCount.value <= 0) return;
             if (container.scrollTop > 160) {
                 isChatTopUnlockArmed = true;
@@ -14270,10 +14177,27 @@ const app = createApp({
         // renderMarkdown 的输入还会随记忆角标版本变化，这里一并让正文缓存失效。
         watch(memoryCitationVersion, () => { bumpMessageBodyGeneration(); });
         let messageBodyGeneration = 0;
-        const messageBodyCache = new WeakMap();
-        const bumpMessageBodyGeneration = () => { messageBodyGeneration += 1; clearLazyMsgFrameStore(); };
+        let messageBodyCache = new WeakMap();
+        const bumpMessageBodyGeneration = () => {
+            messageBodyGeneration += 1;
+            messageBodyCache = new WeakMap();
+            clearLazyMsgFrameStore();
+        };
+        // chatHistory retains the message keys. Drop rendered copies when a row leaves the display window.
+        watch([displayedChatMessages, currentView], ([items, view], [previous]) => {
+            if (view !== 'chat') {
+                messageBodyCache = new WeakMap();
+                clearLazyMsgFrameStore();
+                return;
+            }
+            const visible = new Set(items.map(row => Vue.toRaw(row.msg)));
+            for (const row of previous || []) {
+                const owner = Vue.toRaw(row.msg);
+                if (!visible.has(owner)) messageBodyCache.delete(owner);
+            }
+        });
         const getMessageBodyEntry = (message) => {
-            const cacheOwner = (message && deferredBodySourceMap.get(message)) || message;
+            const cacheOwner = message && Vue.toRaw(message);
             const content = typeof message?.content === 'string' ? message.content : '';
             const cached = cacheOwner ? messageBodyCache.get(cacheOwner) : null;
             if (cached && cached.content === content && cached.generation === messageBodyGeneration) return cached;
@@ -14286,7 +14210,7 @@ const app = createApp({
             if (!entry.cot) entry.cot = parseCot(entry.content);
             return entry.cot;
         };
-        const messageBody = (message, streaming = false) => {
+        const messageBody = (message, streaming = false, deferBody = false) => {
             const entry = getMessageBodyEntry(message);
             const key = streaming ? 'live' : 'settled';
             if (!entry[key]) {
@@ -14299,7 +14223,7 @@ const app = createApp({
                     html: processed.text ? renderMarkdown(processed.text, message?.role || 'assistant') : ''
                 };
             }
-            if (!streaming && message && deferredBodyMessages.has(message)
+            if (!streaming && deferBody
                 && entry.settled.html && entry.settled.html.includes('executable-html-frame')) {
                 if (!entry.settledLazy) {
                     const lazyHtml = deferMessageBodyFrames(entry.settled.html);
@@ -15859,7 +15783,6 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                     finalContent = msg.originalCot + '\n\n' + finalContent;
                 }
                 msg.content = finalContent;
-                lazyDisplayMessageCache.delete(Vue.toRaw(msg));
                 delete msg.styleFilterHits;
                 openStyleFilterMessageKey.value = '';
                 clearMessageEditState(msg);
@@ -22290,7 +22213,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             copyMessage, playMessageActionFeedback, canDeleteMessage, deleteMessage, regenerateMessage,
             editMessage, saveEditMessage, cancelEditMessage,
             createNewCharacter, editCharacter, saveCharacter, deleteCharacter, selectCharacter, toggleCharacterFavorite, isCharacterFavorite,
-            currentUiTemplates, managedUiTemplates, activeUiTemplates, uiTemplateUpdateStatus, createUiTemplate, editUiTemplate, saveUiTemplate, deleteUiTemplate, importUiTemplates, updateUiTemplatesFromChat, renderEditingUiTemplatePreview, handleUiTemplateClick, renderChatUiBlock,
+            currentUiTemplates, managedUiTemplates, activeUiTemplates, uiTemplateUpdateStatus, createUiTemplate, editUiTemplate, saveUiTemplate, deleteUiTemplate, importUiTemplates, updateUiTemplatesFromChat, renderEditingUiTemplatePreview, handleUiTemplateClick, syncChatUiPanel, removeChatUiPanel,
             uiSnapshotRetention, uiSnapshotRetentionDraft, changingUiSnapshotMode, canChangeUiSnapshotMode, applyUiSnapshotRetention,
             isBatchDeleteMode, isNavigationOpen, selectedCharacterIndices, toggleBatchDeleteMode, toggleCharacterSelection, batchDeleteCharacters,
             handleAvatarUpload, characterAvatarLoading, importCharacter,
@@ -22662,4 +22585,9 @@ app.component('ShellUtilities', window.RPAppShell.Utilities);
 app.component('CompetitionDetail', window.RPAppShell.CompetitionDetail);
 app.component('GalleryPage', window.RPGalleryPage);
 app.component('ReleaseAnnouncement', window.RPAppShell.ReleaseAnnouncement);
+app.directive('chat-ui-panel', {
+    mounted: (node, { instance, value }) => instance.syncChatUiPanel(node, value),
+    updated: (node, { instance, value }) => instance.syncChatUiPanel(node, value),
+    beforeUnmount: (node, { instance }) => instance.removeChatUiPanel(node)
+});
 app.mount('#app');
