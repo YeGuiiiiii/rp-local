@@ -8,6 +8,8 @@
 - 两套布局的 73 张测试卡回放均从 8 → 38 → 68 → 73；原卡片顺序保留，收藏置顶，搜索重置到 8 张。`node scripts/test-image-workbench.cjs` 验证从悬浮球切换内置、自定义串、返回键关闭、实际模拟请求和重启回读；`test-floating-controls.cjs`、`test-character-loading.cjs` 通过，320 × 520 视口长列表滚动和焦点返回通过。`node scripts/build-stream.cjs`、`node scripts/compile-ui.cjs`（68 个组件）、`node scripts/check-resources.mjs`（210 项）通过。
 - **U104 真机待验**：本轮未打包和发布，实际安卓 WebView 的触控体验待在包含改动的 APK 中验证。
 
+- **U104 双包认领**（RFLinggg / Codex，分支 `codex/package-2.9.267`，基线 `79ddfb8`）。正式版 2.9.267 / 623，S 版 2.9.267-S / 624；分别基于已核验的正式 2.9.266 与 S 2.9.265，保留原签名和各自功能。本次本地交付。
+
 ## R266 2.9.266 正式发布与稳定源同步
 
 - **R266 认领**（RFLinggg / Codex，分支 `codex/release-2.9.266`，基线 `9acf3ec`，纳入 U103 `121a7c2`）。构建正式版 2.9.266 / 621，沿用原签名，核对主线、GitHub Release 和软件内稳定源。本轮只构建正式版。开工时 GitHub 和稳定源均为 2.9.265 / 619。
