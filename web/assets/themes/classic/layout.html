@@ -1701,6 +1701,12 @@
                                                 <label class="settings-label">引导重缩放（0 - 1）</label>
                                                 <input type="number" min="0" max="1" step="0.05" :value="imageGenParams.cfg" class="settings-control" @change="event => setImageGenParam('cfg', event.target.value, event.target)">
                                             </div>
+                                            <label v-if="imageApi.current.protocol === 'novelai'" class="min-w-0">
+                                                <span class="settings-label">种子</span>
+                                                <input type="text" inputmode="numeric" autocomplete="off" placeholder="留空随机"
+                                                    :value="imageGenParams.seed" class="settings-control"
+                                                    @change="event => setImageGenParam('seed', event.target.value, event.target)">
+                                            </label>
                                             <div class="min-w-0 flex items-end">
                                                 <button type="button" class="settings-control text-center text-xs font-bold text-gray-600 hover:text-primary-600 dark:text-gray-300" @click="resetImageGenParams()">恢复默认</button>
                                             </div>
@@ -3253,6 +3259,12 @@
                                                 <label class="settings-label">引导重缩放（0 - 1）</label>
                                                 <input type="number" min="0" max="1" step="0.05" :value="imageGenParams.cfg" class="settings-control" @change="event => setImageGenParam('cfg', event.target.value)">
                                             </div>
+                                            <label v-if="imageApi.current.protocol === 'novelai'" class="min-w-0">
+                                                <span class="settings-label">种子</span>
+                                                <input type="text" inputmode="numeric" autocomplete="off" placeholder="留空随机"
+                                                    :value="imageGenParams.seed" class="settings-control"
+                                                    @change="event => setImageGenParam('seed', event.target.value, event.target)">
+                                            </label>
                                             <div class="min-w-0 flex items-end">
                                                 <button type="button" class="settings-control text-center text-xs font-bold text-gray-600 hover:text-primary-600 dark:text-gray-300" @click="resetImageGenParams()">恢复默认</button>
                                             </div>

@@ -11437,7 +11437,8 @@ const app = createApp({
             scale: { min: 1, max: 20, def: 6, site: 6, label: '提示词引导强度' },
             cfg: { min: 0, max: 1, def: 0, site: 0, label: '引导重缩放' },
             sampler: { def: 'k_dpmpp_2m_sde', site: 'k_dpmpp_2m_sde', label: '采样器' },
-            noise_schedule: { def: 'karras', site: 'karras', label: '噪声调度' }
+            noise_schedule: { def: 'karras', site: 'karras', label: '噪声调度' },
+            seed: { def: '', max: 0xffffffff, label: '种子' }
         });
         const IMAGE_GEN_SAMPLER_OPTIONS = Object.freeze([
             { value: 'k_dpmpp_2m_sde', label: 'DPM++ 2M SDE' },
@@ -11455,6 +11456,11 @@ const app = createApp({
         const clampImageGenParam = (name, value) => {
             const spec = IMAGE_GEN_PARAM_SPEC[name];
             if (!spec) return value;
+            if (name === 'seed') {
+                const text = String(value ?? '').trim();
+                const seed = Number(text);
+                return /^[0-9]+$/.test(text) && seed <= spec.max ? String(seed) : spec.def;
+            }
             if (spec.min === undefined) return String(value == null ? '' : value) || spec.def;
             const num = Number(value);
             if (!Number.isFinite(num)) return spec.def;
@@ -11516,6 +11522,14 @@ const app = createApp({
         const setImageGenParam = async (name, value, input) => {
             if (!IMAGE_GEN_PARAM_SPEC[name]) return;
             const normalized = clampImageGenParam(name, value);
+            if (name === 'seed') {
+                if (normalized === '' && String(value ?? '').trim()) {
+                    if (input) input.value = imageGenParams.value.seed;
+                    showToast('种子可留空随机，或填写 0 到 ' + IMAGE_GEN_PARAM_SPEC.seed.max + ' 的整数', 'warning');
+                    return;
+                }
+                if (input) input.value = normalized;
+            }
             if (name === 'steps' && normalized > 28 && normalized !== imageGenParams.value.steps) {
                 if (input) input.value = imageGenParams.value.steps;
                 if (imageStepsConfirmationPending) return;
@@ -11542,15 +11556,13 @@ const app = createApp({
             try { localStorage.removeItem(IMAGE_GEN_PARAM_STORAGE_KEY); } catch (e) { /* 清不掉就算了 */ }
         };
         // 新请求和会话内图片复用使用同一组高级参数。
-        const applyImageGenParams = (params) => {
-            const values = imageGenParams.value || {};
-            Object.keys(IMAGE_GEN_PARAM_SPEC).forEach((name) => {
-                const value = clampImageGenParam(name, values[name]);
-                params.set(name, String(value));
-            });
-        };
         const applyProviderImageParams = (params, provider) => {
-            applyImageGenParams(params);
+            const values = imageGenParams.value || {};
+            for (const name of Object.keys(IMAGE_GEN_PARAM_SPEC)) {
+                const value = clampImageGenParam(name, values[name]);
+                if (name === 'seed' && (provider.protocol !== 'novelai' || value === '')) continue;
+                params.set(name, String(value));
+            }
             if (provider.customNegativesOnly === true && provider.protocol !== 'openai') {
                 params.set('negative', cardUtils.normalizeCustomNegatives(settings.customImageArtists));
             }

@@ -109,6 +109,7 @@
 /* 输入控件：描边承担边界，底色不承担 */
 .rpwb-select { position: relative; }
 .rpwb-select select,
+.rpwb-field input[type="text"],
 .rpwb-field textarea,
 .rpwb-copy-fallback textarea {
     width: 100%; margin: 0;
@@ -125,6 +126,7 @@
     position: absolute; right: 12px; top: 50%; margin-top: -8px;
     width: 16px; height: 16px; color: var(--c-text-2); pointer-events: none;
 }
+.rpwb-field input[type="text"] { display: block; height: var(--rpwb-h); padding: 0 12px; }
 .rpwb-field textarea, .rpwb-copy-fallback textarea { display: block; padding: 10px 12px; resize: vertical; }
 .rpwb textarea.is-rows-4 { min-height: 104px; }
 .rpwb textarea.is-rows-3 { min-height: 83px; }
@@ -523,6 +525,11 @@
                 </div>
               </div>
 
+              <div class="rpwb-field" data-rpwb-seed hidden>
+                <label class="rpwb-label" for="rpwb-seed">种子</label>
+                <input id="rpwb-seed" type="text" inputmode="numeric" autocomplete="off" placeholder="留空随机">
+              </div>
+
               </div>
 
               <div class="rpwb-field" data-rpwb-builtin-artist>
@@ -701,6 +708,7 @@
         const api = st.imageApi;
         const openAI = api.current.protocol === 'openai';
         host.querySelectorAll('[data-rpwb-for-job-format], [data-rpwb-native-params]').forEach(block => { block.hidden = openAI; });
+        $('[data-rpwb-seed]').hidden = api.current.protocol !== 'novelai';
         $('[data-rpwb-shot-negative]').hidden = openAI || api.current.customNegativesOnly === true;
 
         const fill = (sel, options) => {
@@ -756,6 +764,12 @@
         const noise = fill('#rpwb-noise', () => b.noiseOptions);
         if (sampler) sampler.value = String(params.sampler || 'k_dpmpp_2m_sde');
         if (noise) noise.value = String(params.noise_schedule || 'karras');
+        const seed = $('#rpwb-seed');
+        const savedSeed = String(params.seed ?? '');
+        if (seed.defaultValue !== savedSeed) {
+            seed.defaultValue = savedSeed;
+            seed.value = savedSeed;
+        }
 
         const neg = $('#rpwb-negative');
         if (neg && document.activeElement !== neg) neg.value = negativeText;
@@ -1239,6 +1253,8 @@
         if (sampler) sampler.addEventListener('change', () => { try { bridge().setImageGenParam('sampler', sampler.value); } catch (e) {} });
         const noise = $('#rpwb-noise');
         if (noise) noise.addEventListener('change', () => { try { bridge().setImageGenParam('noise_schedule', noise.value); } catch (e) {} });
+        const seed = $('#rpwb-seed');
+        seed.addEventListener('change', () => bridge()?.setImageGenParam('seed', seed.value, seed));
 
         const style = $('#rpwb-style');
         if (style) style.addEventListener('change', () => { try { bridge().setStyle(style.value); } catch (e) {} syncAll(); });

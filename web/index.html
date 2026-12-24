@@ -2592,6 +2592,12 @@
                                                     :value="imageGenParams.cfg" class="settings-control"
                                                     @change="event => setImageGenParam('cfg', event.target.value)">
                                             </div>
+                                            <label v-if="imageApi.current.protocol === 'novelai'" class="min-w-0">
+                                                <span class="settings-label">种子</span>
+                                                <input type="text" inputmode="numeric" autocomplete="off" placeholder="留空随机"
+                                                    :value="imageGenParams.seed" class="settings-control"
+                                                    @change="event => setImageGenParam('seed', event.target.value, event.target)">
+                                            </label>
                                             <div class="min-w-0 flex items-end">
                                                 <button type="button"
                                                     class="settings-control text-center text-xs font-bold text-gray-600 hover:text-primary-600 dark:text-gray-300"
