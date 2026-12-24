@@ -168,21 +168,26 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
         };
     });
 
+    const reportStorageBoot = (stage, current, total) => {
+        if (window.__rpDataReady) return;
+        const previous = window.__rpDbBoot;
+        window.__rpDbBoot = { stage, current, total, since: previous?.stage === stage ? previous.since : Date.now() };
+        window.__rpBootStage = stage;
+    };
     const initDB = async () => {
         if (compactingPromise) await compactingPromise.catch(() => {});
         if (reopenPromise) return reopenPromise;
         if (initPromise) return initPromise;
         if (mainDb) return mainDb;
         initPromise = (async () => {
+            reportStorageBoot('打开主数据库');
             mainDb = await openAppDB(DB_NAME, DB_VERSION);
-            let dbList = null;
-            try {
-                dbList = typeof indexedDB.databases === 'function' ? await indexedDB.databases() : null;
-            } catch (error) {
-                console.warn('IndexedDB list check failed:', error);
-            }
+            reportStorageBoot('检查数据库列表');
+            const dbList = await window.RPStreamImport.listDatabases();
+            reportStorageBoot('检查存储压缩记录');
             await recoverCompactionIfNeeded(dbList);
-            await window.RPStreamImport.recover(mainDb);
+            reportStorageBoot('检查导入暂存');
+            await window.RPStreamImport.recover(mainDb, dbList);
             try {
                 if (navigator.storage && typeof navigator.storage.persist === 'function') {
                     const check = typeof navigator.storage.persisted === 'function'
@@ -194,12 +199,14 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
                 const legacyInfo = dbList?.find(item => item?.name === LEGACY_DB_NAME);
                 const shouldOpenLegacy = !dbList || !!legacyInfo;
                 if (shouldOpenLegacy) {
+                    reportStorageBoot('检查旧版数据库');
                     const legacyVersion = Math.max(1, Number(legacyInfo?.version) || 1);
                     legacyDb = await openAppDB(LEGACY_DB_NAME, legacyVersion);
                 }
             } catch (error) {
                 console.warn('Legacy DB check failed:', error);
             }
+            reportStorageBoot('检查本机数据副本');
             await syncLocalFiles();
             return mainDb;
         })();
@@ -231,14 +238,14 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
                 .map(key => key === 'rp_hub_characters' ? { key, value } : { key });
         if (!synchronized) await dbDeleteFrom(db, LOCAL_MIRROR_KEY, LOCAL_RECOVERY_WRITE);
         await window.RPLocalStore.initialize(entries, (key, record) => dbSetTo(db, key, record, LOCAL_RECOVERY_WRITE), {
-            synchronized, recoveryPending,
+            synchronized, recoveryPending, progress: reportStorageBoot,
             readEntry: key => readOne(db, key),
             putMissing: (key, record) => runStorageWriteTransaction(db, (store, transaction) => {
                 checkRecordMissing(store, transaction, key, missing => {
                     if (missing) store.put(record, key);
                 });
             }, LOCAL_RECOVERY_WRITE),
-            recover: (cards, beforePublish) => restoreLocalCardDirectory(db, cards, beforePublish)
+            recover: (cards, count, beforePublish) => restoreLocalCardDirectory(db, cards, count, beforePublish)
         });
         const characters = entries.find(entry => entry.key === 'rp_hub_characters');
         if (characters) initialReads.set(characters.key, characters.value);
@@ -1352,7 +1359,7 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
             catch (error) { store.fail(error); }
         };
     };
-    async function restoreLocalCardDirectory(db, cards, beforePublish) {
+    async function restoreLocalCardDirectory(db, cards, count, beforePublish) {
         const directoryKey = 'rp_hub_characters';
         const writeWhileMissing = write => runStorageWriteTransaction(db, (store, transaction) => {
             checkRecordMissing(store, transaction, directoryKey, missing => {
@@ -1375,6 +1382,7 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
         const directory = { rphubCardLibrary: 1, cards: [] };
         const ids = new Set();
         const retainedKeys = new Set();
+        reportStorageBoot('恢复角色卡', 0, count);
         for (const card of cards) {
             if (isCharacterStub(card) || ids.has(card.uuid))
                 throw storageWriteError('StorageDataError', '本机副本的角色卡内容不完整或标识重复');
@@ -1392,11 +1400,13 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
                 store.put(card, bodyKey);
             });
             directory.cards.push(summary);
+            reportStorageBoot('恢复角色卡', directory.cards.length, count);
         }
         await beforePublish(directory);
         const abandoned = resuming ? (await readStorageKeys(db)).filter(key => !retainedKeys.has(key)
             && (key.startsWith(CARD_RECORD_PREFIX + revision + ':') || key.startsWith(CARD_IMAGE_PREFIX + revision + ':'))) : [];
         // 中断时沿用现有准备记录，等角色卡和关联存档全部恢复后才发布目录。
+        reportStorageBoot('提交角色卡目录');
         await writeWhileMissing(store => {
             if (directory.cards.length) store.put(directory, directoryKey);
             store.delete(LOCAL_RECOVERY_KEY);

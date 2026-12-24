@@ -25,6 +25,24 @@
     };
   });
   var rangeOf = (...keys) => IDBKeyRange.bound(keys, [...keys, []]);
+  async function listDatabases() {
+    if (typeof indexedDB.databases !== "function") return null;
+    let timer;
+    try {
+      const databases = await Promise.race([
+        indexedDB.databases(),
+        new Promise((resolve) => {
+          timer = setTimeout(resolve, 3e3, null);
+        })
+      ]);
+      return Array.isArray(databases) ? databases : null;
+    } catch (error) {
+      console.warn("IndexedDB list check failed:", error);
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
   var STAGING_DB_NAME = "RPHubStagingDB";
   var openStagingDbs = /* @__PURE__ */ new Set();
   function formatStorageError(error) {
@@ -2581,16 +2599,9 @@
     }
     if (!committed) await discardPreparedCards(main, session);
   }
-  async function recover(main) {
-    let hasStagingDb = true;
-    try {
-      if (typeof indexedDB.databases === "function") {
-        const list = await indexedDB.databases();
-        hasStagingDb = Array.isArray(list) ? list.some((item) => item?.name === "RPHubStagingDB") : true;
-      }
-    } catch (_) {
-      hasStagingDb = true;
-    }
+  async function recover(main, dbList) {
+    if (dbList === void 0) dbList = await listDatabases();
+    let hasStagingDb = !Array.isArray(dbList) || dbList.some((item) => item?.name === "RPHubStagingDB");
     if (hasStagingDb) {
       let stage = null;
       try {
@@ -3060,7 +3071,7 @@
       }
     }
   }
-  window.RPStreamImport = { upgrade, database, recover, apply, stageEntries, readSession, removeSession, profile, profiles, verifyChunks, decodeChat };
+  window.RPStreamImport = { upgrade, database, listDatabases, recover, apply, stageEntries, readSession, removeSession, profile, profiles, verifyChunks, decodeChat };
 })();
 /*! Bundled license information:
 

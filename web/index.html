@@ -186,6 +186,7 @@
         .rphub-splash-status { position: absolute; left: 0; right: 0; bottom: 42px; display: flex; flex-direction: column; align-items: center; gap: 10px; font-size: 13px; color: #64748b; pointer-events: none; }
         .rphub-splash-status button { display: none; padding: 8px 22px; border: 0; border-radius: 10px; background: #2563eb; color: #fff; font-size: 14px; font-weight: 600; pointer-events: auto; }
         .rphub-splash-status span { max-width: min(90vw, 480px); text-align: center; overflow-wrap: anywhere; }
+        .rphub-splash-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
         .app-version-marker { position: fixed; z-index: 100000; right: max(1px, env(safe-area-inset-right)); bottom: max(8px, env(safe-area-inset-bottom)); writing-mode: vertical-rl; text-orientation: mixed; white-space: nowrap; color: var(--shell-muted, #64748b); font: 10px/1 sans-serif; opacity: .78; pointer-events: none; }
         </style>
     <script id="rphub-splash-control-script">
@@ -200,6 +201,7 @@
         var splash = null;
         var msg = null;
         var retry = null;
+        var copy = null;
         var status = null;
         var scheduled = false;
         function isReady() {
@@ -230,20 +232,52 @@
             var wait = Math.max(0, MIN_MS - (Date.now() - start));
             setTimeout(hide, wait);
         }
+        function showStatus(text) {
+            if (msg.textContent !== text) msg.textContent = text;
+        }
+        function showActions() {
+            retry.style.display = copy.style.display = 'inline-block';
+            status.style.pointerEvents = 'auto';
+        }
+        function bootDiagnostic() {
+            var stage = window.__rpBootStage || '加载页面';
+            if (window.__rpDataReady) {
+                var root = document.getElementById('app');
+                if (!root) stage = '等待页面结构';
+                else if (typeof window.tailwind !== 'object') stage = '加载界面样式';
+                else if (!root.__vue_app__ && root.hasAttribute('v-cloak')) stage = '挂载界面';
+            }
+            var db = window.__rpDbBoot;
+            var data = { version: window.RP_LOCAL_VERSION, build: window.RP_LOCAL_BOOT_BUILD || undefined,
+                stage: stage, elapsedSeconds: Math.floor((Date.now() - start) / 1000), error: window.__rpBootErrorName };
+            if (db && db.stage === stage) {
+                data.stageSeconds = Math.floor((Date.now() - db.since) / 1000);
+                if (db.total > 0) data.progress = [db.current, db.total];
+            }
+            return data;
+        }
+        async function copyDiagnostic() {
+            var payload = JSON.stringify({ startup: bootDiagnostic() }, null, 2);
+            try {
+                await navigator.clipboard.writeText(payload);
+                copy.textContent = '已复制启动诊断';
+            } catch (_) {
+                copy.textContent = '复制失败，请截屏';
+            }
+        }
         function tick() {
             if (done) { return; }
             if (window.__rpDataError && msg && retry) {
                 var failedMascot = splash && splash.querySelector('.startup-mascot');
-                if (window.RPThemePacks.mascots && failedMascot && failedMascot.dataset.failed !== '1') {
+                if (window.RPThemePacks?.mascots && failedMascot && failedMascot.dataset.failed !== '1') {
                     failedMascot.dataset.failed = '1';
                     failedMascot.dataset.uiMascot = 'confused';
                     failedMascot.src = window.RPThemePacks.asset('confused');
                     failedMascot.alt = '陈玥发现存档读取失败';
                     failedMascot.classList.remove('is-loading');
                 }
-                msg.textContent = '存档读取未完成：' + (window.__rpDataErrorDetail || '请重新加载重试');
-                retry.style.display = 'inline-block';
-                if (status) status.style.pointerEvents = 'auto';
+                showStatus('存档读取未完成（' + bootDiagnostic().stage + '） ' + (window.__rpDataErrorDetail || '请重新加载重试'));
+                showActions();
                 return;
             }
             if (isReady()) {
@@ -259,6 +293,15 @@
                     if (msg) msg.textContent = window.__rpHasSavedChat ? '正在回到你的故事…' : '准备好，去看看角色卡吧。';
                 }
                 scheduleHide();
+                return;
+            }
+            var elapsed = Date.now() - start;
+            if (elapsed >= SOFT_MS) {
+                var diagnostic = bootDiagnostic();
+                var progress = diagnostic.progress ? ' ' + diagnostic.progress.join('/') : '';
+                var statusLabel = elapsed >= HARD_MS ? '启动等待较久' : '正在加载';
+                showStatus(statusLabel + '（' + diagnostic.stage + progress + '）');
+                if (elapsed >= HARD_MS) showActions();
             }
         }
         // 启动期节流：MutationObserver 的回调经 rAF 合并，同一帧最多判定一次
@@ -289,29 +332,17 @@
             retry.type = 'button';
             retry.textContent = '重新加载';
             retry.addEventListener('click', function () { try { location.reload(); } catch (error) { } });
+            copy = document.createElement('button');
+            copy.type = 'button';
+            copy.textContent = '复制启动诊断';
+            copy.addEventListener('click', copyDiagnostic);
+            var actions = document.createElement('div');
+            actions.className = 'rphub-splash-actions';
+            actions.append(retry, copy);
             status.appendChild(msg);
-            status.appendChild(retry);
+            status.appendChild(actions);
             splash.appendChild(status);
             watch();
-            setTimeout(function () { if (!done && !isReady() && msg) { msg.textContent = '仍在加载…数据较多时启动需要一两分钟，请勿关闭'; } }, SOFT_MS);
-            setTimeout(function () {
-                if (done || isReady() || !retry) { return; }
-                // [rphub 2.9.117] 把卡在哪一步直接写在欢迎页上。
-                //   以前只有一句「可能网络或脚本异常」，用户截图也看不出是哪道闸门没过，
-                //   线上排查只能靠猜。这里把 isReady() 的四个条件逐个报出来。
-                if (msg) {
-                    var stuck = [];
-                    var root = document.getElementById('app');
-                    if (!root) stuck.push('页面结构缺失');
-                    if (typeof window.tailwind !== 'object') stuck.push('样式运行时未就绪');
-                    if (!window.__rpDataReady) stuck.push(window.__rpDataError ? '数据读取报错' : '数据加载未完成');
-                    if (root && !root.__vue_app__ && root.hasAttribute('v-cloak')) stuck.push('界面尚未挂载');
-                    var stage = window.__rpBootStage ? '（停在：' + window.__rpBootStage + '）' : '';
-                    msg.textContent = '加载时间较长：' + (stuck.join(' / ') || '未知环节') + stage;
-                }
-                retry.style.display = 'inline-block';
-                if (status) { status.style.pointerEvents = 'auto'; }
-            }, HARD_MS);
             } catch (error) {
                 if (splash) { splash.classList.remove('rphub-splash-hold'); splash.classList.add('rphub-splash-leave'); }
             }
@@ -367,7 +398,7 @@
             document.body.classList.add('chenyue-theme');
         }
     </script>
-    <small id="app-version-marker" class="app-version-marker">版本 <script>document.write(window.RP_LOCAL_VERSION || '未知')</script></small>
+    <small id="app-version-marker" class="app-version-marker">版本 <script>document.write((window.RP_LOCAL_VERSION || '未知') + (window.RP_LOCAL_BOOT_BUILD ? ' · ' + window.RP_LOCAL_BOOT_BUILD : ''))</script></small>
 
         <style id="rphub-island-flex-fix">
         /*

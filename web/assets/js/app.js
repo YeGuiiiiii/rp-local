@@ -10464,8 +10464,10 @@ const app = createApp({
             memoryBootSkipAtStart = readMemoryBootSkipCount();
             safeSessionStartup = wasNativeRendererRestarted() || wasSessionBootInterrupted();
             window.__rpBootStage = '打开数据库';
+            let databaseReady = false;
             try {
                 await initDB();
+                databaseReady = true;
                 window.__rpBootStage = '读取备份与角色卡目录';
                 // 2.7.85：读回备份范围开关（必须在 initDB 之后，否则主库还没开）。
                 try {
@@ -10719,18 +10721,21 @@ const app = createApp({
             } catch (e) {
                 console.error('Failed to load saved data', e);
                 window.__rpDataErrorDetail = String(e?.message || '读取中断，请重试').slice(0, 160);
+                window.__rpBootErrorName = /^[A-Za-z]{1,45}Error$/.test(e?.name) ? e.name : 'Error';
                 // 大 try 一旦在中途抛错，排在后面的键全部读不到。active_tools 排在读取序列末尾附近、
                 // 又没有独立兜底 ⇒ 每次冷启动都回默认（三个工具全关），表现为「工具设置不保存」。
                 // 这里补一次独立读取：读到非空数组就恢复；读不到就不动内存、也不标记已加载。
-                try {
-                    const rescueActiveTools = await getStoredValue('active_tools');
-                    if (Array.isArray(rescueActiveTools) && rescueActiveTools.length) {
-                        normalizeActiveTools(rescueActiveTools);
-                        _activeToolsLoaded = true;
-                        console.warn('[ActiveTools] loadData 中途失败，已单独恢复 ' + rescueActiveTools.length + ' 个工具配置');
+                if (databaseReady) {
+                    try {
+                        const rescueActiveTools = await getStoredValue('active_tools');
+                        if (Array.isArray(rescueActiveTools) && rescueActiveTools.length) {
+                            normalizeActiveTools(rescueActiveTools);
+                            _activeToolsLoaded = true;
+                            console.warn('[ActiveTools] loadData 中途失败，已单独恢复 ' + rescueActiveTools.length + ' 个工具配置');
+                        }
+                    } catch (rescueError) {
+                        console.warn('[ActiveTools] 单独恢复也失败，本次保持默认且不写回', rescueError);
                     }
-                } catch (rescueError) {
-                    console.warn('[ActiveTools] 单独恢复也失败，本次保持默认且不写回', rescueError);
                 }
                 showToast('加载保存的数据失败', 'error');
                 return false;

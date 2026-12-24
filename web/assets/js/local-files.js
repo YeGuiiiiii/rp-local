@@ -157,7 +157,7 @@
             yield value;
         }
     }
-    async function restoreFileEntries(active, putMissing) {
+    async function restoreFileEntries(active, putMissing, progress) {
         const chunksByRevision = new Map();
         for (const key of Object.keys(inventory)) {
             if (!key.startsWith('__rp_chat__:') && !key.startsWith('__rp_mem__:')) continue;
@@ -166,7 +166,10 @@
             chunksByRevision.get(id).push(key);
         }
         let restored = 0;
-        for (const [key, file] of Object.entries(inventory)) {
+        const files = Object.entries(inventory);
+        progress('恢复聊天、记忆与其他本机记录', 0, files.length);
+        for (const [index, [key, file]] of files.entries()) {
+            progress('恢复聊天、记忆与其他本机记录', index, files.length);
             if (active.has(key) || key.startsWith('__rp_chat__:') || key.startsWith('__rp_mem__:')) continue;
             const webKey = key.startsWith('__ls__:') ? key.slice(7) : null;
             if (webKey !== null && localStorage.getItem(webKey) !== null) continue;
@@ -194,7 +197,7 @@
         }
         return restored;
     }
-    async function initialize(entries, put, { synchronized = false, readEntry, putMissing, recover, recoveryPending } = {}) {
+    async function initialize(entries, put, { synchronized = false, readEntry, putMissing, recover, recoveryPending, progress } = {}) {
         if (!bridge) return;
         const existing = entries.find(entry => entry.key === 'rp_hub_characters');
         if (existing) {
@@ -217,18 +220,24 @@
             }
         }
         if (synchronized) return;
+        const mirrorEntries = async stage => {
+            progress(stage, 0, entries.length);
+            for (const [index, entry] of entries.entries()) {
+                const value = Object.prototype.hasOwnProperty.call(entry, 'value') ? entry.value : await readEntry(entry.key);
+                await saveEntry(entry.key, value);
+                progress(stage, index + 1, entries.length);
+            }
+            write('个人数据/文件索引.json', inventory);
+        };
         const savedIndex = !existing ? (read('个人数据/角色卡索引.json') || []) : [];
         const index = Array.isArray(savedIndex) ? savedIndex : [];
         if (!existing && (recoveryPending || index.length || (!entries.length && Object.keys(inventory).length))) {
             const active = new Set(entries.map(entry => entry.key));
             let restoredCount = 0;
-            const recoveredCards = await recover(restoreCardsFromIndex(index, entries.length > 0), async directory => {
+            const recoveredCards = await recover(restoreCardsFromIndex(index, entries.length > 0), index.length, async directory => {
                 assignFolders(directory.cards);
-                restoredCount = await restoreFileEntries(active, putMissing);
-                for (const entry of entries) {
-                    await saveEntry(entry.key, await readEntry(entry.key));
-                }
-                write('个人数据/文件索引.json', inventory);
+                restoredCount = await restoreFileEntries(active, putMissing, progress);
+                await mirrorEntries('同步主库保留的记录');
             });
             if (recoveredCards || restoredCount > 0) {
                 window.__rpLocalRecoveryNotice = { cards: recoveredCards, records: restoredCount, at: Date.now() };
@@ -246,9 +255,7 @@
             }
         }
         // The old database remains intact; copy it before enabling file writes.
-        for (const entry of entries)
-            await saveEntry(entry.key, Object.prototype.hasOwnProperty.call(entry, 'value') ? entry.value : await readEntry(entry.key));
-        write('个人数据/文件索引.json', inventory);
+        await mirrorEntries('同步本机数据副本');
     }
     const imagePath = async (identity, owner) => {
         if (!owner || !folderOf(owner)) return null;

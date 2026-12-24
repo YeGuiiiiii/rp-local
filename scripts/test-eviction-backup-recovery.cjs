@@ -10,7 +10,7 @@ const source = name => fs.readFileSync(path.join(web, 'assets', name), 'utf8');
 const origin = 'https://sta1n156.github.io';
 const start = origin + '/RP-Hub/';
 
-async function openApp(browser, { persistFiles = false, injectInit = null, apiHandler = null, routeFilter = null } = {}) {
+async function openApp(browser, { persistFiles = false, injectInit = null, apiHandler = null, routeFilter = null, waitForReady = true } = {}) {
     const context = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 390, height: 844 } });
     await context.addInitScript(installFiles, { persistFiles, skin: null });
     if (typeof injectInit === 'function') await context.addInitScript(injectInit);
@@ -33,7 +33,7 @@ async function openApp(browser, { persistFiles = false, injectInit = null, apiHa
     const page = await context.newPage();
     page.on('pageerror', err => errors.push(err.message));
     await page.goto(start);
-    await ready(page);
+    if (waitForReady) await ready(page);
     return { context, page, errors };
 }
 
@@ -413,6 +413,86 @@ async function testLegacyStartupWithoutArrayPut(browser) {
     }
 }
 
+async function testStartupWithPendingDatabaseList(browser) {
+    const { context, page, errors } = await openApp(browser, {
+        persistFiles: true,
+        injectInit: () => {
+            if (!sessionStorage.getItem('qa-hang-database-list')) return;
+            window.qaDatabaseListCalls = 0;
+            indexedDB.databases = () => {
+                window.qaDatabaseListCalls++;
+                return new Promise(() => {});
+            };
+        }
+    });
+    try {
+        await page.evaluate(async () => {
+            await RPHubStorage.saveCharacterLibrary([{ uuid: 'startup-list-card', name: '数据库清单测试卡' }]);
+            await RPHubStorage.setScopedStoredValue('chat', 'startup-list-card', [{ role: 'user', content: '原聊天' }]);
+            sessionStorage.setItem('qa-hang-database-list', '1');
+        });
+        await page.reload();
+        await page.waitForFunction(() => window.__rpDataReady, null, { timeout: 12000 });
+        const recovered = await page.evaluate(async () => ({
+            listCalls: window.qaDatabaseListCalls,
+            cards: (await RPHubStorage.readCharacterDirectory()).map(card => card.uuid),
+            chat: (await RPHubStorage.getScopedStoredValue('chat', 'startup-list-card'))[0].content
+        }));
+        assert.deepEqual(recovered, { listCalls: 1, cards: ['startup-list-card'], chat: '原聊天' });
+        assert.deepEqual(errors, []);
+        console.log('PASS 1e: pending database list falls back to opening named databases and preserves the old data');
+    } finally {
+        await context.close();
+    }
+}
+
+async function testStartupErrorAndDiagnostics(browser) {
+    const { context, page, errors } = await openApp(browser, {
+        waitForReady: false,
+        injectInit: () => {
+            const open = indexedDB.open.bind(indexedDB);
+            window.qaMainOpenCalls = 0;
+            indexedDB.open = (name, ...args) => {
+                if (name !== 'RPHubDB') return open(name, ...args);
+                const request = { error: new DOMException('测试专用错误原文', 'UnknownError') };
+                if (++window.qaMainOpenCalls === 1) setTimeout(() => request.onerror?.(), 0);
+                return request;
+            };
+            Object.defineProperty(navigator, 'clipboard', { value: {
+                async writeText(text) { window.qaCopiedStartup = JSON.parse(text); }
+            } });
+        }
+    });
+    try {
+        await page.waitForFunction(() => window.__rpDataError === true, null, { timeout: 6000 });
+        assert.equal(await page.evaluate(() => window.qaMainOpenCalls), 1);
+        const status = page.locator('.rphub-splash-status span');
+        await status.filter({ hasText: '打开主数据库' }).waitFor();
+        assert.match(await status.textContent(), /打开主数据库/);
+        await page.getByRole('button', { name: '复制启动诊断' }).click();
+        const copy = await page.evaluate(() => window.qaCopiedStartup.startup);
+        assert.equal(copy.stage, '打开主数据库');
+        assert.equal(copy.error, 'UnknownError');
+        assert.equal('detail' in copy, false);
+        assert.ok(!JSON.stringify(copy).includes('测试专用错误原文'));
+
+        await page.evaluate(() => {
+            window.__rpDataError = false;
+            const now = Date.now.bind(Date);
+            Date.now = () => now() + 26000;
+            window.__rpBootStage = '恢复角色卡';
+            window.__rpDbBoot = { stage: '恢复角色卡', current: 1, total: 3, since: Date.now() };
+        });
+        await page.waitForFunction(() => document.querySelector('.rphub-splash-status span')?.textContent.includes('恢复角色卡 1/3'));
+        await page.evaluate(() => { window.__rpBootStage = '检查导入暂存'; });
+        await page.waitForFunction(() => document.querySelector('.rphub-splash-status span')?.textContent.includes('检查导入暂存'));
+        assert.deepEqual(errors, []);
+        console.log('PASS 1f: single failed open, safe diagnostic copy, and live splash stage after 25 seconds');
+    } finally {
+        await context.close();
+    }
+}
+
 // 2) 备份导出残档拦路闸：激活角色下记忆降级或主库缺 rp_hub_characters 时拦截手动与自动备份
 async function testIncompleteBackupGate(browser) {
     const { context, page, errors } = await openApp(browser);
@@ -728,6 +808,8 @@ async function testBackfillSkipsEmptyTurnsCleanly(browser) {
         await testInterruptedMirrorStartup(browser, false);
         await testInterruptedMirrorStartup(browser, true);
         await testLegacyStartupWithoutArrayPut(browser);
+        await testStartupWithPendingDatabaseList(browser);
+        await testStartupErrorAndDiagnostics(browser);
         await testIncompleteBackupGate(browser);
         await testImportStorageDiagnosticsAndRecovery(browser);
         await testBackfillSkipsEmptyTurnsCleanly(browser);

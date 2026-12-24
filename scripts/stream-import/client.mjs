@@ -1,4 +1,4 @@
-import { upgrade, database, deleteStagingDatabase, resultOf, completed, rangeOf, saveSession, removeSession, each, StagingSink, validate, formatStorageError, momentsRank } from './storage.mjs';
+import { upgrade, database, listDatabases, deleteStagingDatabase, resultOf, completed, rangeOf, saveSession, removeSession, each, StagingSink, validate, formatStorageError, momentsRank } from './storage.mjs';
 import { profile, profiles } from './profiles.mjs';
 import { verifyChunks, decodeChat } from './cloud.mjs';
 
@@ -154,15 +154,10 @@ async function recoverSession(main, session) {
     if (!committed) await discardPreparedCards(main, session);
 }
 
-export async function recover(main) {
+export async function recover(main, dbList) {
     // 会话与暂存数据在独立库里；恢复动作只碰正式库的 store。
-    let hasStagingDb = true;
-    try {
-        if (typeof indexedDB.databases === 'function') {
-            const list = await indexedDB.databases();
-            hasStagingDb = Array.isArray(list) ? list.some(item => item?.name === 'RPHubStagingDB') : true;
-        }
-    } catch (_) { hasStagingDb = true; }
+    if (dbList === undefined) dbList = await listDatabases();
+    let hasStagingDb = !Array.isArray(dbList) || dbList.some(item => item?.name === 'RPHubStagingDB');
     if (hasStagingDb) {
         let stage = null;
         try {
@@ -605,4 +600,4 @@ async function applySession(main, stage, id, { beforeApply, restoreValue, signal
         }
     }
 }
-window.RPStreamImport = { upgrade, database, recover, apply, stageEntries, readSession, removeSession, profile, profiles, verifyChunks, decodeChat };
+window.RPStreamImport = { upgrade, database, listDatabases, recover, apply, stageEntries, readSession, removeSession, profile, profiles, verifyChunks, decodeChat };
