@@ -91,7 +91,7 @@ function installTransport() {
         }, [type, fail]);
         const pending = () => page.evaluate(() => probe.pending.map(job => job.type));
         await send();
-        assert.deepEqual(await page.evaluate(() => probe.pending[0].chatTimeouts), { first: 42, idle: 66, total: 180 });
+        assert.deepEqual(await page.evaluate(() => probe.pending[0].chatTimeouts), { first: 42, idle: 66, total: 180, unlimited: false });
         assert.ok(await page.evaluate(() => probe.pending[0].diagnostic));
         await finish('chat');
         await page.waitForFunction(() => qa.memoryBackfillProgress.stages.some(stage => stage.total === 4)
@@ -121,7 +121,7 @@ function installTransport() {
         });
         await page.waitForFunction(() => probe.pending.some(job => job.type === 'tool_continuation'));
         assert.deepEqual(await pending(), ['tool_continuation'], 'No background request slips through during tool handoff');
-        assert.deepEqual(await page.evaluate(() => probe.pending[0].chatTimeouts), { first: 42, idle: 66, total: 180 });
+        assert.deepEqual(await page.evaluate(() => probe.pending[0].chatTimeouts), { first: 42, idle: 66, total: 180, unlimited: false });
         assert.ok(await page.evaluate(() => probe.pending[0].diagnostic));
         await page.evaluate(() => qa.stopGeneration());
         await page.waitForFunction(() => !qa.isConversationBusy && probe.pending.some(job => job.type === 'summary'));

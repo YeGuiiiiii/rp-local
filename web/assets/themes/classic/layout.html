@@ -2447,13 +2447,24 @@
                             </div>
 
                             <div v-if="memorySettings.mode === 'enhanced'" class="settings-field">
+                                <label class="text-sm font-semibold text-gray-700" for="memory-embedding-api-provider">向量 API 站点</label>
+                                <select id="memory-embedding-api-provider" v-model="memorySettings.embeddingApiProviderId"
+                                    aria-describedby="memory-embedding-api-note"
+                                    class="w-full mt-2 bg-gray-50/60 border border-gray-200 rounded-lg px-3 py-2 text-sm text-gray-700 focus:bg-white focus:border-primary-400 focus:outline-none">
+                                    <option v-for="option in memoryEmbeddingProviderOptions" :key="option.value" :value="option.value" :disabled="option.disabled">{{ option.label }}</option>
+                                </select>
+                                <p id="memory-embedding-api-note" class="mt-1.5 text-xs text-gray-500 leading-relaxed">仅用于向量补录和召回。可在「API 与模型」添加站点；换站后可手动补录旧向量。</p>
+                                <p v-if="memorySettings.embeddingApiProviderId && memoryEmbeddingConnectionError"
+                                    role="status" class="mt-1.5 text-xs text-amber-700 leading-relaxed">{{ memoryEmbeddingConnectionError }}</p>
+                            </div>
+                            <div v-if="memorySettings.mode === 'enhanced'" class="settings-field">
                                 <div class="relative mb-2 flex items-center">
                                     <label class="text-sm font-semibold text-gray-700">向量模型</label>
                                     <settings-help topic="embeddingModel" :open-topic="settingsHelpTopic" label="查看向量模型说明" @toggle="settingsHelpTopic = $event">
                                         将用户原输入与对应总结生成向量坐标，再按最新输入召回增强记忆。
                                     </settings-help>
                                 </div>
-                                <button @click="openModelSelector('memoryEmbeddingModel')" class="settings-model-button truncate" :title="memorySettings.embeddingModel || '请选择向量模型'">
+                                <button @click="openModelSelector('memoryEmbeddingModel')" aria-label="选择向量模型" class="settings-model-button truncate" :title="memorySettings.embeddingModel || '请选择向量模型'">
                                     <span :class="memorySettings.embeddingModel ? 'text-gray-700' : 'text-gray-400'">{{
                                         memorySettings.embeddingModel || '请选择向量模型' }}</span>
                                 </button>
@@ -3538,7 +3549,7 @@
         <user-setup-modal :show="showUserSetupModal" :name="tempUserSetup.name" :description="tempUserSetup.description" :person="tempUserSetup.person" @update:name="tempUserSetup.name = $event" @update:description="tempUserSetup.description = $event" @update:person="tempUserSetup.person = $event" @save="saveUserSetup"></user-setup-modal>
         <action-confirm-modal :show="showConfirmModal" :message="confirmMessage" @confirm="handleConfirm" @cancel="handleCancel"></action-confirm-modal>
 
-        <model-selector-modal :show="showModelSelector" :target="modelSelectionTarget" :search-query="modelSearchQuery" :active-tag="activeModelTag" :tags="modelTags" :models="filteredModels" :slot-models="[settings.qualityModel, settings.balancedModel, settings.fastModel, settings.slot4Model, settings.slot5Model]" :current-model="modelSelectionTarget === 'memoryEmbeddingModel' ? memorySettings.embeddingModel : (modelSelectionTarget === 'memoryClassicModel' ? memorySettings.classicModel : (modelSelectionTarget === 'independentImageModel' ? settings.independentImage.model : settings[modelSelectionTarget]))" @close="showModelSelector = false" @select="selectModel" @select-slots="selectQuickModels" @update:search-query="modelSearchQuery = $event" @update:active-tag="activeModelTag = $event"></model-selector-modal>
+        <model-selector-modal :show="showModelSelector" :target="modelSelectionTarget" :search-query="modelSearchQuery" :active-tag="activeModelTag" :tags="modelTags" :models="filteredModels" :loading="modelSelectionTarget === 'memoryEmbeddingModel' && isFetchingMemoryEmbeddingModels" :slot-models="[settings.qualityModel, settings.balancedModel, settings.fastModel, settings.slot4Model, settings.slot5Model]" :current-model="modelSelectionTarget === 'memoryEmbeddingModel' ? memorySettings.embeddingModel : (modelSelectionTarget === 'memoryClassicModel' ? memorySettings.classicModel : (modelSelectionTarget === 'independentImageModel' ? settings.independentImage.model : settings[modelSelectionTarget]))" @close="showModelSelector = false" @select="selectModel" @select-slots="selectQuickModels" @update:search-query="modelSearchQuery = $event" @update:active-tag="activeModelTag = $event"></model-selector-modal>
 
         <add-character-modal :show="showAddCharacterMenu" @close="showAddCharacterMenu = false" @create="createNewCharacter(); showAddCharacterMenu = false" @generate="showAddCharacterMenu = false; navigateWorkspace('character-workshops')" @import-character="importCharacter($event); showAddCharacterMenu = false"></add-character-modal>
 

@@ -28,7 +28,7 @@ function mockAndroidChannel() {
         const done = 'data: [DONE]\n\n';
         native.port2.onmessage = ({ data }) => {
             const message = JSON.parse(data);
-            const { id, type, url, body, operation, noTimeout } = message;
+            const { id, type, url, body, operation, noTimeout, apiKey } = message;
             if (type === 'cancel') {
                 requests.find(request => request.id === id).cancelled = true;
                 frames.delete(id);
@@ -42,12 +42,16 @@ function mockAndroidChannel() {
                 }
             } else if (type === 'request') {
                 const payload = body && JSON.parse(body);
-                requests.push({ id, url, payload, noTimeout });
+                requests.push({ id, url, payload, operation, noTimeout, apiKey });
                 if (!payload) {
-                    frames.set(id, [btoa(JSON.stringify({ data: [{ id: 'native-model' }] }))]);
+                    const model = url.startsWith('https://vector-connection.test/') ? 'native-embedding-fixture' : 'native-model';
+                    frames.set(id, [btoa(JSON.stringify({ data: [{ id: model }] }))]);
                     send({ id, type: 'headers', status: 200, contentType: 'application/json' });
                 } else if (operation === 'image-generation') {
                     frames.set(id, [btoa(JSON.stringify({ data: [{ url: 'https://cdn.test/image.png' }] }))]);
+                    send({ id, type: 'headers', status: 200, contentType: 'application/json' });
+                } else if (operation === 'memory-embedding') {
+                    frames.set(id, [btoa(JSON.stringify({ data: [{ index: 0, embedding: [0, 1] }] }))]);
                     send({ id, type: 'headers', status: 200, contentType: 'application/json' });
                 } else if (payload.messages.some(message => message.role === 'tool')) {
                     stream(id, [event({ content: '工具完成' }), event({}, 'stop'), done]);
@@ -55,6 +59,8 @@ function mockAndroidChannel() {
                     // Hold response headers to test both user cancellation and the existing request clock.
                 } else if (payload.messages.some(message => message.content === 'drop')) {
                     send({ id, type: 'error', error: 'Fixture connection closed' });
+                } else if (!payload.tools?.length) {
+                    stream(id, [event({ content: '原生聊天完成' }), event({}, 'stop'), done]);
                 } else {
                     const tool_calls = [{ index: 0, id: 'fixture-roll', type: 'function', function: {
                         name: 'tool_random', arguments: '{"min":1,"max":2}'
@@ -188,8 +194,43 @@ async function verify(browser, skin) {
         assert.equal((await findRequest('hold'))[0].noTimeout, true);
         assert.equal((await findRequest('drop')).length, 1);
         assert.equal((await findRequest('drop'))[0].noTimeout, undefined);
+        const vectorProvider = await page.evaluate(async () => {
+            const chatProvider = qa.selectedApiProvider;
+            const id = qa.createCustomApiProvider();
+            qa.updateCustomApiProvider(id, 'apiUrl', 'https://vector-connection.test/relay/v2');
+            qa.settings.apiProviderNativeConnections[id] = true;
+            qa.settings.apiKey = 'native-vector-key';
+            await Vue.nextTick();
+            qa.selectApiProvider(chatProvider);
+            qa.activeTools.forEach(tool => { tool.enabled = false; });
+            const uuid = 'native-vector-fixture';
+            qa.characters.push({ uuid, name: 'Native recall', first_mes: '', worldInfo: [], regexScripts: [] });
+            await RPHubStorage.replaceMemoryScopeList(uuid, [{ id: 'stored-summary', no: 1, turn: 1, classicMemory: true,
+                summary: '角色已经到达城门。', sourceUserText: '请到城门。', embeddingModel: 'native-embedding-fixture',
+                embeddingQ: 'AH8=', embeddingDims: 2, embeddingScale: 1 / 127, embeddingEncoding: 'int8',
+                embeddingApiUrl: 'https://vector-connection.test/relay/v2/embeddings', embeddingApiIndependent: true }]);
+            Object.assign(qa.memorySettings, { enabled: true, mode: 'enhanced', classicModel: '' });
+            await qa.selectCharacter(qa.characters.length - 1);
+            qa.navigateWorkspace('memory');
+            return id;
+        });
+        await page.getByLabel('向量 API 站点', { exact: true }).selectOption(vectorProvider);
+        await page.getByRole('button', { name: '选择向量模型', exact: true }).click();
+        await page.getByRole('button', { name: 'native-embedding-fixture', exact: true }).click();
+        await page.evaluate(async () => {
+            qa.navigateWorkspace('chat');
+            qa.userInput = '请回忆城门。';
+            await Vue.nextTick();
+            await qa.sendMessage();
+        });
+        const vector = await page.evaluate(() => nativeRequests.filter(request => request.url.startsWith('https://vector-connection.test/')));
+        assert.deepEqual(vector.map(request => [request.url, request.operation, request.apiKey, request.noTimeout]), [
+            ['https://vector-connection.test/relay/v2/models', undefined, 'native-vector-key', undefined],
+            ['https://vector-connection.test/relay/v2/embeddings', 'memory-embedding', 'native-vector-key', undefined]
+        ]);
+        assert.deepEqual(vector[1].payload, { model: 'native-embedding-fixture', input: '请回忆城门。' });
         assert.deepEqual(errors, []);
-        console.log(skin + ': model and image deadlines kept, unlimited chat and tool continuation, cancellation and no replay on connection error');
+        console.log(skin + ': model, vector and image deadlines kept; independent vector route, unlimited chat, tools and cancellation');
     } catch (error) {
         console.error(await page.evaluate(() => ({
             generating: qa?.isConversationBusy,

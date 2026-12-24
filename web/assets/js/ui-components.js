@@ -876,6 +876,7 @@
             activeTag: { type: String, default: 'all' },
             tags: { type: Array, default: () => [] },
             models: { type: Array, default: () => [] },
+            loading: Boolean,
             currentModel: { type: String, default: '' },
             slotModels: { type: Array, default: () => [] }
         },
@@ -925,7 +926,7 @@
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M9 3v2m6-2v2M9 19v2m6-2v2M3 9h2m-2 6h2m14-6h2m-2 6h2M7 5h10a2 2 0 012 2v10a2 2 0 01-2 2H7a2 2 0 01-2-2V7a2 2 0 012-2zM9 9h6v6H9z"></path>
                                     </svg>
                                 </div>
-                                <h3 id="model-selector-title" class="text-base font-bold text-gray-900 sm:text-lg">{{ target === 'quickModels' ? '聊天模型' : '选择模型' }}</h3>
+                                <h3 id="model-selector-title" class="text-base font-bold text-gray-900 sm:text-lg">{{ target === 'quickModels' ? '聊天模型' : (target === 'memoryEmbeddingModel' ? '选择向量模型' : '选择模型') }}</h3>
                             </div>
                             <button type="button" @click="$emit('close')" aria-label="关闭模型选择" class="modal-close-button flex h-10 w-10 shrink-0 items-center justify-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500">
                                 <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
@@ -948,15 +949,17 @@
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="m21 21-5-5m2-6a7 7 0 11-14 0 7 7 0 0114 0z"></path>
                                 </svg>
                                 <input :value="searchQuery" @input="$emit('update:search-query', $event.target.value)" type="text" aria-label="搜索模型"
-                                    autocomplete="off" spellcheck="false" :placeholder="target === 'memoryEmbeddingModel' ? '仅显示向量模型' : '搜索模型名称…'"
-                                    :readonly="target === 'memoryEmbeddingModel'"
-                                    :title="target === 'memoryEmbeddingModel' ? '仅显示 embedding 模型' : ''"
+                                    autocomplete="off" spellcheck="false" :placeholder="target === 'memoryEmbeddingModel' ? '搜索或输入完整模型 ID' : '搜索模型名称…'"
                                     class="h-11 w-full min-w-0 rounded-xl border border-gray-200 bg-gray-50 py-2 pl-11 pr-11 text-base text-gray-800 placeholder-gray-400 transition-colors focus:border-primary-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary-100 sm:text-sm">
-                                <button v-if="searchQuery && target !== 'memoryEmbeddingModel'" type="button" @click="$emit('update:search-query', '')"
+                                <button v-if="searchQuery" type="button" @click="$emit('update:search-query', '')"
                                     aria-label="清空搜索" class="absolute right-0 top-0 flex h-11 w-11 items-center justify-center rounded-xl text-gray-400 hover:text-gray-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500">
                                     <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-width="2" d="m6 6 12 12M6 18 18 6"></path></svg>
                                 </button>
                             </div>
+                            <button v-if="target === 'memoryEmbeddingModel' && searchQuery.trim() && !models.some(model => model.id === searchQuery.trim())"
+                                type="button" @click="chooseModel(searchQuery.trim())" class="self-start rounded-lg px-3 py-2 text-sm font-medium text-primary-700 hover:bg-primary-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500">
+                                使用此模型 ID
+                            </button>
                             <div class="flex items-center gap-1.5 overflow-x-auto custom-scrollbar pb-1" role="group" aria-label="模型分类">
                                 <button v-for="tag in tags" :key="tag.name" type="button" @click="$emit('update:active-tag', tag.name)" :aria-pressed="activeTag === tag.name"
                                     class="flex h-7 shrink-0 items-center rounded-lg border px-2.5 text-[11px] font-medium transition-colors whitespace-nowrap focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500"
@@ -971,7 +974,7 @@
                                 <svg class="h-9 w-9 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="m21 21-5-5m2-6a7 7 0 11-14 0 7 7 0 0114 0z"></path>
                                 </svg>
-                                未找到可选模型
+                                <span role="status">{{ loading ? '正在获取向量模型…' : (target === 'memoryEmbeddingModel' ? '未找到匹配的向量模型，可手动输入模型 ID。' : '未找到可选模型') }}</span>
                             </div>
                             <div class="grid grid-cols-1 gap-2 sm:grid-cols-2" role="group" aria-label="可选模型">
                                 <button v-for="model in models" :key="model.id" type="button" @click="chooseModel(model.id)"

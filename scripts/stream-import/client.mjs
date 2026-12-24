@@ -352,7 +352,7 @@ function retainLocalConnections(key, incoming, local) {
     };
     if (key === 'rp_hub_memory_settings') {
         if (!incoming.memoryApiKey && local.memoryApiKey) {
-            keep(['memoryApiKey', 'memoryApiUrl', 'memoryApiProviderId', 'classicModel', 'embeddingModel']);
+            keep(['memoryApiKey', 'memoryApiUrl', 'memoryApiProviderId', 'classicModel', 'embeddingModel', 'embeddingApiProviderId']);
         }
         return;
     }

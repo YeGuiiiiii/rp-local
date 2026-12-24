@@ -24,7 +24,7 @@ import javax.net.ssl.SSLException;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-/** HTTPS access for the selected chat and image APIs from the bundled main page. */
+/** HTTPS access for the selected chat, memory and image APIs from the bundled main page. */
 public final class NativeApiConnection {
     private static final String ORIGIN = "https://sta1n156.github.io";
     private static final String READY = "rplocal-native-api-ready";
@@ -45,6 +45,17 @@ public final class NativeApiConnection {
         if (!"https".equals(uri.getScheme()) || !"sta1n156.github.io".equals(uri.getEncodedAuthority())) return false;
         String path = uri.getEncodedPath();
         return "/RP-Hub".equals(path) || "/RP-Hub/".equals(path) || "/RP-Hub/index.html".equals(path);
+    }
+
+    static boolean isApiRequestUrlAllowed(URL url, String operation, String body) {
+        boolean imageGeneration = "image-generation".equals(operation);
+        boolean memoryEmbedding = "memory-embedding".equals(operation);
+        if (!operation.isEmpty() && (body == null || url.getQuery() != null || (!imageGeneration && !memoryEmbedding))) return false;
+        if (imageGeneration && body.length() > 256 * 1024) return false;
+        String suffix = body == null ? "/models" : (imageGeneration ? "/images/generations"
+                : (memoryEmbedding ? "/embeddings" : "/chat/completions"));
+        return "https".equals(url.getProtocol()) && !url.getHost().isEmpty() && url.getUserInfo() == null
+                && url.getRef() == null && url.getPath().endsWith(suffix);
     }
 
     // Keep the API 23 WebMessagePort references out of the older-OS entry points.
@@ -114,18 +125,13 @@ public final class NativeApiConnection {
             URL url = new URL(data.getString("url"));
             String body = data.has("body") ? data.getString("body") : null;
             String operation = data.optString("operation", "");
-            boolean imageGeneration = "image-generation".equals(operation);
-            if (!operation.isEmpty() && (!imageGeneration || body == null || body.length() > 256 * 1024
-                    || url.getQuery() != null)) throw new IllegalArgumentException();
-            String suffix = body == null ? "/models" : (imageGeneration ? "/images/generations" : "/chat/completions");
             String apiKey = data.getString("apiKey");
-            if (!"https".equals(url.getProtocol()) || url.getHost().isEmpty() || url.getUserInfo() != null
-                    || url.getRef() != null || !url.getPath().endsWith(suffix) || apiKey.isEmpty()
+            if (!isApiRequestUrlAllowed(url, operation, body) || apiKey.isEmpty()
                     || apiKey.indexOf('\r') >= 0 || apiKey.indexOf('\n') >= 0) {
                 throw new IllegalArgumentException();
             }
-            // Only chat POSTs may opt out; model lists and image requests keep their socket timeout.
-            boolean noTimeout = body != null && !imageGeneration && data.optBoolean("noTimeout", false);
+            // Only chat POSTs may opt out of the socket timeout.
+            boolean noTimeout = body != null && operation.isEmpty() && data.optBoolean("noTimeout", false);
             Call call = new Call(id, url, apiKey, body, noTimeout ? 0 : SOCKET_TIMEOUT_MS);
             calls.put(id, call);
             NETWORK.execute(call::run);

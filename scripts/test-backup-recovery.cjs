@@ -261,13 +261,16 @@ async function redactedRestore(browser) {
             a.apiProviderKeys[a.apiProviderId] = key;
             await qa.imageApi.update('key', key);
             // Keep the live settings and stored fixture in sync across pending saves.
-            Object.assign(qa.memorySettings, { memoryApiKey: key, memoryApiUrl: url, marker: id });
+            Object.assign(qa.memorySettings, { memoryApiKey: key, memoryApiUrl: url, marker: id,
+                embeddingModel: 'embedding-' + id, embeddingApiProviderId: 'vector-' + id });
             await RPHubStorage.setStoredValue('memory_settings', qa.memorySettings);
             await RPHubStorage.setStoredValue('settings', a);
         }, id);
         const backup = await exportPack(source);
         assert.ok(!backup.includes('fixture-src'));
-        assert.equal(JSON.parse(backup).entries.find(item => item.key === 'rp_hub_memory_settings').value.marker, 'src');
+        const exportedMemory = JSON.parse(backup).entries.find(item => item.key === 'rp_hub_memory_settings').value;
+        assert.equal(exportedMemory.marker, 'src');
+        assert.equal(exportedMemory.embeddingApiProviderId, 'vector-src');
         await restorePack(target, backup);
         await target.reload(); await ready(target);
         const actual = await target.evaluate(async () => {
@@ -275,9 +278,9 @@ async function redactedRestore(browser) {
             const m = await RPHubStorage.getStoredValue('memory_settings');
             return [a.apiKey, a.apiProviderKeys[a.apiProviderId], a.uiTemplateApiKey, a.workbenchImage.sta1nKey,
                 a.workbenchImage.customKey, m.memoryApiKey, qa.imageApi.current.key, m.marker,
-                a.workbenchImage.customUrl, a.uiTemplateApiUrl, m.memoryApiUrl];
+                a.workbenchImage.customUrl, a.uiTemplateApiUrl, m.memoryApiUrl, m.embeddingModel, m.embeddingApiProviderId];
         });
-        assert.deepEqual(actual, [...Array(7).fill('fixture-dst'), 'src', ...Array(3).fill('https://dst.invalid')]);
+        assert.deepEqual(actual, [...Array(7).fill('fixture-dst'), 'src', ...Array(3).fill('https://dst.invalid'), 'embedding-dst', 'vector-dst']);
     } finally { await target.context().close(); await source.context().close(); }
 }
 

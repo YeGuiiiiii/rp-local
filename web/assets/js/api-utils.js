@@ -420,7 +420,7 @@
             options.signal?.addEventListener('abort', abort, { once: true });
             const response = options.nativeConnection === true
                 ? await window.RPHubAndroidApi.request(options.url, { apiKey: options.apiKey, body, signal: controller.signal,
-                    noTimeout: clock.unlimited || undefined })
+                    operation: options.nativeOperation, noTimeout: clock.unlimited || undefined })
                 : await fetch(options.url, {
                     method: body === undefined ? 'GET' : 'POST',
                     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${options.apiKey}` },

@@ -816,6 +816,8 @@ const app = createApp({
 
         const memoryAvailableModels = ref([]);
         const isFetchingMemoryModels = ref(false);
+        const memoryEmbeddingAvailableModels = ref([]);
+        const isFetchingMemoryEmbeddingModels = ref(false);
         let scrollRevealObserver = null;
         const initScrollReveal = () => {
             if (window.IntersectionObserver) {
@@ -2638,6 +2640,8 @@ const app = createApp({
         const CLASSIC_SECONDARY_GROUP_SIZE = 5;
         const MEMORY_MODE_ENHANCED = 'enhanced';
         const MEMORY_MODE_CLASSIC = 'classic';
+        const MEMORY_EMBEDDING_FIELDS = ['embeddingQ', 'embeddingScale', 'embeddingDims', 'embeddingEncoding',
+            'embeddingModel', 'embeddingApiUrl', 'embeddingApiIndependent', 'embeddingInputFingerprint'];
         const SUMMARY_KEEP_FLOORS_MIN = 10;
         // 50 楼约等于 25 轮，正好接上二次压缩的起点（25 轮以前）；再高会让被切开的合并总结与保留的原文重复。
         const SUMMARY_KEEP_FLOORS_MAX = 80;
@@ -2651,6 +2655,7 @@ const app = createApp({
             enabled: false,
             mode: MEMORY_MODE_CLASSIC,
             embeddingModel: '',
+            embeddingApiProviderId: '',
             classicModel: '',
             summaryKeepFloors: SUMMARY_KEEP_FLOORS_DEFAULT,
             classicConcurrency: CLASSIC_MEMORY_DEFAULT_CONCURRENCY,
@@ -3639,9 +3644,7 @@ const app = createApp({
                     const next = { ...item, summary: text };
                     // 正文改了旧坐标就作废。清掉而不是留着：重建失败时这条不参与召回，
                     // 也不能拿旧文本的向量给新正文打分。
-                    if (!isSecondaryClassicMemory(next)) ['embeddingQ', 'embeddingScale', 'embeddingDims',
-                        'embeddingEncoding', 'embeddingModel', 'embeddingApiUrl', 'embeddingInputFingerprint']
-                        .forEach(key => delete next[key]);
+                    if (!isSecondaryClassicMemory(next)) MEMORY_EMBEDDING_FIELDS.forEach(key => delete next[key]);
                     return next;
                 }), { memoryId: memory.id, sourceIds: [targetId] });
                 if (!ok) return;
@@ -3684,9 +3687,7 @@ const app = createApp({
                 const ok = await memToolsWriteMemoryList(scopeId, list => list.map(item => {
                     if (!item || String(item.id) !== targetId) return item;
                     const next = { ...item, summary: text };
-                    if (!isSecondaryClassicMemory(next)) ['embeddingQ', 'embeddingScale', 'embeddingDims',
-                        'embeddingEncoding', 'embeddingModel', 'embeddingApiUrl', 'embeddingInputFingerprint']
-                        .forEach(key => delete next[key]);
+                    if (!isSecondaryClassicMemory(next)) MEMORY_EMBEDDING_FIELDS.forEach(key => delete next[key]);
                     return next;
                 }), { memoryId: memory.id, sourceIds: [targetId] });
                 if (!ok) return;
@@ -5172,7 +5173,8 @@ const app = createApp({
             if (!memorySettings.classicModel && memorySettings.model) {
                 memorySettings.classicModel = String(memorySettings.model).trim();
             }
-            const fields = new Set(['enabled', 'mode', 'embeddingModel', 'classicModel', 'summaryKeepFloors', 'classicConcurrency', 'memoryApiUrl', 'memoryApiKey', 'memoryApiProviderId',
+            const fields = new Set(['enabled', 'mode', 'embeddingModel', 'embeddingApiProviderId', 'classicModel',
+                'summaryKeepFloors', 'classicConcurrency', 'memoryApiUrl', 'memoryApiKey', 'memoryApiProviderId',
                 // 2.7.82：防误触锁必须在白名单里，否则 normalizeMemorySettings 会把这两个键 delete 掉，锁定状态重启即丢。
                 'keepFloorsLocked', 'concurrencyLocked']);
             Object.keys(memorySettings).forEach(key => {
@@ -5183,6 +5185,7 @@ const app = createApp({
                 ? MEMORY_MODE_ENHANCED : MEMORY_MODE_CLASSIC;
             memorySettings.classicModel = String(memorySettings.classicModel || '').trim();
             memorySettings.embeddingModel = String(memorySettings.embeddingModel || '').trim();
+            memorySettings.embeddingApiProviderId = String(memorySettings.embeddingApiProviderId || '').trim();
             memorySettings.summaryKeepFloors = normalizeKeepFloors(
                 memorySettings.summaryKeepFloors,
                 SUMMARY_KEEP_FLOORS_MIN,
@@ -13903,19 +13906,16 @@ const app = createApp({
         // Chat, summary and analysis models must write text, so embedding models are left out of their lists, and one
         // already saved as the summary or analysis model (picked earlier, or brought in with old settings) is cleared.
         const isEmbeddingModelId = id => /embedding/i.test(String(id || ''));
-        // [rphub 2.7.89] 官网新增 selectableModels 统一按 target 取模型列表，
-        // 但它把 uiTemplateModel 也落到聊天站列表（availableModels），
-        // 且没处理 memoryEmbeddingModel，这里补齐：
-        //   uiTemplateModel      → 模板副模型站列表（走专用 API）
-        //   memoryEmbeddingModel → 记忆站列表（官网的记忆站分支不含 embedding）
+        const looksLikeMemoryEmbeddingModel = id => !/rerank/i.test(id)
+            && /embed|(?:^|[\/._:-])(?:bge|gte|e5|m3e)(?:$|[\/._:-])/i.test(id);
         const selectableModels = computed(() => {
             if (modelSelectionTarget.value === 'uiTemplateModel') return uiTemplateAvailableModels.value;
             if (modelSelectionTarget.value === 'activeToolModel') return activeToolAvailableModels.value;
             if (modelSelectionTarget.value === 'independentImageModel') {
                 return independentImageAvailableModels.value.filter(model => !isEmbeddingModelId(model.id));
             }
-            if (modelSelectionTarget.value === 'memoryEmbeddingModel'
-                || modelSelectionTarget.value === 'memoryClassicModel') return memoryAvailableModels.value;
+            if (modelSelectionTarget.value === 'memoryEmbeddingModel') return memoryEmbeddingAvailableModels.value;
+            if (modelSelectionTarget.value === 'memoryClassicModel') return memoryAvailableModels.value;
             return ['quickModels'].includes(modelSelectionTarget.value)
                 ? availableModels.value.filter(model => !isEmbeddingModelId(model.id))
                 : availableModels.value;
@@ -13964,7 +13964,7 @@ const app = createApp({
                 }
             }
 
-            const searchQuery = modelSelectionTarget.value === 'memoryEmbeddingModel' ? 'embedding' : modelSearchQuery.value;
+            const searchQuery = modelSearchQuery.value.trim();
             if (searchQuery) {
                 const query = searchQuery.toLowerCase();
                 result = result.filter(m => m.id.toLowerCase().includes(query));
@@ -14379,6 +14379,89 @@ const app = createApp({
             if (!clean) return '';
             return /\/v\d+$/i.test(clean) ? clean + '/' + target : clean + '/v1/' + target;
         };
+        const memoryEmbeddingProviderOptions = computed(() => {
+            const options = [{ value: '', label: '跟随记忆 API' }, ...channelProviderOptions.value.filter(option => option.value)];
+            const id = memorySettings.embeddingApiProviderId;
+            if (id && !options.some(option => option.value === id)) {
+                options.push({ value: id, label: '原向量站点已移除', disabled: true });
+            }
+            return options;
+        });
+        const memoryEmbeddingConnection = computed(() => {
+            const providerId = memorySettings.embeddingApiProviderId;
+            if (!providerId) {
+                const apiUrl = getMemoryApiEndpoint('embeddings');
+                const apiKey = getMemoryApiKey();
+                return { providerId, apiUrl, modelsUrl: getMemoryApiEndpoint('models'), apiKey, nativeConnection: false,
+                    error: apiUrl && apiKey ? '' : '请先配置记忆 API 的地址和密钥' };
+            }
+            // 从同一站点取地址和密钥。独立站点失效时，不借用聊天或记忆站的连接。
+            const site = resolveChannelApi(providerId);
+            const connection = { providerId, apiUrl: '', modelsUrl: '', apiKey: site.key,
+                nativeConnection: androidApiSupported && settings.apiProviderNativeConnections[providerId] === true, error: '' };
+            if (!site.selected) connection.error = '向量 API 站点已移除，请重新选择。';
+            else {
+                try {
+                    const base = new URL(site.url);
+                    if (!['http:', 'https:'].includes(base.protocol) || base.username || base.password || base.search || base.hash) {
+                        throw new Error('Invalid API URL');
+                    }
+                    connection.apiUrl = normalizeExternalApiEndpoint(base.href, 'embeddings');
+                    connection.modelsUrl = normalizeExternalApiEndpoint(base.href, 'models');
+                    if (connection.nativeConnection && base.protocol !== 'https:') {
+                        connection.error = '安卓原生连接需要 HTTPS，请修改向量站地址或关闭该站的安卓原生连接。';
+                    }
+                } catch (_) {
+                    connection.error = '请到「API 与模型」填写独立向量站的有效 API 地址。';
+                }
+                if (!connection.error && !site.key) connection.error = '请到「API 与模型」填写独立向量站的 API Key。';
+            }
+            return connection;
+        });
+        const memoryEmbeddingConnectionError = computed(() => memoryEmbeddingConnection.value.error);
+        const isCurrentMemoryEmbeddingConnection = connection => {
+            const current = memoryEmbeddingConnection.value;
+            return ['providerId', 'apiUrl', 'apiKey', 'nativeConnection'].every(key => current[key] === connection[key]);
+        };
+        let memoryEmbeddingModelsController;
+        const fetchMemoryEmbeddingModels = async () => {
+            if (memoryEmbeddingModelsController || memoryEmbeddingAvailableModels.value.length) return;
+            const connection = memoryEmbeddingConnection.value;
+            if (connection.error) {
+                showToast(connection.error, 'info');
+                return;
+            }
+            const controller = new AbortController();
+            memoryEmbeddingModelsController = controller;
+            isFetchingMemoryEmbeddingModels.value = true;
+            const isCurrent = () => memoryEmbeddingModelsController === controller && isCurrentMemoryEmbeddingConnection(connection);
+            try {
+                const data = await requestJson({ url: connection.modelsUrl, apiKey: connection.apiKey,
+                    nativeConnection: connection.nativeConnection, signal: controller.signal, pool: false, timeoutMs: 30000 });
+                if (!isCurrent()) return;
+                const seen = new Set();
+                memoryEmbeddingAvailableModels.value = (Array.isArray(data?.data) ? data.data : [])
+                    .filter(model => typeof model?.id === 'string' && looksLikeMemoryEmbeddingModel(model.id)
+                        && !seen.has(model.id) && seen.add(model.id));
+            } catch (_) {
+                if (isCurrent()) showToast('获取向量模型失败，可以手动输入模型 ID。', 'warning');
+            } finally {
+                if (memoryEmbeddingModelsController === controller) {
+                    memoryEmbeddingModelsController = undefined;
+                    isFetchingMemoryEmbeddingModels.value = false;
+                }
+            }
+        };
+        watch(memoryEmbeddingConnection, (_, previous) => {
+            if (isCurrentMemoryEmbeddingConnection(previous)) return;
+            memoryEmbeddingModelsController?.abort();
+            memoryEmbeddingModelsController = undefined;
+            isFetchingMemoryEmbeddingModels.value = false;
+            memoryEmbeddingAvailableModels.value = [];
+            if (showModelSelector.value && modelSelectionTarget.value === 'memoryEmbeddingModel') {
+                void fetchMemoryEmbeddingModels();
+            }
+        });
         const getUiTemplateApiEndpoint = (target) => {
             const channel = resolveChannelApi(settings.uiTemplateProviderId);
             return normalizeExternalApiEndpoint(
@@ -14448,15 +14531,14 @@ const app = createApp({
         };
 
         const openModelSelector = (target) => {
+            if (target === 'memoryEmbeddingModel' || modelSelectionTarget.value === 'memoryEmbeddingModel') {
+                modelSearchQuery.value = '';
+                activeModelTag.value = 'all';
+            }
             modelSelectionTarget.value = target;
             if (target === 'uiTemplateModel' && !uiTemplateAvailableModels.value.length) fetchUiTemplateModels(false);
-            if (target === 'memoryEmbeddingModel') {
-                modelSearchQuery.value = 'embedding';
-                activeModelTag.value = 'all';
-            } else if (modelSearchQuery.value === 'embedding') {
-                modelSearchQuery.value = '';
-            }
             showModelSelector.value = true;
+            if (target === 'memoryEmbeddingModel') void fetchMemoryEmbeddingModels();
         };
 
         const chooseActiveToolModel = async () => {
@@ -14513,7 +14595,7 @@ const app = createApp({
 
         const selectModel = (modelId) => {
             if (modelSelectionTarget.value === 'memoryEmbeddingModel') {
-                memorySettings.embeddingModel = modelId;
+                memorySettings.embeddingModel = String(modelId || '').trim();
                 showModelSelector.value = false;
                 return;
             }
@@ -17731,9 +17813,8 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             savingClassicMemoryId.value = memoryId;
             try {
                 const updated = markRuntimeRaw({ ...previous, summary: text });
-                // 文案改了，旧坐标就废了：清 6 个 embedding 字段，交给下次补录重建。
-                if (!isSecondaryClassicMemory(updated)) ['embeddingQ', 'embeddingScale', 'embeddingDims', 'embeddingEncoding', 'embeddingModel', 'embeddingApiUrl', 'embeddingInputFingerprint']
-                    .forEach(key => delete updated[key]);
+                // 文案改了，旧坐标就废了，交给下次补录重建。
+                if (!isSecondaryClassicMemory(updated)) MEMORY_EMBEDDING_FIELDS.forEach(key => delete updated[key]);
                 requireMemoryPublished(await commitMemoryTransform(intent, list => list.map(item => item.id === memoryId ? updated : item), {
                     validate: (list, before) => sameMemorySources(list, before, [memoryId])
                 }));
@@ -17821,8 +17902,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                         sourceUserText: job.sourceUserText,
                         sourceAssistantText: job.sourceAssistantText
                     });
-                    ['embeddingQ', 'embeddingScale', 'embeddingDims', 'embeddingEncoding', 'embeddingModel', 'embeddingApiUrl', 'embeddingInputFingerprint']
-                        .forEach(key => delete updated[key]);
+                    MEMORY_EMBEDDING_FIELDS.forEach(key => delete updated[key]);
                     return updated;
                 }));
                 if (!committed.published) return;
@@ -17897,21 +17977,20 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             }
         };
 
-        const requestMemoryEmbeddings = async (inputs, signal, model = getMemoryEmbeddingModel()) => {
+        const requestMemoryEmbeddings = async (inputs, signal, model, connection) => {
             const reportHeat = window.RPHForumHeat?.capture(currentCharacter.value?.rphForumHeat, 'rplocal');
-            if (!getMemoryApiEndpoint('embeddings') || !getMemoryApiKey()) throw new Error('请先配置 API 地址和 Key');
+            if (connection.error) throw new Error(connection.error);
             if (!model) throw new Error('请先选择向量模型');
 
             const normalizedInputs = inputs.map(input => String(input || '').trim());
             if (normalizedInputs.some(input => !input)) throw new Error('嵌入内容不能为空');
 
-            const apiUrl = getMemoryApiEndpoint('embeddings');
-            const apiKey = getMemoryApiKey();
+            const { apiUrl, apiKey, nativeConnection } = connection;
             let requestStartedAt;
             const data = await scheduleApiRequest(apiUrl, signal, () => {
                 requestStartedAt = Date.now();
                 return requestJson({
-                    url: apiUrl, apiKey, signal,
+                    url: apiUrl, apiKey, signal, nativeConnection, nativeOperation: 'memory-embedding',
                     body: { model, input: normalizedInputs.length === 1 ? normalizedInputs[0] : normalizedInputs },
                     // 2.7.84：pool:false 让嵌入请求不进聊天共享池，
                     // 中止生成只停聊天，不再连带打断召回；timeoutMs 给足批量嵌入时间。
@@ -17944,10 +18023,24 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             return vectors;
         };
 
-        // [rphub 2.9.151] 同名向量模型且有效维度已就绪时，跨中转/主站域名切换（如 cdn.sta1n.cn → sta1n.ai）
-        //   保持既有坐标可用，避免把近万条同模型向量误判损坏而全量重算或阻断对话召回；维度差异由余弦相似度长度核对兜底。
-        const hasCurrentSummaryEmbedding = (memory, model = getMemoryEmbeddingModel(), _apiUrl = getMemoryApiEndpoint('embeddings')) =>
+        const embeddingSiteComparisons = new WeakMap();
+        const isSummaryEmbeddingFromOtherSite = (memory, connection) => {
+            // 两边都走旧的跟随模式时保留 2.9.151 的同名模型换域兼容。显式分站的任一侧则须核对实际端点。
+            if (!connection.providerId && !memory?.embeddingApiIndependent) return false;
+            const storedUrl = memory?.embeddingApiUrl;
+            if (!storedUrl || !connection.apiUrl) return true;
+            if (storedUrl === connection.apiUrl) return false;
+            let comparisons = embeddingSiteComparisons.get(connection);
+            if (!comparisons) embeddingSiteComparisons.set(connection, comparisons = new Map());
+            if (comparisons.has(storedUrl)) return comparisons.get(storedUrl);
+            let different = true;
+            try { different = new URL(storedUrl).href !== new URL(connection.apiUrl).href; } catch (_) {}
+            if (comparisons.size < 16) comparisons.set(storedUrl, different);
+            return different;
+        };
+        const hasCurrentSummaryEmbedding = (memory, model, connection) =>
             Boolean(model) && memory?.embeddingModel === model
+            && !isSummaryEmbeddingFromOtherSite(memory, connection)
             && getSummaryEmbedding(memory).length > 0;
 
         // 坐标是否「脏」：只有带指纹且与当前文本不符才判定为脏。
@@ -17960,10 +18053,10 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
 
         // 向量状态分类器：任务筛选与各类计数共用同一份判据。
         // 分开写两份判据的后果是计划数、实际任务数、召回口径各说一套，进度里出现永远跑不完的任务。
-        const classifySummaryEmbedding = (memory, sourceUserText, model, apiUrl) => {
+        const classifySummaryEmbedding = (memory, sourceUserText, model, connection) => {
             if (!String(sourceUserText || '').trim()) return 'noSource';
             if (hasStaleSummaryEmbedding(memory, sourceUserText)) return 'stale';
-            if (!hasCurrentSummaryEmbedding(memory, model, apiUrl)
+            if (!hasCurrentSummaryEmbedding(memory, model, connection)
                 || sourceUserText !== memory.sourceUserText) return 'broken';
             return typeof memory.embeddingInputFingerprint === 'string' ? 'current' : 'unverified';
         };
@@ -17982,22 +18075,20 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
         // 「待验证」是旧条目没有指纹、无法反推算的是哪段文本：它参与召回但不占待办名额，
         // 与「需重建」分开报，才不会把历史数据算成一批注定跑不完的任务。
         const summarizeSummaryEmbeddingCoverage = (snapshot, sources = getSummarySources(classicMemories.value),
-            model = getMemoryEmbeddingModel(), apiUrl = getMemoryApiEndpoint('embeddings')) => {
+            model = getMemoryEmbeddingModel(), connection = memoryEmbeddingConnection.value) => {
             const resolve = createSummarySourceResolver(snapshot);
             const counts = { total: sources.length, current: 0, unverified: 0, stale: 0, broken: 0, noSource: 0, parents: 0 };
             sources.forEach(memory => {
                 // 压缩父条目本身不参与索引：它没有坐标，也不该有。单独一桶，
                 // 否则会被算进 broken，让「计划数 = stale + broken」这条等式失真。
                 if (isSecondaryClassicMemory(memory)) { counts.parents++; return; }
-                counts[classifySummaryEmbedding(memory, resolve(memory), model, apiUrl)]++;
+                counts[classifySummaryEmbedding(memory, resolve(memory), model, connection)]++;
             });
             return counts;
         };
         const getSummaryEmbeddingJobs = (snapshot, sources = getSummarySources(classicMemories.value)) => {
             const model = getMemoryEmbeddingModel();
-            // 2.7.84：本行的 apiUrl 会显式传给 hasCurrentMemoryEmbedding 覆盖其默认值，
-            // 必须与写入侧同源，否则「坐标是否需重算」的判定仍用聊天站口径。
-            const apiUrl = getMemoryApiEndpoint('embeddings');
+            const connection = memoryEmbeddingConnection.value;
             const resolve = createSummarySourceResolver(snapshot);
             // 父条目永不进任务表：记忆工具会把父摘要也列出来，直接把它交给索引会发一次
             // 注定写不回的请求（它不在 getSummarySources 的结果里，写回身份检查必然拦下）。
@@ -18008,7 +18099,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 for (const memory of sources) {
                     if (isSecondaryClassicMemory(memory)) continue;   // 父条目永不进任务表
                     const sourceUserText = resolve(memory);
-                    const state = classifySummaryEmbedding(memory, sourceUserText, model, apiUrl);
+                    const state = classifySummaryEmbedding(memory, sourceUserText, model, connection);
                     if (state !== 'stale' && state !== 'broken') continue;
                     yield { memory, sourceUserText, state };
                 }
@@ -18022,16 +18113,15 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             return total;
         };
 
-        const indexSummaryMemories = async (snapshot, signal, sources, onProgress) => {
+        const indexSummaryMemories = async (snapshot, signal, sources, onProgress, { rebuildOtherSites = true } = {}) => {
             const model = getMemoryEmbeddingModel();
-            // 2.7.84：与下面 requestMemoryEmbeddings 实际请求的端点保持一致，
-            // 也与 hasCurrentSummaryEmbedding 的比对口径同源。
-            const apiUrl = getMemoryApiEndpoint('embeddings');
+            const connection = memoryEmbeddingConnection.value;
             const epoch = _classicExtractionEpoch;
             const scopeId = getCurrentStoryBranchScopeId();
             const isCurrent = () => !signal?.aborted && epoch === _classicExtractionEpoch
                 && scopeId === getCurrentStoryBranchScopeId()
-                && memorySettings.mode === MEMORY_MODE_ENHANCED;
+                && memorySettings.mode === MEMORY_MODE_ENHANCED
+                && model === getMemoryEmbeddingModel() && isCurrentMemoryEmbeddingConnection(connection);
             // [rphub 2.9.145] 开跑前不再做全量预处理。
             //   2.9.144 之前是把 9311 条任务全建成数组（每条带一段原文），峰值几十 MB；
             //   2.9.144 改成「先数一遍」——但那仍然是 9311 次 resolve + classify 的同步循环，
@@ -18057,8 +18147,11 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             const iterator = (function* () {
                 for (const memory of sources) {
                     if (isSecondaryClassicMemory(memory)) { parentCount += 1; continue; }
+                    // 换了向量站，自动补录只处理新记忆和缺失的向量。已有坐标留待用户手动补录。
+                    if (!rebuildOtherSites && typeof memory.embeddingQ === 'string' && memory.embeddingQ && memory.embeddingDims > 0
+                        && isSummaryEmbeddingFromOtherSite(memory, connection)) continue;
                     const sourceUserText = resolveSource(memory);
-                    const state = classifySummaryEmbedding(memory, sourceUserText, model, apiUrl);
+                    const state = classifySummaryEmbedding(memory, sourceUserText, model, connection);
                     if (state === 'noSource') { noSourceCount += 1; continue; }
                     if (state !== 'stale' && state !== 'broken') continue;
                     yield { memory, sourceUserText, state };
@@ -18082,7 +18175,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 if (!batch.length) break;
                 const vectors = await requestMemoryEmbeddings(batch.map(job => buildSummaryEmbeddingText({
                     ...job.memory, sourceUserText: job.sourceUserText
-                })), signal, model);
+                })), signal, model, connection);
                 if (!isCurrent()) { cancelled = true; return settle(); }
                 const packed = vectors.map(quantizeEmbeddingForStorage);
                 if (packed.some(value => !value)) throw new Error('嵌入接口返回了无效坐标');
@@ -18103,6 +18196,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 });
                 let batchWritten = 0;
                 const intent = await tryBeginMemoryIntent('建立向量索引');
+                if (!isCurrent()) { cancelled = true; return settle(); }
                 if (!intent || !updateByKey.size) {
                     skippedChanged += batch.length;
                     emptyStreak += 1;
@@ -18137,7 +18231,8 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                     const next = {
                         ...item, ...update.packed,
                         embeddingModel: model,
-                        embeddingApiUrl: apiUrl,
+                        embeddingApiUrl: connection.apiUrl,
+                        embeddingApiIndependent: Boolean(connection.providerId),
                         sourceUserText: update.sourceUserText,
                         embeddingInputFingerprint: summaryEmbeddingFingerprint({
                             summary: update.summary, sourceUserText: update.sourceUserText
@@ -18145,7 +18240,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                     };
                     return next;
                 });
-                const result = await commitMemoryTransform(intent, applyVectorUpdates, { cloneInput: false });
+                const result = await commitMemoryTransform(intent, applyVectorUpdates, { cloneInput: false, signal, guard: isCurrent });
                 // 过期不写回：既不算失败也不算成功，单独计成「请求期间已变」。
                 skippedChanged += batch.length - batchWritten;
                 if (!result.published) return settle();
@@ -18165,10 +18260,10 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             // 这次查询用的模型与端点：请求发出后一律按它们比对，不按「当下的设置」比对，
             // 否则查询期间换端点会把旧端点算出的查询向量和新坐标混在一起打分。
             const model = getMemoryEmbeddingModel();
-            const apiUrl = getMemoryApiEndpoint('embeddings');
+            const connection = memoryEmbeddingConnection.value;
             // 脏坐标（指纹与当前正文不符）不参与打分：宁可不召回，也不拿一段别的文本的向量冒充相似度。
             const sources = getSummarySources(classicMemories.value)
-                .filter(memory => hasCurrentSummaryEmbedding(memory, model, apiUrl))
+                .filter(memory => hasCurrentSummaryEmbedding(memory, model, connection))
                 .filter(memory => !hasStaleSummaryEmbedding(memory));
             if (!sources.length) return [];
             const latestUser = [...chatHistory.value].reverse().find(message => message.role === 'user');
@@ -18178,14 +18273,14 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             const scopeId = getCurrentStoryBranchScopeId();
             const isCurrent = () => !signal?.aborted && epoch === _classicExtractionEpoch
                 && scopeId === getCurrentStoryBranchScopeId() && memorySettings.enabled
-                && memorySettings.mode === MEMORY_MODE_ENHANCED;
+                && memorySettings.mode === MEMORY_MODE_ENHANCED
+                && model === getMemoryEmbeddingModel() && isCurrentMemoryEmbeddingConnection(connection);
             // 冻结每条候选的输入指纹。查询要等网络，返回时可能已经删条目、改正文、换端点；
             // 代次只看抽取与分支，删条目不推进它，所以必须逐条比对指纹。
             const frozen = new Map(sources.map(memory => [summarySourceKey(memory), summaryEmbeddingFingerprint(memory)]));
             try {
-                const [queryVector] = await requestMemoryEmbeddings([query], signal);
+                const [queryVector] = await requestMemoryEmbeddings([query], signal, model, connection);
                 if (!isCurrent()) return [];
-                if (getMemoryEmbeddingModel() !== model || getMemoryApiEndpoint('embeddings') !== apiUrl) return [];
                 const liveByKey = new Map(getSummarySources(classicMemories.value)
                     .map(memory => [summarySourceKey(memory), memory]));
                 const selected = [];
@@ -18195,7 +18290,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                     const live = liveByKey.get(key);
                     // 三项都要过：条目还在、正文与来源没变、坐标仍是这次请求用的模型与端点。
                     if (!live || frozen.get(key) !== summaryEmbeddingFingerprint(live)) continue;
-                    if (!hasCurrentSummaryEmbedding(live, model, apiUrl) || hasStaleSummaryEmbedding(live)) continue;
+                    if (!hasCurrentSummaryEmbedding(live, model, connection) || hasStaleSummaryEmbedding(live)) continue;
                     const score = cosineSimilarity(queryVector, getSummaryEmbedding(live));
                     if (score >= SUMMARY_RECALL_MIN_SIMILARITY) selected.push({ ...live, score });
                     if (index > 0 && index % 256 === 0) {
@@ -19146,7 +19241,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                     if (currentTurnCount !== safeTurnCount) continue;
                     if (memorySettings.mode === MEMORY_MODE_ENHANCED) {
                         const indexed = await indexSummaryMemories(snapshot, batchController.signal, undefined,
-                            stageProgress('vector'));
+                            stageProgress('vector'), { rebuildOtherSites: manual });
                         // 缺原文的条目不占任务名额，也不该无声消失：累计后在收尾里单独说一句。
                         vectorSkippedNoSource = indexed.skippedNoSource;
                     }
@@ -19225,14 +19320,19 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             return startClassicBatchMemoryExtraction({ manual: true });
         };
 
-        watch(() => [
-            memorySettings.enabled,
-            memorySettings.mode,
-            memorySettings.classicModel,
-            memorySettings.embeddingModel,
-            memorySettings.memoryApiUrl,
-            memorySettings.memoryApiKey,
-            settings.apiUrl
+        watch([
+            () => memorySettings.enabled,
+            () => memorySettings.mode,
+            () => memorySettings.classicModel,
+            () => memorySettings.embeddingModel,
+            () => memorySettings.memoryApiProviderId,
+            () => memorySettings.memoryApiUrl,
+            () => memorySettings.memoryApiKey,
+            () => settings.apiUrl,
+            () => memoryEmbeddingConnection.value.providerId,
+            () => memoryEmbeddingConnection.value.apiUrl,
+            () => memoryEmbeddingConnection.value.apiKey,
+            () => memoryEmbeddingConnection.value.nativeConnection
         ], () => {
             abortClassicBatchExtraction();
         });
@@ -22234,6 +22334,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             // Memory System Exports
             classicMemoryPage, classicMemoryPageCount, classicMemoryLoad, ensureCurrentCharacterMemories,
             memorySettings, retryingClassicMemoryId, retryClassicMemory,
+            memoryEmbeddingProviderOptions, memoryEmbeddingConnectionError, isFetchingMemoryEmbeddingModels,
             editingClassicMemoryId, editingClassicMemoryText, savingClassicMemoryId,
             startEditClassicMemory, cancelEditClassicMemory, saveEditClassicMemory,
             isActiveBatchExtracting: isClassicBatchExtracting,
