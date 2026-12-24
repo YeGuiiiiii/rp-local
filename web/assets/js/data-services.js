@@ -3763,6 +3763,9 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
 
     const cloneUiObject = (value) => JSON.parse(JSON.stringify(value || {}));
     const cloneUiValue = (value) => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
+    const UI_TEMPLATE_CHANGE_LOG_LIMIT = 50;
+    const UI_TEMPLATE_CARRY_SOURCE = 'clear-chat-carry';
+    const isEmptyUiTemplateUpdate = value => Object.keys(value).length === 0;
 
     const stripUiTemplateCodeFence = (value) => {
         const text = String(value || '').trim();
@@ -3898,6 +3901,44 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
             target = target[part];
         });
         return root;
+    };
+
+    // Undo the newest recorded edits against the current state. Older edits may have
+    // aged out of changeLog; their still-live values do not have to be replayed.
+    const rewindUiTemplateState = (template, firstRemovedTurn) => {
+        const logs = Array.isArray(template.changeLog) ? template.changeLog : [];
+        const removed = logs.filter(log => Number(log?.turn || 0) >= firstRemovedTurn);
+        // The earliest retained row can be in the middle of a turn. Do not use its
+        // partial inverse as a snapshot for a rewind outside the retained history.
+        if (removed.length >= UI_TEMPLATE_CHANGE_LOG_LIMIT
+            || removed.some((log, index) => log !== logs[index])) return null;
+        let state = cloneUiObject(template.variableState || inferInitialUiTemplateState(template));
+        const own = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
+        for (const log of removed) {
+            if (!log.changes || typeof log.changes !== 'object' || Array.isArray(log.changes)) return null;
+            for (const [key, change] of Object.entries(log.changes).reverse()) {
+                const parts = own(state, key) ? [key] : splitUiTemplatePath(key);
+                if (!parts.length || parts.some(part => ['__proto__', 'constructor', 'prototype'].includes(part))) return null;
+                if (!change || !own(change, 'to')) return null;
+                const after = key === '$root' ? state : getUiTemplateValue(state, key);
+                if (JSON.stringify(after) !== JSON.stringify(change.to)) return null;
+                if (key === '$root') {
+                    if (!isUiTemplateObject(change.from)) return null;
+                    state = cloneUiObject(change.from);
+                } else if (change.fromMissing === true || (own(change, 'from') && change.from === undefined)) {
+                    const parent = parts.slice(0, -1).reduce((value, part) => value?.[part], state);
+                    if (!parent || Array.isArray(parent)) return null;
+                    delete parent[parts[parts.length - 1]];
+                } else if (own(change, 'from')) {
+                    state = setUiTemplateValue(state, key, change.from);
+                } else {
+                    // An old JSON log may omit from. Without a marker it cannot
+                    // distinguish a missing key from an incomplete export.
+                    return null;
+                }
+            }
+        }
+        return state;
     };
 
     const stringifyUiTemplateValue = (value) => {
@@ -4322,7 +4363,9 @@ ${content}
             const unknownNames = [];
             const invalidNames = [];
             // 字段定义不随运行状态缩减；旧模板沿用已有的初始状态推断。
-            validateValue([inferInitialUiTemplateState(template)], received[0].variables, '', stringifyUiSchema(template.variableSchema), unknownNames, invalidNames);
+            if (!isEmptyUiTemplateUpdate(received[0].variables)) {
+                validateValue([inferInitialUiTemplateState(template)], received[0].variables, '', stringifyUiSchema(template.variableSchema), unknownNames, invalidNames);
+            }
             if (unknownNames.length) issues.push('模板“' + label + '”输出了未定义变量：' + unknownNames.join('、'));
             if (invalidNames.length) issues.push('模板“' + label + '”变量类型或结构错误：' + invalidNames.join('、'));
         });
@@ -4335,7 +4378,7 @@ ${content}
         updates.forEach(update => {
             if (!template || !update || typeof update !== 'object') return;
             if (update.id && update.id !== template.id) return;
-            if (update.variables === null || typeof update.variables !== 'object') return;
+            if (update.variables === null || typeof update.variables !== 'object' || isEmptyUiTemplateUpdate(update.variables)) return;
             const changes = {};
             const variableEntries = [];
             const collectEntries = (value, path = '') => {
@@ -4361,7 +4404,7 @@ ${content}
                     : getUiTemplateValue(template.variableState || {}, key);
                 if (JSON.stringify(oldValue) !== JSON.stringify(value)) {
                     template.variableState = setUiTemplateValue(template.variableState || {}, key, value);
-                    changes[key] = { from: oldValue, to: value };
+                    changes[key] = oldValue === undefined ? { fromMissing: true, to: value } : { from: oldValue, to: value };
                 }
             });
             if (Object.keys(changes).length > 0) {
@@ -4374,7 +4417,10 @@ ${content}
                     turn,
                     changes
                 });
-                template.changeLog = template.changeLog.slice(0, 50);
+                // The carried opening value is a baseline, not a numbered turn.
+                const carry = template.changeLog.find(log => log?.turn === 0 && log.source === UI_TEMPLATE_CARRY_SOURCE);
+                const recent = template.changeLog.filter(log => log !== carry).slice(0, UI_TEMPLATE_CHANGE_LOG_LIMIT);
+                template.changeLog = carry ? [...recent, carry] : recent;
                 fieldCount += Object.keys(changes).length;
                 changed = true;
             }
@@ -4383,6 +4429,7 @@ ${content}
     };
 
     window.RPHubUiTemplateUtils = {
+        UI_TEMPLATE_CARRY_SOURCE,
         applyUiTemplateUpdateListToTemplate,
         cloneUiObject,
         createExecutableHtmlIframe,
@@ -4393,6 +4440,7 @@ ${content}
         normalizeUiTemplateUpdateList,
         parseUiTemplateUpdates,
         renderUiTemplateHtml,
+        rewindUiTemplateState,
         sanitizeUiTemplateImportEntry,
         setUiTemplateValue,
         stringifyUiSchema,
