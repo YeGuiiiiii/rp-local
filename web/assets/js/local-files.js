@@ -60,6 +60,14 @@
         const text = readRaw(relative);
         return text === null ? null : JSON.parse(text);
     };
+    // Available before the writable mirror loads its index. A broken index must not disable rescue reads.
+    if (bridge) window.RPLocalMirrorRead = Object.freeze({
+        inventory: () => read('个人数据/文件索引.json'),
+        cardIndex: () => read('个人数据/角色卡索引.json'),
+        entry: read,
+        card: folder => read('角色卡数据/' + folder + '/角色卡.json'),
+        cover: folder => read('角色卡数据/' + folder + '/封面数据.json'),
+    });
     let cards = [];
     let inventory = bridge ? read('个人数据/文件索引.json') || {} : {};
     let queue = Promise.resolve();

@@ -185,8 +185,16 @@
         .entry-transition.rphub-splash-leave { animation: none !important; opacity: 0 !important; visibility: hidden !important; transition: opacity 0.16s ease, visibility 0.16s ease !important; pointer-events: none; }
         .rphub-splash-status { position: absolute; left: 0; right: 0; bottom: 42px; display: flex; flex-direction: column; align-items: center; gap: 10px; font-size: 13px; color: #64748b; pointer-events: none; }
         .rphub-splash-status button { display: none; padding: 8px 22px; border: 0; border-radius: 10px; background: #2563eb; color: #fff; font-size: 14px; font-weight: 600; pointer-events: auto; }
-        .rphub-splash-status span { max-width: min(90vw, 480px); text-align: center; overflow-wrap: anywhere; }
+        .rphub-splash-status :is(span, p) { max-width: min(90vw, 480px); text-align: center; overflow-wrap: anywhere; }
         .rphub-splash-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+        .rphub-splash-rescue :is(.entry-transition-brand, .dieqi-startup, .startup-main, .startup-brand, .startup-footer) { display: none !important; }
+        .rphub-splash-rescue .rphub-splash-status { inset: 0; padding: max(20px, env(safe-area-inset-top)) 20px max(32px, env(safe-area-inset-bottom));
+            justify-content: safe center; overflow-y: auto; overscroll-behavior: contain; color: var(--shell-text, #252832); gap: 14px; font-size: 14px; }
+        .rphub-splash-rescue .rphub-splash-status > :first-child { font-weight: 650; font-size: 17px; }
+        .rphub-splash-rescue .rphub-splash-status button { min-height: 44px; padding-inline: 16px; }
+        .rphub-splash-rescue .rphub-splash-status button:disabled { opacity: .5; }
+        .rphub-splash-rescue .rphub-splash-status .startup-secondary { color: inherit; background: transparent; border: 1px solid currentColor; }
+        .rphub-splash-status [hidden] { display: none !important; }
         .app-version-marker { position: fixed; z-index: 100000; right: max(1px, env(safe-area-inset-right)); bottom: max(8px, env(safe-area-inset-bottom)); writing-mode: vertical-rl; text-orientation: mixed; white-space: nowrap; color: var(--shell-muted, #64748b); font: 10px/1 sans-serif; opacity: .78; pointer-events: none; }
         </style>
     <script id="rphub-splash-control-script">
@@ -202,8 +210,16 @@
         var msg = null;
         var retry = null;
         var copy = null;
+        var protect = null;
+        var cancel = null;
+        var group = null;
+        var note = null;
+        var exportStatus = null;
         var status = null;
         var scheduled = false;
+        var exportController = null;
+        var showExportResult = false;
+        var exportDiagnostic;
         function isReady() {
             var el = document.getElementById('app');
             if (!el) { return false; }
@@ -218,7 +234,7 @@
             if (poll) { clearInterval(poll); poll = null; }
         }
         function hide() {
-            if (done || !splash) { return; }
+            if (done || !splash || exportController || showExportResult) { scheduled = false; return; }
             done = true;
             stopWatch();
             window.dispatchEvent(new Event('rp:startup-finished'));
@@ -236,8 +252,12 @@
             if (msg.textContent !== text) msg.textContent = text;
         }
         function showActions() {
-            retry.style.display = copy.style.display = 'inline-block';
+            retry.style.display = copy.style.display = protect.style.display = cancel.style.display = group.style.display = 'inline-block';
+            note.hidden = false;
             status.style.pointerEvents = 'auto';
+            splash.classList.add('rphub-splash-rescue');
+            splash.setAttribute('role', 'region');
+            splash.setAttribute('aria-label', '启动故障处理');
         }
         function bootDiagnostic() {
             var stage = window.__rpBootStage || '加载页面';
@@ -257,32 +277,68 @@
             return data;
         }
         async function copyDiagnostic() {
-            var payload = JSON.stringify({ startup: bootDiagnostic() }, null, 2);
+            var payload = JSON.stringify({ startup: bootDiagnostic(), dataProtection: exportDiagnostic }, null, 2);
             try {
-                await navigator.clipboard.writeText(payload);
+                await copyText(payload);
                 copy.textContent = '已复制启动诊断';
             } catch (_) {
                 copy.textContent = '复制失败，请截屏';
             }
         }
+        async function copyText(text) {
+            if (window.AndroidBridge?.copyText?.(text)) return;
+            await navigator.clipboard.writeText(text);
+        }
+        async function protectData() {
+            if (exportController) return;
+            exportController = new AbortController();
+            showExportResult = true;
+            exportDiagnostic = { outcome: 'running' };
+            protect.disabled = retry.disabled = true;
+            cancel.disabled = false;
+            cancel.hidden = false;
+            exportStatus.hidden = false;
+            exportStatus.textContent = '正在准备导出…';
+            try {
+                var protection = window.RPStartupDataProtection;
+                if (!protection) throw new Error('导出组件未加载，请重新打开应用后重试');
+                var result = await protection.exportData({ signal: exportController.signal, progress: function (state) {
+                    var detail = state.bytes ? ' · ' + (state.bytes / 1048576).toFixed(1) + ' MB'
+                        : state.cards ? ' · 已读取 ' + state.cards + ' 张卡' : '';
+                    var text = state.message + detail;
+                    if (exportStatus.textContent !== text) exportStatus.textContent = text;
+                } });
+                var recovered = result.issueCount ? '。' + result.issueCount + ' 处读取异常，详见文件末尾的恢复报告' : '';
+                var fragments = result.fragmentCount ? '。另保留 ' + result.fragmentCount + ' 个残缺存档的可读分块' : '';
+                exportDiagnostic = { outcome: result.saved ? 'saved' : 'download-requested',
+                    records: result.count, issues: result.issueCount, fragments: result.fragmentCount };
+                exportStatus.textContent = (result.saved ? '已保存到 ' + result.location : '已发起下载，请查看浏览器下载记录中的 ' + result.fileName)
+                    + recovered + fragments + '。恢复时选择「自定义恢复」。';
+            } catch (error) {
+                exportDiagnostic = { outcome: error?.name === 'AbortError' ? 'cancelled' : 'failed' };
+                exportStatus.textContent = error?.name === 'AbortError' ? '已取消导出' : (error?.message || '导出失败，请复制启动诊断后加群反馈');
+            } finally {
+                exportController = null;
+                cancel.hidden = true;
+                protect.disabled = retry.disabled = false;
+                tick();
+            }
+        }
         function tick() {
             if (done) { return; }
             if (window.__rpDataError && msg && retry) {
-                var failedMascot = splash && splash.querySelector('.startup-mascot');
-                if (window.RPThemePacks?.mascots && failedMascot && failedMascot.dataset.failed !== '1') {
-                    failedMascot.dataset.failed = '1';
-                    failedMascot.dataset.uiMascot = 'confused';
-                    failedMascot.src = window.RPThemePacks.asset('confused');
-                    failedMascot.alt = '陈玥发现存档读取失败';
-                    failedMascot.classList.remove('is-loading');
-                }
                 showStatus('存档读取未完成（' + bootDiagnostic().stage + '） ' + (window.__rpDataErrorDetail || '请重新加载重试'));
                 showActions();
                 return;
             }
             if (isReady()) {
+                if (showExportResult) {
+                    showStatus('软件已就绪');
+                    if (retry.textContent !== '继续进入') retry.textContent = '继续进入';
+                    return;
+                }
                 var mascot = splash && splash.querySelector('.startup-mascot');
-                if (window.RPThemePacks.mascots && mascot && mascot.dataset.ready !== '1') {
+                if (window.RPThemePacks?.mascots && mascot && mascot.dataset.ready !== '1') {
                     mascot.dataset.ready = '1';
                     var moods = ['welcome', 'album', 'peek'];
                     var mood = moods[Math.floor(start / 1000) % moods.length];
@@ -328,19 +384,54 @@
             status.className = 'rphub-splash-status';
             msg = document.createElement('span');
             msg.textContent = '正在加载…';
+            msg.setAttribute('aria-live', 'polite');
             retry = document.createElement('button');
             retry.type = 'button';
+            retry.className = 'startup-secondary';
             retry.textContent = '重新加载';
-            retry.addEventListener('click', function () { try { location.reload(); } catch (error) { } });
+            retry.addEventListener('click', function () {
+                if (isReady()) { showExportResult = false; hide(); }
+                else location.reload();
+            });
             copy = document.createElement('button');
             copy.type = 'button';
+            copy.className = 'startup-secondary';
             copy.textContent = '复制启动诊断';
             copy.addEventListener('click', copyDiagnostic);
+            protect = document.createElement('button');
+            protect.type = 'button';
+            protect.textContent = '数据保护导出';
+            protect.addEventListener('click', protectData);
+            cancel = document.createElement('button');
+            cancel.type = 'button';
+            cancel.hidden = true;
+            cancel.className = 'startup-secondary';
+            cancel.textContent = '取消导出';
+            cancel.addEventListener('click', function () {
+                cancel.disabled = true;
+                exportController?.abort();
+            });
+            group = document.createElement('button');
+            group.type = 'button';
+            group.className = 'startup-secondary';
+            group.textContent = '加群反馈 132292045';
+            group.addEventListener('click', async function () {
+                try { await copyText('132292045'); group.textContent = '群号已复制 132292045'; }
+                catch (_) { group.textContent = '请手动搜索 132292045'; }
+            });
+            note = document.createElement('p');
+            note.hidden = true;
+            note.textContent = '先将可读取的存档保存到本机。加群时可发送启动诊断，保护文件请自己留存。';
+            exportStatus = document.createElement('p');
+            exportStatus.hidden = true;
+            exportStatus.setAttribute('role', 'status');
             var actions = document.createElement('div');
             actions.className = 'rphub-splash-actions';
-            actions.append(retry, copy);
+            actions.append(protect, cancel, retry, copy, group);
             status.appendChild(msg);
+            status.appendChild(note);
             status.appendChild(actions);
+            status.appendChild(exportStatus);
             splash.appendChild(status);
             watch();
             } catch (error) {
@@ -4585,8 +4676,8 @@
 
     <script>
         (function (stamp) {
-            ['built-in-content', 'core-utils', 'android-api', 'api-utils', 'storage-operations', 'stream-import', 'data-services', 'runtime-services', 'cloud-backup', 'r2-backup', 'preset-library',
-                'ui-components', 'workspace-ui', 'shell-icons', 'competitions', 'release-notes', 'mascot-dialogue', 'image-providers', 'app-updates', 'app-shell', 'gallery-glass', 'gallery-page', 'backup-format', 'backup-transfer', 'data-health', 'stream-import-ui', 'main-render', 'app', 'image-workbench'].forEach(name => {
+            ['backup-format', 'backup-transfer', 'startup-data-protection', 'built-in-content', 'core-utils', 'android-api', 'api-utils', 'storage-operations', 'stream-import', 'data-services', 'runtime-services', 'cloud-backup', 'r2-backup', 'preset-library',
+                'ui-components', 'workspace-ui', 'shell-icons', 'competitions', 'release-notes', 'mascot-dialogue', 'image-providers', 'app-updates', 'app-shell', 'gallery-glass', 'gallery-page', 'data-health', 'stream-import-ui', 'main-render', 'app', 'image-workbench'].forEach(name => {
                 document.write('<script src="assets/js/' + name + '.js?v=' + stamp + '"><\/script>');
             });
         })(window.RP_LOCAL_VERSION);

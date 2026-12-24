@@ -54,7 +54,7 @@ const shrink=msg=>mapMessage(msg,pack), restore=msg=>mapMessage(msg,expand);
 self.RPLarge=Object.freeze({shrink});
 })();
 })();
-import { BackupStreamDecoder, modernKey, shouldSkipEntryKey } from './decoder.mjs';
+import { BackupStreamDecoder, modernKey, shouldSkipEntryKey, protectionType } from './decoder.mjs';
 import { database, StagingSink, saveSession, validate, formatStorageError, momentsRank } from './storage.mjs';
 import { profile } from './profiles.mjs';
 
@@ -166,6 +166,7 @@ self.onmessage = async ({ data }) => {
         const parser = new BackupStreamDecoder({
             emit,
             maxUnitBytes: limits.unitBytes,
+            allowProtection: survey || selective,
             pick,
             // 空 pick 在旧解码器中等同于全量。仅选手记时走清点路径跳过全部普通值。
             survey: survey || momentsOnly,
@@ -227,13 +228,14 @@ self.onmessage = async ({ data }) => {
         }
         progress('解析收尾');
         const parsed = parser.end();
+        const dataProtection = parsed.metadata.type === protectionType;
         // [rphub 2.9.040] 清单这一遍到此为止：不建库、不暂存、不发 complete。
         if (survey) {
             // 旧快照永远导不进去，界面不该把它列成可勾选项，另行说明即可。
             const old = (parsed.skipped || []).filter(item => shouldSkipEntryKey(item.key));
             let oldBytes = 0;
             for (const item of old) oldBytes += Math.max(0, Number(item.bytes) || 0);
-            postMessage({ type: 'survey', bytes: session.read, items: parsed.items || [], moments, unitLimit: limits.unitBytes,
+            postMessage({ type: 'survey', bytes: session.read, items: parsed.items || [], moments, unitLimit: limits.unitBytes, dataProtection,
                 legacy: old, legacyCount: old.length, legacyBytes: oldBytes,
                 // [rphub 2.9.042] 把每条的字节区间一并交回去，下一趟就能只读勾选的那几条。
                 spans: parsed.spans || [], entriesOpen: parsed.entriesOpen, entriesClose: parsed.entriesClose,
@@ -263,7 +265,7 @@ self.onmessage = async ({ data }) => {
             // 仅恢复手记或偏好时，旧包的主库可能没有一条命中，不能把 undefined 用作 IDB 键。
             const source = parsed.source || 'entries';
             Object.assign(session, await validate(db, session.id, source, wait, limits.collectionBytes, stepProgress),
-                { source, state: 'complete', moments });
+                { source, state: 'complete', moments, ...(dataProtection ? { dataProtection } : {}) });
             if (quick && !session.plan.length && !moments) throw new Error('备份没有可用的主库条目');
             if (missing?.size) {
                 // 只认最终来源中的有效记录；原样键的 webStorage 偏好在 emit 时单独核销。

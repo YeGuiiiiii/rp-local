@@ -1,6 +1,7 @@
 import { Tokenizer, TokenParser, TokenType, TokenizerError, TokenParserError } from '@streamparser/json';
 
 export const modernKey = key => key.startsWith('silly_tavern_') ? 'rp_hub_' + key.slice('silly_tavern_'.length) : key;
+export const protectionType = 'rp-hub-data-protection-backup';
 // [rphub 2.9.034] 旧版自动备份快照：一条就是整份旧包（实测 164MB 的单一字符串），
 //   当前版本既不读取也不参与还原。旧备份包里带它时整条跳过 —— 不解析、不入库、也不占内存，
 //   否则必然撞单条上限，让整包都导不进来。auto_backup_config 是当前仍在用的配置，必须保留。
@@ -96,6 +97,7 @@ export class BackupStreamDecoder {
         this.pick = options && Array.isArray(options.pick) && options.pick.length ? new Set(options.pick) : null;
         this.survey = !!(options && options.survey);
         this.allowMomentsOnly = options?.allowMomentsOnly === true;
+        this.allowProtection = options?.allowProtection === true;
         this.sawDatabaseRecord = false;
         this.stringSkip = null;
         this.maxUnitBytes = maxUnitBytes;
@@ -223,6 +225,9 @@ export class BackupStreamDecoder {
         const token = info.token;
         if (path.length === 1 && ['type', '__rphub_backup__', 'version'].includes(path[0]) && scalarTokens.has(token)) {
             this.metadata[path[0]] = info.value;
+            if (path[0] === 'type' && info.value === protectionType && !this.allowProtection) {
+                throw this.failure('数据保护文件请使用「自定义恢复」，先核对要恢复的内容', path);
+            }
         }
         if (path.length === 1 && path[0] === 'entries') {
             if (token !== TokenType.LEFT_BRACKET) throw this.failure('entries 必须是数组', path);
@@ -675,14 +680,14 @@ export class BackupStreamDecoder {
         } catch (_) { throw this.failure('文件结尾不完整，原数据未改动'); }
         if (!this.rootClosed || this.active || this.records.size || this.skipState || this.muted || this.stringSkip)
             throw this.failure('备份不完整，不能启用');
-        if (this.metadata.type !== 'rp-hub-complete-backup' && !this.metadata.__rphub_backup__
+        if (this.metadata.type !== 'rp-hub-complete-backup' && this.metadata.type !== protectionType && !this.metadata.__rphub_backup__
             && !this.sawDatabaseRecord && !Object.keys(this.entryCounts).some(key => key.startsWith('database:'))) {
             throw this.failure('未识别为 RP-Hub 全量备份');
         }
         const source = this.sawEntries ? 'entries' : ['database:RPHubDB', 'database:main', 'database:SillyTavernDB']
             .find(key => this.entryCounts[key] > 0);
         // 清单模式下一条都没暂存是正常结果，不是错误。
-        if ((!source || !this.entryCounts[source]) && !this.survey && !this.pick && !this.allowMomentsOnly)
+        if ((!source || !this.entryCounts[source]) && this.metadata.type !== protectionType && !this.survey && !this.pick && !this.allowMomentsOnly)
             throw this.failure('备份没有可用的主库条目');
         // [rphub 2.9.040] 按存储键把跳过的字节数汇总成清单，交给界面做勾选列表。
         const grouped = new Map();

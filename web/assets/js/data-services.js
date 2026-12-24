@@ -2872,6 +2872,16 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
             return (await expandStorageEntry({ key: storageKey(name), value })).value;
         },
         getStorageLogicalKey,
+        protectionLayout: Object.freeze({
+            main: DB_NAME, legacy: LEGACY_DB_NAME, storageKey, legacyStorageKey,
+            cardBodyKey: card => cardRecordKey(CARD_RECORD_PREFIX, card),
+            cardImageKey: card => cardRecordKey(CARD_IMAGE_PREFIX, card),
+            chunkLayout(value) {
+                if (isChatDirectory(value)) return { valid: chatDirectoryValid(value), key: chatPartKey };
+                if (isMemoryDirectory(value)) return { valid: memoryDirectoryValid(value), key: memoryPartKey };
+                return null;
+            },
+        }),
         initDB,
         syncLocalFiles,
         isDatabaseClosingError,
