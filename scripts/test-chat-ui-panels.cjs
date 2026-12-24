@@ -33,6 +33,7 @@ async function test(browser, skin) {
             qa.closeAnnouncement();
             qa.memorySettings.enabled = false;
             qa.settings.chatRenderMessageLimit = 20;
+            qa.settings.chatBallEnabled = true;
             qa.characters = ['active', 'other'].map(uuid => ({ uuid, name: uuid, first_mes: uuid + ' 开局',
                 worldInfo: [], regexScripts: [], uiTemplates: [] }));
             await RPHubStorage.setStoredValue('characters', RPHubStorage.cloneForStorage(qa.characters));
@@ -102,8 +103,33 @@ async function test(browser, skin) {
         await framesInSlot(56).last().waitFor();
         assert.deepEqual(await titles(56), ['light-a', 'light-b']);
 
-        // Jump beyond the initial range, then scroll within the independent history window.
-        await page.evaluate(() => qa.chatFloor.jump(29));
+        // The modal leaves the keyboard closed until requested and returns focus to its opener.
+        const tools = page.getByRole('button', { name: /^聊天工具/ });
+        const openFloorPicker = async () => {
+            await tools.tap();
+            await page.getByRole('button', { name: '定位楼层', exact: true }).tap();
+        };
+        await openFloorPicker();
+        const picker = page.getByRole('dialog', { name: '定位楼层' });
+        await picker.waitFor();
+        assert.equal(await picker.evaluate(el => [el.matches(':modal'), document.activeElement?.getAttribute('aria-label')].join('|')),
+            'true|关闭定位楼层');
+        await page.keyboard.press('Escape');
+        await picker.waitFor({ state: 'hidden' });
+        assert.equal(await tools.evaluate(el => el === document.activeElement), true);
+
+        await openFloorPicker();
+        const field = picker.getByLabel('目标楼层', { exact: true });
+        const go = picker.getByRole('button', { name: '跳转', exact: true });
+        await field.fill('999');
+        assert.equal(await field.getAttribute('aria-invalid'), 'true');
+        assert.equal(await go.isDisabled(), true);
+        await field.press('Enter');
+        assert.equal(await picker.isVisible(), true);
+        await field.fill('２９');
+        assert.match(await picker.locator('.cf-floor-preview').textContent(), /第 29 楼/);
+        await field.press('Enter');
+        await picker.waitFor({ state: 'hidden' });
         await row(24).waitFor();
         assert.equal(await page.evaluate(() => qa.chatFloor.windowed), true);
         await scrollTo(24, '.ui-template-message-block-bottom');
@@ -133,7 +159,18 @@ async function test(browser, skin) {
         // A damaged snapshot reports only its own failure. A new valid block can still use the same host.
         await page.evaluate(() => { qa.chatHistory[24].uiTemplateBlocks.bottom = [
             '<!--RPLZ238:525000:400:@@@@-->', block('intact-neighbor')]; });
-        await row(24).getByRole('button', { name: '重试', exact: true }).waitFor();
+        const retry = row(24).getByRole('button', { name: '重试', exact: true });
+        await retry.waitFor();
+        const progress = await retry.evaluate(button => {
+            button.focus({ preventScroll: true });
+            button.click();
+            return { disabled: button.getAttribute('aria-disabled'), text: button.closest('.chat-panel-status').textContent };
+        });
+        assert.equal(progress.disabled, 'true');
+        assert.match(progress.text, /正在重试/);
+        await page.waitForFunction(() => document.activeElement?.textContent === '重试'
+            && document.activeElement?.getAttribute('aria-disabled') == null
+            && document.activeElement?.closest('[data-panel-status="failed"]'));
         await row(24).locator('iframe[title="intact-neighbor"]').waitFor();
         await page.evaluate(() => { qa.chatHistory[24].uiTemplateBlocks.bottom[0] = block('replacement'); });
         await row(24).locator('iframe[title="replacement"]').waitFor();

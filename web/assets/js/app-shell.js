@@ -46,6 +46,107 @@
           </div>
         </dialog>`
     };
+    const ChatFloorPicker = {
+        props: { floor: { type: Object, required: true }, total: { type: Number, required: true } },
+        setup() {
+            const dialog = ref(null);
+            const frame = ref(null);
+            const id = Vue.useId();
+            const viewport = window.visualViewport;
+            const updateViewport = () => {
+                if (!frame.value || !viewport) return;
+                frame.value.style.setProperty('--chat-picker-height', viewport.height + 'px');
+                frame.value.style.setProperty('--chat-picker-top', viewport.offsetTop + 'px');
+            };
+            onMounted(() => {
+                updateViewport();
+                viewport?.addEventListener('resize', updateViewport);
+                viewport?.addEventListener('scroll', updateViewport);
+                dialog.value.showModal();
+            });
+            onBeforeUnmount(() => {
+                viewport?.removeEventListener('resize', updateViewport);
+                viewport?.removeEventListener('scroll', updateViewport);
+                dialog.value?.close();
+            });
+            return { dialog, frame, id };
+        },
+        template: `<dialog ref="dialog" class="cf-floor-dialog" :aria-labelledby="id + '-title'"
+            @cancel.prevent="floor.closePanel()" @click.self="floor.closePanel()">
+            <div ref="frame" class="cf-floor-frame" @click.self="floor.closePanel()">
+                <section class="cf-floor-sheet">
+                    <header class="cf-floor-head">
+                        <div><h2 :id="id + '-title'">定位楼层</h2><p>共 {{ total }} 楼</p></div>
+                        <button class="cf-floor-close" type="button" aria-label="关闭定位楼层" autofocus @click="floor.closePanel()">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+                        </button>
+                    </header>
+                    <form class="cf-floor-form" @submit.prevent="floor.submit()">
+                        <label :for="id + '-number'">目标楼层</label>
+                        <div class="cf-floor-row">
+                            <input :id="id + '-number'" type="text" inputmode="numeric" autocomplete="off"
+                                class="cf-floor-input" v-model="floor.input" :placeholder="'1–' + total"
+                                :aria-invalid="floor.invalidInput || undefined" :aria-describedby="id + '-hint'">
+                            <button type="submit" class="chat-reading-primary cf-floor-go" :disabled="!floor.validFloor">跳转</button>
+                        </div>
+                        <input type="range" class="cf-floor-range" :min="1" :max="total" :value="floor.clamped"
+                            :disabled="total < 2" @input="floor.setInput($event.target.value)" aria-label="滑动选择楼层"
+                            :aria-valuetext="'第 ' + floor.clamped + ' 楼，共 ' + total + ' 楼'">
+                    </form>
+                    <div class="cf-floor-preview" :id="id + '-hint'" :class="{'has-error': floor.invalidInput}">
+                        <template v-if="floor.preview">
+                            <strong>第 {{ floor.preview.floor }} 楼<span> · {{ floor.preview.who }}</span></strong>
+                            <p>{{ floor.preview.text }}</p>
+                        </template>
+                        <p v-else>请输入 1 到 {{ total }} 之间的楼层号。</p>
+                    </div>
+                    <div class="cf-floor-quick" role="group" aria-label="快速定位">
+                        <button type="button" class="cf-floor-end" @click="floor.jump(1)">首楼</button>
+                        <div class="cf-floor-steps" role="group" aria-label="调整目标楼层">
+                            <button type="button" aria-label="目标减 10 楼" :disabled="floor.clamped === 1" @click="floor.step(-10)">−10 楼</button>
+                            <button type="button" aria-label="目标加 10 楼" :disabled="floor.clamped === total" @click="floor.step(10)">+10 楼</button>
+                        </div>
+                        <button type="button" class="cf-floor-end" @click="floor.jump(total)">最新楼</button>
+                    </div>
+                </section>
+            </div>
+        </dialog>`
+    };
+    const ChatFloorReader = {
+        props: { floor: { type: Object, required: true }, total: { type: Number, required: true } },
+        template: `<nav class="cf-nav cf-floor-nav" aria-label="历史楼层导航">
+            <button type="button" class="cf-floor-target" @click="floor.openPanel($event)"
+                :aria-label="'重新定位，当前目标第 ' + (floor.pos + 1) + ' 楼，共 ' + total + ' 楼'">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 12h9M5 18h5m5-1 2 2 4-4"/></svg>
+                <span>第 {{ floor.pos + 1 }} 楼</span>
+            </button>
+            <div class="cf-floor-nav-steps" role="group" aria-label="按十楼翻阅">
+                <button type="button" aria-label="前翻 10 楼" :disabled="floor.pos <= 0" @click="floor.jump(Math.max(1, floor.pos + 1 - 10))">−10</button>
+                <button type="button" aria-label="后翻 10 楼" :disabled="floor.pos >= total - 1" @click="floor.jump(Math.min(total, floor.pos + 1 + 10))">+10</button>
+            </div>
+            <button class="cf-bottom" type="button" @click="floor.exitWindow()">回到最新</button>
+        </nav>`
+    };
+    const ChatMessageEditor = {
+        props: { floor: { type: Number, required: true }, height: Number, modelValue: String },
+        emits: ['update:modelValue', 'focus', 'cancel', 'save'],
+        setup(props, { emit }) {
+            const content = computed({ get: () => props.modelValue, set: value => emit('update:modelValue', value) });
+            return { fieldId: Vue.useId(), content };
+        },
+        template: `<div class="chat-message-editor">
+            <div class="chat-edit-head">
+                <label :for="fieldId">编辑第 {{ floor }} 楼</label>
+                <div class="chat-edit-actions">
+                    <button type="button" @click="$emit('cancel')">取消</button>
+                    <button type="button" class="chat-reading-primary" @click="$emit('save')">保存</button>
+                </div>
+            </div>
+            <textarea :id="fieldId" v-model="content" :style="{ height: (height || 160) + 'px' }"
+                class="chat-edit-field custom-scrollbar" placeholder="编辑消息..."
+                @focus="$emit('focus', $event)"></textarea>
+        </div>`
+    };
     const ReplyNotificationSetting = {
         setup() {
             const status = ref(null);
@@ -1581,5 +1682,5 @@
         },
         template: '<button ref="element" type="button" class="review-desk-bubble" aria-label="打开审卡台" title="点击打开审卡台，拖动调整位置" :style="positionStyle" :inert="disabled" @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="up" @lostpointercapture="up" @click="isTap($event) && open()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h8l4 4v14H7z"></path><path d="M15 3v5h5M10 12h6M10 16h6"></path></svg></button>'
     };
-    window.RPAppShell = Object.freeze({ Icon, ReturnChat, ResourceBatchActions, ThemeMascot, PersonaAvatar, PokeMascot, MascotHeader, Dock, WorkshopPicker, ChatMenu, CardNightSelect, ImageArtistEditor, ImageProviderSettings, ReplyNotificationSetting, BackupPage, CompetitionList, CompetitionDetail, Advanced, ImageManagement, Settings, Utilities, UpdatePanel, UpdateNotice, ImageDownloadSheet, ClockFace, PageClock, ChatArtistPicker, ReviewDeskFloatingBall, ReleaseAnnouncement });
+    window.RPAppShell = Object.freeze({ Icon, ReturnChat, ResourceBatchActions, ThemeMascot, PersonaAvatar, PokeMascot, MascotHeader, Dock, WorkshopPicker, ChatMenu, CardNightSelect, ImageArtistEditor, ImageProviderSettings, ReplyNotificationSetting, BackupPage, CompetitionList, CompetitionDetail, Advanced, ImageManagement, Settings, Utilities, UpdatePanel, UpdateNotice, ImageDownloadSheet, ClockFace, PageClock, ChatArtistPicker, ChatFloorPicker, ChatFloorReader, ChatMessageEditor, ReviewDeskFloatingBall, ReleaseAnnouncement });
 })();

@@ -13152,21 +13152,34 @@ const app = createApp({
         const LARGE_CHAT_UI_THRESHOLD = 512 * 1024; // uncompressed UTF-16 code units
         const chatUiPanels = new Map();
         const chatUiPlaceholder = (panel, failed = false) => {
-            const marker = document.createElement('div');
-            marker.className = 'rphub-ui-lazy text-xs text-gray-500 bg-gray-50 border border-gray-100 rounded-xl px-3 py-2 text-center';
-            marker.style.minHeight = Math.min(24000, Math.max(32, Math.ceil(panel.height || 0))) + 'px';
-            marker.textContent = failed ? '面板加载失败 ' : '面板加载中…';
-            panel.retry = null;
-            if (failed) {
-                const button = document.createElement('button');
-                button.type = 'button';
-                button.className = 'underline';
-                button.textContent = '重试';
-                marker.appendChild(button);
-                panel.retry = button;
+            // Keep the retry control mounted across repeated failures, including its keyboard focus.
+            let marker = failed && panel.retry ? panel.retry.closest('.rphub-ui-lazy') : null;
+            if (!marker) {
+                marker = document.createElement('div');
+                marker.className = 'rphub-ui-lazy chat-panel-placeholder';
+                const row = document.createElement('div');
+                row.className = 'chat-panel-status';
+                panel.retry = null;
+                if (failed) {
+                    const label = document.createElement('span');
+                    label.className = 'chat-panel-status-text';
+                    label.setAttribute('role', 'status');
+                    const button = document.createElement('button');
+                    button.type = 'button';
+                    button.textContent = '重试';
+                    row.append(label, button);
+                    panel.retry = button;
+                } else {
+                    row.textContent = '正在加载面板…';
+                }
+                marker.appendChild(row);
+                panel.node.textContent = '';
+                panel.node.appendChild(marker);
             }
-            panel.node.textContent = '';
-            panel.node.appendChild(marker);
+            marker.style.minHeight = Math.min(24000, Math.max(failed ? 54 : 32, Math.ceil(panel.height || 0))) + 'px';
+            marker.dataset.panelStatus = failed ? 'failed' : 'waiting';
+            if (failed) marker.querySelector('.chat-panel-status-text').textContent = '面板加载失败';
+            panel.retry?.removeAttribute('aria-disabled');
             panel.state = failed ? 'failed' : 'waiting';
         };
         const syncChatUiPanel = (node, { html, keep, index, userName }) => {
@@ -13190,9 +13203,14 @@ const app = createApp({
         const removeChatUiPanel = node => { chatUiPanels.delete(node); };
         const mountChatUiPanel = panel => {
             try {
+                const restoreFocus = panel.retry && panel.retry === document.activeElement;
                 panel.node.innerHTML = replaceUserNamePlaceholder(RPLarge.expand(panel.html));
                 panel.state = 'mounted';
                 panel.retry = null;
+                if (restoreFocus) {
+                    panel.node.tabIndex = -1;
+                    panel.node.focus({ preventScroll: true });
+                }
             } catch (error) {
                 console.warn('[聊天] 面板展开失败:', error?.message || '未知错误');
                 chatUiPlaceholder(panel, true);
@@ -13203,8 +13221,14 @@ const app = createApp({
             if (!panel?.retry || event.target !== panel.retry || currentView.value !== 'chat') return false;
             event.preventDefault();
             event.stopPropagation();
-            panel.state = 'waiting';
-            scheduleMobileLazyUiTemplates();
+            if (panel.state === 'failed') {
+                const marker = panel.retry.closest('.rphub-ui-lazy');
+                marker.dataset.panelStatus = 'retrying';
+                marker.querySelector('.chat-panel-status-text').textContent = '正在重试…';
+                panel.retry.setAttribute('aria-disabled', 'true');
+                panel.state = 'waiting';
+                scheduleMobileLazyUiTemplates();
+            }
             return true;
         };
 
@@ -13235,11 +13259,11 @@ const app = createApp({
         };
         const buildLazyMsgFrameElement = (doc, token, frameOrder, minHeight = 180) => {
             const placeholder = doc.createElement('div');
-            placeholder.className = 'rphub-msg-frame-lazy';
+            placeholder.className = 'rphub-msg-frame-lazy chat-panel-placeholder';
             placeholder.dataset.rphubMsgFrameLazy = token;
             placeholder.dataset.rphubMsgFrameOrder = String(frameOrder);
             placeholder.style.minHeight = Math.min(24000, Math.max(120, Math.round(minHeight))) + 'px';
-            placeholder.innerHTML = '<div class="text-[11px] text-gray-400 bg-gray-50 border border-gray-100 rounded-xl px-3 py-6 text-center">交互页面已延迟，滚动到此处加载</div>';
+            placeholder.innerHTML = '<div class="chat-panel-status">正在加载交互内容…</div>';
             return placeholder;
         };
         const deferMessageBodyFrames = (html) => {
@@ -15390,11 +15414,19 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 return Math.max(1, Math.min(total, n));
             };
 
-            const clamped = computed(() => clampFloor(fl.input));
+            const entryFloor = ref(1);
+            const inputDigits = computed(() => String(fl.input ?? '').trim().replace(/[０-９]/g, digit => String(digit.charCodeAt(0) - 0xff10)));
+            const validFloor = computed(() => {
+                if (!/^\d+$/.test(inputDigits.value)) return null;
+                const n = Number(inputDigits.value);
+                return Number.isSafeInteger(n) && n >= 1 && n <= chatHistory.value.length ? n : null;
+            });
+            const invalidInput = computed(() => !!inputDigits.value && validFloor.value == null);
+            const clamped = computed(() => validFloor.value ?? clampFloor(entryFloor.value));
             const preview = computed(() => {
+                const floor = validFloor.value;
+                if (floor == null) return null;
                 const history = chatHistory.value;
-                if (!history.length) return null;
-                const floor = clamped.value;
                 const m = history[floor - 1];
                 if (!m) return null;
                 const raw = typeof m.content === 'string' ? String(parseCot(m.content).main || '') : '';
@@ -15420,20 +15452,30 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 return total;
             }
 
-            function openPanel() {
+            let returnFocus = null;
+            function openPanel(event) {
                 if (isAnyMessageEditing.value) return showToast('请先结束消息编辑', 'warning');
                 if (!chatHistory.value.length) return showToast('当前还没有聊天记录', 'info');
                 chatAutoRead.stop(true);
                 if (chatFind.mode) chatFind.reset();
-                fl.input = fl.windowed && fl.pos >= 0 ? (fl.pos + 1) : detectCurrentFloor();
+                returnFocus = event?.currentTarget || null;
+                entryFloor.value = fl.windowed && fl.pos >= 0 ? (fl.pos + 1) : detectCurrentFloor();
+                fl.input = entryFloor.value;
                 fl.open = true;
-                nextTick(() => {
-                    const el = document.querySelector('.cf-floor-input');
-                    if (el) { el.focus(); el.select?.(); }
-                });
             }
 
-            function closePanel() { fl.open = false; }
+            function closePanel() {
+                if (!fl.open) return;
+                const trigger = returnFocus;
+                returnFocus = null;
+                fl.open = false;
+                if (!trigger) return;
+                nextTick(() => {
+                    if (currentView.value !== 'chat' || fl.open || chatFind.mode || chatAutoRead.active) return;
+                    const target = trigger.isConnected ? trigger : chatContainer.value?.parentElement?.querySelector('.cb-handle');
+                    target?.focus({ preventScroll: true });
+                });
+            }
             function clearWindow() { fl.windowed = false; fl.pos = -1; }
             function exitWindow() {
                 const wasWindowed = fl.windowed || findIndex.value >= 0;
@@ -15454,9 +15496,11 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 const idx = floor - 1;
                 chatAutoRead.stop(true);
                 if (chatFind.mode) chatFind.reset();
+                const fromPicker = fl.open;
+                const opener = returnFocus;
+                returnFocus = null;
                 fl.open = false;
                 fl.input = floor;
-                document.activeElement?.blur();
 
                 const neededFromEnd = total - idx;
                 const maxNormal = Math.max(chatRenderLimit.value, getChatRenderMessageLimit());
@@ -15481,14 +15525,20 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
 
                 await nextTick();
                 requestAnimationFrame(() => {
+                    if (currentView.value !== 'chat' || chatHistory.value !== history || fl.input !== floor) return;
                     const box = chatContainer.value;
                     const el = box?.querySelector(`[data-chat-index="${idx}"]`);
                     if (!el || !box) return;
-                    const topOffset = fl.windowed ? 108 : 88;
-                    box.scrollTop += el.getBoundingClientRect().top - box.getBoundingClientRect().top - topOffset;
+                    const boxTop = box.getBoundingClientRect().top;
+                    const topOffset = Math.max(fl.windowed ? 108 : 88, chatEditViewport(box).top - boxTop);
+                    box.scrollTop += el.getBoundingClientRect().top - boxTop - topOffset;
                     clearTimeout(flash);
                     box.querySelector('.cf-highlight')?.classList.remove('cf-highlight');
                     el.classList.add('cf-highlight', 'reveal-active');
+                    if (fromPicker && (document.activeElement === document.body || document.activeElement === opener)) {
+                        el.tabIndex = -1;
+                        el.focus({ preventScroll: true });
+                    }
                     flash = setTimeout(() => el.classList.remove('cf-highlight'), 2000);
                     if (!fl.windowed) {
                         chatAtBottom.value = (box.scrollHeight - box.scrollTop - box.clientHeight) < 200;
@@ -15497,13 +15547,13 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 });
             }
 
-            const submit = () => jump(fl.input);
+            const submit = () => validFloor.value == null ? undefined : jump(validFloor.value);
             watch([currentView, currentCharacter, () => currentStoryBranch.value?.id, () => settings.chatBallEnabled, chatHistory, () => chatHistory.value.length], () => {
-                if (fl.open) fl.open = false;
+                if (fl.open) { fl.open = false; returnFocus = null; }
                 if (fl.windowed) { fl.windowed = false; fl.pos = -1; if (!chatFind.mode) findIndex.value = -1; }
             });
             Vue.onBeforeUnmount(() => clearTimeout(flash));
-            return Object.assign(fl, { clamped, preview, openPanel, closePanel, clearWindow, exitWindow, setInput, step, jump, submit });
+            return Object.assign(fl, { clamped, validFloor, invalidInput, preview, openPanel, closePanel, clearWindow, exitWindow, setInput, step, jump, submit });
         })();
         const clearChat = () => {
             const storyScopeId = getCurrentStoryBranchScopeId();
@@ -15651,8 +15701,8 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             const { top, bottom } = chatEditViewport(container);
             if (bottom <= top) return;
             const controlsHeight = block.getBoundingClientRect().height - input.getBoundingClientRect().height;
-            const maxHeight = Math.max(88, Math.floor(bottom - top - controlsHeight));
-            input.style.maxHeight = 'min(70vh, ' + maxHeight + 'px)';
+            const maxHeight = Math.max(48, Math.floor(bottom - top - controlsHeight));
+            input.style.setProperty('--chat-edit-space', maxHeight + 'px');
             const rect = block.getBoundingClientRect();
             // 已经可见就别动；长楼刚换成编辑框时只移动必要的距离。
             const delta = rect.top < top || rect.height > bottom - top ? rect.top - top : Math.max(0, rect.bottom - bottom);
@@ -15679,6 +15729,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             const input = getCurrentEditRow(location)?.querySelector('.message-edit-group textarea');
             if (!input) return;
             revealChatMessageEditor(input);
+            if (location.keyboard) input.focus({ preventScroll: true });
             if (!window.IntersectionObserver) return;
             const { container } = location;
             const block = input.closest('.message-edit-group');
@@ -15707,9 +15758,16 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             observer.observe(block);
         };
 
-        const editMessage = (index) => {
+        const editMessage = (index, event) => {
             const history = chatHistory.value;
             const msg = history[index];
+            if (msg?.isEditing_Message) return;
+            if (isAnyMessageEditing.value) {
+                const input = chatContainer.value?.querySelector('.message-edit-group textarea');
+                if (input) revealChatMessageEditor(input);
+                showToast('请先保存或取消正在编辑的消息', 'info');
+                return;
+            }
             if (msg) {
                 const container = chatContainer.value;
                 const row = container?.querySelector('[data-chat-index="' + index + '"]');
@@ -15719,6 +15777,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 const bounds = container?.getBoundingClientRect();
                 const message = Vue.toRaw(msg);
                 const location = { container, history, scope: getCurrentStoryBranchScopeId(), target: findIndex.value, index, message,
+                    keyboard: event?.detail === 0,
                     offset: trigger?.height && bounds && trigger.bottom > bounds.top && trigger.top < bounds.bottom ? trigger.top - bounds.top : null };
                 messageEditLocations.set(message, location);
                 msg.isEditing_Message = true;
@@ -15750,14 +15809,15 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             delete message.originalUiTemplateUpdate;
             delete message.originalEditMessageContent;
             nextTick(() => {
-                if (location?.offset != null && !message.isEditing_Message) {
+                if (location && !message.isEditing_Message) {
                     const trigger = getCurrentEditRow(location)?.querySelector('button.message-action-button[title="编辑"]');
                     if (trigger) {
                         const { container } = location;
                         const { top, bottom } = chatEditViewport(container);
                         const rect = trigger.getBoundingClientRect();
-                        const target = Math.max(top, Math.min(bottom - rect.height, container.getBoundingClientRect().top + location.offset));
-                        if (bottom > top && Math.abs(rect.top - target) > 1) container.scrollTop += rect.top - target;
+                        const target = Math.max(top, Math.min(bottom - rect.height, container.getBoundingClientRect().top + (location.offset ?? 0)));
+                        if (location.offset != null && bottom > top && Math.abs(rect.top - target) > 1) container.scrollTop += rect.top - target;
+                        if (location.keyboard && document.activeElement === document.body) trigger.focus({ preventScroll: true });
                     }
                 }
                 scheduleMobileLazyUiTemplates();
@@ -22566,6 +22626,9 @@ app.component('ShellDock', window.RPAppShell.Dock);
 app.component('ShellChatMenu', window.RPAppShell.ChatMenu);
 app.component('ClockFace', window.RPAppShell.ClockFace);
 app.component('ChatArtistPicker', window.RPAppShell.ChatArtistPicker);
+app.component('ChatFloorPicker', window.RPAppShell.ChatFloorPicker);
+app.component('ChatFloorReader', window.RPAppShell.ChatFloorReader);
+app.component('ChatMessageEditor', window.RPAppShell.ChatMessageEditor);
 app.component('PageClock', window.RPAppShell.PageClock);
 app.component('ReviewDeskFloatingBall', window.RPAppShell.ReviewDeskFloatingBall);
 app.component('ShellWorkshopPicker', window.RPAppShell.WorkshopPicker);
