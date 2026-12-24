@@ -1059,13 +1059,14 @@ const app = createApp({
         const imageGenStatus = ref('unknown');
         const imageGenLatency = ref(0);
 
-        const user = reactive({
+        const userProfileDefaults = {
             name: '请前往设置自定义你的名称',
             description: '',
             preferences: '',
             avatar: '',
             person: 'second', //记录人称偏好：second 或 third
-        });
+        };
+        const user = reactive({ ...userProfileDefaults });
         const replaceUserNamePlaceholder = (value) => {
             const text = String(value ?? '');
             return text.includes('{{')
@@ -1077,24 +1078,40 @@ const app = createApp({
 
         const userProfiles = ref([]);
         const activeProfileId = ref(null);
+        const defaultProfileId = ref(null);
+        const defaultUserProfile = computed(() => userProfiles.value.find(profile => profile.uuid === defaultProfileId.value) || userProfiles.value[0]);
         const showProfileDropdown = ref(false);
 
-        watch(user, (newVal) => {
-            if (activeProfileId.value) {
-                const profileIndex = userProfiles.value.findIndex(p => p.uuid === activeProfileId.value);
-                if (profileIndex !== -1) {
-                    const currentProfile = userProfiles.value[profileIndex];
-                    if (currentProfile.name !== newVal.name ||
-                        currentProfile.description !== newVal.description ||
-                        currentProfile.preferences !== newVal.preferences ||
-                        currentProfile.avatar !== newVal.avatar ||
-                        currentProfile.person !== newVal.person) {
-                        userProfiles.value[profileIndex] = JSON.parse(JSON.stringify(newVal));
-                        userProfiles.value[profileIndex].uuid = activeProfileId.value;
-                    }
-                }
+        const normalizeUserProfile = profile => ({
+            ...userProfileDefaults,
+            ...profile,
+            uuid: profile?.uuid || generateUUID(),
+            preferences: String(profile?.preferences || ''),
+            person: profile?.person === 'third' ? 'third' : 'second'
+        });
+        const rememberActiveProfile = () => {
+            const profile = userProfiles.value.find(item => item.uuid === activeProfileId.value);
+            if (!profile) return false;
+            let changed = false;
+            for (const field of Object.keys(userProfileDefaults)) {
+                if (profile[field] === user[field]) continue;
+                profile[field] = user[field];
+                changed = true;
             }
+            return changed;
+        };
+        watch(user, () => {
+            if (rememberActiveProfile() && _initComplete) debouncedSave();
         }, { deep: true });
+        const activateUserProfile = profile => {
+            if (!profile || profile.uuid === activeProfileId.value) return;
+            rememberActiveProfile();
+            const previousPerson = user.person;
+            activeProfileId.value = profile.uuid;
+            for (const field of Object.keys(userProfileDefaults)) user[field] = profile[field];
+            user.uuid = profile.uuid;
+            if (user.person !== previousPerson) applyPersonPresetSelection(user.person);
+        };
 
         const MAX_CONTEXT_SIZE = 1000000;
         const chatTimeoutFields = [
@@ -1105,6 +1122,7 @@ const app = createApp({
         const chatTimeoutDefaults = window.RPHubApiClient.normalizeChatTimeouts();
 
         const settings = reactive({
+            characterProfileBindings: {},
             apiUrl: DEFAULT_API_CONFIG.apiUrl,
             apiKey: DEFAULT_API_CONFIG.apiKey,
             apiProviderId: DEFAULT_API_PROVIDER_ID,
@@ -10272,12 +10290,14 @@ const app = createApp({
                 }
                 // 守卫：初始化完成前不写入用户/记忆数据，防止默认值覆盖服务端已有数据
                 if (_initComplete) {
+                    rememberActiveProfile();
+                    const defaultProfile = defaultUserProfile.value;
                     writes.push(
-                        { key: keyOf('user'), value: user },
+                        { key: keyOf('user'), value: defaultProfile || user },
                         { key: keyOf('user_profiles'), value: userProfiles.value },
                         { key: keyOf('memory_settings'), value: memorySettings }
                     );
-                    if (activeProfileId.value) writes.push({ key: keyOf('active_profile_id'), value: activeProfileId.value });
+                    if (defaultProfile) writes.push({ key: keyOf('active_profile_id'), value: defaultProfile.uuid });
                 }
                 if (currentCharacterIndex.value >= 0) {
                     writes.push({ key: keyOf('last_active_char'), value: currentCharacterIndex.value });
@@ -10634,28 +10654,22 @@ const app = createApp({
                 }
 
                 const savedUser = await getStoredValue('user');
-                if (savedUser) Object.assign(user, savedUser);
-                if (!user.uuid) user.uuid = generateUUID(); // Ensure UUID
-
                 const savedProfiles = await getStoredValue('user_profiles');
                 const savedActiveId = await getStoredValue('active_profile_id');
+                const profiles = Array.isArray(savedProfiles) ? savedProfiles
+                    .filter(profile => profile && typeof profile === 'object' && !Array.isArray(profile))
+                    .map(normalizeUserProfile) : [];
+                userProfiles.value = profiles.length ? profiles : [normalizeUserProfile(savedUser)];
+                defaultProfileId.value = userProfiles.value.find(profile => profile.uuid === savedActiveId)?.uuid
+                    || userProfiles.value.find(profile => profile.uuid === savedUser?.uuid)?.uuid
+                    || userProfiles.value[0].uuid;
+                activeProfileId.value = null;
+                activateUserProfile(defaultUserProfile.value);
 
-                if (savedProfiles && savedProfiles.length > 0) {
-                    userProfiles.value = savedProfiles.map(profile => ({ ...profile, preferences: String(profile?.preferences || '') }));
-                    activeProfileId.value = savedActiveId || savedProfiles[0].uuid;
-                    const activeProfile = userProfiles.value.find(p => p.uuid === activeProfileId.value);
-                    if (activeProfile) {
-                        Object.assign(user, activeProfile);
-                        if (!user.uuid) user.uuid = activeProfileId.value;
-                    }
-                } else {
-                    // Migrate single user to profiles
-                    const firstProfile = JSON.parse(JSON.stringify(user));
-                    if (!firstProfile.uuid) firstProfile.uuid = generateUUID();
-                    user.uuid = firstProfile.uuid;
-                    userProfiles.value = [firstProfile];
-                    activeProfileId.value = firstProfile.uuid;
-                }
+                const bindings = settings.characterProfileBindings;
+                settings.characterProfileBindings = bindings && typeof bindings === 'object' && !Array.isArray(bindings)
+                    ? Object.fromEntries(Object.entries(bindings).filter(([cardId, id]) => cardId && typeof id === 'string' && id))
+                    : {};
 
                 // Load Last Active Character Index
                 const lastCharIndex = await getStoredValue('last_active_char');
@@ -12317,7 +12331,7 @@ const app = createApp({
             if (_initComplete && !suspendCharacterAutoSave && !_isApplyingCharacterScopedData) debouncedCharacterSave();
         });
         // [编辑保存 2.9.032] worldInfoSettings 纳入自动保存 watcher，扫描深度/最大扫描深度改动不再漏存。
-        watch([settings, worldInfoSettings, presets, presetGroupNames, regexScripts, globalRegexScripts, worldInfo, globalWorldInfo, globalUiTemplates, activeTools, user, recentGenerationTimes], () => {
+        watch([settings, worldInfoSettings, presets, presetGroupNames, regexScripts, globalRegexScripts, worldInfo, globalWorldInfo, globalUiTemplates, activeTools, recentGenerationTimes], () => {
             if (!_initComplete) return;
             debouncedSave();
         }, { deep: true });
@@ -12335,6 +12349,13 @@ const app = createApp({
         const currentCharacter = computed(() => {
             return currentCharacterIndex.value >= 0 ? characters.value[currentCharacterIndex.value] : null;
         });
+        const profileBoundToCard = cardId => {
+            const bindings = settings.characterProfileBindings;
+            if (!cardId || !bindings || !Object.prototype.hasOwnProperty.call(bindings, cardId)) return;
+            return userProfiles.value.find(profile => profile.uuid === bindings[cardId]);
+        };
+        const currentCardProfileId = computed(() => profileBoundToCard(currentCharacter.value?.uuid)?.uuid || '');
+        const activateCardProfile = cardId => activateUserProfile(profileBoundToCard(cardId) || defaultUserProfile.value);
         watch(() => currentCharacter.value?.uuid, cardId => {
             let stored = 0;
             try { if (cardId) stored = Number(localStorage.getItem(uiSnapshotPreferenceKey(cardId))); } catch (_) {}
@@ -19497,6 +19518,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
         const clearCurrentCharacterData = () => {
             _characterSwitchEpoch++;
             currentCharacterIndex.value = -1;
+            activateCardProfile();
             chatHistory.value = [];
             classicMemories.value = [];
             storyBranches.value = [];
@@ -20401,6 +20423,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             }
             if (!isNewImport && currentCharacterIndex.value === index) {
                 if (!silent) {
+                    activateCardProfile(char.uuid);
                     if (recordOpen) recordCharacterOpen(char);
                     currentView.value = 'chat';
                     if (!await readerSession.restore()) await scrollChatToBottom();
@@ -20509,6 +20532,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             if (previousStub) characters.value[previousCharacterIndex] = previousStub;
             characters.value[index] = char;
             currentCharacterIndex.value = index;
+            activateCardProfile(char.uuid);
             storyBranches.value = branchState.branches;
             activeStoryBranchId.value = branchState.activeBranchId;
             selectedStoryBranchId.value = branchState.activeBranchId;
@@ -21697,6 +21721,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                     showToast('聊天记录恢复失败，原记录未被覆盖，请重新选择角色重试', 'error', 5000);
                 }
                 if (chatRestored) {
+                    activateCardProfile(char.uuid);
                     loadGlobalUiTemplateRuntimeForCharacter(char);
 
                     // Load Char Specifics
@@ -21881,14 +21906,28 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             return pendingStart < 0 ? { text: mainText, showSpinner: false } : waitForUi(pendingStart);
         };
 
-        const switchProfile = (id) => {
-            const profile = userProfiles.value.find(p => p.uuid === id);
-            if (profile) {
-                activeProfileId.value = id;
-                Object.assign(user, { preferences: '', ...JSON.parse(JSON.stringify(profile)) });
-                saveConfigNow();
-                showToast(`已切换为人设: ${user.name}`, 'success');
+        const bindCurrentCardProfile = profileId => {
+            const cardId = currentCharacter.value?.uuid;
+            if (!cardId || (profileId && !userProfiles.value.some(profile => profile.uuid === profileId))) return;
+            if (profileId) {
+                settings.characterProfileBindings = { ...settings.characterProfileBindings, [cardId]: profileId };
+            } else {
+                const bindings = { ...settings.characterProfileBindings };
+                delete bindings[cardId];
+                settings.characterProfileBindings = bindings;
             }
+            activateCardProfile(cardId);
+            return saveConfigNow();
+        };
+
+        const switchProfile = id => {
+            const profile = userProfiles.value.find(item => item.uuid === id);
+            if (!profile) return;
+            // 有绑定时切换当前人设是临时操作，绑定和默认人设各自保留。
+            if (!currentCardProfileId.value) defaultProfileId.value = id;
+            activateUserProfile(profile);
+            saveConfigNow();
+            showToast('已切换为人设 ' + user.name, 'success');
         };
 
         const createNewProfile = () => {
@@ -21915,12 +21954,13 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             confirmAction('确定要删除此人设吗？此操作不可逆。', () => {
                 const index = userProfiles.value.findIndex(p => p.uuid === id);
                 if (index !== -1) {
+                    const useFallbackProfile = activeProfileId.value === id || currentCardProfileId.value === id;
                     userProfiles.value.splice(index, 1);
-                    if (activeProfileId.value === id) {
-                        switchProfile(userProfiles.value[0].uuid);
-                    } else {
-                        saveConfigNow();
-                    }
+                    if (defaultProfileId.value === id) defaultProfileId.value = userProfiles.value[0].uuid;
+                    settings.characterProfileBindings = Object.fromEntries(Object.entries(settings.characterProfileBindings)
+                        .filter(([, profileId]) => profileId !== id));
+                    if (useFallbackProfile) activateCardProfile(currentCharacter.value?.uuid);
+                    saveConfigNow();
                     showToast('人设已删除', 'success');
                 }
             });
@@ -22118,6 +22158,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             backupUi,
             saveData, saveConfigNow, saveConfigAndCardsNow,
             switchProfile, createNewProfile, deleteProfile, userProfiles, activeProfileId, showProfileDropdown,
+            bindCurrentCardProfile, currentCardProfileId, defaultUserProfile,
             processMainContent, replaceUserNamePlaceholder,
             currentView, showDescriptionPanel, showModelSelector, modelSelectionTarget, openModelSelector, showChatModelSelector, showCharacterEditor, showAddCharacterMenu, showPresetEditor, showUiTemplateEditor,
             showActiveToolEditor,
@@ -22512,13 +22553,17 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             handleUserAvatarUpload: (event) => {
                 const file = event.target.files[0];
                 if (file) {
+                    const profileId = activeProfileId.value;
                     const reader = new FileReader();
                     reader.onload = async (e) => {
+                        let avatar = e.target.result;
                         try {
-                            user.avatar = await compressImage(e.target.result, 200, 0.6);
-                        } catch (err) {
-                            user.avatar = e.target.result;
-                        }
+                            avatar = await compressImage(avatar, 200, 0.6);
+                        } catch (_) { /* 保留原图 */ }
+                        const profile = userProfiles.value.find(item => item.uuid === profileId);
+                        if (!profile) return;
+                        if (activeProfileId.value === profileId) user.avatar = avatar;
+                        else profile.avatar = avatar;
                         saveConfigNow();
                     };
                     reader.readAsDataURL(file);

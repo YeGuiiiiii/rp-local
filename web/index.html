@@ -2063,6 +2063,16 @@
                         </div>
 
                         <div class="settings-card__body">
+                            <label v-if="currentCharacter?.uuid" class="mb-4 block min-w-0">
+                                <span class="settings-label truncate">本卡绑定人设 · {{ currentCharacter.name }}</span>
+                                <select class="settings-control" aria-label="角色卡人设绑定" :value="currentCardProfileId"
+                                    @change="bindCurrentCardProfile($event.target.value)">
+                                    <option value="">跟随默认人设（{{ defaultUserProfile?.name || '未命名' }}）</option>
+                                    <option v-for="profile in userProfiles" :key="profile.uuid" :value="profile.uuid">
+                                        {{ profile.name || '未命名人设' }}
+                                    </option>
+                                </select>
+                            </label>
                             <!-- Avatar and profile fields -->
                             <div class="settings-profile-layout">
                                 <div class="relative group mx-auto md:mx-0 flex-shrink-0">
