@@ -11355,11 +11355,16 @@ const app = createApp({
                 }).catch(error => showToast('图片本地保存失败，未重新生图：' + error.message, 'warning'));
             } catch (e) { /* 落盘失败不影响固定 */ }
         };
+        const isHistoricalImageCard = card => {
+            const { message, position } = imageMessageContextOf(card);
+            return position >= 0 && position < countHistoricalImageTokens(message);
+        };
         const applyFrozenImage = async (card, requestUrl) => {
-            if (!isImageFreezeEnabled()) return false;
-            card.__imageOwner = imageOwnerOf(card, requestUrl);
+            const freeze = isImageFreezeEnabled();
+            // The setting controls image generation reuse. A saved chat image can still be read locally.
+            if (!freeze && !isHistoricalImageCard(card)) return false;
             try {
-                if (await window.RPHubImageVault?.restore(card, requestUrl, card.__imageOwner)) return true;
+                if (await window.RPHubImageVault?.restore(card, requestUrl, card.__imageOwner, { exactOnly: !freeze })) return true;
             } catch (error) {
                 ensureGeneratedImageProgressUi(card);
                 card.dataset.imageJobState = 'storage-error';
@@ -11368,6 +11373,7 @@ const app = createApp({
                 console.warn('本地图片读取失败:', error);
                 return true;
             }
+            if (!freeze || !card.isConnected) return false;
             const keys = imageFreezeKeysOf(imageMessageContextOf(card));
             if (!keys.length) return false;
             const table = readImageFreezeTable();
@@ -11961,11 +11967,7 @@ const app = createApp({
                 : size && size.includes('方') ? '1'
                 : '832 / 1216';
             // Loading saved image tokens is a read operation, even when their files were not migrated.
-            const messageEl = card.closest('[data-chat-index]');
-            const message = messageEl && chatHistory.value[Number(messageEl.dataset.chatIndex)];
-            const position = messageEl ? [...messageEl.querySelectorAll('.generated-image-card')].indexOf(card) : -1;
-            if (options.fresh !== true && position >= 0
-                && position < countHistoricalImageTokens(message)) {
+            if (options.fresh !== true && isHistoricalImageCard(card)) {
                 card.dataset.imageJobState = 'history';
                 card.classList.remove('is-generating', 'is-waiting');
                 card.classList.add('is-generation-error');

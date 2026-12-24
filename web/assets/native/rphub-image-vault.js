@@ -65,18 +65,20 @@
         } catch (_) { return blob; }
         finally { bitmap?.close(); }
     }
-    async function lookup(request, owner) {
+    async function lookup(request, owner, { recoverUnindexed = false, exactOnly = false } = {}) {
+        if (exactOnly && (!owner?.identity || !owner.uuid)) return null;
         const key = identity(request, owner);
         if (local()?.available) {
-            const file = await local().findImage(key, owner);
+            const file = await local().findImage(key, owner, { recoverUnindexed: recoverUnindexed && !!owner?.identity && !!owner.uuid });
             if (file) return file;
         }
         let record = await transaction('readonly', store => store.get(key));
-        if (!record && !owner?.revision) {
+        if (!record && !owner?.revision && !exactOnly) {
             record = await transaction('readonly', store => store.get(canonical(request)))
                 || await transaction('readonly', store => store.get(legacyKey(request)));
         }
-        if (!record?.b) return null;
+        if (!record?.b || (exactOnly && record.owner !== owner.uuid)) return null;
+        if (exactOnly) return { url: blobUrl(key, record.b), bytes: record.b.size };
         const blob = record.compressed ? record.b : await compress(record.b);
         const file = await local()?.saveImage(key, blob, owner);
         if (file) {
@@ -164,9 +166,9 @@
         }
         return removed;
     }
-    async function restore(card, request, owner) {
+    async function restore(card, request, owner, { exactOnly = false } = {}) {
         const inFlight = owner?.revision ? pending.get(identity(request, owner)) : null;
-        const saved = await inFlight?.catch(() => null) || await lookup(request, owner);
+        const saved = await inFlight?.catch(() => null) || await lookup(request, owner, { recoverUnindexed: true, exactOnly });
         if (!saved || !card.isConnected) return false;
         const image = card.querySelector('img');
         if (!image) return false;
@@ -196,7 +198,7 @@
         remember, restore, compress, findSaved, removeSaved,
         attach: (card, request, owner) => restore(card, request, owner),
         resolve: async (request, owner) => {
-            const item = await lookup(request, owner);
+            const item = await lookup(request, owner, { recoverUnindexed: true });
             if (!item) return null;
             return (await fetch(item.url)).blob();
         },

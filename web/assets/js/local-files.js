@@ -263,20 +263,37 @@
         if (!owner || !folderOf(owner)) return null;
         return `图片/${folderOf(owner)}/.索引/${await hash(identity)}.json`;
     };
-    const findImage = async (identity, owner) => {
+    const imageExtensions = { 'image/webp': 'webp', 'image/jpeg': 'jpg', 'image/png': 'png', 'image/gif': 'gif' };
+    const imageFileStem = indexPath => indexPath.replace('/.索引/', '/').slice(0, -'.json'.length);
+    const findImage = async (identity, owner, { recoverUnindexed = false } = {}) => {
         if (!bridge) return null;
         const indexPath = await imagePath(identity, owner);
         if (!indexPath) return null;
-        const record = read(indexPath);
-        return record && call('exists', record.file) ? { ...record, url: imageUrl(record.file) } : null;
+        let record;
+        try { record = read(indexPath); }
+        catch (error) { if (!recoverUnindexed || !(error instanceof SyntaxError)) throw error; }
+        if (typeof record?.file === 'string' && record.file && call('exists', record.file)) {
+            return { ...record, url: imageUrl(record.file) };
+        }
+        if (!recoverUnindexed) return null;
+        // Files and indexes use the same name. Only recover a unique exact match; never guess from album order.
+        const stem = imageFileStem(indexPath);
+        let file;
+        for (const extension of Object.values(imageExtensions)) {
+            const candidate = stem + '.' + extension;
+            if (!call('exists', candidate)) continue;
+            if (file) return null;
+            file = candidate;
+        }
+        return file ? { file, url: imageUrl(file) } : null;
     };
     const saveImage = async (identity, blob, owner, { trackFailure = true } = {}) => {
         if (!bridge || !owner) return null;
         const indexPath = await imagePath(identity, owner);
         if (!indexPath) return null;
-        const extension = { 'image/webp': 'webp', 'image/jpeg': 'jpg', 'image/png': 'png', 'image/gif': 'gif' }[blob.type];
-        if (!extension) return null;
-        const file = indexPath.replace('/.索引/', '/').replace(/\.json$/, '.' + extension);
+        const extension = imageExtensions[blob.type];
+        if (typeof extension !== 'string') return null;
+        const file = imageFileStem(indexPath) + '.' + extension;
         const base64 = await new Promise((resolve, reject) => {
             const reader = new FileReader();
             reader.onload = () => resolve(reader.result.split(',')[1]);
@@ -293,7 +310,7 @@
         const folder = folderOf(owner);
         if (!bridge || !folder || /[\/\\]/.test(folder) || folder === '.' || folder === '..') return false;
         const indexPath = await imagePath(identity, owner);
-        const stem = indexPath.replace('/.索引/', '/').slice(0, -'.json'.length);
+        const stem = imageFileStem(indexPath);
         return ordered([], () => {
             const record = read(indexPath);
             if (!record?.file || record.file !== expected.file || record.savedAt !== expected.savedAt
