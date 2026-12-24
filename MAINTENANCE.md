@@ -8,6 +8,14 @@
 - `node scripts/test-chat-ui-panels.cjs`、`test-history-message-editor.cjs`、`test-chat-page-io.cjs`、`test-high-floor-perf.cjs`、`test-floating-controls.cjs` 通过；72/400 条记录覆盖跳楼、输入校验、全角数字、键盘焦点、编辑写回、回收恢复、失败重试和草稿。浏览器回放 320px 宽及 320px 短视口；经典、玥玥、冬至、蝶栖的昼夜定位文字对比均达到 4.5:1。网页编译 71 个组件、210 项资源检查与 `git diff --check` 通过。预览为实际网页配合合成聊天数据。
 - **U106 APK 与真机待验**。本轮交付工作分支；设备键盘、系统返回和触屏手势仍需真机验证。
 
+## U107 NovelAI 生图种子
+
+- **U107 认领**（RFLinggg / Codex，分支 `codex/novelai-image-seed`，基线 `6a50e3f` / 2.9.268）。在共享高级生图参数增加可选种子，留空随机；核对设置页、生图台、聊天的 NovelAI 请求和恢复默认行为。来源分支初记 U106，与同期聊天交互重号，整合后编号为 U107。
+
+- ~~**U107 源码与浏览器回归**~~（`854ab8f`）。NovelAI 的生图设置和生图台参数共用种子。留空或恢复默认由接口适配器随机选取；固定种子用于之后的聊天配图和生图台请求。接受 0 到 4294967295 的整数，非法值恢复上次设置。OpenAI 兼容和原站任务请求沿用各自现有参数。
+- `node scripts/test-image-workbench.cjs` 现代、经典布局通过，覆盖设置页与生图台互通、真实请求体、0 和最大值、越界、恢复默认、重载回读及原站任务请求。`test-image-providers.cjs`、`test-image-settings.cjs`、网页编译 68 个组件、资源检查 210 项、`git diff --check` 通过。旧 `test-image-relays.cjs` 在基线和新分支均因密钥控件选择器同时匹配两项而中断。
+- **U107 待主线合入、安装包和真机验证**。当前验收基于网页和模拟接口。
+
 ## U105 聊天面板自动挂载与长聊天滚动排查
 
 - **U105 认领**（RFLinggg / Codex，分支 `codex/chat-panel-lazy-mount`，基线 `2a309a4` / 2.9.267）。大型模板随阅读位置自动挂载，核对多个模板、旧楼回收、编辑时的滚动和长聊天常驻 DOM，不改存档格式。

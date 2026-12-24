@@ -10,10 +10,21 @@ const png = fs.readFileSync(path.join(root, 'dist/app-icon.png'));
 const appUrl = 'https://sta1n156.github.io/RP-Hub/';
 const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET,POST,OPTIONS' };
 const contentTypes = { '.html': 'text/html', '.js': 'application/javascript', '.css': 'text/css', '.png': 'image/png', '.webp': 'image/webp' };
+const randomSeedFixture = 182507123;
 
 async function run(browser, skin) {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
     await context.addInitScript(installBridge, { skin });
+    await context.addInitScript(seed => {
+        const random = crypto.getRandomValues.bind(crypto);
+        crypto.getRandomValues = values => {
+            if (values instanceof Uint32Array && values.length === 1) {
+                values[0] = seed;
+                return values;
+            }
+            return random(values);
+        };
+    }, randomSeedFixture);
     const page = await context.newPage();
     page.setDefaultTimeout(10000);
     const errors = [], requests = [];
@@ -158,6 +169,12 @@ async function run(browser, skin) {
         await settings();
         assert.equal(await selector().inputValue(), novel);
         assert.equal(await page.getByRole('switch', { name: '仅发送自定义负面词' }).isChecked(), true);
+        const advanced = page.locator('summary:visible').filter({ hasText: '高级生图参数' });
+        await advanced.evaluate(summary => { summary.parentElement.open = true; });
+        const settingsSeed = page.getByRole('textbox', { name: '种子', exact: true });
+        assert.equal(await settingsSeed.inputValue(), '');
+        await settingsSeed.fill('0');
+        await settingsSeed.blur();
         const editor = page.locator('.custom-artist-editor-container:visible');
         await editor.getByRole('button', { name: /自定义画师串管理/ }).click();
         assert.equal(await editor.getByRole('textbox', { name: '画师串名称', exact: true }).count(), 11);
@@ -191,9 +208,15 @@ async function run(browser, skin) {
         await autoGenerate('chat novel');
         assert.equal(posts().at(-1).url, 'https://novel.test/proxy/ai/generate-image');
         assert.equal(posts().at(-1).body.input, renderedArtist + '\nchat novel');
+        assert.equal(posts().at(-1).body.parameters.seed, 0);
         await openWorkbench();
         await workbench.locator('#rpwb-size').selectOption('横图');
         await tab('参数');
+        const workbenchSeed = workbench.getByRole('textbox', { name: '种子', exact: true });
+        assert.equal(await workbenchSeed.inputValue(), '0');
+        await workbenchSeed.fill('4294967296');
+        await workbenchSeed.blur();
+        assert.equal(await workbenchSeed.inputValue(), '0');
         await page.evaluate(async () => {
             for (const [name, value] of Object.entries({ steps: 22, scale: 8, cfg: 0.5, sampler: 'k_euler', noise_schedule: 'native' }))
                 await __qa.setImageGenParam(name, value);
@@ -201,6 +224,7 @@ async function run(browser, skin) {
         await workbench.getByRole('button', { name: '恢复默认', exact: true }).click();
         assert.equal(await workbench.locator('[data-rpwb-slider="steps"] input').inputValue(), '28');
         assert.equal(await workbench.locator('#rpwb-noise').inputValue(), 'karras');
+        assert.equal(await workbenchSeed.inputValue(), '');
         await tab('生图');
         await prompt.fill('workbench novel\\nrainy window'); await generate(); await waitImage();
         const painted = posts().at(-1).body;
@@ -208,12 +232,27 @@ async function run(browser, skin) {
         assert.equal(painted.parameters.v4_prompt.caption.base_caption, painted.input);
         assert.equal(painted.parameters.negative_prompt, 'low contrast');
         assert.equal(painted.parameters.uncond_scale, 1);
+        assert.equal(painted.parameters.seed, randomSeedFixture);
         assert.deepEqual([painted.parameters.width, painted.parameters.height], [1216, 832]);
         assert.deepEqual([painted.parameters.steps, painted.parameters.scale, painted.parameters.cfg_rescale, painted.parameters.sampler, painted.parameters.noise_schedule],
             [28, 6, 0, 'k_dpmpp_2m_sde', 'karras']);
 
+        await tab('参数');
+        await workbenchSeed.fill('4294967295');
+        await workbenchSeed.blur();
+        await tab('生图');
+        await generate(); await waitImage();
+        assert.equal(posts().at(-1).body.parameters.seed, 4294967295);
+        await settings();
+        await advanced.evaluate(summary => { summary.parentElement.open = true; });
+        assert.equal(await settingsSeed.inputValue(), '4294967295');
+        await autoGenerate('chat novel max seed');
+        assert.equal(posts().at(-1).body.parameters.seed, 4294967295);
+        await openWorkbench();
         await tab('连接');
         const jobs = await addProvider({ name: '任务站', url: 'https://jobs.test/api/jobs', key: 'fixture-jobs', format: 'jobs' });
+        await tab('参数');
+        assert.equal(await workbenchSeed.count(), 0);
         await tab('生图');
         await prompt.fill('workbench jobs'); await generate();
         await status.filter({ hasText: '排队中' }).waitFor();
@@ -226,6 +265,7 @@ async function run(browser, skin) {
         assert.equal(job.body.token, 'fixture-jobs');
         assert.equal(job.body.tag, 'workbench jobs');
         assert.equal(job.body.artist, savedArtist);
+        assert.equal(Object.hasOwn(job.body, 'seed'), false);
         assert.match(job.body.negative, /^low contrast,.*bad anatomy/);
         assert.ok(requests.some(item => item.url === 'https://jobs.test/api/jobs/job?token=fixture-jobs'));
 
@@ -242,6 +282,7 @@ async function run(browser, skin) {
             __qa.settings.workbenchImage.extension, __qa.settings.workbenchImage.sharedConfigMigrated]), ['fixture-builtin', 2, 'retained', true]);
         assert.equal(await page.evaluate(() => __qa.settings.customImageArtists.at(-1).artists), savedArtist);
         assert.deepEqual(await page.evaluate(() => [__qa.settings.imageStyle, __qa.activeCustomArtist.name]), ['custom', '生图台串']);
+        assert.equal(await page.evaluate(() => __qa.imageGenParams.seed), '4294967295');
         const migration = await page.evaluate(async () => {
             const legacy = { station: 'custom', sta1nKey: '', customUrl: 'https://restored.test/ai/generate-image', customKey: 'fixture-only-old' };
             const api = RPImageProviders.create(__qa.imageApi.profiles[0].url);
@@ -262,7 +303,7 @@ async function run(browser, skin) {
         });
         assert.deepEqual(migration, [jobs, [['fixture-only-old', 'novelai']]]);
         assert.deepEqual(errors, []);
-        console.log('Passed ' + skin + ': shared providers and artists, chat artist shortcut, OpenAI/native/URL, NovelAI, Jobs, reset, cancellation, download, attachment, legacy migration.');
+        console.log('Passed ' + skin + ': shared providers and artists, chat artist shortcut, OpenAI/native/URL, NovelAI seed, Jobs, reset, cancellation, download, attachment, legacy migration.');
     } finally { await context.close(); }
 }
 
