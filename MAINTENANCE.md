@@ -14,6 +14,10 @@
 - `python -X utf8 -B D:/rpl3/dual268/assemble.py`：原证书 v1/v2/v3、`aapt dump badging` 包名与版本、ZIP 对齐和 CRC 通过。网页资源正式 210 项、S 212 项，三个 DEX 分别与各自 2.9.267 底包逐字节一致。S 的审卡台页面与悬浮球代码保持原样，正式包无审核入口。构建、资源核对 210 项、更新公告回放、发布预检 6 项及更新服务单测 7 项通过。
 - 两个成品解出的网页分别运行 `node scripts/test-chat-ui-panels.cjs <webRoot>`、`node scripts/test-history-message-editor.cjs <webRoot>`。现代及经典布局的两块大型面板自动显示，回翻同楼恢复两块，旧楼编辑、保存、取消与刷新回读通过。`node D:/rpl3/dual268/verification/s-review.cjs` 单独验证 S 版经典和玥玥布局下审核球打开、拖动、PNG 导入、审核本子及模拟原生入口。保留真机与反馈卡待验；本轮未合入主线、未发布 GitHub Release、未切换服务器。
 
+## P269 聊天交互与 NovelAI 种子双包
+
+- **P269 认领**（RFLinggg / Codex，分支 `codex/package-2.9.269`，基线 `6a50e3f` / 2.9.268）。合入已认领的聊天阅读交互和 NovelAI 种子两个分支，沿用原签名构建本地双包。默认聊天面板美化仅为预览，本轮不纳入。
+
 ## R268 2.9.268 正式发布与稳定源同步
 
 - **R268 认领**（RFLinggg / Codex，分支 `codex/release-2.9.268`，构建源码 `4c882da`）。沿用已验收的正式 APK 2.9.268 / 625；主线、GitHub 和软件内稳定源分别核对。开工时 GitHub 与稳定源均为 2.9.267 / 623；S 版只在本地交付。
