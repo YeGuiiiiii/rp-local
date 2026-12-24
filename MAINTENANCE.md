@@ -4,6 +4,10 @@
 
 - **U107 认领**（RFLinggg / Codex，分支 `codex/card-persona-binding`，基线 `ce95195`）。在「个人设定」为已打开的角色卡选定玩家人设；成功切卡和启动恢复时应用绑定，未绑定时使用默认人设。验证原有配置、切卡失败、重启、解绑与备份。
 
+- ~~**U107 源码与浏览器回归**~~（`42c812c`）。同名卡按 UUID 分开绑定，保存到软件设置。成功进入角色卡和恢复上次会话时自动切换，模型收到相应的名字、说明、偏好及人称预设。在绑定卡内手动换人设可暂用，重新打开卡恢复绑定。解绑或删除所绑人设时回到默认。
+- `node scripts/test-card-persona-binding.cjs` 现代、经典、玥玥布局通过，覆盖旧配置、同名卡实际请求、切卡失败、临时切换、重启回读、解绑、删除默认回退和全量备份保留映射。`test-import-character-switch.cjs`、`test-memory-switch-timeout.cjs`、`test-chat-opening.cjs`、`test-image-workbench.cjs` 通过。编译 68 个组件、资源检查 210 项及 `git diff --check` 通过。
+- **U107 待主线合入、安装包和真机验证**。当前分支包含 U106 NovelAI 种子设置，验收基于网页和模拟接口。
+
 ## U106 NovelAI 生图种子
 
 - **U106 认领**（RFLinggg / Codex，分支 `codex/novelai-image-seed`，基线 `6a50e3f` / 2.9.268）。在共享高级生图参数增加可选种子，留空随机；核对设置页、生图台、聊天的 NovelAI 请求和恢复默认行为。
