@@ -4,13 +4,18 @@
 
 - **R270 认领**（RFLinggg / Codex，分支 `codex/release-2.9.270`，构建源码 `ceffc48`）。沿用 P270 已验收的正式 APK 2.9.270 / 629。开工时 GitHub 与软件内稳定源均为 2.9.268 / 625；按顺序核对主线、正式附件和公网更新源，S 版维持本地交付。
 
+
+- ~~**R270 主线与 GitHub 正式发布**~~。构建源码 `ceffc48` 已合入主线，标签 `v2.9.270` 指向 `aa13991`。496175399 号 [GitHub Release](https://github.com/YeGuiiiiii/rp-local/releases/tag/v2.9.270) 是最新版，草稿与公开附件均完整回读。正式包 `com.rphub.local2`、2.9.270 / 629、10,357,260 字节，SHA-256 `7d6ccc1bbad13a33a2eb9185d8a1b43e324fffbff88b7c2eff55d60a8be3069e`；原签名 v1/v2/v3、ZIP 对齐和 CRC 均通过。附件仅有正式 APK 和对应的 SHA-256 文件。
+- **R270 软件内稳定源待验**。通过 `scripts/check-release.py 2.9.270 --latest v2.9.268`、发布预检 6 项、服务器同步 7 项以及更新控制器的离线回放；公开后稳定源暂为 2.9.268 / 625，由服务器现有定时任务同步后回读验证。
+- **R270 真机待验**。安卓覆盖安装由维护者实机检验。
+
 ## P270 相册、人设与独立向量站双包
 
 - **P270 认领**（RFLinggg / Codex，分支 `codex/package-2.9.270`，基线 `81ec142` / `01f32cb`）。整合 U108 相册多选、U109 历史配图恢复、角色卡人设绑定 `42c812c` 与 U110 独立向量站，分别用 2.9.269 双版底包更新网页和向量原生接口。计划交付 2.9.270 / 629 与 2.9.270-S / 630，保留原证书与 S 版审核台。
 
 - ~~**P270 双包装配与包内回归**~~（构建提交 `ceffc48`）。从 2.9.269 双版分别组装，正式 2.9.270 / 629，S 版 2.9.270-S / 630。两版均为 `com.rphub.local2`，保留原签名证书并通过 APK v1/v2/v3、ZIP 对齐、CRC、版本与逐项内容核对。包内网页分别为 210 项和 212 项；S 版沿用原审核台网页。两版各自重组 `classes2.dex`，新编译内容只加入 `NativeApiConnection` 及其内部类；其他类的反汇编逐项相同，`classes.dex`、`classes3.dex` 字节未变。正式版 10,357,260 字节，S 版 10,971,816 字节，文件与 SHA-256 清单已在 `outputs/RP-local-2.9.270-双版/` 回读通过。
 - 包内回归共 13 组：将两份 APK 的网页用 `RPHUB_TEST_WEB_DIR` 或网页目录参数交给 `test-gallery-management.cjs`、`test-image-history.cjs`（默认及 `--freeze-off`）、`test-card-persona-binding.cjs`、`test-memory-embedding-site.cjs`、`test-android-api-connection.cjs`，全部通过。版别专项确认 S 版审核悬浮球拖动、打开、转交图片，正式版无审核入口。另通过 `com.rphub.app.NativeEmbeddingRouteTest`；站点和文件桥使用模拟对象，未请求真实模型。
-- **P270 主线与真机待验**。本次本地交付双包，未合入主线；未发 GitHub Release 或更新服务器。安卓覆盖安装由维护者实机验证。
+- **P270 真机待验**。双包本地交付；正式版主线、GitHub 和稳定源状态另见 R270。安卓覆盖安装由维护者实机验证。
 
 ## U111 角色卡绑定玩家人设
 
