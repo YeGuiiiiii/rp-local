@@ -8,6 +8,7 @@
 - `node scripts/test-eviction-backup-recovery.cjs` 在源码与最终 APK 解出的网页均通过。旧 2.9.270 基线在整批角色卡写入被拒时复现阻塞；修复后覆盖空库、部分缺失、第二张卡写入失败、记忆分块写入失败、目录写入失败和旧数组迁移，核对角色卡、封面、未知字段、较新聊天与分块记忆。`test-card-body-io.cjs`、`test-character-storage.cjs`、`test-backup-recovery.cjs`、`test-chat-file-recovery.cjs`、`test-large-memory-storage.cjs`、编译 71 个组件、检查资源 210 项及差异检查通过。
 - ~~**U112 本地覆盖测试包验收**~~。沿用 2.9.270 / 629 正式底包，包名 `com.rphub.local2`，与 2.9.266 / 621 及正式 2.9.270 证书一致。签名 v1、v2、v3、ZIP 对齐、CRC、210 项网页与源码逐字节核对通过。相比正式底包仅变更两个存储脚本。交付位于 `outputs/RP-local-2.9.270-启动恢复测试/`，APK 为 10,435,084 字节，SHA-256 `f6167aea12640e7cb8e414efd7b7f03249c5b286129fb7c98b920c43fa00d015`。
 - **U112 原手机待验**。在原安装上覆盖测试包后检查启动、角色卡、聊天和记忆。仍卡启动页时查看 `rphub-web-error.log` 的 `Failed to load saved data` 调用栈。当前为开发分支和本地测试包，主线与正式发布待后续处理。
+- **U112 现场续查认领**（RFLinggg / Codex，原分支，基线 `da988eb`）。反馈在显示 2.9.270 的启动页仍停在「打开数据库」。核对原生 WebView 与启动等待路径，并给下个测试包加可核对的标记和分阶段诊断。保留原安装和文件副本，原设备根因待验证。
 
 ## R270 2.9.270 正式发布与稳定源同步
 
