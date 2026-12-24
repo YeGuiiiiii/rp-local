@@ -5,8 +5,8 @@ const { chromium } = require('./playwright.cjs');
 const installFiles = require('./mock-files.cjs');
 
 const root = path.resolve(__dirname, '..');
-const web = path.join(root, 'web');
-const source = name => fs.readFileSync(path.join(root, 'web/assets', name), 'utf8');
+const web = path.resolve(process.env.RPHUB_TEST_WEB_DIR || path.join(root, 'web'));
+const source = name => fs.readFileSync(path.join(web, 'assets', name), 'utf8');
 const origin = 'https://sta1n156.github.io';
 const start = origin + '/RP-Hub/';
 
@@ -244,6 +244,170 @@ async function testChunkedMemoryPartialEviction(browser) {
         assert.equal(after.noticeCards, 1);
         assert.deepEqual(errors, []);
         console.log('PASS 1b: >4MB rphubMemory chunked memories recover cleanly after partial eviction');
+    } finally {
+        await context.close();
+    }
+}
+
+async function testInterruptedMirrorStartup(browser, partial) {
+    const context = await browser.newContext();
+    await context.addInitScript(installFiles, { persistFiles: false, skin: null });
+    await context.route('**/*', route => route.fulfill({ contentType: 'text/html', body: '<!DOCTYPE html>' }));
+    const page = await context.newPage();
+    const cover = 'data:image/png;base64,' + 'A'.repeat(70000);
+    const cards = [
+        { uuid: 'mirror-first', name: '同名卡', avatar: cover, extension: { nested: ['完整卡体', 42] } },
+        { uuid: 'mirror-second', name: '同名卡', description: '另一张卡', worldInfo: [{ comment: '设定', content: '世界书正文' }] }
+    ];
+    let files = {};
+    const loadScripts = async () => {
+        await page.goto(origin + '/RP-Hub/interrupted-mirror');
+        await page.evaluate(saved => Object.assign(__qaNativeFiles, saved), files);
+        for (const file of ['vendor/vue.global.prod.js', 'js/local-files.js', 'js/backup-format.js', 'js/stream-import.js']) {
+            await page.addScriptTag({ content: source(file) });
+        }
+        await page.addScriptTag({ content: source('js/data-services.js').split('// --- Shared summary memory utilities ---')[0] });
+    };
+    try {
+        await loadScripts();
+        files = await page.evaluate(async ({ cards, partial }) => {
+            await RPHubStorage.initDB();
+            await RPHubStorage.saveCharacterLibrary(cards);
+            await RPHubStorage.setScopedStoredValue('chat', cards[0].uuid, [{ role: 'user', content: '文件副本中的聊天' }]);
+            await RPHubStorage.replaceMemoryScopeList(cards[1].uuid, Array.from({ length: 5 }, (_, i) => ({
+                id: 'memory-' + i, turn: i + 1, summary: i + '：' + 'M'.repeat(920 * 1024), classicMemory: true
+            })));
+            await RPLocalStore.flush();
+            const db = RPHubStorage.getMainDb();
+            await new Promise((resolve, reject) => {
+                const tx = db.transaction('store', 'readwrite');
+                const store = tx.objectStore('store');
+                store.clear();
+                if (partial) store.put([{ role: 'user', content: '主库中更新的聊天' }], 'rp_hub_chat_' + cards[0].uuid);
+                tx.oncomplete = resolve;
+                tx.onabort = () => reject(tx.error);
+            });
+            return __qaNativeFiles;
+        }, { cards, partial });
+        const cardFiles = files => Object.fromEntries(Object.entries(files).filter(([key]) =>
+            key.endsWith('/角色卡.json') || key.endsWith('/封面数据.json')));
+        const savedCardFiles = cardFiles(files);
+        const inventory = JSON.parse(files['个人数据/文件索引.json'].text);
+        assert.ok(Object.keys(inventory).some(key => key.startsWith('__rp_mem__:')));
+
+        const steps = partial ? ['chunk', 'directory', 'complete'] : ['second card', 'complete'];
+        let recoveryRevision;
+        for (const step of steps) {
+            await loadScripts();
+            const state = await page.evaluate(async step => {
+                const originalPut = IDBObjectStore.prototype.put;
+                const writes = [];
+                IDBObjectStore.prototype.put = function (value, key) {
+                    if (this.transaction.db.name === 'RPHubDB' && typeof key === 'string') {
+                        const batch = key === 'rp_hub_characters' && Array.isArray(value);
+                        const failure = step === 'second card' && key.startsWith('__rp_card__:') && value.uuid === 'mirror-second'
+                            || step === 'chunk' && key.startsWith('__rp_mem__:') && key.endsWith(':1')
+                            || step === 'directory' && key === 'rp_hub_characters';
+                        if (batch || failure) {
+                            writes.push(batch ? 'blocked array' : step);
+                            throw new DOMException("Failed to execute 'put' on 'IDBObjectStore': Data cannot be cloned, out of memory.", 'DataCloneError');
+                        }
+                    }
+                    return originalPut.call(this, value, key);
+                };
+                let error;
+                try { await RPHubStorage.initDB(); }
+                catch (failure) { error = failure.message; }
+                const db = await new Promise((resolve, reject) => {
+                    const request = indexedDB.open('RPHubDB');
+                    request.onsuccess = () => resolve(request.result);
+                    request.onerror = () => reject(request.error);
+                });
+                const get = key => new Promise((resolve, reject) => {
+                    const request = db.transaction('store').objectStore('store').get(key);
+                    request.onsuccess = () => resolve(request.result);
+                    request.onerror = () => reject(request.error);
+                });
+                const directory = await get('rp_hub_characters');
+                const revision = await get('__rp_local_mirror_recovery');
+                const memoryComplete = !!(await get('rp_hub_classic_memories_mirror-second'));
+                const keys = await RPHubStorage.readStorageKeys(db);
+                db.close();
+                return { error, writes, directory, revision, memoryComplete, keys, files: __qaNativeFiles };
+            }, step);
+            files = state.files;
+            assert.deepEqual(cardFiles(files), savedCardFiles);
+            if (step === 'complete') {
+                assert.equal(state.error, undefined);
+                assert.deepEqual(state.writes, []);
+                assert.equal(state.revision, undefined);
+                assert.equal(state.directory?.rphubCardLibrary, 1);
+                assert.equal(state.directory.cards.length, 2);
+                assert.equal(state.keys.filter(key => key.startsWith('__rp_card__:')).length, 2);
+            } else {
+                assert.deepEqual(state.writes, [step]);
+                assert.match(state.error, /Data cannot be cloned, out of memory/);
+                assert.equal(state.directory, undefined);
+                assert.ok(state.revision);
+                recoveryRevision ||= state.revision;
+                assert.equal(state.revision, recoveryRevision);
+                assert.equal(state.memoryComplete, step === 'directory');
+            }
+        }
+        const result = await page.evaluate(async () => {
+            const directory = await RPHubStorage.readCharacterDirectory();
+            const [first, second] = await Promise.all(directory.map(card => RPHubStorage.readCharacter(card)));
+            const chat = await RPHubStorage.getScopedStoredValue('chat', first.uuid);
+            const memory = await RPHubStorage.readMemoryState(second.uuid);
+            return { first, second, chat: chat[0].content, memory: memory.list.map(item => item.summary.length) };
+        });
+        assert.deepEqual(result.first.extension, cards[0].extension);
+        assert.equal(result.first.avatar, cover);
+        assert.deepEqual(result.second.worldInfo, cards[1].worldInfo);
+        assert.notEqual(result.first.storageFolder, result.second.storageFolder);
+        assert.equal(result.chat, partial ? '主库中更新的聊天' : '文件副本中的聊天');
+        assert.deepEqual(result.memory, Array(5).fill(920 * 1024 + 2));
+        console.log('PASS 1c: interrupted mirror recovery with ' + (partial ? 'partial' : 'empty') + ' database');
+    } finally {
+        await context.close();
+    }
+}
+
+async function testLegacyStartupWithoutArrayPut(browser) {
+    const { context, page, errors } = await openApp(browser, {
+        persistFiles: true,
+        injectInit: () => {
+            if (!sessionStorage.getItem('reject-legacy-array-write')) return;
+            const put = IDBObjectStore.prototype.put;
+            IDBObjectStore.prototype.put = function (value, key) {
+                if (this.transaction.db.name === 'RPHubDB' && key === 'rp_hub_characters' && Array.isArray(value))
+                    throw new DOMException('Large legacy array cannot be cloned', 'DataCloneError');
+                return put.call(this, value, key);
+            };
+        }
+    });
+    try {
+        await page.evaluate(async () => {
+            const db = RPHubStorage.getMainDb();
+            await new Promise((resolve, reject) => {
+                const tx = db.transaction('store', 'readwrite');
+                tx.objectStore('store').put([{ uuid: 'legacy-card', name: '旧目录', legacyExtension: { value: 73 } }], 'rp_hub_characters');
+                tx.oncomplete = resolve;
+                tx.onabort = () => reject(tx.error);
+            });
+            sessionStorage.setItem('reject-legacy-array-write', '1');
+        });
+        await page.reload();
+        await ready(page);
+        const card = await page.evaluate(async () => {
+            const [entry] = await RPHubStorage.readCharacterDirectory();
+            return RPHubStorage.readCharacter(entry);
+        });
+        assert.equal(card.uuid, 'legacy-card');
+        assert.equal(card.storageFolder, '旧目录');
+        assert.deepEqual(card.legacyExtension, { value: 73 });
+        assert.deepEqual(errors, []);
+        console.log('PASS 1d: legacy array migrates through the app without an array put at startup');
     } finally {
         await context.close();
     }
@@ -561,10 +725,13 @@ async function testBackfillSkipsEmptyTurnsCleanly(browser) {
     try {
         await testPartialEvictionAndDeleteGuard(browser);
         await testChunkedMemoryPartialEviction(browser);
+        await testInterruptedMirrorStartup(browser, false);
+        await testInterruptedMirrorStartup(browser, true);
+        await testLegacyStartupWithoutArrayPut(browser);
         await testIncompleteBackupGate(browser);
         await testImportStorageDiagnosticsAndRecovery(browser);
         await testBackfillSkipsEmptyTurnsCleanly(browser);
-        console.log('ALL 2.9.159 EVICTION / BACKUP GATE / IMPORT DIAGNOSTIC / BACKFILL TESTS PASSED');
+        console.log('ALL STARTUP / EVICTION / BACKUP GATE / IMPORT DIAGNOSTIC / BACKFILL TESTS PASSED');
     } finally {
         await browser.close();
     }

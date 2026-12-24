@@ -76,17 +76,18 @@
     };
     const ownerOf = key => cards.find(card => key.includes(card.uuid));
     const folderOf = card => card.storageFolder;
+    const assignFolder = (card, used) => {
+        if (!card.uuid) card.uuid = generateUUID();
+        if (!card.importedName) card.importedName = card.name || '未命名角色卡';
+        let folder = safeName(card.storageFolder || card.importedName);
+        if (used.has(folder)) folder += '（' + String(card.uuid).slice(0, 8) + '）';
+        if (used.has(folder)) folder += '-' + used.size;
+        card.storageFolder = folder;
+        used.add(folder);
+    };
     const assignFolders = (list, activate = true) => {
         const used = new Set();
-        list.forEach(card => {
-            if (!card.uuid) card.uuid = generateUUID();
-            if (!card.importedName) card.importedName = card.name || '未命名角色卡';
-            let folder = safeName(card.storageFolder || card.importedName);
-            if (used.has(folder)) folder += '（' + String(card.uuid).slice(0, 8) + '）';
-            if (used.has(folder)) folder += '-' + used.size;
-            card.storageFolder = folder;
-            used.add(folder);
-        });
+        list.forEach(card => assignFolder(card, used));
         if (activate) cards = list.map(({ uuid, storageFolder, importedName }) => ({ uuid, storageFolder, importedName }));
         return list;
     };
@@ -122,8 +123,8 @@
             inventory[key] = file;
         }
     }
-    const restoreCardsFromIndex = (index, allowMissing = false) => {
-        const list = [];
+    function* restoreCardsFromIndex(index, allowMissing) {
+        const used = new Set();
         for (const card of index) {
             const value = read(`角色卡数据/${card.storageFolder}/角色卡.json`);
             if (!value) {
@@ -149,83 +150,88 @@
             ['name', 'favoriteAt', 'createdAt', 'lastPlayedAt', 'rphubDirectoryActivityOrder'].forEach(key => {
                 if (Object.prototype.hasOwnProperty.call(card, key)) value[key] = card[key];
             });
-            list.push(value);
+            value.uuid ||= card.uuid;
+            value.storageFolder ||= card.storageFolder;
+            value.importedName ||= card.importedName;
+            assignFolder(value, used);
+            yield value;
         }
-        return list;
-    };
-    async function initialize(entries, put, { synchronized = false, readEntry } = {}) {
+    }
+    async function restoreFileEntries(active, putMissing) {
+        const chunksByRevision = new Map();
+        for (const key of Object.keys(inventory)) {
+            if (!key.startsWith('__rp_chat__:') && !key.startsWith('__rp_mem__:')) continue;
+            const id = key.slice(0, key.lastIndexOf(':'));
+            if (!chunksByRevision.has(id)) chunksByRevision.set(id, []);
+            chunksByRevision.get(id).push(key);
+        }
+        let restored = 0;
+        for (const [key, file] of Object.entries(inventory)) {
+            if (active.has(key) || key.startsWith('__rp_chat__:') || key.startsWith('__rp_mem__:')) continue;
+            const webKey = key.startsWith('__ls__:') ? key.slice(7) : null;
+            if (webKey !== null && localStorage.getItem(webKey) !== null) continue;
+            const record = read(file);
+            if (record?.key !== key) continue;
+            if (webKey !== null) {
+                if (typeof record.value !== 'string') continue;
+                localStorage.setItem(webKey, record.value);
+            } else {
+                const prefix = record.value?.rphubChat === 1 ? '__rp_chat__:'
+                    : record.value?.rphubMemory === 1 ? '__rp_mem__:' : '';
+                // 没有提交分块目录时，重进仍会找齐缺的分块。
+                if (prefix) {
+                    for (const chunkKey of chunksByRevision.get(prefix + record.value.revision) || []) {
+                        if (active.has(chunkKey)) continue;
+                        const chunk = read(inventory[chunkKey]);
+                        if (chunk?.key !== chunkKey) continue;
+                        await putMissing(chunkKey, chunk.value);
+                        restored++;
+                    }
+                }
+                await putMissing(key, record.value);
+            }
+            restored++;
+        }
+        return restored;
+    }
+    async function initialize(entries, put, { synchronized = false, readEntry, putMissing, recover, recoveryPending } = {}) {
         if (!bridge) return;
         const existing = entries.find(entry => entry.key === 'rp_hub_characters');
         if (existing) {
-            const list = Array.isArray(existing.value) ? existing.value : existing.value.cards;
-            const previous = list.map(card => [card.uuid, card.storageFolder, card.importedName]);
-            const index = read('个人数据/角色卡索引.json') || [];
+            const legacy = Array.isArray(existing.value);
+            const list = legacy ? existing.value : existing.value.cards;
+            const previous = legacy ? null : list.map(card => [card.uuid, card.storageFolder, card.importedName]);
+            const index = new Map((read('个人数据/角色卡索引.json') || []).map(item => [item.uuid, item]));
             for (const card of list) {
-                const old = index.find(item => item.uuid === card.uuid);
+                const old = index.get(card.uuid);
                 if (old) {
                     card.storageFolder ||= old.storageFolder;
                     card.importedName ||= old.importedName;
                 }
             }
             assignFolders(list);
-            if (list.some((card, i) => card.uuid !== previous[i][0]
+            // 旧数组留给 readCharacterDirectory 的流式迁移，启动同步只更新已分离的目录。
+            if (previous && list.some((card, i) => card.uuid !== previous[i][0]
                 || card.storageFolder !== previous[i][1] || card.importedName !== previous[i][2])) {
                 await put(existing.key, existing.value);
             }
         }
         if (synchronized) return;
         const savedIndex = !existing ? (read('个人数据/角色卡索引.json') || []) : [];
-        const partialEviction = entries.length > 0 && !existing && Array.isArray(savedIndex) && savedIndex.length > 0;
-        if (partialEviction) {
-            // 主库缺少角色卡集合但存在部分键值、本机仍有角色卡索引：疑似低空间驱逐后残缺。
-            // 绝不清理本地副本，优先恢复角色卡与主库缺失的记忆/分支/配置，再保留主库最新条目。
-            const restored = restoreCardsFromIndex(savedIndex, true);
-            if (restored.length) {
-                assignFolders(restored);
-                await put('rp_hub_characters', restored);
-            }
+        const index = Array.isArray(savedIndex) ? savedIndex : [];
+        if (!existing && (recoveryPending || index.length || (!entries.length && Object.keys(inventory).length))) {
             const active = new Set(entries.map(entry => entry.key));
-            const restoredRevisions = new Set();
             let restoredCount = 0;
-            for (const [key, file] of Object.entries(inventory)) {
-                if (key.startsWith('__rp_chat__:') || key.startsWith('__rp_mem__:')) continue;
-                if (key.startsWith('__ls__:')) {
-                    if (localStorage.getItem(key.slice(7)) === null) {
-                        const entry = read(file);
-                        if (entry && typeof entry.value === 'string') {
-                            localStorage.setItem(key.slice(7), entry.value);
-                            restoredCount++;
-                        }
-                    }
-                    continue;
+            const recoveredCards = await recover(restoreCardsFromIndex(index, entries.length > 0), async directory => {
+                assignFolders(directory.cards);
+                restoredCount = await restoreFileEntries(active, putMissing);
+                for (const entry of entries) {
+                    await saveEntry(entry.key, await readEntry(entry.key));
                 }
-                if (active.has(key)) continue;
-                const entry = read(file);
-                if (entry && typeof entry.key === 'string') {
-                    await put(entry.key, entry.value);
-                    restoredCount++;
-                    if (entry.value && (entry.value.rphubChat === 1 || entry.value.rphubMemory === 1) && entry.value.revision) {
-                        restoredRevisions.add(entry.value.revision);
-                    }
-                }
-            }
-            for (const [key, file] of Object.entries(inventory)) {
-                if (!key.startsWith('__rp_chat__:') && !key.startsWith('__rp_mem__:')) continue;
-                if (active.has(key)) continue;
-                const rev = key.split(':')[1] || '';
-                if (!rev || !restoredRevisions.has(rev)) continue;
-                const entry = read(file);
-                if (entry && typeof entry.key === 'string') {
-                    await put(entry.key, entry.value);
-                    restoredCount++;
-                }
-            }
-            for (const entry of entries) {
-                await saveEntry(entry.key, Object.prototype.hasOwnProperty.call(entry, 'value') ? entry.value : await readEntry(entry.key));
-            }
-            write('个人数据/文件索引.json', inventory);
-            if (restored.length || restoredCount > 0) {
-                window.__rpLocalRecoveryNotice = { cards: restored.length, records: restoredCount, at: Date.now() };
+                write('个人数据/文件索引.json', inventory);
+            });
+            if (recoveredCards || restoredCount > 0) {
+                window.__rpLocalRecoveryNotice = { cards: recoveredCards, records: restoredCount, at: Date.now() };
             }
             return;
         }
@@ -242,21 +248,6 @@
         // The old database remains intact; copy it before enabling file writes.
         for (const entry of entries)
             await saveEntry(entry.key, Object.prototype.hasOwnProperty.call(entry, 'value') ? entry.value : await readEntry(entry.key));
-        if (!entries.length) {
-            const index = read('个人数据/角色卡索引.json') || [];
-            const restored = restoreCardsFromIndex(index, false);
-            if (restored.length) {
-                assignFolders(restored);
-                await put('rp_hub_characters', restored);
-            }
-            for (const file of Object.values(inventory)) {
-                const entry = read(file);
-                if (entry && typeof entry.key === 'string') {
-                    if (entry.key.startsWith('__ls__:')) localStorage.setItem(entry.key.slice(7), entry.value);
-                    else await put(entry.key, entry.value);
-                }
-            }
-        }
         write('个人数据/文件索引.json', inventory);
     }
     const imagePath = async (identity, owner) => {
