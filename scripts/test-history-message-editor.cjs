@@ -85,10 +85,19 @@ async function testLayout(browser, skin) {
         console.log(`PASS ${skin}: 第三楼进入编辑，取消后输入栏和原文恢复`);
 
         await lazyPanel.waitFor({ state: 'attached' });
-        const editor = await open(first, original, '第一楼');
+        const firstEdit = first.getByRole('button', { name: '编辑', exact: true });
+        await firstEdit.press('Enter');
+        const editor = first.getByRole('textbox', { name: '编辑第 1 楼', exact: true });
+        await editor.waitFor();
+        assert.equal(await editor.inputValue(), original);
+        assert.equal(await editor.evaluate(el => el === document.activeElement), true);
         await editor.fill(revised);
-        await first.getByRole('button', { name: '保存', exact: true }).tap();
+        await third.getByRole('button', { name: '编辑', exact: true }).tap();
+        assert.equal(await editor.inputValue(), revised);
+        assert.equal(await page.locator('.message-edit-group').count(), 1);
+        await first.getByRole('button', { name: '保存', exact: true }).press('Enter');
         await page.getByText('消息已保存', { exact: true }).waitFor();
+        assert.equal(await firstEdit.evaluate(el => el === document.activeElement), true);
         await editor.waitFor({ state: 'detached' });
         await composer.waitFor();
         await first.locator('.markdown-body').getByText('第一楼已修改。', { exact: true }).waitFor();

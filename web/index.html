@@ -689,7 +689,7 @@
   </button>
   <div v-if="chatBall.expanded" class="cb-menu" :class="{'cb-below':chatBall.below}">
     <button type="button" @click.stop="chatBall.close();chatAutoRead.start()"><svg viewBox="0 0 24 24"><path d="M12 4v12m-5-5 5 5 5-5"/><path d="M6 20h12"/></svg>自动阅读</button>
-    <button type="button" @click.stop="chatBall.close();chatFloor.openPanel()"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h10M4 17h7"/><path d="m17 11 3 3-3 3m3-3h-6"/></svg>定位楼层</button>
+    <button type="button" @click.stop="chatBall.close();chatFloor.openPanel($event)"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h10M4 17h7"/><path d="m17 11 3 3-3 3m3-3h-6"/></svg>定位楼层</button>
     <button type="button" @click.stop="chatBall.close();chatFind.open()"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>搜索聊天</button>
     <button type="button" @click.stop="chatBall.openArtistPicker"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m13.5 6.5 4 4M13 15l7.5-7.5a2.8 2.8 0 0 0-4-4L9 11l4 4ZM9 11c-3 0-4 2-4 4.5S3 19 3 19s6.5 1.5 9-1c.8-.8 1-1.8 1-3"/></svg>画师串</button>
     <button type="button" @click.stop="chatBall.close();jumpChatToBottom()"><svg viewBox="0 0 24 24"><path d="M12 3v13m-6-6 6 6 6-6M5 21h14"/></svg>回到底部</button>
@@ -704,32 +704,8 @@
   <button type="button" class="cb-auto-step" aria-label="加快速度" :disabled="!chatAutoRead.canFaster" @click="chatAutoRead.faster">＋</button>
   <button type="button" class="cb-auto-exit" @click="chatAutoRead.stop(true)">退出</button>
 </div>
-<div v-if="chatFloor.open" class="cf-mask" @click.self="chatFloor.closePanel" @keydown.esc.stop="chatFloor.closePanel">
-  <section class="cf-sheet cf-floor-sheet" role="dialog" aria-label="定位楼层">
-    <div class="ct-line"><strong>定位楼层 · 共 {{chatHistory.length}} 楼</strong><button type="button" @click="chatFloor.closePanel">关闭</button></div>
-    <div class="cf-floor-row">
-      <input type="number" inputmode="numeric" class="cf-input cf-floor-input" v-model.number="chatFloor.input" :min="1" :max="Math.max(1,chatHistory.length)" placeholder="输入楼层号" aria-label="目标楼层" @keydown.enter.prevent.stop="chatFloor.submit()">
-      <button type="button" class="cf-floor-go" @click="chatFloor.submit()">跳转</button>
-    </div>
-    <input type="range" class="cf-floor-range" :min="1" :max="Math.max(1,chatHistory.length)" :value="chatFloor.clamped" @input="chatFloor.setInput($event.target.value)" aria-label="拖动选择楼层">
-    <div class="cf-floor-preview" v-if="chatFloor.preview">
-      <strong>第 {{chatFloor.preview.floor}} 楼 · {{chatFloor.preview.who}}</strong>
-      <p>{{chatFloor.preview.text}}</p>
-    </div>
-    <div class="cf-floor-quick">
-      <button type="button" @click="chatFloor.jump(1)">第 1 楼</button>
-      <button type="button" @click="chatFloor.step(-10)">−10 楼</button>
-      <button type="button" @click="chatFloor.step(10)">＋10 楼</button>
-      <button type="button" @click="chatFloor.jump(chatHistory.length)">最新楼</button>
-    </div>
-  </section>
-</div>
-<div v-if="chatFloor.windowed && !chatFind.mode" class="cf-nav cf-floor-nav">
-  <button type="button" @click="chatFloor.openPanel">第 {{chatFloor.pos+1}}/{{chatHistory.length}} 楼</button>
-  <button type="button" aria-label="前翻 10 楼" :disabled="chatFloor.pos<=0" @click="chatFloor.jump(Math.max(1,chatFloor.pos+1-10))">↑</button>
-  <button type="button" aria-label="后翻 10 楼" :disabled="chatFloor.pos>=chatHistory.length-1" @click="chatFloor.jump(Math.min(chatHistory.length,chatFloor.pos+1+10))">↓</button>
-  <button class="cf-bottom" type="button" @click="chatFloor.exitWindow()">回到底部</button>
-</div>
+<chat-floor-picker v-if="chatFloor.open" :floor="chatFloor" :total="chatHistory.length"></chat-floor-picker>
+<chat-floor-reader v-if="chatFloor.windowed && !chatFind.mode" :floor="chatFloor" :total="chatHistory.length"></chat-floor-reader>
 <div v-if="chatFind.mode==='list'" class="cf-mask" @click.self="chatFind.close" @keydown.esc.stop="chatFind.close">
   <section class="cf-sheet" role="dialog" aria-label="搜索聊天">
     <div class="ct-line"><strong>搜索聊天</strong><button type="button" @click="chatFind.close">关闭</button></div>
@@ -871,24 +847,9 @@
 
 
 
-                                        <div v-if="msg.isEditing_Message"
-                                            class="relative z-10 animate-fade-in w-full p-3 md:p-4">
-                                            <textarea v-model="msg.editMessageContent"
-                                                @focus="keepEditBlockVisible"
-                                                :style="{ height: (msg.editMessageHeight || 160) + 'px' }"
-                                                class="w-full min-h-[88px] max-h-[70vh] p-3 text-sm text-gray-700 bg-white/50 backdrop-blur-md rounded-xl border border-gray-200 focus:outline-none focus:ring-2 focus:ring-primary-400 focus:bg-white transition-all shadow-inner resize-y custom-scrollbar"
-                                                placeholder="编辑消息..."></textarea>
-                                            <div class="flex justify-end space-x-2 mt-3">
-                                                <button @click="cancelEditMessage(index)"
-                                                    class="px-4 py-1.5 text-xs font-bold text-gray-500 bg-white/80 hover:bg-white border border-gray-200 rounded-lg shadow-sm transition-all focus:outline-none focus:ring-2 focus:ring-gray-200">
-                                                    取消
-                                                </button>
-                                                <button @click="saveEditMessage(index)"
-                                                    class="px-4 py-1.5 text-xs font-bold text-white bg-primary-500 hover:bg-primary-600 rounded-lg shadow-sm transition-all focus:outline-none focus:ring-2 focus:ring-primary-500">
-                                                    保存
-                                                </button>
-                                            </div>
-                                        </div>
+                                        <chat-message-editor v-if="msg.isEditing_Message" v-model="msg.editMessageContent"
+                                            :floor="index + 1" :height="msg.editMessageHeight" @focus="keepEditBlockVisible"
+                                            @cancel="cancelEditMessage(index)" @save="saveEditMessage(index)"></chat-message-editor>
                                         <div v-else-if="msg.isTriggered && !msg.showRaw" @click="msg.showRaw = true"
                                             class="px-4 py-3 flex items-center space-x-2 text-primary-800/80 select-none cursor-pointer hover:bg-primary-50 transition-colors"
                                             :title="msg.content">
@@ -1084,7 +1045,7 @@
                                                 </path>
                                             </svg>
                                         </button>
-                                        <button @click="editMessage(index)"
+                                        <button @click="editMessage(index, $event)"
                                             class="message-action-button"
                                             title="编辑">
                                             <svg class="w-3.5 h-3.5 md:w-4 md:h-4" fill="none" stroke="currentColor"
