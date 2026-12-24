@@ -4,6 +4,12 @@
 
 - **U110 认领**（RFLinggg / Codex，分支 `codex/memory-embedding-site`，基线 `7d61efd` / 2.9.269）。增强模式可为向量模型选择独立 API 站点，旧设置继续跟随记忆站；核对模型列表、向量请求、备份与已有向量的兼容性。
 
+- ~~**U110 源码、浏览器与原生接口验收**~~（`6ce8c29`）。增强模式新增「向量 API 站点」，默认跟随记忆 API。可选「API 与模型」中保存的站点，自选站点的模型列表、补录和召回统一用本站地址、密钥及原生连接开关；不能获取模型列表时可手填完整 ID。独立站缺密钥或已删除会提示，不把请求转给聊天或总结站。
+- 原来跟随记忆站的同名模型换域兼容保留。显式分站后，不用其他端点的向量做召回，自动补录只补新记忆与缺失向量，手动补录才重建其他站的坐标；切站时阻止在途旧结果写回。备份继续默认脱敏，恢复时按已有规则成组保留本机向量模型和站点设置。
+- `node scripts/test-memory-embedding-site.cjs [web目录]`：共享网页及叠加到 2.9.269-S 隔离回放目录的网页，现代与经典布局均通过。覆盖站点与密钥分流、旧配置、320px 宽入口、模型列表 404 手填、同名跨站坐标隔离、自动与手动补录、召回、切站中止、站点移除、重启回读。`test-memory-system.cjs`、`test-memory-mode-compat.cjs`、`test-api-scheduling.cjs`、`test-backup-recovery.cjs redacted-restore` 通过；调度脚本对齐了已有的 `unlimited: false` 返回值。
+- `node scripts/test-android-api-connection.cjs` 两种布局通过模拟原生通道的选模与召回，原有聊天、生图和超时行为通过。`scripts/compile-native.ps1` 生成 DEX，`tests/NativeEmbeddingRouteTest.java` 核对专用操作、HTTPS 与允许的路径。网页编译 71 个组件，资源检查 210 项，差异检查通过。以上使用模拟站点，未请求真实模型。
+- **U110 未合入主线、未打包、待真机**。后续正式版和 S 版须重新编译各自的原生层，包含新的 HTTPS `/embeddings` 路由并保留 S 版审核台原生类；旧包仅覆盖网页资源不足以启用向量的安卓原生连接。本分支包含 U108、U109，未发布 Release 或切换更新服务器。
+
 ## U109 相册有原图但聊天历史图片未找到
 
 - **U109 认领**（RFLinggg / Codex，分支 `codex/chat-history-photo-restore`，基线 `4f8f2b2` / 2.9.269）。排查角色相册原图与聊天消息的恢复关联。优先恢复可确认归属的本地原图，保持历史翻阅不会请求生图。
