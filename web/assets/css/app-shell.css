@@ -87,8 +87,8 @@
 .shell-image-management-tabs button.is-active { background: var(--shell-tint); color: var(--shell-text); }
 .shell-image-management-tabs button:focus-visible { outline: 2px solid var(--shell-accent); outline-offset: 1px; }
 .shell-image-management-tabs .shell-icon { width: 18px; height: 18px; }
-.shell-image-management-panel { display: flex; flex-direction: column; flex: 1 0 150px; min-width: 0; }
-.shell-image-management-panel > .shell-page { padding: 3px; max-width: none; }
+.shell-image-management-panel { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
+.shell-image-management-panel > .shell-page { flex: 1; height: auto; padding: 3px; max-width: none; }
 .shell-image-history-panel { border: 1px solid var(--shell-line); border-radius: 12px; background: var(--shell-surface); overflow: hidden; }
 .shell-image-history-panel > :is(.shell-error, .shell-button) { margin-inline: 12px; align-self: flex-start; }
 .shell-image-history-host { display: flex; flex: 1; min-height: 0; }
@@ -711,7 +711,10 @@ body.rphub-character-deck .app-navigation-item {
     border-color: rgb(var(--primary-400) / 0.30);
 }
 
-/* [rphub 2.9.127] 图片管理：长按多选、批量操作条 */
+/* 相簿的图片单独滚动，批量操作占据底部空间，不覆盖最后一排。 */
+.shell-gallery--album { display: flex; flex-direction: column; overflow: hidden; }
+.shell-gallery--album > .shell-page-header { flex: none; }
+.shell-gallery-scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior-y: contain; padding: 3px 3px 8px; }
 .shell-photo-cell{position:relative;transition:transform .18s ease;}
 .shell-photo-grid.is-selecting .shell-photo-cell{transform:scale(.97);}
 .shell-photo-cell.is-picked{outline:2px solid rgb(var(--primary-500));outline-offset:2px;}
@@ -720,15 +723,30 @@ body.rphub-character-deck .app-navigation-item {
   justify-content:center;color:#fff;transition:background .15s ease;}
 .shell-photo-check.is-on{background:rgb(var(--primary-500));border-color:rgb(var(--primary-500));}
 .shell-photo-check svg{width:14px;height:14px;}
-.shell-gallery-actions{position:sticky;bottom:0;z-index:2;display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:12px 0 0;
-  padding:10px 12px;border-radius:18px;background:rgb(var(--primary-500) / .07);
-  border:1px solid rgb(var(--primary-500) / .18);backdrop-filter:blur(14px);}
-.shell-gallery-count{flex:1;font-size: 0.75rem;font-weight:700;color:rgb(var(--primary-500));}
+.shell-gallery-actions {
+    flex: none; display: grid; gap: 4px; margin: 6px 3px 0; padding: 4px 8px 8px;
+    background: var(--shell-surface); border: 1px solid var(--shell-line); border-radius: 12px;
+}
+.shell-gallery-action-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.shell-gallery-count { font-size: .8125rem; font-weight: 700; color: var(--shell-text); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.shell-gallery-action-buttons { display: grid; grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr)); gap: 6px; }
+.shell-gallery-actions .shell-gallery-action {
+    min-width: 0; min-height: 44px; justify-content: center; padding: 6px; color: var(--shell-text);
+    line-height: 1.3; border-color: var(--shell-line);
+}
+.shell-gallery-actions .shell-gallery-action span { min-width: 0; overflow-wrap: anywhere; }
+.shell-gallery-actions .shell-gallery-action.is-quiet { border-color: transparent; padding-inline: 10px; }
+.shell-gallery-actions .shell-gallery-action.is-danger { color: #a72131; border-color: rgba(220,38,38,.28); }
+:root[data-app-theme="dark"] .shell-gallery-actions .shell-gallery-action.is-danger { color: #ffadb6; }
+@media (min-width: 640px) {
+    .shell-gallery-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px; }
+    .shell-gallery-action-buttons { grid-template-columns: repeat(3, max-content); }
+    .shell-gallery-actions .shell-gallery-action { padding-inline: 12px; }
+}
 .shell-gallery-action{display:inline-flex;align-items:center;gap:4px;min-height:40px;padding:7px 12px;border-radius:999px;
   border:1px solid rgb(var(--primary-500) / .2);background:transparent;font-size: 0.75rem;font-weight:700;
   color:rgb(var(--primary-500));cursor:pointer;}
 .shell-gallery-action:active{background:rgb(var(--primary-500) / .12);}
 .shell-gallery-action:disabled{opacity:.4;cursor:default;}
-.shell-gallery-action.is-danger{color:#dc2626;border-color:rgba(220,38,38,.28);}
 .shell-gallery-action svg{width:14px;height:14px;}
-.shell-gallery-notice{margin:8px 0 0;font-size: 0.75rem;font-weight:600;color:rgb(var(--primary-500));}
+.shell-gallery-notice{flex:none;margin:4px 3px 0;font-size:.75rem;font-weight:600;color:var(--shell-text);}

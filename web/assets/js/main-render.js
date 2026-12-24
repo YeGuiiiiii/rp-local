@@ -32020,45 +32020,56 @@ const _hoisted_14 = {
   class: "shell-empty"
 }
 const _hoisted_15 = {
+  ref: "galleryScroll",
+  class: "shell-gallery-scroll"
+}
+const _hoisted_16 = {
   key: 0,
   role: "status"
 }
-const _hoisted_16 = {
+const _hoisted_17 = {
   key: 1,
   class: "shell-empty"
-}
-const _hoisted_17 = {
-  key: 2,
-  class: "shell-gallery-notice",
-  role: "status"
 }
 const _hoisted_18 = ["onPointermovePassive", "onPointerup", "onPointercancel", "onPointerleave"]
 const _hoisted_19 = ["onPointerdown", "onClick", "aria-pressed", "aria-label"]
 const _hoisted_20 = ["src"]
 const _hoisted_21 = {
-  key: 3,
-  class: "shell-gallery-actions"
-}
-const _hoisted_22 = { class: "shell-gallery-count" }
-const _hoisted_23 = ["disabled", "onClick"]
-const _hoisted_24 = ["disabled", "onClick"]
-const _hoisted_25 = ["disabled", "onClick"]
-const _hoisted_26 = ["onClick"]
-const _hoisted_27 = {
-  key: 4,
+  key: 2,
   class: "shell-error",
   role: "alert"
 }
-const _hoisted_28 = ["disabled", "onClick"]
-const _hoisted_29 = ["onClick", "onPointermovePassive", "onPointerleave"]
-const _hoisted_30 = ["onClick"]
+const _hoisted_22 = ["disabled", "onClick"]
+const _hoisted_23 = {
+  key: 0,
+  class: "shell-gallery-notice",
+  role: "status"
+}
+const _hoisted_24 = {
+  key: 1,
+  class: "shell-gallery-actions",
+  role: "group",
+  "aria-label": "相簿批量操作"
+}
+const _hoisted_25 = { class: "shell-gallery-action-head" }
+const _hoisted_26 = {
+  class: "shell-gallery-count",
+  "aria-live": "polite"
+}
+const _hoisted_27 = ["onClick"]
+const _hoisted_28 = { class: "shell-gallery-action-buttons" }
+const _hoisted_29 = ["disabled", "onClick"]
+const _hoisted_30 = ["disabled", "onClick"]
 const _hoisted_31 = ["disabled", "onClick"]
-const _hoisted_32 = { class: "shell-photo-glass image-glass" }
-const _hoisted_33 = ["src", "onClick"]
+const _hoisted_32 = ["onClick", "onPointermovePassive", "onPointerleave"]
+const _hoisted_33 = ["onClick"]
 const _hoisted_34 = ["disabled", "onClick"]
-const _hoisted_35 = ["onClick"]
-const _hoisted_36 = ["disabled", "onClick"]
-const _hoisted_37 = {
+const _hoisted_35 = { class: "shell-photo-glass image-glass" }
+const _hoisted_36 = ["src", "onClick"]
+const _hoisted_37 = ["disabled", "onClick"]
+const _hoisted_38 = ["onClick"]
+const _hoisted_39 = ["disabled", "onClick"]
+const _hoisted_40 = {
   key: 0,
   role: "alert",
   class: "shell-viewer-error"
@@ -32075,7 +32086,7 @@ return function render(_ctx, _cache) {
 
     return (_openBlock(), _createElementBlock("section", {
       ref: "gallerySurface",
-      class: "shell-page shell-gallery",
+      class: _normalizeClass(["shell-page shell-gallery", {'shell-gallery--album':selected}]),
       onPointermovePassive: glassPointer,
       onPointerleave: glassReset
     }, [
@@ -32178,104 +32189,110 @@ return function render(_ctx, _cache) {
               : _createCommentVNode("v-if", true)
           ], 64 /* STABLE_FRAGMENT */))
         : (_openBlock(), _createElementBlock(_Fragment, { key: 5 }, [
-            (loading && !photos.length)
-              ? (_openBlock(), _createElementBlock("p", _hoisted_15, "正在读取本地图片…"))
-              : (!photos.length && !readError)
-                ? (_openBlock(), _createElementBlock("div", _hoisted_16, [
-                    _createVNode(_component_theme_mascot, {
-                      class: "yy-empty-mascot",
-                      pose: "album",
-                      alt: "抱着相簿的陈玥"
-                    }),
-                    _cache[1] || (_cache[1] = _createElementVNode("h2", null, "相簿还是空的", -1 /* CACHED */)),
-                    _cache[2] || (_cache[2] = _createElementVNode("p", null, "这张角色卡生成并保存的图片会出现在这里。", -1 /* CACHED */))
-                  ]))
+            _createElementVNode("div", _hoisted_15, [
+              (loading && !photos.length)
+                ? (_openBlock(), _createElementBlock("p", _hoisted_16, "正在读取本地图片…"))
+                : (!photos.length && !readError)
+                  ? (_openBlock(), _createElementBlock("div", _hoisted_17, [
+                      _createVNode(_component_theme_mascot, {
+                        class: "yy-empty-mascot",
+                        pose: "album",
+                        alt: "抱着相簿的陈玥"
+                      }),
+                      _cache[1] || (_cache[1] = _createElementVNode("h2", null, "相簿还是空的", -1 /* CACHED */)),
+                      _cache[2] || (_cache[2] = _createElementVNode("p", null, "这张角色卡生成并保存的图片会出现在这里。", -1 /* CACHED */))
+                    ]))
+                  : _createCommentVNode("v-if", true),
+              _createElementVNode("div", {
+                class: _normalizeClass(["shell-photo-grid", {'is-selecting':selectMode}]),
+                onPointermovePassive: movePress,
+                onPointerup: endPress,
+                onPointercancel: endPress,
+                onPointerleave: endPress
+              }, [
+                (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(photos, (photo, index) => {
+                  return (_openBlock(), _createElementBlock("button", {
+                    key: photo.name,
+                    type: "button",
+                    class: _normalizeClass(["image-glass shell-photo-cell", {'is-picked':isPicked(photo.name)}]),
+                    onPointerdown: $event => (startPress(photo, $event)),
+                    onClick: $event => (onPhotoClick(photo, index, $event)),
+                    "aria-pressed": selectMode ? isPicked(photo.name) : null,
+                    "aria-label": '第 '+(index+1)+' 张图片'
+                  }, [
+                    _createElementVNode("img", {
+                      src: photo.url,
+                      alt: "",
+                      loading: "lazy"
+                    }, null, 8 /* PROPS */, _hoisted_20),
+                    _createElementVNode("small", null, _toDisplayString(Math.round(photo.bytes/1024)) + " KB", 1 /* TEXT */),
+                    selectMode
+                      ? (_openBlock(), _createElementBlock("span", {
+                          key: 0,
+                          class: _normalizeClass(["shell-photo-check", {'is-on':isPicked(photo.name)}])
+                        }, [
+                          _createVNode(_component_icon, { name: "Check" })
+                        ], 2 /* CLASS */))
+                      : _createCommentVNode("v-if", true)
+                  ], 42 /* CLASS, PROPS, NEED_HYDRATION */, _hoisted_19))
+                }), 128 /* KEYED_FRAGMENT */))
+              ], 42 /* CLASS, PROPS, NEED_HYDRATION */, _hoisted_18),
+              readError
+                ? (_openBlock(), _createElementBlock("p", _hoisted_21, _toDisplayString(readError), 1 /* TEXT */))
                 : _createCommentVNode("v-if", true),
+              (readError || hasMore)
+                ? (_openBlock(), _createElementBlock("button", {
+                    key: 3,
+                    type: "button",
+                    class: "shell-button",
+                    disabled: loading,
+                    onClick: loadMore
+                  }, _toDisplayString(loading?'正在读取…':readError?'重新读取':'加载更多图片'), 9 /* TEXT, PROPS */, _hoisted_22))
+                : _createCommentVNode("v-if", true)
+            ], 512 /* NEED_PATCH */),
             notice
-              ? (_openBlock(), _createElementBlock("p", _hoisted_17, _toDisplayString(notice), 1 /* TEXT */))
+              ? (_openBlock(), _createElementBlock("p", _hoisted_23, _toDisplayString(notice), 1 /* TEXT */))
               : _createCommentVNode("v-if", true),
-            _createElementVNode("div", {
-              class: _normalizeClass(["shell-photo-grid", {'is-selecting':selectMode}]),
-              onPointermovePassive: movePress,
-              onPointerup: endPress,
-              onPointercancel: endPress,
-              onPointerleave: endPress
-            }, [
-              (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(photos, (photo, index) => {
-                return (_openBlock(), _createElementBlock("button", {
-                  key: photo.name,
-                  type: "button",
-                  class: _normalizeClass(["image-glass shell-photo-cell", {'is-picked':isPicked(photo.name)}]),
-                  onPointerdown: $event => (startPress(photo, $event)),
-                  onClick: $event => (onPhotoClick(photo, index, $event)),
-                  "aria-pressed": selectMode ? isPicked(photo.name) : null,
-                  "aria-label": '第 '+(index+1)+' 张图片'
-                }, [
-                  _createElementVNode("img", {
-                    src: photo.url,
-                    alt: "",
-                    loading: "lazy"
-                  }, null, 8 /* PROPS */, _hoisted_20),
-                  _createElementVNode("small", null, _toDisplayString(Math.round(photo.bytes/1024)) + " KB", 1 /* TEXT */),
-                  selectMode
-                    ? (_openBlock(), _createElementBlock("span", {
-                        key: 0,
-                        class: _normalizeClass(["shell-photo-check", {'is-on':isPicked(photo.name)}])
-                      }, [
-                        _createVNode(_component_icon, { name: "Check" })
-                      ], 2 /* CLASS */))
-                    : _createCommentVNode("v-if", true)
-                ], 42 /* CLASS, PROPS, NEED_HYDRATION */, _hoisted_19))
-              }), 128 /* KEYED_FRAGMENT */))
-            ], 42 /* CLASS, PROPS, NEED_HYDRATION */, _hoisted_18),
             selectMode
-              ? (_openBlock(), _createElementBlock("div", _hoisted_21, [
-                  _createElementVNode("span", _hoisted_22, "已选 " + _toDisplayString(picked.length) + " 张", 1 /* TEXT */),
-                  _createElementVNode("button", {
-                    type: "button",
-                    class: "shell-gallery-action",
-                    disabled: saving,
-                    onClick: selectAll
-                  }, [
-                    _createVNode(_component_icon, { name: "CheckCheck" }),
-                    _cache[3] || (_cache[3] = _createTextVNode("全选当前已加载", -1 /* CACHED */))
-                  ], 8 /* PROPS */, _hoisted_23),
-                  _createElementVNode("button", {
-                    type: "button",
-                    class: "shell-gallery-action",
-                    disabled: !picked.length||saving,
-                    onClick: batchSave
-                  }, [
-                    _createVNode(_component_icon, { name: "Download" }),
-                    _createTextVNode(_toDisplayString(saving?'保存中':'下载'), 1 /* TEXT */)
-                  ], 8 /* PROPS */, _hoisted_24),
-                  _createElementVNode("button", {
-                    type: "button",
-                    class: "shell-gallery-action is-danger",
-                    disabled: !picked.length||saving,
-                    onClick: batchRemove
-                  }, [
-                    _createVNode(_component_icon, { name: "Trash2" }),
-                    _cache[4] || (_cache[4] = _createTextVNode("删除", -1 /* CACHED */))
-                  ], 8 /* PROPS */, _hoisted_25),
-                  _createElementVNode("button", {
-                    type: "button",
-                    class: "shell-gallery-action",
-                    onClick: exitSelect
-                  }, "取消", 8 /* PROPS */, _hoisted_26)
+              ? (_openBlock(), _createElementBlock("div", _hoisted_24, [
+                  _createElementVNode("div", _hoisted_25, [
+                    _createElementVNode("span", _hoisted_26, "已选 " + _toDisplayString(picked.length) + " 张", 1 /* TEXT */),
+                    _createElementVNode("button", {
+                      type: "button",
+                      class: "shell-gallery-action is-quiet",
+                      onClick: exitSelect
+                    }, "取消", 8 /* PROPS */, _hoisted_27)
+                  ]),
+                  _createElementVNode("div", _hoisted_28, [
+                    _createElementVNode("button", {
+                      type: "button",
+                      class: "shell-gallery-action",
+                      disabled: saving,
+                      onClick: selectAll
+                    }, [
+                      _createVNode(_component_icon, { name: "CheckCheck" }),
+                      _cache[3] || (_cache[3] = _createElementVNode("span", null, "全选当前已加载", -1 /* CACHED */))
+                    ], 8 /* PROPS */, _hoisted_29),
+                    _createElementVNode("button", {
+                      type: "button",
+                      class: "shell-gallery-action",
+                      disabled: !picked.length||saving,
+                      onClick: batchSave
+                    }, [
+                      _createVNode(_component_icon, { name: "Download" }),
+                      _createElementVNode("span", null, _toDisplayString(saving?'保存中':'下载'), 1 /* TEXT */)
+                    ], 8 /* PROPS */, _hoisted_30),
+                    _createElementVNode("button", {
+                      type: "button",
+                      class: "shell-gallery-action is-danger",
+                      disabled: !picked.length||saving,
+                      onClick: batchRemove
+                    }, [
+                      _createVNode(_component_icon, { name: "Trash2" }),
+                      _cache[4] || (_cache[4] = _createElementVNode("span", null, "删除", -1 /* CACHED */))
+                    ], 8 /* PROPS */, _hoisted_31)
+                  ])
                 ]))
-              : _createCommentVNode("v-if", true),
-            readError
-              ? (_openBlock(), _createElementBlock("p", _hoisted_27, _toDisplayString(readError), 1 /* TEXT */))
-              : _createCommentVNode("v-if", true),
-            (readError || hasMore)
-              ? (_openBlock(), _createElementBlock("button", {
-                  key: 5,
-                  type: "button",
-                  class: "shell-button",
-                  disabled: loading,
-                  onClick: loadMore
-                }, _toDisplayString(loading?'正在读取…':readError?'重新读取':'加载更多图片'), 9 /* TEXT, PROPS */, _hoisted_28))
               : _createCommentVNode("v-if", true)
           ], 64 /* STABLE_FRAGMENT */)),
       (_openBlock(), _createBlock(_Teleport, { to: "body" }, [
@@ -32299,7 +32316,7 @@ return function render(_ctx, _cache) {
                   onClick: back
                 }, [
                   _createVNode(_component_icon, { name: "X" })
-                ], 8 /* PROPS */, _hoisted_30),
+                ], 8 /* PROPS */, _hoisted_33),
                 _createElementVNode("span", null, _toDisplayString(previewIndex+1) + " / " + _toDisplayString(photos.length) + _toDisplayString(hasMore?'+':''), 1 /* TEXT */),
                 _createElementVNode("button", {
                   type: "button",
@@ -32310,17 +32327,17 @@ return function render(_ctx, _cache) {
                   onClick: save
                 }, [
                   _createVNode(_component_icon, { name: "Download" })
-                ], 8 /* PROPS */, _hoisted_31)
+                ], 8 /* PROPS */, _hoisted_34)
               ]),
               _createElementVNode("div", {
                 class: _normalizeClass(["shell-photo-stage", {'is-zoomed':zoomed}])
               }, [
-                _createElementVNode("div", _hoisted_32, [
+                _createElementVNode("div", _hoisted_35, [
                   _createElementVNode("img", {
                     src: preview.url,
                     alt: "生成的图片",
                     onClick: $event => (zoomed=!zoomed)
-                  }, null, 8 /* PROPS */, _hoisted_33)
+                  }, null, 8 /* PROPS */, _hoisted_36)
                 ])
               ], 2 /* CLASS */),
               _createElementVNode("footer", null, [
@@ -32332,7 +32349,7 @@ return function render(_ctx, _cache) {
                   onClick: $event => (move(-1))
                 }, [
                   _createVNode(_component_icon, { name: "ChevronLeft" })
-                ], 8 /* PROPS */, _hoisted_34),
+                ], 8 /* PROPS */, _hoisted_37),
                 _createElementVNode("button", {
                   type: "button",
                   class: "shell-icon-button",
@@ -32340,7 +32357,7 @@ return function render(_ctx, _cache) {
                   onClick: $event => (zoomed=!zoomed)
                 }, [
                   _createVNode(_component_icon, { name: "Expand" })
-                ], 8 /* PROPS */, _hoisted_35),
+                ], 8 /* PROPS */, _hoisted_38),
                 _createElementVNode("button", {
                   type: "button",
                   class: "shell-icon-button",
@@ -32349,15 +32366,15 @@ return function render(_ctx, _cache) {
                   onClick: $event => (move(1))
                 }, [
                   _createVNode(_component_icon, { name: "ChevronRight" })
-                ], 8 /* PROPS */, _hoisted_36)
+                ], 8 /* PROPS */, _hoisted_39)
               ]),
               (error || readError)
-                ? (_openBlock(), _createElementBlock("p", _hoisted_37, _toDisplayString(error || readError), 1 /* TEXT */))
+                ? (_openBlock(), _createElementBlock("p", _hoisted_40, _toDisplayString(error || readError), 1 /* TEXT */))
                 : _createCommentVNode("v-if", true)
-            ], 40 /* PROPS, NEED_HYDRATION */, _hoisted_29))
+            ], 40 /* PROPS, NEED_HYDRATION */, _hoisted_32))
           : _createCommentVNode("v-if", true)
       ]))
-    ], 40 /* PROPS, NEED_HYDRATION */, _hoisted_1))
+    ], 42 /* CLASS, PROPS, NEED_HYDRATION */, _hoisted_1))
   }
 }
 })();

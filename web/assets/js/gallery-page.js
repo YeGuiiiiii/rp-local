@@ -81,7 +81,7 @@
             const previewIndex = ref(-1);
             const zoomed = ref(false);
             const saving = ref(false);
-            const gallerySurface = ref(null), previewSurface = ref(null);
+            const gallerySurface = ref(null), galleryScroll = ref(null), previewSurface = ref(null);
             const glass = window.RPGalleryGlass(() => props.active, () => [gallerySurface.value, previewSurface.value]);
             let sequence = 0;
             let nativeEntries = [];
@@ -154,6 +154,7 @@
                 resetPhotos();
                 selectedId.value = card.uuid;
                 if (gallerySurface.value) gallerySurface.value.scrollTop = 0;
+                if (galleryScroll.value) galleryScroll.value.scrollTop = 0;
                 return loadMore();
             };
             const back = () => {
@@ -315,10 +316,10 @@
             expose({ back, open, selectedId });
             return { search, selected, albums, photos, counts, loading, error, readError, hasMore, loadMore, preview, previewIndex, zoomed, saving, open, back, move, save, coverLoaded,
                 selectMode, picked, notice, isPicked, enterSelectMode, togglePick, selectAll, exitSelect, startPress, movePress, endPress, onPhotoClick, batchSave, batchRemove,
-                gallerySurface, previewSurface, glassPointer: glass.pointer, glassReset: glass.reset };
+                gallerySurface, galleryScroll, previewSurface, glassPointer: glass.pointer, glassReset: glass.reset };
         },
         template: `
-          <section ref="gallerySurface" class="shell-page shell-gallery" @pointermove.passive="glassPointer" @pointerleave="glassReset">
+          <section ref="gallerySurface" class="shell-page shell-gallery" :class="{'shell-gallery--album':selected}" @pointermove.passive="glassPointer" @pointerleave="glassReset">
             <mascot-header v-if="!selected && !embedded" title="画廊" :active="active" :count="characters.length+' 本相簿'" pose="album"></mascot-header>
             <header v-else-if="selected" class="shell-page-header yy-album-heading">
               <div class="shell-album-title"><button type="button" class="shell-icon-button" aria-label="返回相簿列表" @click="back"><icon name="ArrowLeft"/></button><div><h1>{{selected.name}}</h1></div></div>
@@ -337,29 +338,35 @@
               <div v-if="!albums.length" class="shell-empty"><theme-mascot class="yy-empty-mascot" pose="confused" alt="困惑的陈玥"></theme-mascot><h2>{{search?'没有匹配的相簿':'还没有角色相簿'}}</h2><p>{{search?'试试其他角色名':'导入角色卡后，相簿会显示在这里。'}}</p></div>
             </template>
             <template v-else>
-              <p v-if="loading && !photos.length" role="status">正在读取本地图片…</p>
-              <div v-else-if="!photos.length && !readError" class="shell-empty"><theme-mascot class="yy-empty-mascot" pose="album" alt="抱着相簿的陈玥"></theme-mascot><h2>相簿还是空的</h2><p>这张角色卡生成并保存的图片会出现在这里。</p></div>
+              <div ref="galleryScroll" class="shell-gallery-scroll">
+                <p v-if="loading && !photos.length" role="status">正在读取本地图片…</p>
+                <div v-else-if="!photos.length && !readError" class="shell-empty"><theme-mascot class="yy-empty-mascot" pose="album" alt="抱着相簿的陈玥"></theme-mascot><h2>相簿还是空的</h2><p>这张角色卡生成并保存的图片会出现在这里。</p></div>
+                <div class="shell-photo-grid" :class="{'is-selecting':selectMode}" @pointermove.passive="movePress" @pointerup="endPress" @pointercancel="endPress" @pointerleave="endPress">
+                  <button v-for="(photo,index) in photos" :key="photo.name" type="button"
+                    class="image-glass shell-photo-cell" :class="{'is-picked':isPicked(photo.name)}"
+                    @pointerdown="startPress(photo, $event)" @click="onPhotoClick(photo, index, $event)"
+                    :aria-pressed="selectMode ? isPicked(photo.name) : null"
+                    :aria-label="'第 '+(index+1)+' 张图片'">
+                    <img :src="photo.url" alt="" loading="lazy">
+                    <small>{{Math.round(photo.bytes/1024)}} KB</small>
+                    <span v-if="selectMode" class="shell-photo-check" :class="{'is-on':isPicked(photo.name)}"><icon name="Check"/></span>
+                  </button>
+                </div>
+                <p v-if="readError" class="shell-error" role="alert">{{readError}}</p>
+                <button v-if="readError || hasMore" type="button" class="shell-button" :disabled="loading" @click="loadMore">{{loading?'正在读取…':readError?'重新读取':'加载更多图片'}}</button>
+              </div>
               <p v-if="notice" class="shell-gallery-notice" role="status">{{notice}}</p>
-              <div class="shell-photo-grid" :class="{'is-selecting':selectMode}" @pointermove.passive="movePress" @pointerup="endPress" @pointercancel="endPress" @pointerleave="endPress">
-                <button v-for="(photo,index) in photos" :key="photo.name" type="button"
-                  class="image-glass shell-photo-cell" :class="{'is-picked':isPicked(photo.name)}"
-                  @pointerdown="startPress(photo, $event)" @click="onPhotoClick(photo, index, $event)"
-                  :aria-pressed="selectMode ? isPicked(photo.name) : null"
-                  :aria-label="'第 '+(index+1)+' 张图片'">
-                  <img :src="photo.url" alt="" loading="lazy">
-                  <small>{{Math.round(photo.bytes/1024)}} KB</small>
-                  <span v-if="selectMode" class="shell-photo-check" :class="{'is-on':isPicked(photo.name)}"><icon name="Check"/></span>
-                </button>
+              <div v-if="selectMode" class="shell-gallery-actions" role="group" aria-label="相簿批量操作">
+                <div class="shell-gallery-action-head">
+                  <span class="shell-gallery-count" aria-live="polite">已选 {{picked.length}} 张</span>
+                  <button type="button" class="shell-gallery-action is-quiet" @click="exitSelect">取消</button>
+                </div>
+                <div class="shell-gallery-action-buttons">
+                  <button type="button" class="shell-gallery-action" :disabled="saving" @click="selectAll"><icon name="CheckCheck"/><span>全选当前已加载</span></button>
+                  <button type="button" class="shell-gallery-action" :disabled="!picked.length||saving" @click="batchSave"><icon name="Download"/><span>{{saving?'保存中':'下载'}}</span></button>
+                  <button type="button" class="shell-gallery-action is-danger" :disabled="!picked.length||saving" @click="batchRemove"><icon name="Trash2"/><span>删除</span></button>
+                </div>
               </div>
-              <div v-if="selectMode" class="shell-gallery-actions">
-                <span class="shell-gallery-count">已选 {{picked.length}} 张</span>
-                <button type="button" class="shell-gallery-action" :disabled="saving" @click="selectAll"><icon name="CheckCheck"/>全选当前已加载</button>
-                <button type="button" class="shell-gallery-action" :disabled="!picked.length||saving" @click="batchSave"><icon name="Download"/>{{saving?'保存中':'下载'}}</button>
-                <button type="button" class="shell-gallery-action is-danger" :disabled="!picked.length||saving" @click="batchRemove"><icon name="Trash2"/>删除</button>
-                <button type="button" class="shell-gallery-action" @click="exitSelect">取消</button>
-              </div>
-              <p v-if="readError" class="shell-error" role="alert">{{readError}}</p>
-              <button v-if="readError || hasMore" type="button" class="shell-button" :disabled="loading" @click="loadMore">{{loading?'正在读取…':readError?'重新读取':'加载更多图片'}}</button>
             </template>
             <teleport to="body">
               <div v-if="preview && active" ref="previewSurface" class="shell-photo-viewer" role="dialog" aria-modal="true" aria-label="查看图片" @click.self="back" @pointermove.passive="glassPointer" @pointerleave="glassReset">

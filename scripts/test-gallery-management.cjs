@@ -3,8 +3,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('./playwright.cjs');
 const root = path.resolve(__dirname, '..');
-const web = path.join(root, 'web');
-const output = path.join(root, 'verification/gallery-management');
+const web = path.resolve(process.env.RPHUB_TEST_WEB_DIR || path.join(root, 'web'));
+const output = path.resolve(process.env.RPHUB_GALLERY_TEST_OUTPUT || path.join(root, 'verification/gallery-management'));
 const origin = 'https://sta1n156.github.io';
 
 async function seed(page, skin) {
@@ -61,8 +61,8 @@ async function seed(page, skin) {
   }, skin);
 }
 
-async function createPage(browser, width, skin, errors) {
-  const context = await browser.newContext({ viewport: { width, height: 844 }, reducedMotion: 'reduce' });
+async function createPage(browser, width, height, skin, errors) {
+  const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
   await context.addInitScript(() => localStorage.setItem('rp-local-release-shown', String(Number.MAX_SAFE_INTEGER)));
   const page = await context.newPage();
   page.on('pageerror', error => errors.push(error.message));
@@ -83,6 +83,32 @@ async function createPage(browser, width, skin, errors) {
 
 function button(scope, name) { return scope.getByRole('button', { name, exact: true }); }
 function back(page) { return page.evaluate(() => window.rphubHandleBack()); }
+async function batchActionsVisible(bar) {
+  await bar.waitFor();
+  const result = await bar.evaluate(el => {
+    const rect = el.getBoundingClientRect();
+    const count = el.querySelector('.shell-gallery-count, .rphub-gal-count');
+    const text = document.createRange();
+    text.selectNodeContents(count);
+    return {
+      withinViewport: rect.top >= -1 && rect.left >= -1 && rect.bottom <= innerHeight + 1 && rect.right <= innerWidth + 1,
+      countLines: text.getClientRects().length,
+      clipped: Array.from(el.querySelectorAll('button')).filter(button => !button.hidden && !button.disabled).flatMap(button => {
+        const bounds = button.getBoundingClientRect();
+        const hit = document.elementFromPoint(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+        return button.contains(hit) ? [] : [button.textContent.trim()];
+      }),
+      barTop: rect.top,
+      barBottom: rect.bottom,
+      viewportHeight: innerHeight
+    };
+  });
+  assert.ok(result.withinViewport, 'Batch controls left the viewport: ' + JSON.stringify(result));
+  assert.equal(result.countLines, 1, 'The selected count should stay on one line');
+  assert.deepEqual(result.clipped, [], 'Enabled batch controls must be tappable without scrolling');
+  return result;
+}
+
 async function noOverflow(page) {
   const overflow = await page.evaluate(() => Array.from(document.querySelectorAll(
     '.shell-image-management, .shell-image-management-tabs, .rphub-gal-filters, .rphub-gal-actions, .shell-gallery-actions'
@@ -95,8 +121,8 @@ async function noOverflow(page) {
   const errors = [];
   fs.mkdirSync(output, { recursive: true });
   try {
-    for (const [width, skin] of [[360, 'vampire'], [1280, 'classic']]) {
-      const { context, page } = await createPage(browser, width, skin, errors);
+    for (const [width, height, skin] of [[320, 615, 'vampire'], [390, 844, 'classic'], [1280, 844, 'classic']]) {
+      const { context, page } = await createPage(browser, width, height, skin, errors);
       const classic = skin === 'classic';
       const nav = page.getByRole('navigation', { name: '主导航' });
       if (classic) {
@@ -125,10 +151,46 @@ async function noOverflow(page) {
       assert.equal(await back(page), true);
       await viewer.waitFor({ state: 'hidden' });
       await button(management, '选择').click();
-      await button(management, '全选当前已加载').click();
+      const albumBatch = management.locator('.shell-gallery-actions');
+      const albumGridScroll = management.locator('.shell-gallery-scroll');
+      const barAtTop = await batchActionsVisible(albumBatch);
+      const scroll = await albumGridScroll.evaluate(el => {
+        el.scrollTop = (el.scrollHeight - el.clientHeight) / 2;
+        return el.scrollTop;
+      });
+      assert.ok(scroll > 0, 'The album grid should scroll independently');
+      const barInMiddle = await batchActionsVisible(albumBatch);
+      assert.ok(Math.abs(barInMiddle.barTop - barAtTop.barTop) <= 1, 'The toolbar moved with the scrolling grid');
+      const visibleIndex = await albumGridScroll.evaluate(el => {
+        const view = el.getBoundingClientRect();
+        return Array.from(el.querySelectorAll('.shell-photo-cell')).findIndex(tile => {
+          const rect = tile.getBoundingClientRect();
+          return rect.bottom > view.top + 42 && rect.top < view.bottom - 42;
+        });
+      });
+      assert.ok(visibleIndex > 0);
+      await button(management, '第 ' + (visibleIndex + 1) + ' 张图片').click();
+      await albumBatch.getByText('已选 1 张', { exact: true }).waitFor();
+      const selectedScroll = await albumGridScroll.evaluate(el => el.scrollTop);
+      await batchActionsVisible(albumBatch);
+      if (width <= 390) await page.screenshot({ path: path.join(output, width + '-角色相册多选.png') });
+      await button(albumBatch, '全选当前已加载').click();
+      assert.equal(await management.locator('.shell-photo-cell[aria-pressed="true"]').count(), 61);
+      assert.equal(await albumGridScroll.evaluate(el => el.scrollTop), selectedScroll, 'Using the toolbar unexpectedly moved the image list');
+      await albumGridScroll.evaluate(el => { el.scrollTop = el.scrollHeight; });
+      const barAtEnd = await batchActionsVisible(albumBatch);
+      const endOfGrid = await management.locator('.shell-photo-cell').last().evaluate(el => el.getBoundingClientRect().bottom);
+      assert.ok(endOfGrid <= barAtEnd.barTop + 1, 'The toolbar should not cover the last row');
+      const declined = page.waitForEvent('dialog').then(async dialog => {
+        assert.match(dialog.message(), /61 张本地图片/);
+        await dialog.dismiss();
+      });
+      await button(albumBatch, '删除').click();
+      await declined;
       assert.equal(await management.locator('.shell-photo-cell[aria-pressed="true"]').count(), 61);
       await noOverflow(page);
       assert.equal(await back(page), true);
+      await albumBatch.waitFor({ state: 'hidden' });
       assert.equal(await back(page), true);
       await button(management, '打开相簿：青山来信').waitFor();
       await page.evaluate(() => {
@@ -150,6 +212,13 @@ async function noOverflow(page) {
       await history.getByText(/共 100 张 · 已加载 48 张/).waitFor();
       assert.equal(await history.locator('.rphub-gal-item').count(), 48);
       assert.equal(await page.evaluate(() => RPHubImageGallery.stats().objectUrls), 48);
+      await button(history, '选择').click();
+      const historyBatch = history.locator('.rphub-gal-actions');
+      const historyBarAtTop = await batchActionsVisible(historyBatch);
+      await history.locator('.rphub-gal-body').evaluate(el => { el.scrollTop = (el.scrollHeight - el.clientHeight) / 2; });
+      const historyBarMidway = await batchActionsVisible(historyBatch);
+      assert.ok(Math.abs(historyBarAtTop.barTop - historyBarMidway.barTop) <= 1, 'History batch controls should also stay in place');
+      await button(historyBatch, '取消选择').click();
       const firstUrl = await firstImage.locator('img').getAttribute('src');
       await button(history, '加载更多图片').click();
       await history.getByText(/共 100 张 · 已加载 96 张/).waitFor();
@@ -210,6 +279,6 @@ async function noOverflow(page) {
       await context.close();
     }
     assert.deepEqual(errors, []);
-    console.log('PASS gallery navigation, both layouts, paging, source filters, retry, previews, partial removal, URL cleanup and independent workbench');
+    console.log('PASS fixed batch actions on narrow and desktop layouts, paging, source filters, retry, previews, partial removal, URL cleanup and independent workbench');
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });
