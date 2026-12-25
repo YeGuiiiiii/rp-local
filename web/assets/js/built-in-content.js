@@ -20,6 +20,12 @@ year 2025, textless version, {{petite,loli}}, Petite figure, no text, The image 
         galgame: 'artist:ningen_mame,, noyu_(noyu23386566),, toosaka asagi,, location,\\n20::best quality, absurdres, very aesthetic, detailed, masterpiece::,:,, very aesthetic, masterpiece, no text,'
     });
 
+    const imageCountMax = 12;
+    const normalizeImageCount = (value, min = 2, fallback = min) => {
+        const count = Number(value);
+        return Number.isFinite(count) ? Math.min(imageCountMax, Math.max(min, Math.round(count))) : fallback;
+    };
+
     const SUMMARY_LENGTH_REQUIREMENT = '200–250 字';
     const SECONDARY_SUMMARY_LENGTH_REQUIREMENT = '350–500 字';
 
@@ -106,7 +112,7 @@ year 2025, textless version, {{petite,loli}}, Petite figure, no text, The image 
             String(writingStylePrompt || '').trim(),
             '按系统中当前启用的人称、时间戳、NSFW及输出格式执行。',
             autoImageGenEnabled
-                ? `当前已开启自动生图，请按系统中的自动生图规则生成并插入${Math.min(8, Math.max(2, Number(imageGenCount) || 2))}张图片。`
+                ? `当前已开启自动生图，请按系统中的自动生图规则生成并插入${normalizeImageCount(imageGenCount)}张图片。`
                 : '',
             uiTemplateEnabled
                 ? '正文结束后，按系统提供的当前变量JSON检查并输出本轮需要更新的变量。'
@@ -372,6 +378,8 @@ image###英文Tag###
         });
     window.RPHubBuiltinContent = Object.freeze({
         activeTools,
+        imageCountMax,
+        normalizeImageCount,
         imageStyleArtists,
         prompts
     });

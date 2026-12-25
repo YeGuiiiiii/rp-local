@@ -1139,9 +1139,9 @@ window.RPHubUtils = {
                 { value: '4K横图', label: '4K 横图（51 点）' },
                 { value: '4K方图', label: '4K 方图（57 点）' }
             ]),
-            imageCounts: Object.freeze([2, 3, 4, 5, 6, 7, 8].map(count => ({
-                value: count,
-                label: `${count} 张`
+            imageCounts: Object.freeze(Array.from({ length: window.RPHubBuiltinContent.imageCountMax - 1 }, (_, index) => ({
+                value: index + 2,
+                label: `${index + 2} 张`
             }))),
             uiTemplatePlacements: Object.freeze([
                 { value: 'top', label: '对话顶部' },

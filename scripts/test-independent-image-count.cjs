@@ -13,11 +13,13 @@ const contentTypes = {
     '.html': 'text/html', '.js': 'application/javascript', '.css': 'text/css',
     '.webp': 'image/webp', '.png': 'image/png', '.json': 'application/json'
 };
-const sourceFor = id => [
+const sourceFor = (id, count = 4) => [
     `第一段 ${id}：雨停之后，主角走进空旷的车站。`,
     `第二段 ${id}：候车厅的钟指向午夜，远处传来脚步声。`,
     `第三段 ${id}：她推开旧木门，看见庭院里的一棵银树。`,
-    `第四段 ${id}：天亮以前，他们终于在桥头再次相见。`
+    `第四段 ${id}：天亮以前，他们终于在桥头再次相见。`,
+    ...Array.from({ length: Math.max(0, count - 4) }, (_, index) =>
+        `第 ${index + 5} 段 ${id}：行人沿河尝试寻找留在石阶的线索。`)
 ].join('\n\n');
 
 (async () => {
@@ -75,8 +77,24 @@ const sourceFor = id => [
             const layoutSection = page.locator('details').filter({ hasText: '独立模型配图' });
             assert.equal(await layoutSection.getByRole('button', { name: '获取模型', exact: true }).count(), 1,
                 'Every layout template must expose the independent-image model fetch button');
+            const countControl = layoutSection.getByText('每次配图张数', { exact: true }).locator('..').locator('select');
+            assert.deepEqual(await countControl.locator('option').evaluateAll(options => options.map(option => Number(option.value))),
+                Array.from({ length: 12 }, (_, index) => index + 1));
+            const autoCount = page.locator('label:visible', { hasText: '期望生图数量' }).locator('..').getByRole('button');
+            await autoCount.click();
+            await page.getByRole('option', { name: '12 张', exact: true }).click();
+            const automatic = await page.evaluate(() => ({
+                count: __qa.settings.imageGenCount,
+                rule: __qa.worldInfo.find(entry => entry.comment === '自动生图')?.content,
+                prompt: RPHubBuiltinContent.prompts.buildNextResponsePrompt({
+                    autoImageGenEnabled: true, imageGenCount: __qa.settings.imageGenCount
+                })
+            }));
+            assert.equal(automatic.count, 12);
+            assert.match(automatic.rule, /每次回复都必须将12张图片/);
+            assert.match(automatic.prompt, /插入12张图片/);
             report.emptyStates.push({ skin: await page.evaluate(() => RPThemePacks.current), empty: 'workshops → zilin', searchMiss: 'image-workbench',
-                independentModelButton: true });
+                independentModelButton: true, automaticImages: automatic.count });
             await context.close();
         }
 
@@ -155,9 +173,9 @@ const sourceFor = id => [
         await page.locator('summary').filter({ hasText: '独立模型配图' }).click();
         const countControl = page.locator('label.settings-label', { hasText: '每次配图张数' })
             .locator('..').locator('select');
-        await countControl.selectOption('4');
-        assert.equal(await countControl.inputValue(), '4');
-        assert.equal(await page.evaluate(() => __qa.settings.independentImage.count), 4);
+        await countControl.selectOption('12');
+        assert.equal(await countControl.inputValue(), '12');
+        assert.equal(await page.evaluate(() => __qa.settings.independentImage.count), 12);
         assert.equal(await page.evaluate(() => __qa.settings.imageGenCount), originalImageGenCount,
             'Independent image count must not overwrite the original auto-image count');
 
@@ -173,13 +191,13 @@ const sourceFor = id => [
         assert.equal(await independentSection.locator('input[placeholder="deepseek-chat"]').inputValue(), 'fixture-writer-pro');
         assert.equal(modelRequests.length, 1);
         assert.equal(modelRequests[0].authorization, 'Bearer WRITER_TEST_KEY');
-        report.settingsBinding = { uiValue: 4, independentImageCount: 4, originalImageGenCount,
+        report.settingsBinding = { uiValue: 12, independentImageCount: 12, originalImageGenCount,
             fetchedModels: 2, selectedModel: 'fixture-writer-pro', modelRequestAuthorized: true };
         await page.evaluate(() => __qa.navigateWorkspace('chat'));
 
-        for (const count of [1, 2, 4]) {
+        for (const count of [1, 2, 4, 12]) {
             const id = `count-${count}`;
-            const source = sourceFor(id);
+            const source = sourceFor(id, count);
             currentReply = Array.from({ length: count }, (_, index) => ({
                 after: `P${String(index + 1).padStart(2, '0')}`,
                 prompt: `${id}, illustration ${index + 1}, silver tree, cinematic light`
@@ -206,15 +224,16 @@ const sourceFor = id => [
             assert.equal(writer.body.model, 'fixture-writer-pro');
             assert.match(writer.body.messages[0].content, new RegExp(`只输出恰好 ${count} 条的 JSON 数组`));
             const userParagraphs = JSON.parse(writer.body.messages[1].content);
-            assert.equal(userParagraphs.length, 4);
+            assert.equal(userParagraphs.length, Math.max(4, count));
             const newPosts = imagePosts.slice(imageBefore);
             assert.equal(newPosts.length, count, `${count} markers must create ${count} billable image requests`);
             assert.equal(new Set(newPosts.map(item => item.body.prompt)).size, count);
-            for (const [index, item] of newPosts.entries()) {
+            for (const item of newPosts) {
                 assert.equal(item.authorization, 'Bearer IMAGE_TEST_KEY');
                 assert.equal(item.body.n, 1);
-                assert.match(item.body.prompt, new RegExp(`${id}, illustration ${index + 1}`));
             }
+            const sentPrompts = newPosts.map(item => item.body.prompt);
+            for (const choice of currentReply) assert.ok(sentPrompts.some(prompt => prompt.includes(choice.prompt)), choice.prompt);
             const cardStates = await page.locator('.generated-image-card').evaluateAll(cards =>
                 cards.map(card => card.dataset.imageJobState));
             report.counts.push({ requested: count, writerReplies: currentReply.length,
@@ -227,18 +246,19 @@ const sourceFor = id => [
             prompt: `${abnormalId}, incomplete illustration ${index}, silver tree` }));
         const imageBefore = imagePosts.length, writerBefore = writerRequests.length;
         await page.evaluate(async source => {
-            __qa.settings.independentImage.count = 4;
+            __qa.settings.independentImage.count = 13;
             __qa.chatHistory = [{ id: 'count-abnormal', role: 'assistant', content: source, shouldAnimate: false }];
             __qa.toasts = [];
             await Vue.nextTick();
         }, abnormalSource);
         await page.getByRole('button', { name: '独立模型配图', exact: true }).click();
-        await page.getByRole('status').filter({ hasText: '文字模型没有返回 4 条配图提示词，原回复未修改' }).waitFor();
+        await page.getByRole('status').filter({ hasText: '文字模型没有返回 12 条配图提示词，原回复未修改' }).waitFor();
         assert.equal(await page.evaluate(() => __qa.chatHistory[0].content), abnormalSource);
         assert.equal(await page.locator('.generated-image-card').count(), 0);
         assert.equal(writerRequests.length, writerBefore + 1);
+        assert.match(writerRequests.at(-1).body.messages[0].content, /只输出恰好 12 条的 JSON 数组/);
         assert.equal(imagePosts.length, imageBefore, 'A short writer reply must not create a partial image batch');
-        report.abnormal = { requested: 4, writerReplies: 2, markersWritten: 0, imagePostsAdded: 0, originalPreserved: true };
+        report.abnormal = { configured: 13, requested: 12, writerReplies: 2, markersWritten: 0, imagePostsAdded: 0, originalPreserved: true };
         assert.deepEqual(report.pageErrors, []);
         fs.writeFileSync(path.join(output, 'results.json'), JSON.stringify(report, null, 2) + '\n');
         console.log(JSON.stringify(report, null, 2));

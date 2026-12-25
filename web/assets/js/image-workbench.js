@@ -2,6 +2,7 @@
 (function () {
     'use strict';
 
+    const { imageCountMax, normalizeImageCount } = window.RPHubBuiltinContent;
     const STYLE_ID = 'rpwb-theme';
     const HOST_SELECTOR = '[data-workbench-host]';
     const DEFAULTS = {
@@ -154,9 +155,9 @@
 .rpwb-fold + textarea { margin-top: 8px; }
 
 /* chips / 组数行 */
-.rpwb-counts-row { display: flex; align-items: center; gap: 8px; min-height: var(--rpwb-h-touch); }
+.rpwb-counts-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-height: var(--rpwb-h-touch); }
 .rpwb-counts-row > .rpwb-label { margin: 0; flex: none; }
-.rpwb-chips { display: flex; gap: 8px; flex: none; }
+.rpwb-chips { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
 .rpwb-chip {
     min-width: 44px; height: var(--rpwb-h-touch); padding: 0 14px;
     border: var(--rpwb-line); border-radius: 10px;
@@ -632,7 +633,7 @@
     function count() {
         const b = bridge();
         const wb = (b && b.workbenchImage ? b.workbenchImage() : {}) || {};
-        return Math.min(8, Math.max(1, Math.round(Number(wb.count) || 1)));
+        return normalizeImageCount(wb.count, 1);
     }
 
     function slots() {
@@ -645,14 +646,14 @@
         const b = bridge();
         if (!box || !b) return;
         const current = count();
-        const options = [1, 2, 4];
+        const options = [1, 2, 4, 8, imageCountMax];
         const list = options.includes(current) ? options : options.concat(current).sort((x, y) => x - y);
         box.innerHTML = list.map(n => '<button type="button" class="rpwb-chip" data-rpwb-count="' + n + '" aria-pressed="'
             + (n === current ? 'true' : 'false') + '">' + n + '</button>').join('');
         renderSlots();
     }
 
-    /* 空位提示并进组数行（phase2 §10.4）：独立一行会让 360×640 首屏超预算。 */
+    /* 空位提示优先留在组数一行，窄屏可以换行。 */
     function renderInsert() {
         const button = $('[data-rpwb-insert]');
         if (!button || !previews.length) return;

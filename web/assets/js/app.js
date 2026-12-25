@@ -137,7 +137,7 @@ const {
     setStoredValue,
     unwrapForStorage
 } = window.RPHubStorage;
-const { prompts: BUILTIN_PROMPTS } = window.RPHubBuiltinContent;
+const { prompts: BUILTIN_PROMPTS, imageCountMax, normalizeImageCount } = window.RPHubBuiltinContent;
 const {
     activeTools: activeToolConfig,
     apiProviderOptions,
@@ -1337,26 +1337,21 @@ const app = createApp({
                 sta1nKey: typeof source.sta1nKey === 'string' ? source.sta1nKey.trim() : '',
                 customUrl: typeof source.customUrl === 'string' ? source.customUrl.trim() : '',
                 customKey: typeof source.customKey === 'string' ? source.customKey.trim() : '',
-                count: Math.min(8, Math.max(1, Math.round(Number(source.count) || 1)))
+                count: normalizeImageCount(source.count, 1)
             };
         };
         // [rphub 2.9.179] 独立模型配图：默认指令留空时用这一份，改这里即改默认值。
         const INDEPENDENT_IMAGE_INSTRUCTION = '你是剧情配图助手。根据正文挑选最值得画的不同画面，优先表现人物的外貌、动作、表情、场景和光线，保持人物特征前后一致。用简洁清晰的英文提示词，多个要素用逗号分隔；不要画对话文字、字幕或水印。';
-        const INDEPENDENT_IMAGE_COUNT_MIN = 1;
-        const INDEPENDENT_IMAGE_COUNT_MAX = 8;
         // 恢复时整对象覆盖，缺字段必须补回默认值，否则半截对象会留下 undefined。
         const normalizeIndependentImage = (value) => {
             const source = value && typeof value === 'object' ? value : {};
-            const count = Number(source.count);
             return {
                 enabled: source.enabled === true,
                 providerId: typeof source.providerId === 'string' ? source.providerId.trim() : '',
                 url: typeof source.url === 'string' ? source.url.trim() : '',
                 key: typeof source.key === 'string' ? source.key.trim() : '',
                 model: typeof source.model === 'string' ? source.model.trim() : '',
-                count: Number.isFinite(count)
-                    ? Math.max(INDEPENDENT_IMAGE_COUNT_MIN, Math.min(INDEPENDENT_IMAGE_COUNT_MAX, Math.round(count)))
-                    : 2,
+                count: normalizeImageCount(source.count, 1, 2),
                 instruction: typeof source.instruction === 'string' ? source.instruction : ''
             };
         };
@@ -10539,7 +10534,7 @@ const app = createApp({
                     const legacySize = String(settings.imageSize || '');
                     settings.imageSize = legacySize.includes('横') ? '横图' : legacySize.includes('方') ? '方图' : '竖图';
                 }
-                settings.imageGenCount = Math.min(8, Math.max(2, Math.round(Number(settings.imageGenCount) || 2)));
+                settings.imageGenCount = normalizeImageCount(settings.imageGenCount);
                 settings.chatTimeoutUnlimited = settings.chatTimeoutUnlimited === true;
                 for (const field of chatTimeoutFields) updateChatTimeout(field);
                 settings.chatRenderMessageLimit = normalizeChatRenderMessageLimit(settings.chatRenderMessageLimit);
@@ -11129,7 +11124,7 @@ const app = createApp({
             }
             const snapshot = independentImageAnchors(source);
             const { base, secret, model } = independentImageCredentials();
-            const count = cfg.count;
+            const count = normalizeImageCount(cfg.count, 1, 2);
             independentImageBusyIndex.value = index;
             try {
                 const payload = await requestJson({
@@ -17501,7 +17496,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             setStyle: value => { settings.imageStyle = value; },
             setModel: value => { settings.imageModel = value; },
             setSize: value => { settings.imageSize = value; },
-            setCount: value => { settings.imageGenCount = Math.max(1, Math.min(8, Number(value) || 1)); },
+            setCount: value => { settings.imageGenCount = normalizeImageCount(value, 1); },
             quota: () => ({ label: quotaLabel.value, loading: quotaLoading.value, error: quotaError.value }),
             refreshQuota: () => fetchQuota(),
             openSettings: section => openSettingsSection(section),
@@ -19928,7 +19923,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
 
             // 2. 自动生图世界书
             const autoImageGenWIName = '自动生图';
-            const imageGenCount = Math.min(8, Math.max(2, Number(settings.imageGenCount) || 2));
+            const imageGenCount = normalizeImageCount(settings.imageGenCount);
             const autoImageGenWIContent = {
                 comment: autoImageGenWIName,
                 keys: [],
@@ -22434,6 +22429,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             migrateAllCards, migrateTargetStats, migrateCheckState, migrateModalMode, switchMigrateMode,
             checkMigrationUpdates, openMigrationUpdate,
             openCardUpdateCheck,
+            imageCountMax,
             chatTimeoutFields, updateChatTimeout, resetChatTimeouts, chatDiagnosticCount, copyChatDiagnostics,
             migratePlazaAuth, migratePlazaLogin, migrateDownloadState, migrateAutoMigrate,
             plazaLogin, plazaLogout, downloadPlazaCard,

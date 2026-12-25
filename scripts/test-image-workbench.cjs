@@ -163,6 +163,21 @@ async function run(browser, skin) {
         assert.equal(requests.filter(item => item.url === 'https://cdn.test/result.png').some(item => item.auth), false);
         output = 'base64';
 
+        await page.setViewportSize({ width: 360, height: 640 });
+        const batchBefore = posts().length;
+        await workbench.locator('[data-rpwb-count="12"]').click();
+        assert.equal(await workbench.locator('[data-rpwb-count="12"]').getAttribute('aria-pressed'), 'true');
+        assert.equal(await workbench.locator('.rpwb-counts-row').evaluate(row => row.scrollWidth <= row.clientWidth + 1), true);
+        await prompt.fill('workbench twelve images');
+        await generate();
+        await status.filter({ hasText: '生成完成，共 12 张。' }).waitFor();
+        assert.equal(await workbench.locator('.rpwb-shot').count(), 12);
+        const batch = posts().slice(batchBefore);
+        assert.equal(batch.length, 12);
+        assert.ok(batch.every(item => item.body.n === 1 && item.body.prompt.startsWith('workbench twelve images')));
+        await workbench.locator('[data-rpwb-count="1"]').click();
+        await page.setViewportSize({ width: 390, height: 844 });
+
         await tab('连接');
         const novel = await addProvider({ name: 'Novel 站', url: 'https://novel.test/proxy/ai/generate-image', key: 'fixture-novel', format: 'novelai' });
         await workbench.getByRole('switch', { name: '仅发送自定义负面词' }).locator('xpath=ancestor::label').click();
@@ -270,7 +285,7 @@ async function run(browser, skin) {
         assert.ok(requests.some(item => item.url === 'https://jobs.test/api/jobs/job?token=fixture-jobs'));
 
         await page.evaluate(async () => {
-            Object.assign(__qa.settings.workbenchImage, { count: 2, station: 'custom', sta1nKey: 'fixture-builtin',
+            Object.assign(__qa.settings.workbenchImage, { count: 12, station: 'custom', sta1nKey: 'fixture-builtin',
                 customUrl: 'https://jobs.test/', customKey: 'fixture-old-jobs', extension: 'retained' });
             await __qa.saveConfigNow();
         });
@@ -279,7 +294,7 @@ async function run(browser, skin) {
         assert.equal(await page.evaluate(() => __qa.imageApi.profiles.length), 4);
         assert.equal(await page.evaluate(() => __qa.imageApi.current.key), 'fixture-jobs');
         assert.deepEqual(await page.evaluate(() => [__qa.imageApi.profiles[0].key, __qa.settings.workbenchImage.count,
-            __qa.settings.workbenchImage.extension, __qa.settings.workbenchImage.sharedConfigMigrated]), ['fixture-builtin', 2, 'retained', true]);
+            __qa.settings.workbenchImage.extension, __qa.settings.workbenchImage.sharedConfigMigrated]), ['fixture-builtin', 12, 'retained', true]);
         assert.equal(await page.evaluate(() => __qa.settings.customImageArtists.at(-1).artists), savedArtist);
         assert.deepEqual(await page.evaluate(() => [__qa.settings.imageStyle, __qa.activeCustomArtist.name]), ['custom', '生图台串']);
         assert.equal(await page.evaluate(() => __qa.imageGenParams.seed), '4294967295');
@@ -303,7 +318,7 @@ async function run(browser, skin) {
         });
         assert.deepEqual(migration, [jobs, [['fixture-only-old', 'novelai']]]);
         assert.deepEqual(errors, []);
-        console.log('Passed ' + skin + ': shared providers and artists, chat artist shortcut, OpenAI/native/URL, NovelAI seed, Jobs, reset, cancellation, download, attachment, legacy migration.');
+        console.log('Passed ' + skin + ': 12 images, shared providers and artists, chat artist shortcut, OpenAI/native/URL, NovelAI seed, Jobs, reset, cancellation, download, attachment, legacy migration.');
     } finally { await context.close(); }
 }
 

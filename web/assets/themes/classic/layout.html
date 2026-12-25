@@ -1756,7 +1756,7 @@
                                             <div class="min-w-0">
                                                 <label class="settings-label">每次配图张数</label>
                                                 <select v-model.number="settings.independentImage.count" class="settings-control">
-                                                    <option v-for="n in 8" :key="'independent-image-count-' + n" :value="n">{{ n }}</option>
+                                                    <option v-for="n in imageCountMax" :key="'independent-image-count-' + n" :value="n">{{ n }}</option>
                                                 </select>
                                             </div>
                                             <div class="min-w-0 md:col-span-2">
@@ -3335,7 +3335,7 @@
                                             <div class="min-w-0">
                                                 <label class="settings-label">每次配图张数</label>
                                                 <select v-model.number="settings.independentImage.count" class="settings-control">
-                                                    <option v-for="n in 8" :key="'independent-image-count-' + n" :value="n">{{ n }}</option>
+                                                    <option v-for="n in imageCountMax" :key="'independent-image-count-' + n" :value="n">{{ n }}</option>
                                                 </select>
                                             </div>
                                             <div class="min-w-0 md:col-span-2">

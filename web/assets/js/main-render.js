@@ -5863,7 +5863,7 @@ return function render(_ctx, _cache) {
                                         "onUpdate:modelValue": $event => ((settings.independentImage.count) = $event),
                                         class: "settings-control"
                                       }, [
-                                        (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(8, (n) => {
+                                        (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(imageCountMax, (n) => {
                                           return (_openBlock(), _createElementBlock("option", {
                                             key: 'independent-image-count-' + n,
                                             value: n
@@ -16147,7 +16147,7 @@ return function render(_ctx, _cache) {
                                         "onUpdate:modelValue": $event => ((settings.independentImage.count) = $event),
                                         class: "settings-control"
                                       }, [
-                                        (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(8, (n) => {
+                                        (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(imageCountMax, (n) => {
                                           return (_openBlock(), _createElementBlock("option", {
                                             key: 'independent-image-count-' + n,
                                             value: n
@@ -20056,7 +20056,7 @@ return function render(_ctx, _cache) {
                                         "onUpdate:modelValue": $event => ((settings.independentImage.count) = $event),
                                         class: "settings-control"
                                       }, [
-                                        (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(8, (n) => {
+                                        (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(imageCountMax, (n) => {
                                           return (_openBlock(), _createElementBlock("option", {
                                             key: 'independent-image-count-' + n,
                                             value: n
