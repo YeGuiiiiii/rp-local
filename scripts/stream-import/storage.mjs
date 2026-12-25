@@ -25,6 +25,21 @@ export const completed = tx => new Promise((resolve, reject) => {
     tx.onerror = () => {}; // An error can precede rollback; wait for onabort.
 });
 export const rangeOf = (...keys) => IDBKeyRange.bound(keys, [...keys, []]);
+// 数据库清单只是探测。旧 WebView 或挂起的清单查询都可以改用按库名打开。
+export async function listDatabases() {
+    if (typeof indexedDB.databases !== 'function') return null;
+    let timer;
+    try {
+        const databases = await Promise.race([
+            indexedDB.databases(),
+            new Promise(resolve => { timer = setTimeout(resolve, 3000, null); })
+        ]);
+        return Array.isArray(databases) ? databases : null;
+    } catch (error) {
+        console.warn('IndexedDB list check failed:', error);
+        return null;
+    } finally { clearTimeout(timer); }
+}
 // [rphub 2.9.147] 暂存库独立成一个数据库。
 //   原先 restore_* 表建在正式库 RPHubDB 里：导一次 265MB 备份，主库要吞下约 400MB 暂存
 //   ＋400MB 正式数据；导完只是删行，IndexedDB 不会把文件缩回去，于是每导一次主库就胖几百兆。

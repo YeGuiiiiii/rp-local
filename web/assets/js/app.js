@@ -6977,40 +6977,13 @@ const app = createApp({
             // [2.9.165] 备份文件默认不带 API 密钥。备份经常被直接发出去排查问题，
             // 明文 apiKey / imageGenKey 等于把账号一起发出去（2.9.164 实测一份备份含 6 个 sk- key）。
             // 这里只处理导出副本，保留本机设置与未知扩展字段。
-            if (scope.secrets) return merged;
-            const safe = { ...merged, apiKey: '', imageGenKey: '', uiTemplateApiKey: '' };
-            if (safe.apiProviderKeys && typeof safe.apiProviderKeys === 'object') {
-                safe.apiProviderKeys = Object.fromEntries(Object.keys(safe.apiProviderKeys).map(id => [id, '']));
-            }
-            if (safe.workbenchImage && typeof safe.workbenchImage === 'object') {
-                safe.workbenchImage = { ...safe.workbenchImage, sta1nKey: '', customKey: '' };
-            }
-            delete safe.imageProviderBackup;
-            return safe;
+            return scope.secrets ? merged : window.RPBackupFormat.redactSettings(merged);
         };
         // active_tools 里还躺着 tavilyApiKey，和 settings 一起剥。
         const stripBackupEntrySecrets = (entry, scope) => {
             if (scope.secrets) return entry;
-            const logicalKey = getStorageLogicalKey(entry.key);
-            if (logicalKey === 'memory_settings' && entry.value && typeof entry.value === 'object') {
-                return { ...entry, value: { ...entry.value, memoryApiKey: '' } };
-            }
-            if (logicalKey !== 'active_tools') return entry;
-            const scrub = tool => {
-                if (!tool || typeof tool !== 'object') return tool;
-                const next = { ...tool };
-                if (typeof next.tavilyApiKey === 'string' && next.tavilyApiKey) next.tavilyApiKey = '';
-                if (next.data && typeof next.data === 'object' && typeof next.data.tavilyApiKey === 'string' && next.data.tavilyApiKey) {
-                    next.data = { ...next.data, tavilyApiKey: '' };
-                }
-                return next;
-            };
-            const value = entry.value;
-            if (Array.isArray(value)) return { ...entry, value: value.map(scrub) };
-            if (value && typeof value === 'object' && Array.isArray(value.tools)) {
-                return { ...entry, value: { ...value, tools: value.tools.map(scrub) } };
-            }
-            return entry;
+            const safe = window.RPBackupFormat.redactEntry({ ...entry, key: 'rp_hub_' + getStorageLogicalKey(entry.key) });
+            return { key: entry.key, value: safe.value };
         };
         const withBackupSettings = (entry, value, scope) => stripBackupEntrySecrets(getStorageLogicalKey(entry.key) === 'settings'
             ? { ...entry, value } : entry, scope);
@@ -7094,21 +7067,12 @@ const app = createApp({
             loadBackupManagerFiles();
             showToast(appBackupFolder.value ? '默认保存文件夹已更新' : '已恢复应用备份文件夹', 'success');
         };
-        const encodeBackupChunk = (text) => {
-            const bytes = new TextEncoder().encode(text);
-            if (typeof bytes.toBase64 === 'function') return bytes.toBase64();
-            let binary = '';
-            const sliceSize = 0x8000;
-            for (let index = 0; index < bytes.length; index += sliceSize) {
-                binary += String.fromCharCode.apply(null, bytes.subarray(index, index + sliceSize));
-            }
-            return btoa(binary);
-        };
         const jsonChunkStringifyEntry = (entry) => JSON.stringify(entry);
         // 2.8.19：返回本次实际写入的 UTF-8 字节数（由 base64 长度反推，±2 字节）。
         // 体积闸门需要按「文件真实字节」计量，而这里已经是唯一知道编码后长度的地方。
         const writeBackupText = (session, text, context) => {
             if (!text) return 0;
+            const encoder = new TextEncoder();
             let bytes = 0;
             const pieceSize = 0x80000;
             for (let start = 0; start < text.length;) {
@@ -7117,7 +7081,7 @@ const app = createApp({
                     const tail = text.charCodeAt(end - 1);
                     if (tail >= 0xD800 && tail <= 0xDBFF) end += 1;
                 }
-                const encoded = encodeBackupChunk(text.slice(start, end));
+                const encoded = window.RPBackupTransfer.encodeBackupChunk(encoder.encode(text.slice(start, end)));
                 const result = String(session.bridge.writeBackupChunk(session.token, encoded) || '');
                 if (result !== 'OK') {
                     throw new Error(result.startsWith('ERR:') ? result.slice(4) : '写入备份失败');
@@ -10464,8 +10428,10 @@ const app = createApp({
             memoryBootSkipAtStart = readMemoryBootSkipCount();
             safeSessionStartup = wasNativeRendererRestarted() || wasSessionBootInterrupted();
             window.__rpBootStage = '打开数据库';
+            let databaseReady = false;
             try {
                 await initDB();
+                databaseReady = true;
                 window.__rpBootStage = '读取备份与角色卡目录';
                 // 2.7.85：读回备份范围开关（必须在 initDB 之后，否则主库还没开）。
                 try {
@@ -10719,18 +10685,21 @@ const app = createApp({
             } catch (e) {
                 console.error('Failed to load saved data', e);
                 window.__rpDataErrorDetail = String(e?.message || '读取中断，请重试').slice(0, 160);
+                window.__rpBootErrorName = /^[A-Za-z]{1,45}Error$/.test(e?.name) ? e.name : 'Error';
                 // 大 try 一旦在中途抛错，排在后面的键全部读不到。active_tools 排在读取序列末尾附近、
                 // 又没有独立兜底 ⇒ 每次冷启动都回默认（三个工具全关），表现为「工具设置不保存」。
                 // 这里补一次独立读取：读到非空数组就恢复；读不到就不动内存、也不标记已加载。
-                try {
-                    const rescueActiveTools = await getStoredValue('active_tools');
-                    if (Array.isArray(rescueActiveTools) && rescueActiveTools.length) {
-                        normalizeActiveTools(rescueActiveTools);
-                        _activeToolsLoaded = true;
-                        console.warn('[ActiveTools] loadData 中途失败，已单独恢复 ' + rescueActiveTools.length + ' 个工具配置');
+                if (databaseReady) {
+                    try {
+                        const rescueActiveTools = await getStoredValue('active_tools');
+                        if (Array.isArray(rescueActiveTools) && rescueActiveTools.length) {
+                            normalizeActiveTools(rescueActiveTools);
+                            _activeToolsLoaded = true;
+                            console.warn('[ActiveTools] loadData 中途失败，已单独恢复 ' + rescueActiveTools.length + ' 个工具配置');
+                        }
+                    } catch (rescueError) {
+                        console.warn('[ActiveTools] 单独恢复也失败，本次保持默认且不写回', rescueError);
                     }
-                } catch (rescueError) {
-                    console.warn('[ActiveTools] 单独恢复也失败，本次保持默认且不写回', rescueError);
                 }
                 showToast('加载保存的数据失败', 'error');
                 return false;

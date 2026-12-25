@@ -132,6 +132,8 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
     const LEGACY_STORAGE_PREFIX = String.fromCharCode(115, 105, 108, 108, 121, 95, 116, 97, 118, 101, 114, 110, 95);
     const DB_VERSION = 2;
     const LOCAL_MIRROR_KEY = '__rp_local_mirror_revision';
+    const LOCAL_RECOVERY_KEY = '__rp_local_mirror_recovery';
+    const LOCAL_RECOVERY_WRITE = { mirror: false, force: true, clone: false };
     const generateUUID = () => window.RPHubUtils?.generateUUID?.() ?? crypto.randomUUID();
     const initialReads = new Map();
     const pendingCardReads = new Map();
@@ -166,21 +168,26 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
         };
     });
 
+    const reportStorageBoot = (stage, current, total) => {
+        if (window.__rpDataReady) return;
+        const previous = window.__rpDbBoot;
+        window.__rpDbBoot = { stage, current, total, since: previous?.stage === stage ? previous.since : Date.now() };
+        window.__rpBootStage = stage;
+    };
     const initDB = async () => {
         if (compactingPromise) await compactingPromise.catch(() => {});
         if (reopenPromise) return reopenPromise;
         if (initPromise) return initPromise;
         if (mainDb) return mainDb;
         initPromise = (async () => {
+            reportStorageBoot('打开主数据库');
             mainDb = await openAppDB(DB_NAME, DB_VERSION);
-            let dbList = null;
-            try {
-                dbList = typeof indexedDB.databases === 'function' ? await indexedDB.databases() : null;
-            } catch (error) {
-                console.warn('IndexedDB list check failed:', error);
-            }
+            reportStorageBoot('检查数据库列表');
+            const dbList = await window.RPStreamImport.listDatabases();
+            reportStorageBoot('检查存储压缩记录');
             await recoverCompactionIfNeeded(dbList);
-            await window.RPStreamImport.recover(mainDb);
+            reportStorageBoot('检查导入暂存');
+            await window.RPStreamImport.recover(mainDb, dbList);
             try {
                 if (navigator.storage && typeof navigator.storage.persist === 'function') {
                     const check = typeof navigator.storage.persisted === 'function'
@@ -192,12 +199,14 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
                 const legacyInfo = dbList?.find(item => item?.name === LEGACY_DB_NAME);
                 const shouldOpenLegacy = !dbList || !!legacyInfo;
                 if (shouldOpenLegacy) {
+                    reportStorageBoot('检查旧版数据库');
                     const legacyVersion = Math.max(1, Number(legacyInfo?.version) || 1);
                     legacyDb = await openAppDB(LEGACY_DB_NAME, legacyVersion);
                 }
             } catch (error) {
                 console.warn('Legacy DB check failed:', error);
             }
+            reportStorageBoot('检查本机数据副本');
             await syncLocalFiles();
             return mainDb;
         })();
@@ -215,24 +224,34 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
 
     const syncLocalFiles = async () => {
         if (!window.RPLocalStore?.available) return;
-        const revision = await dbGetFrom(mainDb, LOCAL_MIRROR_KEY);
-        const value = await dbGetFrom(mainDb, 'rp_hub_characters');
+        const db = mainDb;
+        const revision = await readOne(db, LOCAL_MIRROR_KEY);
+        const value = await readOne(db, 'rp_hub_characters');
         const synchronized = !!revision && revision === window.RPLocalStore.readRevision()
             && (Array.isArray(value) || isCharacterDirectory(value));
+        const recoveryPending = !synchronized && !!(await readOne(db, LOCAL_RECOVERY_KEY));
+        const cardKeys = new Set(!synchronized && isCharacterDirectory(value) ? value.cards.flatMap(card =>
+            [cardRecordKey(CARD_RECORD_PREFIX, card), cardRecordKey(CARD_IMAGE_PREFIX, card)]) : []);
         const entries = synchronized ? [{ key: 'rp_hub_characters', value }]
-            : (await readStorageKeys(mainDb)).filter(key => key !== LOCAL_MIRROR_KEY && !key.startsWith('__rp_restore_commit__:'))
+            : (await readStorageKeys(db)).filter(key => key !== LOCAL_MIRROR_KEY && key !== LOCAL_RECOVERY_KEY
+                && !key.startsWith('__rp_restore_commit__:') && (!isPrivateCardKey(key) || cardKeys.has(key)))
                 .map(key => key === 'rp_hub_characters' ? { key, value } : { key });
-        if (!synchronized) await dbDeleteFrom(mainDb, LOCAL_MIRROR_KEY, { mirror: false, force: true });
-        await window.RPLocalStore.initialize(entries, async (key, restored) => {
-            await dbSetTo(mainDb, key, restored, { mirror: false, force: true });
-            if (key === 'rp_hub_characters') initialReads.set(key, restored);
-        }, { synchronized, readEntry: key => isChunkedBodyKey(key) || isPrivateChunkKey(key)
-            ? readOne(mainDb, key) : dbGetFrom(mainDb, key) });
+        if (!synchronized) await dbDeleteFrom(db, LOCAL_MIRROR_KEY, LOCAL_RECOVERY_WRITE);
+        await window.RPLocalStore.initialize(entries, (key, record) => dbSetTo(db, key, record, LOCAL_RECOVERY_WRITE), {
+            synchronized, recoveryPending, progress: reportStorageBoot,
+            readEntry: key => readOne(db, key),
+            putMissing: (key, record) => runStorageWriteTransaction(db, (store, transaction) => {
+                checkRecordMissing(store, transaction, key, missing => {
+                    if (missing) store.put(record, key);
+                });
+            }, LOCAL_RECOVERY_WRITE),
+            recover: (cards, count, beforePublish) => restoreLocalCardDirectory(db, cards, count, beforePublish)
+        });
         const characters = entries.find(entry => entry.key === 'rp_hub_characters');
         if (characters) initialReads.set(characters.key, characters.value);
         if (!synchronized) {
             const next = generateUUID();
-            await dbSetTo(mainDb, LOCAL_MIRROR_KEY, next, { mirror: false, force: true });
+            await dbSetTo(db, LOCAL_MIRROR_KEY, next, LOCAL_RECOVERY_WRITE);
             await window.RPLocalStore.saveRevision(next);
             mirrorFailed = false;
         }
@@ -1333,6 +1352,69 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
             regexNames: (card.regexScripts || []).map(script => script.name || script.scriptName)
         };
     };
+    const checkRecordMissing = (store, transaction, key, checked) => {
+        const request = transaction.objectStore('store').count(key);
+        request.onsuccess = () => {
+            try { checked(request.result === 0); }
+            catch (error) { store.fail(error); }
+        };
+    };
+    async function restoreLocalCardDirectory(db, cards, count, beforePublish) {
+        const directoryKey = 'rp_hub_characters';
+        const writeWhileMissing = write => runStorageWriteTransaction(db, (store, transaction) => {
+            checkRecordMissing(store, transaction, directoryKey, missing => {
+                if (!missing) throw storageWriteError('StorageConflictError', '角色卡目录已更新，请重新载入');
+                write(store);
+            });
+        }, LOCAL_RECOVERY_WRITE);
+        let revision;
+        let resuming = false;
+        await runStorageWriteTransaction(db, store => {
+            const pending = store.get(LOCAL_RECOVERY_KEY);
+            pending.onsuccess = () => {
+                try {
+                    resuming = typeof pending.result === 'string' && !!pending.result;
+                    revision = resuming ? pending.result : generateUUID().replace(/-/g, '');
+                    if (!resuming) store.put(revision, LOCAL_RECOVERY_KEY);
+                } catch (error) { store.fail(error); }
+            };
+        }, LOCAL_RECOVERY_WRITE);
+        const directory = { rphubCardLibrary: 1, cards: [] };
+        const ids = new Set();
+        const retainedKeys = new Set();
+        reportStorageBoot('恢复角色卡', 0, count);
+        for (const card of cards) {
+            if (isCharacterStub(card) || ids.has(card.uuid))
+                throw storageWriteError('StorageDataError', '本机副本的角色卡内容不完整或标识重复');
+            ids.add(card.uuid);
+            const summary = { ...await toCharacterStub(card), rphubCardRevision: revision };
+            const bodyKey = cardRecordKey(CARD_RECORD_PREFIX, summary);
+            const imageKey = cardRecordKey(CARD_IMAGE_PREFIX, summary);
+            retainedKeys.add(bodyKey);
+            await writeWhileMissing(store => {
+                if (hasLargeCardImage(card)) {
+                    store.put({ uuid: card.uuid, storageFolder: card.storageFolder, avatar: card.avatar }, imageKey);
+                    retainedKeys.add(imageKey);
+                    card.avatar = { rphubCardImage: 1 };
+                }
+                store.put(card, bodyKey);
+            });
+            directory.cards.push(summary);
+            reportStorageBoot('恢复角色卡', directory.cards.length, count);
+        }
+        await beforePublish(directory);
+        const abandoned = resuming ? (await readStorageKeys(db)).filter(key => !retainedKeys.has(key)
+            && (key.startsWith(CARD_RECORD_PREFIX + revision + ':') || key.startsWith(CARD_IMAGE_PREFIX + revision + ':'))) : [];
+        // 中断时沿用现有准备记录，等角色卡和关联存档全部恢复后才发布目录。
+        reportStorageBoot('提交角色卡目录');
+        await writeWhileMissing(store => {
+            if (directory.cards.length) store.put(directory, directoryKey);
+            store.delete(LOCAL_RECOVERY_KEY);
+            for (const key of abandoned) store.delete(key);
+        });
+        if (directory.cards.length) initialReads.set(directoryKey, directory);
+        return directory.cards.length;
+    }
     // [2.9.220] 备份导出时允许封面缺失：一颗坏卡不该让整次导出失败。
     // 正常读取路径仍然严格报错，避免把「封面真丢了」当成正常状态。
     // 磁盘上的封面是 JSON 字符串（local-files.js 用 JSON.stringify(avatar) 写入）。
@@ -1636,7 +1718,8 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
     // Each entry gets its own read transaction: awaiting a card read cannot expire a cursor.
     async function* iterateStoredEntries(targetDb, expand = true, includeKey = () => true, { backupParts = false, onRead = () => {} } = {}) {
         for (const key of await readStorageKeys(targetDb)) {
-            if (isPrivateCardKey(key) || isPrivateChunkKey(key) || key === LOCAL_MIRROR_KEY || !includeKey(key)) continue;
+            if (isPrivateCardKey(key) || isPrivateChunkKey(key) || key === LOCAL_MIRROR_KEY
+                || key === LOCAL_RECOVERY_KEY || !includeKey(key)) continue;
             onRead({ key, part: null });
             if (backupParts && !expand && (isChatKey(key) || isMemoryBodyKey(key))) {
                 const head=(await readStoredValueSetFrom(targetDb,[key],{verifyOnly:true}))[0];
@@ -2789,6 +2872,16 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
             return (await expandStorageEntry({ key: storageKey(name), value })).value;
         },
         getStorageLogicalKey,
+        protectionLayout: Object.freeze({
+            main: DB_NAME, legacy: LEGACY_DB_NAME, storageKey, legacyStorageKey,
+            cardBodyKey: card => cardRecordKey(CARD_RECORD_PREFIX, card),
+            cardImageKey: card => cardRecordKey(CARD_IMAGE_PREFIX, card),
+            chunkLayout(value) {
+                if (isChatDirectory(value)) return { valid: chatDirectoryValid(value), key: chatPartKey };
+                if (isMemoryDirectory(value)) return { valid: memoryDirectoryValid(value), key: memoryPartKey };
+                return null;
+            },
+        }),
         initDB,
         syncLocalFiles,
         isDatabaseClosingError,

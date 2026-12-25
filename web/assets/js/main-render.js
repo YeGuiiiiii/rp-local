@@ -32568,136 +32568,137 @@ const _hoisted_6 = {
   class: "transfer-filename"
 }
 const _hoisted_7 = { key: 3 }
-const _hoisted_8 = { class: "transfer-warning" }
-const _hoisted_9 = ["onUpdate:modelValue"]
-const _hoisted_10 = {
-  key: 4,
+const _hoisted_8 = { key: 4 }
+const _hoisted_9 = { class: "transfer-warning" }
+const _hoisted_10 = ["onUpdate:modelValue"]
+const _hoisted_11 = {
+  key: 5,
   style: {"margin":"8px 0 12px","padding":"10px 12px","border-radius":"10px","border":"1px solid #f0c2a8","background":"#fff7f1","text-align":"left"}
 }
-const _hoisted_11 = { style: {"font-size":"12px","color":"#7c2d12","line-height":"1.6","margin":"0","word-break":"break-all"} }
-const _hoisted_12 = ["value", "aria-label"]
-const _hoisted_13 = {
-  key: 6,
-  class: "transfer-progress-meta"
-}
+const _hoisted_12 = { style: {"font-size":"12px","color":"#7c2d12","line-height":"1.6","margin":"0","word-break":"break-all"} }
+const _hoisted_13 = ["value", "aria-label"]
 const _hoisted_14 = {
   key: 7,
   class: "transfer-progress-meta"
 }
-const _hoisted_15 = { key: 0 }
-const _hoisted_16 = { key: 1 }
-const _hoisted_17 = {
+const _hoisted_15 = {
   key: 8,
-  role: "status"
+  class: "transfer-progress-meta"
 }
-const _hoisted_18 = { key: 0 }
-const _hoisted_19 = {
+const _hoisted_16 = { key: 0 }
+const _hoisted_17 = { key: 1 }
+const _hoisted_18 = {
   key: 9,
   role: "status"
 }
+const _hoisted_19 = { key: 0 }
 const _hoisted_20 = {
+  key: 10,
+  role: "status"
+}
+const _hoisted_21 = {
   key: 0,
   style: {"color":"#9ca3af"}
 }
-const _hoisted_21 = {
-  key: 10,
+const _hoisted_22 = {
+  key: 11,
   role: "status",
   style: {"margin":"8px 0","padding":"10px 12px","border-radius":"10px","border":"1px solid #f59e0b","background":"#fffbeb","text-align":"left","font-size":"12px","color":"#92400e","line-height":"1.6"}
 }
-const _hoisted_22 = {
-  key: 11,
+const _hoisted_23 = {
+  key: 12,
   role: "alert",
   class: "transfer-error"
 }
-const _hoisted_23 = {
-  key: 12,
+const _hoisted_24 = {
+  key: 13,
   class: "transfer-error transfer-error-path"
 }
-const _hoisted_24 = { key: 0 }
-const _hoisted_25 = {
-  key: 13,
+const _hoisted_25 = { key: 0 }
+const _hoisted_26 = {
+  key: 14,
   class: "transfer-summary"
 }
-const _hoisted_26 = { key: 0 }
-const _hoisted_27 = {
-  key: 14,
+const _hoisted_27 = { key: 0 }
+const _hoisted_28 = {
+  key: 15,
   style: {"margin":"8px 0","padding":"10px 12px","border-radius":"10px","border":"1px solid #e5e7eb","background":"#f9fafb","text-align":"left"}
 }
-const _hoisted_28 = {
+const _hoisted_29 = {
   key: 0,
   role: "status",
   style: {"font-size":"12px","color":"#374151","margin":"0 0 6px"}
 }
-const _hoisted_29 = ["onToggle"]
-const _hoisted_30 = { style: {"font-size":"12px","color":"#374151","cursor":"pointer","line-height":"1.6"} }
-const _hoisted_31 = { style: {"display":"flex","gap":"6px","margin":"8px 0 6px"} }
-const _hoisted_32 = ["onClick"]
+const _hoisted_30 = ["onToggle"]
+const _hoisted_31 = { style: {"font-size":"12px","color":"#374151","cursor":"pointer","line-height":"1.6"} }
+const _hoisted_32 = { style: {"display":"flex","gap":"6px","margin":"8px 0 6px"} }
 const _hoisted_33 = ["onClick"]
-const _hoisted_34 = {
+const _hoisted_34 = ["onClick"]
+const _hoisted_35 = {
   key: 0,
   role: "group",
   "aria-label": "导入清单翻页",
   style: {"display":"flex","flex-wrap":"wrap","align-items":"center","gap":"6px","margin-bottom":"6px","font-size":"12px","color":"#374151"}
 }
-const _hoisted_35 = ["disabled", "onClick"]
-const _hoisted_36 = ["max", "value", "onChange"]
-const _hoisted_37 = ["disabled", "onClick"]
-const _hoisted_38 = ["aria-label"]
-const _hoisted_39 = ["value", "checked", "onChange"]
-const _hoisted_40 = ["title"]
-const _hoisted_41 = { style: {"flex":"none","color":"#6b7280"} }
-const _hoisted_42 = {
+const _hoisted_36 = ["disabled", "onClick"]
+const _hoisted_37 = ["max", "value", "onChange"]
+const _hoisted_38 = ["disabled", "onClick"]
+const _hoisted_39 = ["aria-label"]
+const _hoisted_40 = ["value", "checked", "onChange"]
+const _hoisted_41 = ["title"]
+const _hoisted_42 = { style: {"flex":"none","color":"#6b7280"} }
+const _hoisted_43 = {
   key: 1,
   style: {"font-size":"11px","color":"#1d4ed8","line-height":"1.5","margin":"6px 0 0"}
 }
-const _hoisted_43 = {
-  key: 15,
+const _hoisted_44 = {
+  key: 16,
   style: {"margin":"8px 0","padding":"10px 12px","border":"1px solid #e5e7eb","border-radius":"10px","background":"#f9fafb","text-align":"left"}
 }
-const _hoisted_44 = { style: {"font-size":"12px","font-weight":"600","color":"#374151","margin":"0 0 4px"} }
-const _hoisted_45 = { style: {"display":"flex","align-items":"center","gap":"6px","font-size":"12px","color":"#374151"} }
-const _hoisted_46 = ["onUpdate:modelValue"]
-const _hoisted_47 = {
-  key: 16,
+const _hoisted_45 = { style: {"font-size":"12px","font-weight":"600","color":"#374151","margin":"0 0 4px"} }
+const _hoisted_46 = { style: {"display":"flex","align-items":"center","gap":"6px","font-size":"12px","color":"#374151"} }
+const _hoisted_47 = ["onUpdate:modelValue"]
+const _hoisted_48 = {
+  key: 17,
   style: {"margin":"8px 0","padding":"10px 12px","border-radius":"10px","border":"1px solid #d7e3f4","background":"#f4f8ff","text-align":"left"}
 }
-const _hoisted_48 = { style: {"font-size":"12px","color":"#1e3a8a","line-height":"1.6","margin":"0"} }
-const _hoisted_49 = {
-  key: 17,
-  class: "transfer-warning"
-}
+const _hoisted_49 = { style: {"font-size":"12px","color":"#1e3a8a","line-height":"1.6","margin":"0"} }
 const _hoisted_50 = {
   key: 18,
-  class: "transfer-actions"
+  class: "transfer-warning"
 }
-const _hoisted_51 = ["onClick"]
-const _hoisted_52 = ["onClick"]
-const _hoisted_53 = ["onClick"]
-const _hoisted_54 = {
+const _hoisted_51 = {
   key: 19,
   class: "transfer-actions"
 }
-const _hoisted_55 = ["onClick"]
-const _hoisted_56 = ["onClick"]
-const _hoisted_57 = {
+const _hoisted_52 = ["onClick"]
+const _hoisted_53 = ["onClick"]
+const _hoisted_54 = ["onClick"]
+const _hoisted_55 = {
   key: 20,
   class: "transfer-actions"
 }
-const _hoisted_58 = ["onClick"]
-const _hoisted_59 = {
+const _hoisted_56 = ["onClick"]
+const _hoisted_57 = ["onClick"]
+const _hoisted_58 = {
   key: 21,
+  class: "transfer-actions"
+}
+const _hoisted_59 = ["onClick"]
+const _hoisted_60 = {
+  key: 22,
   class: "transfer-actions",
   style: {"flex-wrap":"wrap"}
 }
-const _hoisted_60 = ["onClick"]
 const _hoisted_61 = ["onClick"]
 const _hoisted_62 = ["onClick"]
 const _hoisted_63 = ["onClick"]
-const _hoisted_64 = ["disabled", "onClick"]
-const _hoisted_65 = ["onClick"]
+const _hoisted_64 = ["onClick"]
+const _hoisted_65 = ["disabled", "onClick"]
 const _hoisted_66 = ["onClick"]
 const _hoisted_67 = ["onClick"]
 const _hoisted_68 = ["onClick"]
+const _hoisted_69 = ["onClick"]
 
 return function render(_ctx, _cache) {
   with (_ctx) {
@@ -32750,18 +32751,21 @@ return function render(_ctx, _cache) {
                       draggable: "false"
                     }, null, 8 /* PROPS */, _hoisted_5))
                   : _createCommentVNode("v-if", true),
-                _createElementVNode("h3", null, _toDisplayString(external ? task.title : state.phase === 'recovery' ? '请重新打开软件完成恢复' : state.phase === 'confirm' ? '快速恢复' : state.phase === 'select' ? '选择要导入的内容' : state.phase === 'failed' ? '这次没有导入成功' : state.phase === 'cancelled' ? '已取消导入' : '导入备份'), 1 /* TEXT */),
+                _createElementVNode("h3", null, _toDisplayString(external ? task.title : state.phase === 'recovery' ? '请重新打开软件完成恢复' : state.phase === 'confirm' ? (state.dataProtection ? '恢复数据保护文件' : '快速恢复') : state.phase === 'select' ? '选择要导入的内容' : state.phase === 'failed' ? '这次没有导入成功' : state.phase === 'cancelled' ? '已取消导入' : '导入备份'), 1 /* TEXT */),
                 (!external)
                   ? (_openBlock(), _createElementBlock("p", _hoisted_6, _toDisplayString(state.name), 1 /* TEXT */))
                   : _createCommentVNode("v-if", true),
-                (!external && state.phase === 'confirm')
-                  ? (_openBlock(), _createElementBlock("div", _hoisted_7, [
-                      _createElementVNode("p", _hoisted_8, _toDisplayString(state.bytes ? format(state.bytes) + ' · ' : '') + "恢复备份中的角色、聊天、记忆和设置，覆盖对应的本机数据。确认后将自动完成。", 1 /* TEXT */),
+                (!external && state.phase === 'confirm' && state.dataProtection)
+                  ? (_openBlock(), _createElementBlock("p", _hoisted_7, "请选择自定义恢复，核对文件中可以恢复的存档。"))
+                  : _createCommentVNode("v-if", true),
+                (!external && state.phase === 'confirm' && !state.dataProtection)
+                  ? (_openBlock(), _createElementBlock("div", _hoisted_8, [
+                      _createElementVNode("p", _hoisted_9, _toDisplayString(state.bytes ? format(state.bytes) + ' · ' : '') + "恢复备份中的角色、聊天、记忆和设置，覆盖对应的本机数据。确认后将自动完成。", 1 /* TEXT */),
                       _createElementVNode("label", null, [
                         _withDirectives(_createElementVNode("input", {
                           type: "checkbox",
                           "onUpdate:modelValue": $event => ((state.includeMoments) = $event)
-                        }, null, 8 /* PROPS */, _hoisted_9), [
+                        }, null, 8 /* PROPS */, _hoisted_10), [
                           [_vModelCheckbox, state.includeMoments]
                         ]),
                         _cache[0] || (_cache[0] = _createTextVNode(" 同时覆盖名场面手记（如有）", -1 /* CACHED */))
@@ -32770,104 +32774,104 @@ return function render(_ctx, _cache) {
                     ]))
                   : _createCommentVNode("v-if", true),
                 (!external && state.recap)
-                  ? (_openBlock(), _createElementBlock("div", _hoisted_10, [
+                  ? (_openBlock(), _createElementBlock("div", _hoisted_11, [
                       _cache[2] || (_cache[2] = _createElementVNode("p", { style: {"font-size":"12px","font-weight":"600","color":"#9a3412","margin":"0 0 4px"} }, "上次导入没有正常结束", -1 /* CACHED */)),
-                      _createElementVNode("p", _hoisted_11, _toDisplayString(state.recap), 1 /* TEXT */),
+                      _createElementVNode("p", _hoisted_12, _toDisplayString(state.recap), 1 /* TEXT */),
                       _cache[3] || (_cache[3] = _createElementVNode("p", { style: {"font-size":"11px","color":"#b45309","margin":"6px 0 0"} }, "这行字用于反馈问题，可以截图。", -1 /* CACHED */))
                     ]))
                   : _createCommentVNode("v-if", true),
                 (external || ['reading','ready','applying','success'].includes(state.phase))
                   ? (_openBlock(), _createElementBlock("progress", {
-                      key: 5,
+                      key: 6,
                       value: percent,
                       max: "100",
                       "aria-label": external ? '备份进度' : '文件读取进度'
-                    }, null, 8 /* PROPS */, _hoisted_12))
+                    }, null, 8 /* PROPS */, _hoisted_13))
                   : _createCommentVNode("v-if", true),
                 external
-                  ? (_openBlock(), _createElementBlock("div", _hoisted_13, [
+                  ? (_openBlock(), _createElementBlock("div", _hoisted_14, [
                       _createElementVNode("span", null, _toDisplayString(task.detail), 1 /* TEXT */),
                       _createElementVNode("span", null, _toDisplayString(Math.floor(percent)) + "%", 1 /* TEXT */)
                     ]))
                   : (['reading','ready','applying','success'].includes(state.phase))
-                    ? (_openBlock(), _createElementBlock("div", _hoisted_14, [
+                    ? (_openBlock(), _createElementBlock("div", _hoisted_15, [
                         isApplying
-                          ? (_openBlock(), _createElementBlock("span", _hoisted_15, _toDisplayString(state.committed ? '收尾' : '写入'), 1 /* TEXT */))
-                          : (_openBlock(), _createElementBlock("span", _hoisted_16, _toDisplayString(format(state.read)) + " / " + _toDisplayString(format(state.bytes)), 1 /* TEXT */)),
+                          ? (_openBlock(), _createElementBlock("span", _hoisted_16, _toDisplayString(state.committed ? '收尾' : '写入'), 1 /* TEXT */))
+                          : (_openBlock(), _createElementBlock("span", _hoisted_17, _toDisplayString(format(state.read)) + " / " + _toDisplayString(format(state.bytes)), 1 /* TEXT */)),
                         _createElementVNode("span", null, _toDisplayString(percent) + "%", 1 /* TEXT */)
                       ]))
                     : _createCommentVNode("v-if", true),
                 (!external && state.phase === 'select')
-                  ? (_openBlock(), _createElementBlock("p", _hoisted_17, [
+                  ? (_openBlock(), _createElementBlock("p", _hoisted_18, [
                       _createTextVNode(_toDisplayString(selectionText), 1 /* TEXT */),
                       (state.message)
-                        ? (_openBlock(), _createElementBlock("span", _hoisted_18, [
+                        ? (_openBlock(), _createElementBlock("span", _hoisted_19, [
                             _cache[4] || (_cache[4] = _createElementVNode("br", null, null, -1 /* CACHED */)),
                             _createTextVNode(_toDisplayString(state.message), 1 /* TEXT */)
                           ]))
                         : _createCommentVNode("v-if", true)
                     ]))
                   : (external || state.message)
-                    ? (_openBlock(), _createElementBlock("p", _hoisted_19, [
+                    ? (_openBlock(), _createElementBlock("p", _hoisted_20, [
                         _createTextVNode(_toDisplayString(external ? task.message : state.paused ? '已暂停，随时可以继续。' : state.message), 1 /* TEXT */),
                         (!external && state.phase === 'reading')
-                          ? (_openBlock(), _createElementBlock("span", _hoisted_20, " · " + _toDisplayString(Math.floor(state.clock / 2)) + " 秒", 1 /* TEXT */))
+                          ? (_openBlock(), _createElementBlock("span", _hoisted_21, " · " + _toDisplayString(Math.floor(state.clock / 2)) + " 秒", 1 /* TEXT */))
                           : _createCommentVNode("v-if", true)
                       ]))
                     : _createCommentVNode("v-if", true),
                 (external ? task.storageWarning && task.locked && percent < 100 : state.storageWarning && !['failed','cancelled','success'].includes(state.phase))
-                  ? (_openBlock(), _createElementBlock("div", _hoisted_21, _toDisplayString(external ? task.storageWarning : state.storageWarning), 1 /* TEXT */))
+                  ? (_openBlock(), _createElementBlock("div", _hoisted_22, _toDisplayString(external ? task.storageWarning : state.storageWarning), 1 /* TEXT */))
                   : _createCommentVNode("v-if", true),
                 (external ? task.error : state.error)
-                  ? (_openBlock(), _createElementBlock("p", _hoisted_22, _toDisplayString(external ? task.error : state.error), 1 /* TEXT */))
+                  ? (_openBlock(), _createElementBlock("p", _hoisted_23, _toDisplayString(external ? task.error : state.error), 1 /* TEXT */))
                   : _createCommentVNode("v-if", true),
                 (!external && state.errorPath)
-                  ? (_openBlock(), _createElementBlock("p", _hoisted_23, [
+                  ? (_openBlock(), _createElementBlock("p", _hoisted_24, [
                       _createTextVNode("出错位置：" + _toDisplayString(state.errorPath), 1 /* TEXT */),
                       (state.errorLimit)
-                        ? (_openBlock(), _createElementBlock("span", _hoisted_24, "（当前档位单条上限 " + _toDisplayString(Math.round(state.errorLimit / 1048576)) + " MB）", 1 /* TEXT */))
+                        ? (_openBlock(), _createElementBlock("span", _hoisted_25, "（当前档位单条上限 " + _toDisplayString(Math.round(state.errorLimit / 1048576)) + " MB）", 1 /* TEXT */))
                         : _createCommentVNode("v-if", true)
                     ]))
                   : _createCommentVNode("v-if", true),
                 (!external && state.summary)
-                  ? (_openBlock(), _createElementBlock("p", _hoisted_25, [
+                  ? (_openBlock(), _createElementBlock("p", _hoisted_26, [
                       _createTextVNode("角色卡 " + _toDisplayString(state.summary.cards) + " 张 · 聊天 " + _toDisplayString(state.summary.messages) + " 条 · 记忆 " + _toDisplayString(state.summary.memories) + " 条", 1 /* TEXT */),
                       (state.summary.hasMoments)
-                        ? (_openBlock(), _createElementBlock("span", _hoisted_26, " · 将覆盖名场面手记"))
+                        ? (_openBlock(), _createElementBlock("span", _hoisted_27, " · 将覆盖名场面手记"))
                         : _createCommentVNode("v-if", true)
                     ]))
                   : _createCommentVNode("v-if", true),
                 (!external && state.phase === 'select')
-                  ? (_openBlock(), _createElementBlock("div", _hoisted_27, [
+                  ? (_openBlock(), _createElementBlock("div", _hoisted_28, [
                       (state.hasMoments)
-                        ? (_openBlock(), _createElementBlock("p", _hoisted_28, _toDisplayString(pickedSet.has(MOMENTS) ? '已选名场面手记，将覆盖本机手记。' : '名场面手记未选，保留本机手记。可在清单中勾选或点全选。'), 1 /* TEXT */))
+                        ? (_openBlock(), _createElementBlock("p", _hoisted_29, _toDisplayString(pickedSet.has(MOMENTS) ? '已选名场面手记，将覆盖本机手记。' : '名场面手记未选，保留本机手记。可在清单中勾选或点全选。'), 1 /* TEXT */))
                         : _createCommentVNode("v-if", true),
                       _createElementVNode("details", {
                         onToggle: $event => (expanded = $event.target.open)
                       }, [
-                        _createElementVNode("summary", _hoisted_30, _toDisplayString(expanded ? '收起导入清单' : '展开清单，逐项选择') + "（" + _toDisplayString(state.picked.length) + " / " + _toDisplayString(state.items.length) + " 项 · " + _toDisplayString(format(pickedBytes)) + "）", 1 /* TEXT */),
+                        _createElementVNode("summary", _hoisted_31, _toDisplayString(expanded ? '收起导入清单' : '展开清单，逐项选择') + "（" + _toDisplayString(state.picked.length) + " / " + _toDisplayString(state.items.length) + " 项 · " + _toDisplayString(format(pickedBytes)) + "）", 1 /* TEXT */),
                         expanded
                           ? (_openBlock(), _createElementBlock(_Fragment, { key: 0 }, [
-                              _createElementVNode("div", _hoisted_31, [
+                              _createElementVNode("div", _hoisted_32, [
                                 _createElementVNode("button", {
                                   class: "shell-button",
                                   type: "button",
                                   onClick: $event => (pickAll(true))
-                                }, "全选", 8 /* PROPS */, _hoisted_32),
+                                }, "全选", 8 /* PROPS */, _hoisted_33),
                                 _createElementVNode("button", {
                                   class: "shell-button",
                                   type: "button",
                                   onClick: $event => (pickAll(false))
-                                }, "全不选", 8 /* PROPS */, _hoisted_33)
+                                }, "全不选", 8 /* PROPS */, _hoisted_34)
                               ]),
                               (pages > 1)
-                                ? (_openBlock(), _createElementBlock("div", _hoisted_34, [
+                                ? (_openBlock(), _createElementBlock("div", _hoisted_35, [
                                     _createElementVNode("button", {
                                       type: "button",
                                       class: "shell-button",
                                       disabled: page === 1,
                                       onClick: $event => (changePage(page - 1))
-                                    }, "上一页", 8 /* PROPS */, _hoisted_35),
+                                    }, "上一页", 8 /* PROPS */, _hoisted_36),
                                     _createElementVNode("label", null, [
                                       _cache[5] || (_cache[5] = _createTextVNode("第 ", -1 /* CACHED */)),
                                       _createElementVNode("input", {
@@ -32878,7 +32882,7 @@ return function render(_ctx, _cache) {
                                         "aria-label": "跳至页码",
                                         style: {"width":"5em"},
                                         onChange: $event => {changePage($event.target.value); $event.target.value = page}
-                                      }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_36),
+                                      }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_37),
                                       _createTextVNode(" / " + _toDisplayString(pages) + " 页", 1 /* TEXT */)
                                     ]),
                                     _createElementVNode("button", {
@@ -32886,7 +32890,7 @@ return function render(_ctx, _cache) {
                                       class: "shell-button",
                                       disabled: page === pages,
                                       onClick: $event => (changePage(page + 1))
-                                    }, "下一页", 8 /* PROPS */, _hoisted_37)
+                                    }, "下一页", 8 /* PROPS */, _hoisted_38)
                                   ]))
                                 : _createCommentVNode("v-if", true),
                               (_openBlock(), _createElementBlock("div", {
@@ -32905,33 +32909,33 @@ return function render(_ctx, _cache) {
                                       value: row.group,
                                       checked: pickedSet.has(row.group),
                                       onChange: $event => (toggleRow(row.group, $event.target.checked))
-                                    }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_39),
+                                    }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_40),
                                     _createElementVNode("span", {
                                       title: row.label,
                                       style: {"flex":"1","min-width":"0","overflow":"hidden","text-overflow":"ellipsis","white-space":"nowrap"}
-                                    }, _toDisplayString(row.label), 9 /* TEXT, PROPS */, _hoisted_40),
-                                    _createElementVNode("span", _hoisted_41, _toDisplayString(format(row.bytes)), 1 /* TEXT */)
+                                    }, _toDisplayString(row.label), 9 /* TEXT, PROPS */, _hoisted_41),
+                                    _createElementVNode("span", _hoisted_42, _toDisplayString(format(row.bytes)), 1 /* TEXT */)
                                   ]))
                                 }), 128 /* KEYED_FRAGMENT */))
-                              ], 8 /* PROPS */, _hoisted_38))
+                              ], 8 /* PROPS */, _hoisted_39))
                             ], 64 /* STABLE_FRAGMENT */))
                           : _createCommentVNode("v-if", true)
-                      ], 40 /* PROPS, NEED_HYDRATION */, _hoisted_29),
+                      ], 40 /* PROPS, NEED_HYDRATION */, _hoisted_30),
                       (state.legacyCount)
-                        ? (_openBlock(), _createElementBlock("p", _hoisted_42, "另有 " + _toDisplayString(state.legacyCount) + " 条旧备份快照（" + _toDisplayString(format(state.legacyTotal)) + "）已自动跳过，不在这里列。", 1 /* TEXT */))
+                        ? (_openBlock(), _createElementBlock("p", _hoisted_43, "另有 " + _toDisplayString(state.legacyCount) + " 条旧备份快照（" + _toDisplayString(format(state.legacyTotal)) + "）已自动跳过，不在这里列。", 1 /* TEXT */))
                         : _createCommentVNode("v-if", true),
                       _cache[6] || (_cache[6] = _createElementVNode("p", { style: {"font-size":"11px","color":"#9ca3af","line-height":"1.5","margin":"6px 0 0"} }, "导入只会写入选中的项，没选的保持原样。体积大的项建议单独导一次；同名的项以最后一次导入为准。", -1 /* CACHED */))
                     ]))
                   : _createCommentVNode("v-if", true),
                 (!external && state.phase === 'select' && state.legacy.length)
-                  ? (_openBlock(), _createElementBlock("div", _hoisted_43, [
-                      _createElementVNode("p", _hoisted_44, "检测到 " + _toDisplayString(state.legacy.length) + " 条旧版备份快照，共 " + _toDisplayString(format(legacyBytes)), 1 /* TEXT */),
+                  ? (_openBlock(), _createElementBlock("div", _hoisted_44, [
+                      _createElementVNode("p", _hoisted_45, "检测到 " + _toDisplayString(state.legacy.length) + " 条旧版备份快照，共 " + _toDisplayString(format(legacyBytes)), 1 /* TEXT */),
                       _cache[8] || (_cache[8] = _createElementVNode("p", { style: {"font-size":"11px","color":"#6b7280","line-height":"1.5","margin":"0 0 6px"} }, "当前版本既不读取、也不参与还原，只是占着空间。导入会自动跳过它们。", -1 /* CACHED */)),
-                      _createElementVNode("label", _hoisted_45, [
+                      _createElementVNode("label", _hoisted_46, [
                         _withDirectives(_createElementVNode("input", {
                           type: "checkbox",
                           "onUpdate:modelValue": $event => ((state.cleanLegacy) = $event)
-                        }, null, 8 /* PROPS */, _hoisted_46), [
+                        }, null, 8 /* PROPS */, _hoisted_47), [
                           [_vModelCheckbox, state.cleanLegacy]
                         ]),
                         _cache[7] || (_cache[7] = _createTextVNode(" 恢复后删除本机同名旧快照 ", -1 /* CACHED */))
@@ -32939,22 +32943,22 @@ return function render(_ctx, _cache) {
                       _cache[9] || (_cache[9] = _createElementVNode("p", { style: {"font-size":"11px","color":"#9ca3af","margin":"6px 0 0"} }, "删除后无法从应用内找回；不确定就先别勾，可稍后在「数据体检」里导出再清理。", -1 /* CACHED */))
                     ]))
                   : (!external && state.phase === 'select' && state.legacyCount)
-                    ? (_openBlock(), _createElementBlock("div", _hoisted_47, [
-                        _createElementVNode("p", _hoisted_48, "已跳过 " + _toDisplayString(state.legacyCount) + " 条旧备份快照（" + _toDisplayString(format(state.legacyTotal)) + "），不参与这次导入。原文件里这些数据还在，需要时从原文件取即可。", 1 /* TEXT */)
+                    ? (_openBlock(), _createElementBlock("div", _hoisted_48, [
+                        _createElementVNode("p", _hoisted_49, "已跳过 " + _toDisplayString(state.legacyCount) + " 条旧备份快照（" + _toDisplayString(format(state.legacyTotal)) + "），不参与这次导入。原文件里这些数据还在，需要时从原文件取即可。", 1 /* TEXT */)
                       ]))
                     : _createCommentVNode("v-if", true),
                 (!external && state.phase === 'select')
-                  ? (_openBlock(), _createElementBlock("p", _hoisted_49, "仅覆盖选中项对应的本机数据，确认后自动完成。"))
+                  ? (_openBlock(), _createElementBlock("p", _hoisted_50, "仅覆盖选中项对应的本机数据，确认后自动完成。"))
                   : _createCommentVNode("v-if", true),
                 (external && (task.cancelExport || task.retryExport))
-                  ? (_openBlock(), _createElementBlock("div", _hoisted_50, [
+                  ? (_openBlock(), _createElementBlock("div", _hoisted_51, [
                       (task.cancelExport)
                         ? (_openBlock(), _createElementBlock("button", {
                             key: 0,
                             type: "button",
                             class: "shell-button",
                             onClick: $event => (task.cancelExport())
-                          }, "取消备份", 8 /* PROPS */, _hoisted_51))
+                          }, "取消备份", 8 /* PROPS */, _hoisted_52))
                         : _createCommentVNode("v-if", true),
                       (task.chooseExportFolder)
                         ? (_openBlock(), _createElementBlock("button", {
@@ -32962,7 +32966,7 @@ return function render(_ctx, _cache) {
                             type: "button",
                             class: "shell-button",
                             onClick: $event => (task.chooseExportFolder())
-                          }, "更换目录", 8 /* PROPS */, _hoisted_52))
+                          }, "更换目录", 8 /* PROPS */, _hoisted_53))
                         : _createCommentVNode("v-if", true),
                       (task.retryExport)
                         ? (_openBlock(), _createElementBlock("button", {
@@ -32970,50 +32974,50 @@ return function render(_ctx, _cache) {
                             type: "button",
                             class: "shell-button transfer-primary",
                             onClick: $event => (task.retryExport())
-                          }, "重试备份", 8 /* PROPS */, _hoisted_53))
+                          }, "重试备份", 8 /* PROPS */, _hoisted_54))
                         : _createCommentVNode("v-if", true)
                     ]))
                   : _createCommentVNode("v-if", true),
                 (external && task.confirm)
-                  ? (_openBlock(), _createElementBlock("div", _hoisted_54, [
+                  ? (_openBlock(), _createElementBlock("div", _hoisted_55, [
                       _createElementVNode("button", {
                         class: "shell-button",
                         type: "button",
                         onClick: $event => (task.confirm(false))
-                      }, "取消", 8 /* PROPS */, _hoisted_55),
+                      }, "取消", 8 /* PROPS */, _hoisted_56),
                       _createElementVNode("button", {
                         class: "shell-button transfer-primary",
                         type: "button",
                         onClick: $event => (task.confirm(true))
-                      }, "确认导入", 8 /* PROPS */, _hoisted_56)
+                      }, "确认导入", 8 /* PROPS */, _hoisted_57)
                     ]))
                   : _createCommentVNode("v-if", true),
                 (external && task.recovery)
-                  ? (_openBlock(), _createElementBlock("div", _hoisted_57, [
+                  ? (_openBlock(), _createElementBlock("div", _hoisted_58, [
                       _createElementVNode("button", {
                         class: "shell-button transfer-primary",
                         type: "button",
                         onClick: reload
-                      }, "重新打开并恢复", 8 /* PROPS */, _hoisted_58)
+                      }, "重新打开并恢复", 8 /* PROPS */, _hoisted_59)
                     ]))
                   : _createCommentVNode("v-if", true),
                 (!external)
-                  ? (_openBlock(), _createElementBlock("div", _hoisted_59, [
+                  ? (_openBlock(), _createElementBlock("div", _hoisted_60, [
                       (state.recap && state.phase === 'idle')
                         ? (_openBlock(), _createElementBlock("button", {
                             key: 0,
                             class: "shell-button transfer-primary",
                             type: "button",
                             onClick: resume
-                          }, "重新选择备份", 8 /* PROPS */, _hoisted_60))
+                          }, "重新选择备份", 8 /* PROPS */, _hoisted_61))
                         : _createCommentVNode("v-if", true),
-                      (state.phase === 'confirm')
+                      (state.phase === 'confirm' && !state.dataProtection)
                         ? (_openBlock(), _createElementBlock("button", {
                             key: 1,
                             class: "shell-button transfer-primary",
                             type: "button",
                             onClick: quickRestore
-                          }, "确认恢复", 8 /* PROPS */, _hoisted_61))
+                          }, "确认恢复", 8 /* PROPS */, _hoisted_62))
                         : _createCommentVNode("v-if", true),
                       (state.phase === 'confirm')
                         ? (_openBlock(), _createElementBlock("button", {
@@ -33021,7 +33025,7 @@ return function render(_ctx, _cache) {
                             class: "shell-button",
                             type: "button",
                             onClick: customRestore
-                          }, "自定义恢复", 8 /* PROPS */, _hoisted_62))
+                          }, "自定义恢复", 8 /* PROPS */, _hoisted_63))
                         : _createCommentVNode("v-if", true),
                       (state.phase === 'reading')
                         ? (_openBlock(), _createElementBlock("button", {
@@ -33029,7 +33033,7 @@ return function render(_ctx, _cache) {
                             class: "shell-button",
                             type: "button",
                             onClick: pause
-                          }, _toDisplayString(state.paused ? '继续' : '暂停'), 9 /* TEXT, PROPS */, _hoisted_63))
+                          }, _toDisplayString(state.paused ? '继续' : '暂停'), 9 /* TEXT, PROPS */, _hoisted_64))
                         : _createCommentVNode("v-if", true),
                       (state.phase === 'select')
                         ? (_openBlock(), _createElementBlock("button", {
@@ -33038,7 +33042,7 @@ return function render(_ctx, _cache) {
                             type: "button",
                             disabled: !state.picked.length,
                             onClick: startImport
-                          }, "确认恢复所选", 8 /* PROPS */, _hoisted_64))
+                          }, "确认恢复所选", 8 /* PROPS */, _hoisted_65))
                         : _createCommentVNode("v-if", true),
                       (['confirm','reading','select'].includes(state.phase))
                         ? (_openBlock(), _createElementBlock("button", {
@@ -33046,7 +33050,7 @@ return function render(_ctx, _cache) {
                             class: "shell-button",
                             type: "button",
                             onClick: cancel
-                          }, "取消", 8 /* PROPS */, _hoisted_65))
+                          }, "取消", 8 /* PROPS */, _hoisted_66))
                         : _createCommentVNode("v-if", true),
                       (['failed','cancelled'].includes(state.phase))
                         ? (_openBlock(), _createElementBlock("button", {
@@ -33054,7 +33058,7 @@ return function render(_ctx, _cache) {
                             class: "shell-button transfer-primary",
                             type: "button",
                             onClick: choose
-                          }, "重新选择", 8 /* PROPS */, _hoisted_66))
+                          }, "重新选择", 8 /* PROPS */, _hoisted_67))
                         : _createCommentVNode("v-if", true),
                       (state.phase === 'applying' && !state.committed)
                         ? (_openBlock(), _createElementBlock("button", {
@@ -33062,7 +33066,7 @@ return function render(_ctx, _cache) {
                             class: "shell-button",
                             type: "button",
                             onClick: cancel
-                          }, "取消并恢复原数据", 8 /* PROPS */, _hoisted_67))
+                          }, "取消并恢复原数据", 8 /* PROPS */, _hoisted_68))
                         : _createCommentVNode("v-if", true),
                       (state.phase === 'recovery')
                         ? (_openBlock(), _createElementBlock("button", {
@@ -33070,7 +33074,7 @@ return function render(_ctx, _cache) {
                             class: "shell-button transfer-primary",
                             type: "button",
                             onClick: reload
-                          }, "重新打开并恢复", 8 /* PROPS */, _hoisted_68))
+                          }, "重新打开并恢复", 8 /* PROPS */, _hoisted_69))
                         : _createCommentVNode("v-if", true)
                     ]))
                   : _createCommentVNode("v-if", true)

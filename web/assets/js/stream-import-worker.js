@@ -6,7 +6,7 @@
     throw Error('Dynamic require of "' + x + '" is not supported');
   });
 
-  // ../../r257/source/scripts/ui-build/node_modules/@streamparser/json/dist/mjs/utils/utf-8.js
+  // ../../../Codex work/rp-local/scripts/ui-build/node_modules/@streamparser/json/dist/mjs/utils/utf-8.js
   var charset;
   (function(charset2) {
     charset2[charset2["BACKSPACE"] = 8] = "BACKSPACE";
@@ -121,7 +121,7 @@
     [charset.LATIN_SMALL_LETTER_T]: charset.TAB
   };
 
-  // ../../r257/source/scripts/ui-build/node_modules/@streamparser/json/dist/mjs/utils/bufferedString.js
+  // ../../../Codex work/rp-local/scripts/ui-build/node_modules/@streamparser/json/dist/mjs/utils/bufferedString.js
   var NonBufferedString = class {
     constructor() {
       this.decoder = new TextDecoder("utf-8");
@@ -181,7 +181,7 @@
     }
   };
 
-  // ../../r257/source/scripts/ui-build/node_modules/@streamparser/json/dist/mjs/utils/types/tokenType.js
+  // ../../../Codex work/rp-local/scripts/ui-build/node_modules/@streamparser/json/dist/mjs/utils/types/tokenType.js
   var TokenType;
   (function(TokenType2) {
     TokenType2[TokenType2["LEFT_BRACE"] = 0] = "LEFT_BRACE";
@@ -199,7 +199,7 @@
   })(TokenType || (TokenType = {}));
   var tokenType_default = TokenType;
 
-  // ../../r257/source/scripts/ui-build/node_modules/@streamparser/json/dist/mjs/tokenizer.js
+  // ../../../Codex work/rp-local/scripts/ui-build/node_modules/@streamparser/json/dist/mjs/tokenizer.js
   var TokenizerStates;
   (function(TokenizerStates2) {
     TokenizerStates2[TokenizerStates2["START"] = 0] = "START";
@@ -875,14 +875,14 @@
     }
   };
 
-  // ../../r257/source/scripts/ui-build/node_modules/@streamparser/json/dist/mjs/utils/types/stackElement.js
+  // ../../../Codex work/rp-local/scripts/ui-build/node_modules/@streamparser/json/dist/mjs/utils/types/stackElement.js
   var TokenParserMode;
   (function(TokenParserMode2) {
     TokenParserMode2[TokenParserMode2["OBJECT"] = 0] = "OBJECT";
     TokenParserMode2[TokenParserMode2["ARRAY"] = 1] = "ARRAY";
   })(TokenParserMode || (TokenParserMode = {}));
 
-  // ../../r257/source/scripts/ui-build/node_modules/@streamparser/json/dist/mjs/tokenparser.js
+  // ../../../Codex work/rp-local/scripts/ui-build/node_modules/@streamparser/json/dist/mjs/tokenparser.js
   var TokenParserState;
   (function(TokenParserState2) {
     TokenParserState2[TokenParserState2["VALUE"] = 0] = "VALUE";
@@ -1155,6 +1155,7 @@
 
   // scripts/stream-import/decoder.mjs
   var modernKey = (key) => key.startsWith("silly_tavern_") ? "rp_hub_" + key.slice("silly_tavern_".length) : key;
+  var protectionType = "rp-hub-data-protection-backup";
   var shouldSkipEntryKey = (key) => {
     const raw = String(key || "");
     const logical = raw.startsWith("__ls__:") ? raw.slice("__ls__:".length) : raw;
@@ -1235,6 +1236,7 @@
       this.pick = options && Array.isArray(options.pick) && options.pick.length ? new Set(options.pick) : null;
       this.survey = !!(options && options.survey);
       this.allowMomentsOnly = options?.allowMomentsOnly === true;
+      this.allowProtection = options?.allowProtection === true;
       this.sawDatabaseRecord = false;
       this.stringSkip = null;
       this.maxUnitBytes = maxUnitBytes;
@@ -1346,6 +1348,9 @@
       const token = info.token;
       if (path.length === 1 && ["type", "__rphub_backup__", "version"].includes(path[0]) && scalarTokens.has(token)) {
         this.metadata[path[0]] = info.value;
+        if (path[0] === "type" && info.value === protectionType && !this.allowProtection) {
+          throw this.failure("\u6570\u636E\u4FDD\u62A4\u6587\u4EF6\u8BF7\u4F7F\u7528\u300C\u81EA\u5B9A\u4E49\u6062\u590D\u300D\uFF0C\u5148\u6838\u5BF9\u8981\u6062\u590D\u7684\u5185\u5BB9", path);
+        }
       }
       if (path.length === 1 && path[0] === "entries") {
         if (token !== tokenType_default.LEFT_BRACKET) throw this.failure("entries \u5FC5\u987B\u662F\u6570\u7EC4", path);
@@ -1785,11 +1790,11 @@
       }
       if (!this.rootClosed || this.active || this.records.size || this.skipState || this.muted || this.stringSkip)
         throw this.failure("\u5907\u4EFD\u4E0D\u5B8C\u6574\uFF0C\u4E0D\u80FD\u542F\u7528");
-      if (this.metadata.type !== "rp-hub-complete-backup" && !this.metadata.__rphub_backup__ && !this.sawDatabaseRecord && !Object.keys(this.entryCounts).some((key) => key.startsWith("database:"))) {
+      if (this.metadata.type !== "rp-hub-complete-backup" && this.metadata.type !== protectionType && !this.metadata.__rphub_backup__ && !this.sawDatabaseRecord && !Object.keys(this.entryCounts).some((key) => key.startsWith("database:"))) {
         throw this.failure("\u672A\u8BC6\u522B\u4E3A RP-Hub \u5168\u91CF\u5907\u4EFD");
       }
       const source = this.sawEntries ? "entries" : ["database:RPHubDB", "database:main", "database:SillyTavernDB"].find((key) => this.entryCounts[key] > 0);
-      if ((!source || !this.entryCounts[source]) && !this.survey && !this.pick && !this.allowMomentsOnly)
+      if ((!source || !this.entryCounts[source]) && this.metadata.type !== protectionType && !this.survey && !this.pick && !this.allowMomentsOnly)
         throw this.failure("\u5907\u4EFD\u6CA1\u6709\u53EF\u7528\u7684\u4E3B\u5E93\u6761\u76EE");
       const grouped = /* @__PURE__ */ new Map();
       for (const item of this.skippedEntries) {
@@ -3349,6 +3354,7 @@
       const parser = new BackupStreamDecoder({
         emit,
         maxUnitBytes: limits.unitBytes,
+        allowProtection: survey || selective,
         pick,
         // 空 pick 在旧解码器中等同于全量。仅选手记时走清点路径跳过全部普通值。
         survey: survey || momentsOnly,
@@ -3409,6 +3415,7 @@
       }
       progress("\u89E3\u6790\u6536\u5C3E");
       const parsed = parser.end();
+      const dataProtection = parsed.metadata.type === protectionType;
       if (survey) {
         const old = (parsed.skipped || []).filter((item) => shouldSkipEntryKey(item.key));
         let oldBytes = 0;
@@ -3419,6 +3426,7 @@
           items: parsed.items || [],
           moments,
           unitLimit: limits.unitBytes,
+          dataProtection,
           legacy: old,
           legacyCount: old.length,
           legacyBytes: oldBytes,
@@ -3450,7 +3458,7 @@
         Object.assign(
           session,
           await validate(db, session.id, source, wait, limits.collectionBytes, stepProgress),
-          { source, state: "complete", moments }
+          { source, state: "complete", moments, ...dataProtection ? { dataProtection } : {} }
         );
         if (quick && !session.plan.length && !moments) throw new Error("\u5907\u4EFD\u6CA1\u6709\u53EF\u7528\u7684\u4E3B\u5E93\u6761\u76EE");
         if (missing?.size) {

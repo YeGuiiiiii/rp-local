@@ -12,6 +12,14 @@
             port2.postMessage(null);
         });
     }
+    const encodeBackupChunk = bytes => {
+        if (typeof bytes.toBase64 === 'function') return bytes.toBase64();
+        let binary = '';
+        for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+            binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+        }
+        return btoa(binary);
+    };
     function* jsonParts(value, ancestors = new Set(), strictDates = false) {
         if (value instanceof BinaryChunks) {
             yield '"'; yield value; yield '"';
@@ -48,7 +56,7 @@
         }
     }
     async function writeBackup({ entries, total, readCharacter, transform = item => item, transformRaw, write, progress = () => {},
-        companions = () => ({}), webStorage = () => ({}), profile = 'balanced', checkCancelled = () => {} }) {
+        companions = () => ({}), webStorage = () => ({}), profile = 'balanced', checkCancelled = () => {}, protection }) {
         const encoder = new TextEncoder();
         const chunkSize = ({ light: 65536, balanced: 262144, fast: 1048576 })[profile] || 262144;
         let buffer = '', written = 0, done = 0, count = 0, yieldedAt = Date.now();
@@ -112,7 +120,8 @@
             if (batch) await append(batch);
         };
         const value = async (item, prepare) => writeParts(jsonParts(await prepareValue(item, prepare)));
-        await append('{"type":"rp-hub-complete-backup","__rphub_backup__":1,"version":8,"exportedAt":');
+        await append(protection ? '{"type":' + JSON.stringify(window.RPBackupFormat.protectionType) + ',"version":8,"exportedAt":'
+            : '{"type":"rp-hub-complete-backup","__rphub_backup__":1,"version":8,"exportedAt":');
         await value(new Date().toISOString());
         await append(',"entries":[');
         for await (const entry of entries) {
@@ -151,7 +160,7 @@
                     await writeParts(rowParts());
                 }
                 await append(']');
-            } else if (entry.value?.rphubCardLibrary === 1) {
+            } else if (entry.key === 'rp_hub_characters' && entry.value?.rphubCardLibrary === 1) {
                 await append('[');
                 for (const [index, card] of entry.value.cards.entries()) {
                     if (index) await append(',');
@@ -167,9 +176,21 @@
         checkCancelled();
         await append('],"databases":'); await value(await companions());
         await append(',"webStorage":{"localStorage":'); await value(await webStorage());
-        await append('}}'); await flush();
+        await append('}');
+        if (protection) {
+            await append(',"recoveryFragments":[');
+            let first = true;
+            for await (const fragment of protection.fragments()) {
+                checkCancelled();
+                if (!first) await append(',');
+                first = false;
+                await value(fragment);
+            }
+            await append('],"recoveryReport":'); await value(protection.report());
+        }
+        await append('}'); await flush();
         progress({ percent: 100, done, total, bytes: written, message: '备份已写完' });
         return { count, bytes: written };
     }
-    window.RPBackupTransfer = Object.freeze({ writeBackup, yieldWriteTurn });
+    window.RPBackupTransfer = Object.freeze({ writeBackup, yieldWriteTurn, encodeBackupChunk });
 })();

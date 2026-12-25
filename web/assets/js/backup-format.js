@@ -5,6 +5,36 @@
     const plainObject = value => value && typeof value === 'object' && !Array.isArray(value);
     const memoryStatePrefix = 'rp_hub_b1_memory_state_';
     const memoryBodyPrefix = 'rp_hub_classic_memories_';
+    const protectionType = 'rp-hub-data-protection-backup';
+    const redactSettings = value => {
+        if (!plainObject(value)) return value;
+        const safe = { ...value, apiKey: '', imageGenKey: '', uiTemplateApiKey: '' };
+        if (plainObject(safe.apiProviderKeys)) {
+            safe.apiProviderKeys = Object.fromEntries(Object.keys(safe.apiProviderKeys).map(id => [id, '']));
+        }
+        if (plainObject(safe.workbenchImage)) safe.workbenchImage = { ...safe.workbenchImage, sta1nKey: '', customKey: '' };
+        delete safe.imageProviderBackup;
+        return safe;
+    };
+    const redactEntry = entry => {
+        const { key, value } = entry;
+        if (key === 'rp_hub_settings') return { key, value: redactSettings(value) };
+        if (key === 'rp_hub_memory_settings' && plainObject(value)) return { key, value: { ...value, memoryApiKey: '' } };
+        if (key !== 'rp_hub_active_tools') return entry;
+        const scrubTool = tool => {
+            if (!plainObject(tool)) return tool;
+            const safe = { ...tool };
+            for (const field of ['apiKey', 'tavilyApiKey']) if (typeof safe[field] === 'string') safe[field] = '';
+            if (plainObject(safe.data)) {
+                safe.data = { ...safe.data };
+                for (const field of ['apiKey', 'tavilyApiKey']) if (typeof safe.data[field] === 'string') safe.data[field] = '';
+            }
+            return safe;
+        };
+        if (Array.isArray(value)) return { key, value: value.map(scrubTool) };
+        if (Array.isArray(value?.tools)) return { key, value: { ...value, tools: value.tools.map(scrubTool) } };
+        return entry;
+    };
     const hasBinary = (value, seen = new WeakSet()) => {
         if (!value || typeof value !== 'object') return false;
         if (value instanceof Blob || value instanceof ArrayBuffer || ArrayBuffer.isView(value)) return true;
@@ -115,6 +145,7 @@
     };
     const normalizePackage = data => {
         if (!plainObject(data)) throw new Error('备份文件不是有效的对象');
+        if (data.type === protectionType) throw new Error('数据保护导出请使用「导入备份 → 自定义恢复」');
         let entries = [];
         const extraDatabases = plainObject(data.databases) ? data.databases : {};
         const webStorage = plainObject(data.webStorage) ? data.webStorage : {};
@@ -165,5 +196,6 @@
         });
         return { entries: prepareMemoryEntries([...result.values()]), extraDatabases, webStorage, isPluginFormat };
     };
-    window.RPBackupFormat = Object.freeze({ normalizePackage, prepareMemoryEntries, hasBinary, encodeBinary, decodeBinary, base64Chunks });
+    window.RPBackupFormat = Object.freeze({ normalizePackage, prepareMemoryEntries, hasBinary, encodeBinary, decodeBinary,
+        base64Chunks, protectionType, redactEntry, redactSettings });
 })();

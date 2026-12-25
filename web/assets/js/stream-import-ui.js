@@ -522,7 +522,10 @@
                 const picked = defaultPick(items, canRange);
                 // 独立分组，不用可与真实存储键碰撞的占位键；自动勾选始终不包含手记。
                 if (data.moments) items.unshift({ group: MOMENTS, keys: [], bytes: data.moments.bytes, label: '名场面手记' });
-                if (!items.length) { fail('没有读出可导入的内容，请确认这是 RP-Hub 全量备份'); return false; }
+                if (!items.length) {
+                    fail(data.dataProtection ? '文件中没有可直接恢复的条目，请留存保护文件和其中的恢复报告' : '没有读出可导入的内容，请确认这是 RP-Hub 全量备份');
+                    return false;
+                }
                 expanded.value = false; page.value = 1;
                 Object.assign(state, { items: Vue.markRaw(items), picked: Vue.markRaw(picked), hasMoments: !!data.moments,
                     legacyCount: Number(data.legacyCount) || 0, legacyTotal: Number(data.legacyBytes) || 0,
@@ -532,7 +535,8 @@
                     entriesClose: Number.isFinite(data.entriesClose) ? data.entriesClose : -1 });
                 setPhase('select', 'survey-done');
                 state.storageWarning = '';
-                state.message = canRange ? '文件内容已读取，可先核对清单。' : '文件内容已读取，恢复时需再顺序读一次。';
+                state.message = data.dataProtection ? '请核对保护文件里的可恢复条目。部分存档可能留在文件的恢复报告和分块中。'
+                    : canRange ? '文件内容已读取，可先核对清单。' : '文件内容已读取，恢复时需再顺序读一次。';
                 return true;
             };
             const importPass = async (selection, run) => {
@@ -581,7 +585,8 @@
                 transfer = { bytes: fileRef.size };
                 Object.assign(state, { legacy: [], cleanLegacy: false, hasMoments: false, includeMoments: false, progress: 0, committed: false, timing: {}, clock: 0, message: '', name: fileRef.name, bytes: fileRef.size, read: 0, error: '', errorPath: '',
                     storageWarning: '', summary: null, paused: false, items: [], picked: [], unitLimit: 0, legacyCount: 0, legacyTotal: 0,
-                    spans: [], indexed: false, entriesOpen: -1, entriesClose: -1 });
+                    spans: [], indexed: false, entriesOpen: -1, entriesClose: -1,
+                    dataProtection: /^RP本地版-数据保护-/.test(fileRef.name) });
                 if (/\.zip$/i.test(fileRef.name)) { fail('ZIP 文件请使用“导入备份”'); return; }
                 surveyedMoments = null;
                 setPhase('confirm', 'chosen');
@@ -591,7 +596,7 @@
                 });
             };
             const quickRestore = () => {
-                if (state.phase !== 'confirm' || external.value) return;
+                if (state.phase !== 'confirm' || external.value || state.dataProtection) return;
                 return guard(run => importPass({ mode: 'quick', includeMoments: state.includeMoments === true }, run));
             };
             const customRestore = () => {
@@ -767,9 +772,10 @@
                     <section ref="panel" class="stream-import-dialog transfer-dialog" tabindex="-1" @keydown="trapFocus">
                         <button v-if="canClose" class="transfer-close" type="button" :aria-label="external ? '关闭备份弹窗' : '关闭导入弹窗'" @click="close"><shell-icon name="X"></shell-icon></button>
                         <img v-if="art" class="transfer-mascot" :src="art" alt="" aria-hidden="true" draggable="false">
-                        <h3>{{ external ? task.title : state.phase === 'recovery' ? '请重新打开软件完成恢复' : state.phase === 'confirm' ? '快速恢复' : state.phase === 'select' ? '选择要导入的内容' : state.phase === 'failed' ? '这次没有导入成功' : state.phase === 'cancelled' ? '已取消导入' : '导入备份' }}</h3>
+                        <h3>{{ external ? task.title : state.phase === 'recovery' ? '请重新打开软件完成恢复' : state.phase === 'confirm' ? (state.dataProtection ? '恢复数据保护文件' : '快速恢复') : state.phase === 'select' ? '选择要导入的内容' : state.phase === 'failed' ? '这次没有导入成功' : state.phase === 'cancelled' ? '已取消导入' : '导入备份' }}</h3>
                         <p v-if="!external" class="transfer-filename">{{ state.name }}</p>
-                        <div v-if="!external && state.phase === 'confirm'">
+                        <p v-if="!external && state.phase === 'confirm' && state.dataProtection">请选择自定义恢复，核对文件中可以恢复的存档。</p>
+                        <div v-if="!external && state.phase === 'confirm' && !state.dataProtection">
                             <p class="transfer-warning">{{ state.bytes ? format(state.bytes) + ' · ' : '' }}恢复备份中的角色、聊天、记忆和设置，覆盖对应的本机数据。确认后将自动完成。</p>
                             <label><input type="checkbox" v-model="state.includeMoments"> 同时覆盖名场面手记（如有）</label>
                             <p>只恢复部分内容？选择下方「自定义恢复」。</p>
@@ -845,7 +851,7 @@
                         </div>
                         <div v-if="!external" class="transfer-actions" style="flex-wrap:wrap">
                             <button v-if="state.recap && state.phase === 'idle'" class="shell-button transfer-primary" type="button" @click="resume">重新选择备份</button>
-                            <button v-if="state.phase === 'confirm'" class="shell-button transfer-primary" type="button" @click="quickRestore">确认恢复</button>
+                            <button v-if="state.phase === 'confirm' && !state.dataProtection" class="shell-button transfer-primary" type="button" @click="quickRestore">确认恢复</button>
                             <button v-if="state.phase === 'confirm'" class="shell-button" type="button" @click="customRestore">自定义恢复</button>
                             <button v-if="state.phase === 'reading'" class="shell-button" type="button" @click="pause">{{ state.paused ? '继续' : '暂停' }}</button>
                             <button v-if="state.phase === 'select'" class="shell-button transfer-primary" type="button" :disabled="!state.picked.length" @click="startImport">确认恢复所选</button>

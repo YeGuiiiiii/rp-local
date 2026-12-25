@@ -1,4 +1,4 @@
-import { upgrade, database, deleteStagingDatabase, resultOf, completed, rangeOf, saveSession, removeSession, each, StagingSink, validate, formatStorageError, momentsRank } from './storage.mjs';
+import { upgrade, database, listDatabases, deleteStagingDatabase, resultOf, completed, rangeOf, saveSession, removeSession, each, StagingSink, validate, formatStorageError, momentsRank } from './storage.mjs';
 import { profile, profiles } from './profiles.mjs';
 import { verifyChunks, decodeChat } from './cloud.mjs';
 
@@ -154,15 +154,10 @@ async function recoverSession(main, session) {
     if (!committed) await discardPreparedCards(main, session);
 }
 
-export async function recover(main) {
+export async function recover(main, dbList) {
     // 会话与暂存数据在独立库里；恢复动作只碰正式库的 store。
-    let hasStagingDb = true;
-    try {
-        if (typeof indexedDB.databases === 'function') {
-            const list = await indexedDB.databases();
-            hasStagingDb = Array.isArray(list) ? list.some(item => item?.name === 'RPHubStagingDB') : true;
-        }
-    } catch (_) { hasStagingDb = true; }
+    if (dbList === undefined) dbList = await listDatabases();
+    let hasStagingDb = !Array.isArray(dbList) || dbList.some(item => item?.name === 'RPHubStagingDB');
     if (hasStagingDb) {
         let stage = null;
         try {
@@ -379,6 +374,7 @@ async function applySession(main, stage, id, { beforeApply, restoreValue, signal
     const quick = session.mode === 'quick';
     if (('mode' in session && !quick) || (mode !== undefined && mode !== session.mode)
         || (includeMoments !== undefined && includeMoments !== session.includeMoments)
+        || (session.dataProtection && !session.selective)
         || (quick && (session.selective !== false || typeof session.includeMoments !== 'boolean'))
         || ((quick || session.selective) && session.includeMoments !== true && (session.moments || session.summary?.hasMoments)))
         throw new Error('导入授权与暂存清单不一致，请重新选择文件');
@@ -554,7 +550,7 @@ async function applySession(main, stage, id, { beforeApply, restoreValue, signal
                 };
                 pump();
             };
-            try {
+            const beginWrites = () => {
                 store.delete('__rp_local_mirror_revision');
                 oldCardKeys.forEach(key => store.delete(key));
                 for (const key of deleted) {
@@ -565,6 +561,22 @@ async function applySession(main, stage, id, { beforeApply, restoreValue, signal
                     window.RPHubStorage.deleteStoredRecord(store, key);
                 }
                 next();
+            };
+            try {
+                if (session.dataProtection && characters) {
+                    const ids = new Set(characters.cards.map(card => card.uuid));
+                    const request = store.get('rp_hub_characters');
+                    request.onsuccess = () => {
+                        try {
+                            const current = request.result;
+                            const cards = Array.isArray(current) ? current : current?.cards;
+                            if (current != null && (!Array.isArray(cards) || cards.some(card => !ids.has(card?.uuid)))) {
+                                throw new Error('本机还有未包含在保护文件中的角色卡。请取消勾选角色卡，或在空的应用数据环境恢复');
+                            }
+                            beginWrites();
+                        } catch (error) { fail(error); }
+                    };
+                } else beginWrites();
             } catch (error) { fail(error); }
         });
         committed = true;
@@ -605,4 +617,4 @@ async function applySession(main, stage, id, { beforeApply, restoreValue, signal
         }
     }
 }
-window.RPStreamImport = { upgrade, database, recover, apply, stageEntries, readSession, removeSession, profile, profiles, verifyChunks, decodeChat };
+window.RPStreamImport = { upgrade, database, listDatabases, recover, apply, stageEntries, readSession, removeSession, profile, profiles, verifyChunks, decodeChat };
