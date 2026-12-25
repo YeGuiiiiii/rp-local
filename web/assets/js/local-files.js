@@ -293,7 +293,15 @@
         }
         return file ? { file, url: imageUrl(file) } : null;
     };
-    const saveImage = async (identity, blob, owner, { trackFailure = true } = {}) => {
+    const readPhotoGeneration = (owner, name, bytes) => {
+        const folder = folderOf(owner);
+        if (!bridge || !folder || !name || /[\/\\]/.test(name)) return null;
+        const base = '图片/' + folder + '/';
+        const stem = name.replace(/\.[^.]+$/, '');
+        const entry = read(base + '.索引/' + stem + '.json');
+        return entry?.file === base + name && entry.bytes === bytes ? entry.generation || null : null;
+    };
+    const saveImage = async (identity, blob, owner, { trackFailure = true, generation } = {}) => {
         if (!bridge || !owner) return null;
         const indexPath = await imagePath(identity, owner);
         if (!indexPath) return null;
@@ -306,9 +314,10 @@
             reader.onerror = () => reject(reader.error);
             reader.readAsDataURL(blob);
         });
+        const parameters = window.RPImageParameters?.clean(generation);
         await ordered(trackFailure ? 'image:' + indexPath : [], () => {
             if (call('writeImage', file, base64) !== true) throw new Error('图片文件未保存');
-            write(indexPath, { file, bytes: blob.size, type: blob.type, savedAt: Date.now() });
+            write(indexPath, { file, bytes: blob.size, type: blob.type, savedAt: Date.now(), ...(parameters && { generation: parameters }) });
         });
         return { url: imageUrl(file), file };
     };
@@ -329,7 +338,7 @@
     };
     window.RPLocalStore = Object.freeze({
         available: !!bridge, call, read, write, safeName, hash, imageUrl, assignFolders,
-        initialize, ownerOf, findImage, saveImage, removeSavedImage,
+        initialize, ownerOf, findImage, readPhotoGeneration, saveImage, removeSavedImage,
         readRevision: () => read('个人数据/同步版本.json'),
         saveRevision: revision => ordered('revision', () => write('个人数据/同步版本.json', revision)),
         save: (key, value) => ordered('record:' + key, async () => {

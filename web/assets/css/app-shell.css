@@ -281,6 +281,30 @@ body.rphub-character-deck .app-navigation-item {
 .shell-photo-stage.is-zoomed { display: block; }
 .shell-photo-stage.is-zoomed img { max-width: none; max-height: none; min-width: 100%; cursor: zoom-out; }
 .shell-viewer-error { padding: 12px 20px; color: #ffd4d4; font-size: 0.8125rem; }
+.shell-photo-header-actions, .shell-photo-details-title, .shell-photo-details-bar { display: flex; align-items: center; gap: 8px; }
+.shell-photo-details-title, .shell-photo-details-bar { justify-content: space-between; }
+.shell-photo-detail-button { flex: none; min-height: 44px; padding: 6px 12px; border: 1px solid #535665; border-radius: 10px; color: #f0f1f6; background: #292c36; font: inherit; font-size: .875rem; }
+.shell-photo-detail-button.is-primary { color: #1b2140; background: #d6dcff; border-color: transparent; font-weight: 650; }
+.shell-photo-detail-button:disabled { opacity: .55; }
+.shell-photo-details-backdrop { position: absolute; inset: 0; display: grid; align-items: end; justify-items: center; background: rgba(10, 11, 17, .62); }
+.shell-photo-details { width: min(100%, 640px); max-height: 86%; min-height: 0; display: flex; flex-direction: column; padding-bottom: env(safe-area-inset-bottom); border: 1px solid #434653; border-radius: 18px 18px 0 0; background: #1c1e27; color: #f0f1f6; }
+.shell-photo-details-title { flex: none; padding: 10px 16px; border-bottom: 1px solid #373946; }
+.shell-photo-details-title h2 { margin: 0; font-size: 1.05rem; font-weight: 700; }
+.shell-photo-details-tabs { flex: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; padding: 8px 16px 0; }
+.shell-photo-details-tabs .shell-photo-detail-button { border-color: transparent; background: transparent; color: #c7cad7; }
+.shell-photo-details-tabs .shell-photo-detail-button[aria-pressed="true"] { border-color: #575c76; background: #2c3042; color: #f0f1f6; }
+.shell-photo-details-scroll { overflow: auto; overscroll-behavior: contain; min-height: 0; padding: 12px 16px 16px; user-select: text; -webkit-user-select: text; }
+.shell-photo-details-scroll > p, .shell-photo-details-section p, .shell-photo-copy-notice { margin: 0; color: #c7cad7; font-size: .875rem; line-height: 1.5; overflow-wrap: anywhere; }
+.shell-photo-details-section + .shell-photo-details-section { margin-top: 16px; padding-top: 12px; border-top: 1px solid #373946; }
+.shell-photo-details-scroll > p + .shell-photo-details-section, .shell-photo-details-section p + p { margin-top: 10px; }
+.shell-photo-details-bar h3 { margin: 0; font-size: .9375rem; font-weight: 650; }
+.shell-photo-parameter-fields { margin: 10px 0 0; }
+.shell-photo-parameter-fields > div { display: grid; grid-template-columns: minmax(0, 42%) minmax(0, 1fr); gap: 3px 12px; padding: 6px 0; border-top: 1px solid #373946; font-size: .875rem; }
+.shell-photo-parameter-fields > .is-long { grid-template-columns: minmax(0, 1fr); }
+.shell-photo-parameter-fields dt { color: #c7cad7; }
+.shell-photo-parameter-fields dd, .shell-photo-details-section .shell-photo-prompt { margin: 0; color: #f0f1f6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.shell-photo-vision-output { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: #292c36; }
+.shell-photo-copy-notice { flex: none; padding: 8px 16px; border-top: 1px solid #373946; }
 .shell-empty { padding: 80px 16px; text-align: center; color: var(--shell-muted); }
 .shell-empty > .shell-icon { width: 36px; height: 36px; margin: 0 auto 16px; }
 .shell-empty h2 { font-size: 1rem; font-weight: 600; color: var(--shell-text); margin-bottom: 8px; }

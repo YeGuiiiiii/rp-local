@@ -65,6 +65,14 @@
         } catch (_) { return blob; }
         finally { bitmap?.close(); }
     }
+    async function collectGeneration(original, previous) {
+        const parameters = window.RPImageParameters;
+        if (!parameters) return null;
+        const generation = parameters.clean(previous);
+        if (generation?.embedded) return generation;
+        const embedded = await parameters.readEmbedded(original).catch(() => null);
+        return embedded ? { ...generation, embedded } : generation;
+    }
     async function lookup(request, owner, { recoverUnindexed = false, exactOnly = false } = {}) {
         if (exactOnly && (!owner?.identity || !owner.uuid)) return null;
         const key = identity(request, owner);
@@ -79,19 +87,22 @@
         }
         if (!record?.b || (exactOnly && record.owner !== owner.uuid)) return null;
         if (exactOnly) return { url: blobUrl(key, record.b), bytes: record.b.size };
+        const willMove = local()?.available || !record.compressed || record.k !== key;
+        const generation = willMove ? await collectGeneration(record.b, record.generation) : null;
         const blob = record.compressed ? record.b : await compress(record.b);
-        const file = await local()?.saveImage(key, blob, owner);
+        const file = await local()?.saveImage(key, blob, owner, { generation });
         if (file) {
             await transaction('readwrite', store => store.delete(record.k));
         } else if (!record.compressed || record.k !== key) {
             await transaction('readwrite', store => store.put({
                 k: key, b: blob, n: blob.size, a: Date.now(), t: record.t || Date.now(),
                 compressed: true, owner: owner?.uuid || '', g: record.g || '',
+                ...(generation && { generation }),
             }));
         }
         return file || { url: blobUrl(key, blob), bytes: blob.size };
     }
-    function remember(request, source, owner, { verify = false } = {}) {
+    function remember(request, source, owner, { verify = false, request: sent = null } = {}) {
         const key = identity(request, owner);
         if (pending.has(key)) return pending.get(key);
         const task = (async () => {
@@ -125,12 +136,14 @@
                     await image.decode();
                 } finally { URL.revokeObjectURL(url); }
             }
+            const generation = await collectGeneration(original, { request: sent });
             const blob = await compress(original);
             // A failed candidate never becomes the chat image, so it need not block later data exports.
-            const file = await local()?.saveImage(key, blob, owner, { trackFailure: !verify });
+            const file = await local()?.saveImage(key, blob, owner, { trackFailure: !verify, generation });
             if (!file) await transaction('readwrite', store => store.put({
                 k: key, b: blob, n: blob.size, a: Date.now(), t: Date.now(),
                 compressed: true, owner: owner?.uuid || '', g: new URL(request, location.href).searchParams.get('tag') || '',
+                ...(generation && { generation }),
             }));
             return file || { url: blobUrl(key, blob), bytes: blob.size };
         })().finally(() => pending.delete(key));

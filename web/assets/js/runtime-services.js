@@ -824,6 +824,7 @@
         const getTokenUsageCategory = (type) => {
             if (['summary', 'embedding'].includes(type)) return 'memory';
             if (type === 'ui_template') return 'variables';
+            if (type === 'album_vision') return 'album_vision';
             return 'chat';
         };
         const filteredTokenUsageHistory = computed(() => {

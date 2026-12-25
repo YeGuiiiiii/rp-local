@@ -94,7 +94,8 @@ module.exports = function installFileBridge({ skin = 'journal', persistFiles = t
       Object.entries(files).forEach(([file, value]) => {
         if (!file.startsWith(name + '/')) return;
         const child = file.slice(name.length + 1).split('/');
-        found.set(child[0], { name: child[0], directory: child.length > 1, bytes: value.binary ? Math.floor(value.binary.length * .75) : value.text?.length || 0 });
+        const bytes = value.binary ? value.binary.length / 4 * 3 - (value.binary.match(/=+$/)?.[0].length || 0) : value.text?.length || 0;
+        found.set(child[0], { name: child[0], directory: child.length > 1, bytes });
       });
       return response([...found.values()]);
     },

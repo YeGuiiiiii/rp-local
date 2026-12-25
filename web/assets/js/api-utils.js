@@ -425,7 +425,8 @@
                     method: body === undefined ? 'GET' : 'POST',
                     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${options.apiKey}` },
                     body,
-                    signal: controller.signal
+                    signal: controller.signal,
+                    redirect: options.redirect
                 });
             clock.headers(response);
             if (!response.ok) {

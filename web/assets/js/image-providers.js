@@ -250,6 +250,8 @@
             parameters.v4_prompt = { caption: { base_caption: input, char_captions: [] }, use_coords: false, use_order: true };
             parameters.v4_negative_prompt = { caption: { base_caption: parameters.negative_prompt, char_captions: [] } };
         }
+        const body = { action: 'generate', input, model, parameters };
+        const complete = imageUrl => ({ imageUrl, generation: window.RPImageParameters?.request('novelai', body, provider.key.trim()) });
         const controller = new AbortController();
         const abort = () => controller.abort();
         if (signal?.aborted) throw new DOMException('请求已取消', 'AbortError');
@@ -261,7 +263,7 @@
                 method: 'POST', signal: controller.signal,
                 headers: { 'Content-Type': 'application/json', Accept: 'application/zip, image/png, application/json',
                     ...(provider.key.trim() ? { Authorization: 'Bearer ' + provider.key.trim() } : {}) },
-                body: JSON.stringify({ action: 'generate', input, model, parameters })
+                body: JSON.stringify(body)
             }, { ...window.RPNativeContext?.(), kind: 'image', label: 'NovelAI 生图' });
             const reader = response.body?.getReader(), chunks = [];
             let bytes = 0;
@@ -292,13 +294,13 @@
                 try { payload = JSON.parse(await blob.text()); } catch (_) { throw new Error('生图接口未返回图片，请检查地址或稍后重试'); }
                 if (!response.ok) throw new Error(String(payload.error?.message || payload.error || payload.detail || payload.message || `HTTP ${response.status}`).slice(0, 300));
                 const image = payload.data?.[0] || payload.images?.[0] || payload;
-                if (image.url) return new URL(image.url, provider.endpoint).href;
+                if (image.url) return complete(new URL(image.url, provider.endpoint).href);
                 const base64 = typeof image === 'string' ? image : image.b64_json || image.image;
                 if (!base64) throw new Error('生图接口未返回图片，请检查接口格式和模型');
-                return base64.startsWith('data:image/') ? base64 : 'data:image/png;base64,' + base64;
+                return complete(base64.startsWith('data:image/') ? base64 : 'data:image/png;base64,' + base64);
             }
             return await new Promise((resolve, reject) => {
-                const file = new FileReader(); file.onload = () => resolve(file.result); file.onerror = () => reject(file.error);
+                const file = new FileReader(); file.onload = () => resolve(complete(file.result)); file.onerror = () => reject(file.error);
                 file.readAsDataURL(blob);
             });
         } catch (error) {

@@ -1,6 +1,6 @@
 (function () {
     'use strict';
-    const { ref, computed, onMounted, onBeforeUnmount, watch } = Vue;
+    const { ref, computed, nextTick, onMounted, onBeforeUnmount, watch } = Vue;
     const PAGE_SIZE = 48;
 
     const withBrowserPhotos = (mode, run) => new Promise((resolve, reject) => {
@@ -66,6 +66,10 @@
             done(true);
         };
     });
+    const readBrowserPhoto = (owner, name) => withBrowserPhotos('readonly', (store, done) => {
+        const request = store.get(name);
+        request.onsuccess = () => done(request.result?.owner === owner ? request.result : null);
+    });
     const GalleryPage = {
         components: { Icon: window.RPAppShell.Icon, MascotHeader: window.RPAppShell.MascotHeader, ThemeMascot: window.RPAppShell.ThemeMascot, CharacterCover: window.RPHubComponents.CharacterCover },
         props: { characters: { type: Array, default: () => [] }, active: Boolean, embedded: Boolean },
@@ -81,6 +85,12 @@
             const previewIndex = ref(-1);
             const zoomed = ref(false);
             const saving = ref(false);
+            const previewImage = ref(null), detailsTrigger = ref(null), detailsPanel = ref(null), detailsClose = ref(null);
+            const detailsTab = ref('parameters'), detailsScroll = ref(null);
+            const detailsOpen = ref(false), detailsLoading = ref(false), detailsError = ref(''), copyNotice = ref('');
+            const embeddedParameters = ref(null), requestParameters = ref(null);
+            const visionBusy = ref(false), visionError = ref(''), visionOutput = ref(null);
+            let parametersRead, visionRequest;
             const gallerySurface = ref(null), galleryScroll = ref(null), previewSurface = ref(null);
             const glass = window.RPGalleryGlass(() => props.active, () => [gallerySurface.value, previewSurface.value]);
             let sequence = 0;
@@ -93,6 +103,14 @@
             const albums = computed(() => props.characters.filter(card =>
                 String(card.name || '').toLocaleLowerCase().includes(search.value.trim().toLocaleLowerCase())));
             const preview = computed(() => photos.value[previewIndex.value] || null);
+            const parameterSections = computed(() => {
+                const parameters = window.RPImageParameters;
+                return [
+                    { key: 'embedded', title: '图片内嵌参数', data: embeddedParameters.value },
+                    { key: 'request', title: 'App 请求记录', data: requestParameters.value }
+                ].filter(item => item.data).map(item => ({ ...item, source: parameters.describe(item.data, item.key), rows: parameters.rows(item.data) }));
+            });
+            const visionTarget = computed(() => detailsOpen.value ? window.RPAlbumVision?.target() : null);
             const coverLoaded = ({ target: image }) => {
                 image.classList.remove('is-missing');
                 image.closest('.shell-album-cover').style.setProperty('--album-ratio', `${image.naturalWidth} / ${image.naturalHeight}`);
@@ -103,6 +121,7 @@
                 .sort((a, b) => (b.modified || 0) - (a.modified || 0) || a.name.localeCompare(b.name));
             const resetPhotos = () => {
                 sequence++;
+                closeDetails(false);
                 releaseUrls();
                 nativeEntries = [];
                 nextKey = null;
@@ -158,17 +177,18 @@
                 return loadMore();
             };
             const back = () => {
+                if (detailsOpen.value) { closeDetails(); return true; }
                 if (preview.value) { previewIndex.value = -1; zoomed.value = false; error.value = ''; return true; }
                 if (selectMode.value) { exitSelect(); return true; }
                 if (selectedId.value) { selectedId.value = ''; resetPhotos(); return true; }
                 return false;
             };
             const move = async delta => {
-                if (!preview.value) return;
+                if (!preview.value || detailsOpen.value) return;
                 const token = sequence, from = previewIndex.value;
                 const next = from + delta;
                 if (next >= photos.value.length && hasMore.value) await loadMore();
-                if (token !== sequence || previewIndex.value !== from || next < 0 || next >= photos.value.length) return;
+                if (token !== sequence || detailsOpen.value || previewIndex.value !== from || next < 0 || next >= photos.value.length) return;
                 previewIndex.value = next;
                 zoomed.value = false;
                 error.value = '';
@@ -181,6 +201,92 @@
                     error.value = '';
                 } catch (failure) { error.value = failure.message; }
                 finally { saving.value = false; }
+            };
+            const closeDetails = (restoreFocus = true) => {
+                if (!detailsOpen.value) return;
+                parametersRead?.abort();
+                visionRequest?.abort();
+                parametersRead = visionRequest = null;
+                detailsOpen.value = detailsLoading.value = visionBusy.value = false;
+                detailsTab.value = 'parameters';
+                detailsError.value = visionError.value = copyNotice.value = '';
+                embeddedParameters.value = requestParameters.value = visionOutput.value = null;
+                if (restoreFocus) nextTick(() => detailsTrigger.value?.focus());
+            };
+            const openDetails = async () => {
+                const photo = preview.value, card = selected.value, parameters = window.RPImageParameters;
+                if (!photo || !card || !parameters || detailsOpen.value) return;
+                const controller = parametersRead = new AbortController();
+                const { signal } = controller;
+                detailsOpen.value = detailsLoading.value = true;
+                nextTick(() => detailsClose.value?.focus());
+                try {
+                    let blob, saved;
+                    if (local.available) {
+                        try { saved = local.readPhotoGeneration(card, photo.name, photo.bytes); }
+                        catch (_) { detailsError.value = 'App 参数记录读取失败'; }
+                    } else {
+                        const item = await readBrowserPhoto(card.uuid, photo.name);
+                        if (!item?.b) throw new Error('Missing album photo');
+                        saved = item.generation;
+                        blob = item.b;
+                    }
+                    if (signal.aborted) return;
+                    const stored = parameters.clean(saved);
+                    requestParameters.value = stored?.request || null;
+                    if (stored?.embedded) embeddedParameters.value = stored.embedded;
+                    else if (blob || /\.png$/i.test(photo.name)) {
+                        if (!blob) {
+                            const response = await fetch(photo.url, { signal });
+                            if (!response.ok) throw new Error('Album file unavailable');
+                            blob = await response.blob();
+                        }
+                        const embedded = await parameters.readEmbedded(blob);
+                        if (!signal.aborted) embeddedParameters.value = embedded;
+                    }
+                } catch (_) {
+                    if (!signal.aborted) detailsError.value = '读取图片参数失败，请重新打开这张图片';
+                } finally {
+                    if (parametersRead === controller) { parametersRead = null; detailsLoading.value = false; }
+                }
+            };
+            const copyDetails = async text => {
+                const photo = preview.value;
+                try {
+                    if (typeof window.AndroidBridge?.copyText === 'function') window.AndroidBridge.copyText(text);
+                    else await navigator.clipboard.writeText(text);
+                    if (detailsOpen.value && preview.value === photo) copyNotice.value = '已复制';
+                } catch (_) {
+                    if (detailsOpen.value && preview.value === photo) copyNotice.value = '复制失败，可长按文字选取';
+                }
+            };
+            const copyParameters = section => copyDetails(window.RPImageParameters.format(section.data, section.key));
+            const chooseDetailsTab = tab => {
+                if (detailsTab.value === tab) return;
+                detailsTab.value = tab;
+                copyNotice.value = '';
+                if (detailsScroll.value) detailsScroll.value.scrollTop = 0;
+            };
+            const runVision = async () => {
+                if (!detailsOpen.value || !visionTarget.value || visionBusy.value) return;
+                const controller = visionRequest = new AbortController();
+                visionBusy.value = true;
+                visionError.value = copyNotice.value = '';
+                visionOutput.value = null;
+                try {
+                    const output = await window.RPAlbumVision.analyze(previewImage.value, controller.signal);
+                    if (!controller.signal.aborted) visionOutput.value = output;
+                } catch (failure) {
+                    if (!controller.signal.aborted) visionError.value = failure.message || '看图请求失败';
+                } finally {
+                    if (visionRequest === controller) { visionRequest = null; visionBusy.value = false; }
+                }
+            };
+            const cancelVision = () => {
+                visionRequest?.abort();
+                visionRequest = null;
+                visionBusy.value = false;
+                visionError.value = '已取消本次反推';
             };
             // ── [rphub 2.9.127] 长按多选 ──────────────────────────────
             //   长按 450ms 进入选择模式并选中该张；选择模式下单击改为勾选/取消。
@@ -291,7 +397,20 @@
             };
             const keys = event => {
                 if (!props.active || !preview.value) return;
-                if (event.key === 'Escape') { event.preventDefault(); back(); }
+                if (event.key === 'Escape') { event.preventDefault(); back(); return; }
+                if (detailsOpen.value) {
+                    if (event.key === 'Tab') {
+                        const buttons = detailsPanel.value?.querySelectorAll('button:not(:disabled)');
+                        if (!buttons?.length) return;
+                        const active = document.activeElement;
+                        const first = buttons[0], last = buttons[buttons.length - 1];
+                        if (!detailsPanel.value.contains(active) || (event.shiftKey ? active === first : active === last)) {
+                            event.preventDefault();
+                            (event.shiftKey ? last : first).focus();
+                        }
+                    }
+                    return;
+                }
                 if (event.key === 'ArrowLeft') move(-1);
                 if (event.key === 'ArrowRight') move(1);
             };
@@ -309,12 +428,16 @@
             });
             watch(selected, card => { if (!card && selectedId.value) { selectedId.value = ''; resetPhotos(); } });
             onBeforeUnmount(() => {
+                closeDetails(false);
                 sequence++; endPress(); releaseUrls();
                 window.removeEventListener('keydown', keys);
                 window.removeEventListener('rp-gallery-images-changed', onImagesChanged);
             });
             expose({ back, open, selectedId });
             return { search, selected, albums, photos, counts, loading, error, readError, hasMore, loadMore, preview, previewIndex, zoomed, saving, open, back, move, save, coverLoaded,
+                previewImage, detailsTrigger, detailsPanel, detailsClose, detailsOpen, detailsLoading, detailsError, copyNotice,
+                detailsTab, detailsScroll, chooseDetailsTab, parameterSections, openDetails, closeDetails, copyDetails, copyParameters,
+                visionTarget, visionBusy, visionError, visionOutput, runVision, cancelVision,
                 selectMode, picked, notice, isPicked, enterSelectMode, togglePick, selectAll, exitSelect, startPress, movePress, endPress, onPhotoClick, batchSave, batchRemove,
                 gallerySurface, galleryScroll, previewSurface, glassPointer: glass.pointer, glassReset: glass.reset };
         },
@@ -369,11 +492,47 @@
               </div>
             </template>
             <teleport to="body">
-              <div v-if="preview && active" ref="previewSurface" class="shell-photo-viewer" role="dialog" aria-modal="true" aria-label="查看图片" @click.self="back" @pointermove.passive="glassPointer" @pointerleave="glassReset">
-                <header><button type="button" class="shell-icon-button" aria-label="关闭大图" @click="back"><icon name="X"/></button><span>{{previewIndex+1}} / {{photos.length}}{{hasMore?'+':''}}</span><button type="button" class="shell-icon-button" :disabled="saving" aria-label="保存图片到相册" title="保存图片到相册" @click="save"><icon name="Download"/></button></header>
-                <div class="shell-photo-stage" :class="{'is-zoomed':zoomed}"><div class="shell-photo-glass image-glass"><img :src="preview.url" alt="生成的图片" @click="zoomed=!zoomed"></div></div>
-                <footer><button type="button" class="shell-icon-button" :disabled="previewIndex===0" aria-label="上一张图片" @click="move(-1)"><icon name="ChevronLeft"/></button><button type="button" class="shell-icon-button" aria-label="切换图片缩放" @click="zoomed=!zoomed"><icon name="Expand"/></button><button type="button" class="shell-icon-button" :disabled="loading || (previewIndex===photos.length-1 && !hasMore)" aria-label="下一张图片" @click="move(1)"><icon name="ChevronRight"/></button></footer>
+              <div v-if="preview && active" ref="previewSurface" class="shell-photo-viewer" role="dialog" :aria-modal="!detailsOpen" aria-label="查看图片" @click.self="back" @pointermove.passive="glassPointer" @pointerleave="glassReset">
+                <header :inert="detailsOpen || undefined"><button type="button" class="shell-icon-button" aria-label="关闭大图" @click="back"><icon name="X"/></button><span>{{previewIndex+1}} / {{photos.length}}{{hasMore?'+':''}}</span><div class="shell-photo-header-actions"><button ref="detailsTrigger" type="button" class="shell-photo-detail-button" @click="openDetails">生图参数</button><button type="button" class="shell-icon-button" :disabled="saving" aria-label="保存图片到相册" title="保存图片到相册" @click="save"><icon name="Download"/></button></div></header>
+                <div class="shell-photo-stage" :class="{'is-zoomed':zoomed}" :inert="detailsOpen || undefined"><div class="shell-photo-glass image-glass"><img ref="previewImage" :src="preview.url" alt="生成的图片" @click="zoomed=!zoomed"></div></div>
+                <footer :inert="detailsOpen || undefined"><button type="button" class="shell-icon-button" :disabled="previewIndex===0" aria-label="上一张图片" @click="move(-1)"><icon name="ChevronLeft"/></button><button type="button" class="shell-icon-button" aria-label="切换图片缩放" @click="zoomed=!zoomed"><icon name="Expand"/></button><button type="button" class="shell-icon-button" :disabled="loading || (previewIndex===photos.length-1 && !hasMore)" aria-label="下一张图片" @click="move(1)"><icon name="ChevronRight"/></button></footer>
                 <p v-if="error || readError" role="alert" class="shell-viewer-error">{{error || readError}}</p>
+                <div v-if="detailsOpen" class="shell-photo-details-backdrop" @click.self="closeDetails()">
+                  <section ref="detailsPanel" class="shell-photo-details" role="dialog" aria-modal="true" aria-label="生图参数">
+                    <div class="shell-photo-details-title"><h2>生图参数</h2><button ref="detailsClose" type="button" class="shell-icon-button" aria-label="关闭生图参数" @click="closeDetails()"><icon name="X"/></button></div>
+                    <div class="shell-photo-details-tabs" role="group" aria-label="查看方式">
+                      <button type="button" class="shell-photo-detail-button" :aria-pressed="detailsTab==='parameters'" @click="chooseDetailsTab('parameters')">参数记录</button>
+                      <button type="button" class="shell-photo-detail-button" :aria-pressed="detailsTab==='vision'" @click="chooseDetailsTab('vision')">看图反推</button>
+                    </div>
+                    <div ref="detailsScroll" class="shell-photo-details-scroll">
+                      <template v-if="detailsTab==='parameters'">
+                        <p v-if="detailsLoading" role="status">正在读取本地参数…</p>
+                        <p v-if="detailsError" role="alert">{{detailsError}}</p>
+                        <p v-if="!detailsLoading && !detailsError && !parameterSections.length">这张图没有可读取的生图参数。旧图经过压缩后可能已丢失原有记录。</p>
+                        <div v-for="section in parameterSections" :key="section.key" class="shell-photo-details-section">
+                          <div class="shell-photo-details-bar"><h3>{{section.title}}</h3><button type="button" class="shell-photo-detail-button" :aria-label="'复制'+section.title" @click="copyParameters(section)">复制</button></div>
+                          <p>{{section.source}}{{section.key==='request'?' · 发给站点的值，站点可能另用默认值。':''}}</p>
+                          <dl class="shell-photo-parameter-fields">
+                            <div v-for="row in section.rows" :key="row.key" :class="{'is-long':row.long}"><dt>{{row.label}}</dt><dd>{{row.value}}</dd></div>
+                          </dl>
+                        </div>
+                      </template>
+                      <div v-else class="shell-photo-details-section">
+                        <div class="shell-photo-details-bar"><h3>视觉模型</h3><button v-if="visionBusy" type="button" class="shell-photo-detail-button" @click="cancelVision">取消</button><button v-else type="button" class="shell-photo-detail-button is-primary" :disabled="!visionTarget" @click="runVision">开始反推</button></div>
+                        <p v-if="visionTarget">将当前图片的缩小副本发送到 {{visionTarget.name}}（{{visionTarget.host}}），使用 {{visionTarget.model}}。结果是估写的提示词，无法还原种子、步数等原始值。</p>
+                        <p v-else>请先在 API 连接与服务中配置支持图片输入的聊天模型。</p>
+                        <p v-if="visionBusy" role="status">正在看图…</p>
+                        <p v-if="visionError" role="status">{{visionError}}</p>
+                        <div v-if="visionOutput" class="shell-photo-vision-output">
+                          <p v-if="visionOutput.description">{{visionOutput.description}}</p>
+                          <div class="shell-photo-details-bar"><h3>估写提示词</h3><button type="button" class="shell-photo-detail-button" @click="copyDetails(visionOutput.prompt)">复制提示词</button></div>
+                          <p class="shell-photo-prompt">{{visionOutput.prompt}}</p>
+                        </div>
+                      </div>
+                    </div>
+                    <p v-if="copyNotice" class="shell-photo-copy-notice" role="status">{{copyNotice}}</p>
+                  </section>
+                </div>
               </div>
             </teleport>
           </section>`

@@ -2450,7 +2450,7 @@
                 parts,
                 total,
                 totalReports,
-                typeLabels: Object.fromEntries(filterOptions.map(option => [option.value, option.label]))
+                typeLabels: { ...Object.fromEntries(filterOptions.map(option => [option.value, option.label])), album_vision: '看图反推' }
             };
         },
         template: `
