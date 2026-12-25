@@ -102,11 +102,13 @@
         }
         return file || { url: blobUrl(key, blob), bytes: blob.size };
     }
-    function remember(request, source, owner, { verify = false, request: sent = null } = {}) {
+    function store(request, source, owner, { verify = false, request: sent = null, generated = false } = {}) {
         const key = identity(request, owner);
         if (pending.has(key)) return pending.get(key);
         const task = (async () => {
-            const saved = await lookup(request, owner);
+            // A successful generation may reuse its own saved revision. It must never
+            // take the historical or legacy URL fallback used when restoring an old image.
+            const saved = generated && !owner?.revision ? null : await lookup(request, owner, { exactOnly: generated });
             if (saved) return saved;
             const controller = verify ? new AbortController() : null;
             const timer = controller && setTimeout(() => controller.abort(), 30000);
@@ -150,6 +152,8 @@
         pending.set(key, task);
         return task;
     }
+    const remember = (request, source, owner, options) => store(request, source, owner, options);
+    const saveGenerated = (request, source, owner, options) => store(request, source, owner, { ...options, generated: true });
     async function findSaved(request, owner) {
         if (!owner?.identity || !owner.uuid) return null;
         const key = identity(request, owner);
@@ -179,10 +183,10 @@
         }
         return removed;
     }
-    async function restore(card, request, owner, { exactOnly = false } = {}) {
+    async function restore(card, request, owner, { exactOnly = false, isCurrent = () => card.isConnected } = {}) {
         const inFlight = owner?.revision ? pending.get(identity(request, owner)) : null;
         const saved = await inFlight?.catch(() => null) || await lookup(request, owner, { recoverUnindexed: true, exactOnly });
-        if (!saved || !card.isConnected) return false;
+        if (!saved || !isCurrent()) return false;
         const image = card.querySelector('img');
         if (!image) return false;
         image.src = saved.url;
@@ -203,12 +207,15 @@
         const card = image.closest('.generated-image-card');
         if (!card || card.dataset.imageVaultTried === '1') return;
         card.dataset.imageVaultTried = '1';
-        restore(card, card.dataset.imageRequest, card.__imageOwner)
-            .then(found => { if (!found) markExpired(card); }).catch(() => markExpired(card));
+        const load = card.__imageLoad;
+        const source = image.getAttribute('src');
+        const isCurrent = () => (load ? load() : card.isConnected) && image.getAttribute('src') === source;
+        restore(card, card.dataset.imageRequest, card.__imageOwner, { isCurrent })
+            .then(found => { if (!found && isCurrent()) markExpired(card); }).catch(() => { if (isCurrent()) markExpired(card); });
     }, true);
     window.RPHubImageVault = Object.freeze({
         available: () => !!indexedDB,
-        remember, restore, compress, findSaved, removeSaved,
+        remember, saveGenerated, restore, compress, findSaved, removeSaved,
         attach: (card, request, owner) => restore(card, request, owner),
         resolve: async (request, owner) => {
             const item = await lookup(request, owner, { recoverUnindexed: true });

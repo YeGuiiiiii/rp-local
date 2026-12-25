@@ -716,9 +716,10 @@
             if (el && options) {
                 const list = options() || [];
                 const same = el.options.length === list.length
-                    && list.every((o, idx) => el.options[idx].value === String(o.value) && el.options[idx].textContent === String(o.label));
+                    && list.every((o, idx) => el.options[idx].value === String(o.value) && el.options[idx].textContent === String(o.label)
+                        && el.options[idx].disabled === !!o.disabled);
                 if (!same) {
-                    el.innerHTML = list.map(o => '<option value="' + esc(o.value) + '">' + esc(o.label) + '</option>').join('');
+                    el.innerHTML = list.map(o => '<option value="' + esc(o.value) + '"' + (o.disabled ? ' disabled' : '') + '>' + esc(o.label) + '</option>').join('');
                 }
             }
             return el;
@@ -736,8 +737,9 @@
             }
         }
 
-        $('[data-rpwb-builtin-artist]').hidden = st.settings.imageStyle === 'custom';
-        $('#rpwb-artist').value = b.imageStyleArtists(st.settings.imageStyle, st.settings.customImageArtists);
+        const effectiveStyle = b.currentImageStyle?.() || st.settings.imageStyle;
+        $('[data-rpwb-builtin-artist]').hidden = effectiveStyle === 'custom';
+        $('#rpwb-artist').value = b.imageStyleArtists(effectiveStyle, st.settings.customImageArtists);
 
         const params = st.imageGenParams || {};
         ['steps', 'scale', 'cfg'].forEach(name => {

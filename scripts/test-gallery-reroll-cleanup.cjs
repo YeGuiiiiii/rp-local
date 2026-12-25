@@ -33,7 +33,10 @@ async function check(browser, native, skin) {
         if (url.origin !== origin || !url.pathname.startsWith('/RP-Hub/')) return route.abort();
         if (url.pathname.startsWith('/RP-Hub/_files/')) {
             const name = decodeURIComponent(url.pathname.slice('/RP-Hub/_files/'.length));
-            const file = await page.evaluate(name => window.__qaNativeFiles?.[name], name);
+            const file = await page.evaluate(name => window.__qaNativeFiles?.[name], name).catch(error => {
+                if (page.isClosed() || /Execution context was destroyed/.test(error.message)) return null;
+                throw error;
+            });
             return file?.binary
                 ? route.fulfill({ body: Buffer.from(file.binary, 'base64'), contentType: 'image/png' })
                 : route.fulfill({ status: 404, body: '' });

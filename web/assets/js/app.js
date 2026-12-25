@@ -1238,9 +1238,18 @@ const app = createApp({
         ]);
 
         const v5UnsupportedImageStyles = new Set(['r18', 'lolita25d', 'anime']);
-        const availableImageStyleOptions = computed(() => settings.imageModel === 'nai-diffusion-5-full'
-            ? imageStyleOptions.filter(option => !v5UnsupportedImageStyles.has(option.value))
-            : imageStyleOptions);
+        const usingV5ImageModel = () => settings.imageModel === 'nai-diffusion-5-full';
+        const imageStyleFallsBack = () => usingV5ImageModel() && v5UnsupportedImageStyles.has(settings.imageStyle);
+        const currentImageStyle = () => imageStyleFallsBack() ? 'vertical' : settings.imageStyle;
+        const currentImageArtists = () => cardUtils.getImageStyleArtists(currentImageStyle(), settings.customImageArtists);
+        const currentImageStyleNegative = () => currentImageStyle() === 'custom'
+            ? cardUtils.normalizeCustomNegatives(settings.customImageArtists) : '';
+        const availableImageStyleOptions = computed(() => !usingV5ImageModel() ? imageStyleOptions
+            : imageStyleOptions.flatMap(option => {
+                if (!v5UnsupportedImageStyles.has(option.value)) return [option];
+                if (option.value !== settings.imageStyle) return [];
+                return [{ ...option, label: option.label + '（V5 暂用韩漫小清新风）', disabled: true }];
+            }));
         // [2.9.210] 自定义生图站点各有各的模型清单，内置两档不够用：
         // 拉回来的模型并进下拉，选中值原样作为 model 传给站点。
         const imageModelFetchState = ref({ busy: false, error: '', fetchedAt: 0 });
@@ -11290,11 +11299,20 @@ const app = createApp({
             const index = key.startsWith('m:') ? '' : context.index;
             return JSON.stringify([imageFreezeScopeKey(), key, index]);
         };
-        const prepareImageRequest = (requestUrl, provider) => {
+        const AUTO_IMAGE_NEGATIVE_PROMPT = '{{{{bad anatomy}}}},{bad feet},bad hands,{{{bad proportions}}},{blurry},cloned face,cropped,{{{deformed}}},{{{disfigured}}},error,{{{extra arms}}},{extra digit},{{{extra legs}}},extra limbs,{{extra limbs}},{fewer digits},{{{fused fingers}}},gross proportions,ink eyes,ink hair,jpeg artifacts,{{{{long neck}}}},low quality,{malformed limbs},{{missing arms}},{missing fingers}},{{missing legs}},{{{more than 2 nipples}}},mutated hands,{{{mutation}}},normal quality,owres,{{poorly drawn face}},{{poorly drawn hands}},reen eyes,signature,text,{{too many fingers}},{{{ugly}}},username,uta,watermark,worst quality,{{{more than 2 legs}}},awkward hand sign,weird hand gesture,contorted hand,unnatural finger pose,deformed hand gesture,{shaka},{hang loose},{{rock on}},{shaka sign}';
+        const prepareImageRequest = (requestUrl, provider, useCurrentStyle) => {
             const request = new URL(requestUrl, window.location.href);
             const token = provider.id === 'builtin'
                 ? settings.imageGenKey.trim() || request.searchParams.get('token') || '' : provider.key.trim();
             request.searchParams.set('token', token);
+            // Only the app's auto-image rule follows the current settings at send time.
+            // A character's own image regex may deliberately supply a different style.
+            if (useCurrentStyle) {
+                request.searchParams.set('model', settings.imageModel);
+                request.searchParams.set('artist', currentImageArtists());
+                request.searchParams.set('size', settings.imageSize);
+                request.searchParams.set('negative', [currentImageStyleNegative(), AUTO_IMAGE_NEGATIVE_PROMPT].filter(Boolean).join(','));
+            }
             applyProviderImageParams(request.searchParams, provider);
             return request;
         };
@@ -11324,8 +11342,24 @@ const app = createApp({
             const hit = recentImageResults.get(recentImageKeyOf(card));
             if (!hit || Date.now() - hit.ts >= 10 * 60 * 1000 || /^blob:/i.test(hit.url)) return null;
             const provider = imageApi.current;
-            const request = prepareImageRequest(requestUrl, provider);
+            const request = prepareImageRequest(requestUrl, provider, card.dataset.rplAutoImage === '1');
             return hit.request === recentImageRequestOf(provider, request.href) ? hit : null;
+        };
+        const assignGeneratedImageRevision = (card, task) => {
+            const owner = card.__imageOwner;
+            const { message, position } = imageMessageContextOf(card);
+            if (!owner?.identity || !message || position < 0) return;
+            // The same completed task can be mounted again. A different result gets a new file,
+            // leaving previous gallery images and their request parameters intact.
+            const revisions = task.revisions ||= new Map();
+            const revision = revisions.get(owner.identity) || generateUUID();
+            revisions.set(owner.identity, revision);
+            card.__imageOwner = { ...owner, revision };
+            if (message.imageVaultRerolls?.[position]?.revision === revision) return;
+            message.imageVaultRerolls = { ...message.imageVaultRerolls, [position]: {
+                tag: imageFreezeTagOf(task.requestUrl), revision
+            } };
+            scheduleChatHistorySave();
         };
         const recordImageFreezeEntry = (card, requestUrl, savedImage = null, request = null) => {
             // [rphub 2.8.64] 去掉 isImageFreezeEnabled() 门控。
@@ -11339,8 +11373,10 @@ const app = createApp({
                 const vault = window.RPHubImageVault;
                 const src = card?.querySelector?.('img')?.getAttribute('src') || '';
                 const owner = card.__imageOwner || imageOwnerOf(card);
-                if (vault && src) (savedImage ? Promise.resolve(savedImage) : vault.remember(requestUrl, src, owner, { request })).then(saved => {
-                    if (saved?.url && card.isConnected && card.querySelector('img')?.getAttribute('src') === src) {
+                const isCurrent = card.__imageLoad;
+                if (vault && src) (savedImage ? Promise.resolve(savedImage) : vault.saveGenerated(requestUrl, src, owner, { request })).then(saved => {
+                    if (saved?.url && isCurrent?.() && card.__imageOwner === owner
+                        && card.querySelector('img')?.getAttribute('src') === src) {
                         card.querySelector('img').src = saved.url;
                     }
                 }).catch(error => showToast('图片本地保存失败，未重新生图：' + error.message, 'warning'));
@@ -11350,13 +11386,14 @@ const app = createApp({
             const { message, position } = imageMessageContextOf(card);
             return position >= 0 && position < countHistoricalImageTokens(message);
         };
-        const applyFrozenImage = async (card, requestUrl) => {
+        const applyFrozenImage = async (card, requestUrl, isCurrent) => {
             const freeze = isImageFreezeEnabled();
             // The setting controls image generation reuse. A saved chat image can still be read locally.
             if (!freeze && !isHistoricalImageCard(card)) return false;
             try {
-                if (await window.RPHubImageVault?.restore(card, requestUrl, card.__imageOwner, { exactOnly: !freeze })) return true;
+                if (await window.RPHubImageVault?.restore(card, requestUrl, card.__imageOwner, { exactOnly: !freeze, isCurrent })) return true;
             } catch (error) {
+                if (!isCurrent()) return false;
                 ensureGeneratedImageProgressUi(card);
                 card.dataset.imageJobState = 'storage-error';
                 card.classList.add('is-generation-error');
@@ -11364,7 +11401,7 @@ const app = createApp({
                 console.warn('本地图片读取失败:', error);
                 return true;
             }
-            if (!freeze || !card.isConnected) return false;
+            if (!freeze || !isCurrent()) return false;
             const keys = imageFreezeKeysOf(imageMessageContextOf(card));
             if (!keys.length) return false;
             const table = readImageFreezeTable();
@@ -11387,8 +11424,9 @@ const app = createApp({
             // [rphub 2.8.64] 本地有原图就换成本地图，远端已死也能立刻出图。
             try {
                 const vault = window.RPHubImageVault;
-                if (vault) vault.remember(requestUrl, image.src, card.__imageOwner).then(saved => {
-                    if (saved?.url && card.isConnected) image.src = saved.url;
+                const src = image?.getAttribute('src');
+                if (vault && src) vault.remember(requestUrl, image.src, card.__imageOwner).then(saved => {
+                    if (saved?.url && isCurrent() && image.getAttribute('src') === src) image.src = saved.url;
                 }).catch(() => {});
             } catch (e) { /* 仓库没装上就照旧用远端图 */ }
             return true;
@@ -11566,9 +11604,9 @@ const app = createApp({
         };
 
         const workbenchImageParams = (prompt, negative, provider) => {
-            const customNegative = cardUtils.normalizeCustomNegatives(settings.customImageArtists);
+            const customNegative = currentImageStyleNegative();
             const params = new URLSearchParams({ tag: prompt, token: provider.key.trim(), model: settings.imageModel,
-                artist: cardUtils.getImageStyleArtists(settings.imageStyle, settings.customImageArtists), size: settings.imageSize,
+                artist: currentImageArtists(), size: settings.imageSize,
                 negative: [customNegative, negative].filter(Boolean).join(','), nocache: '1' });
             applyProviderImageParams(params, provider);
             return Object.fromEntries(params);
@@ -11743,7 +11781,7 @@ const app = createApp({
         };
 
         const renderGeneratedImageJob = (card, task, job) => {
-            if (!card.isConnected) return task.cards.delete(card);
+            if (card.__imageTask !== task || !card.__imageLoad?.()) return task.cards.delete(card);
             task.job = job;
             card.dataset.imageJobId = job.id || '';
             const progress = Math.max(0, Math.min(100, Number(job.generationProgress?.percent || 0)));
@@ -11827,6 +11865,7 @@ const app = createApp({
                     }
                 } catch (error) { /* 画布被污染就跳过检测 */ }
             };
+            if (job.status === 'done' && !task.fresh) assignGeneratedImageRevision(card, task);
             image.src = imageUrl;
             card.classList.remove('is-generating', 'is-generation-error', 'is-waiting');
             card.dataset.imageJobState = job.status;
@@ -11840,9 +11879,9 @@ const app = createApp({
         // 同一提示词的结果缓存：10 分钟内不再重复生成（仅非 fresh 生效）
         const IMAGE_RESULT_CACHE_MS = 10 * 60 * 1000;
         const _imageResultCache = new Map();
-        const startGeneratedImageTask = (requestUrl, fresh = false) => {
+        const startGeneratedImageTask = (requestUrl, fresh, useCurrentStyle) => {
             const provider = { ...imageApi.current };
-            const request = prepareImageRequest(requestUrl, provider);
+            const request = prepareImageRequest(requestUrl, provider, useCurrentStyle);
             const token = request.searchParams.get('token');
             const requestKey = imageRequestIdentity(provider, request.href);
             const key = fresh ? `${requestKey}#${Date.now()}-${Math.random()}` : requestKey;
@@ -11920,12 +11959,20 @@ const app = createApp({
             if (!requestUrl) return Promise.resolve({ status: 'failed' });
             // [rphub 2.7.70] 生图固定：命中固定记录 ⇒ 直接复用旧图，不再请求生成。
             //   options.fresh（reroll）时跳过固定，保证 reroll 仍能生成新图并覆盖记录。
+            const scope = imageFreezeScopeKey();
+            const { message, index } = imageMessageContextOf(card);
+            const isCurrent = () => card.isConnected && card.__imageLoad === isCurrent
+                && scope === imageFreezeScopeKey() && (!message || chatHistory.value[index] === message);
+            card.__imageLoad = isCurrent;
+            card.__imageTask?.cards.delete(card);
+            card.__imageTask = null;
             card.__imageOwner = imageOwnerOf(card, requestUrl);
+            delete card.dataset.imageVaultTried;
             card.dataset.imageJobState = 'restoring';
-            if (options.fresh !== true && await applyFrozenImage(card, requestUrl)) {
-                generatedImageTasks.forEach(task => task.cards.delete(card));
+            if (options.fresh !== true && await applyFrozenImage(card, requestUrl, isCurrent)) {
                 return Promise.resolve({ status: 'done', frozen: true });
             }
+            if (!isCurrent()) return { status: 'failed', cancelled: true };
             if (options.fresh !== true) {
                 const recent = recallRecentImage(card, requestUrl);
                 if (recent) {
@@ -11940,11 +11987,11 @@ const app = createApp({
                             probe.onerror = () => { clearTimeout(timer); settle(false); };
                             probe.src = recent.url;
                         });
+                        if (!isCurrent()) return { status: 'failed', cancelled: true };
                         if (verdict) {
                             image.src = recent.url;
                             card.dataset.imageJobState = 'done';
                             card.classList.remove('is-generating', 'is-waiting', 'is-generation-error');
-                            generatedImageTasks.forEach(task => task.cards.delete(card));
                             return Promise.resolve({ status: 'done', replayed: true });
                         }
                         recentImageResults.forEach((value, key) => {
@@ -11953,7 +12000,7 @@ const app = createApp({
                     }
                 }
             }
-            if (!card.isConnected) return { status: 'failed', cancelled: true };
+            if (!isCurrent()) return { status: 'failed', cancelled: true };
             ensureGeneratedImageProgressUi(card);
             const size = new URL(requestUrl, window.location.href).searchParams.get('size');
             card.style.aspectRatio = size && size.includes('横') ? '1216 / 832'
@@ -11967,18 +12014,18 @@ const app = createApp({
                 card.querySelector('.generated-image-progress-label').textContent = '历史图片未找到，可手动重新生成';
                 return { status: 'history' };
             }
-            generatedImageTasks.forEach(task => task.cards.delete(card));
             card.querySelector('img')?.setAttribute('alt', '');
             const animationTime = performance.now();
             card.querySelector('.generated-image-spinner')?.style.setProperty('animation-delay', `-${animationTime % 2000}ms`);
             card.querySelector('.generated-image-spinner-path')?.style.setProperty('animation-delay', `-${animationTime % 1500}ms`);
             const label = card.querySelector('.generated-image-progress-label');
             const bar = card.querySelector('.generated-image-progress-bar');
-            const task = startGeneratedImageTask(requestUrl, options.fresh === true);
+            const task = startGeneratedImageTask(requestUrl, options.fresh === true, card.dataset.rplAutoImage === '1');
             if (!task.job) {
-            if (label) label.textContent = '等待生成';
+                if (label) label.textContent = '等待生成';
                 if (bar) bar.style.width = '0%';
             }
+            card.__imageTask = task;
             task.cards.add(card);
             card.dataset.imageRequest = requestUrl;
             card.dataset.imageJobState = 'loading';
@@ -12098,7 +12145,7 @@ const app = createApp({
                 const oldPhoto = await oldGalleryImage;
                 if (!canReplace()) return;
                 const savedImage = oldPhoto && mayRemoveOld()
-                    ? await vault.remember(nextImageUrl.href, newSrc, newOwner, { verify: true, request: job.generation }) : null;
+                    ? await vault.saveGenerated(nextImageUrl.href, newSrc, newOwner, { verify: true, request: job.generation }) : null;
                 if (!canReplace()) return;
 
                 message.imageVaultRerolls = { ...message.imageVaultRerolls, [imageIndex]: reroll };
@@ -12130,6 +12177,7 @@ const app = createApp({
                     card.dataset.imageRequest = sourceUrl;
                     card.dataset.imageJobState = originalState;
                     card.dataset.imageJobId = originalJobId;
+                    card.__imageOwner = oldOwner;
                     card.classList.remove('is-generating', 'is-waiting', 'is-generation-error');
                     image.onload = image.onerror = null;
                     image.src = originalSrc;
@@ -12148,8 +12196,8 @@ const app = createApp({
                 if (!regex) return [];
             }
 
-            const targetArtists = cardUtils.getImageStyleArtists(settings.imageStyle, settings.customImageArtists);
-            const styleName = imageStyleOptions.find(option => option.value === settings.imageStyle)?.label
+            const targetArtists = currentImageArtists();
+            const styleName = imageStyleOptions.find(option => option.value === currentImageStyle())?.label
                 || imageStyleOptions[0].label;
             const modelName = getImageModelName(settings.imageModel);
 
@@ -12162,13 +12210,9 @@ const app = createApp({
             }
             newReplacement = newReplacement.replace(/model=[^&]+/, 'model=' + settings.imageModel);
             newReplacement = newReplacement.replace(/size=[^&]+/, 'size=' + settings.imageSize);
-            newReplacement = newReplacement.replace(/negative=([\s\S]*?)&nocache=/, (match, rawNegative) => {
-                const negativeMarker = '{{{{bad anatomy}}}}';
-                const markerIndex = rawNegative.indexOf(negativeMarker);
-                const baseNegative = markerIndex === -1 ? rawNegative : rawNegative.slice(markerIndex);
-                const userNegative = cardUtils.normalizeCustomNegatives(settings.customImageArtists);
-                return 'negative=' + (userNegative ? encodeURIComponent(userNegative) + ',' + baseNegative : baseNegative) + '&nocache=';
-            });
+            const userNegative = currentImageStyleNegative();
+            newReplacement = newReplacement.replace(/negative=[\s\S]*?&nocache=/, () =>
+                'negative=' + (userNegative ? encodeURIComponent(userNegative) + ',' : '') + AUTO_IMAGE_NEGATIVE_PROMPT + '&nocache=');
             regex.replacement = newReplacement;
 
             let messages = [];
@@ -12233,11 +12277,11 @@ const app = createApp({
             }
         });
         watch(() => settings.imageModel, (imageModel) => {
-            if (imageModel === 'nai-diffusion-5-full' && v5UnsupportedImageStyles.has(settings.imageStyle)) {
-                settings.imageStyle = 'vertical';
-            }
             const messages = updateImageGenRegexState({ enableRegex: isAutoImageGenEnabled.value });
-            if (isAutoImageGenEnabled.value && messages.length > 0) {
+            if (imageStyleFallsBack()) {
+                const preferred = imageStyleOptions.find(option => option.value === settings.imageStyle)?.label;
+                showToast('V5 暂不支持「' + preferred + '」，改用韩漫小清新风；切回兼容模型后会恢复', 'info', 5200);
+            } else if (isAutoImageGenEnabled.value && messages.length > 0) {
                 showToast(`生图版本已切换：${getImageModelName(imageModel)}`, 'success');
             }
         }, { flush: 'sync' });
@@ -17443,6 +17487,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             attachChatImage: payload => handleChatImageSelection(payload),
             toast: (text, type, duration) => showToast(text, type, duration),
             imageStyleArtists: (style, custom) => cardUtils.getImageStyleArtists(style, custom),
+            currentImageStyle,
             // [rphub 2.9.224] 必须透传第三参 input：宿主在用户取消「提高步数」确认时
             //   靠它把滑块还原（app.js setImageGenParam 的 if (input) input.value = …）。
             //   之前只传两个参数，那条还原分支永不执行 —— 参数回 28 而滑块停在 40。
@@ -19852,17 +19897,17 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
 
             // 1. NAI画图正则 (统一版本)
             const imageGenRegexName = 'NAI画图正则';
-            const targetArtists = cardUtils.getImageStyleArtists(settings.imageStyle, settings.customImageArtists);
+            const targetArtists = currentImageArtists();
 
-            const userNegativePrompt = cardUtils.normalizeCustomNegatives(settings.customImageArtists);
+            const userNegativePrompt = currentImageStyleNegative();
             const encodedUserNegativePrefix = userNegativePrompt ? encodeURIComponent(userNegativePrompt) + ',' : '';
 
             const encodedTargetArtists = encodeURIComponent(targetArtists);
-            const imageRequestUrl = `${baseUrl}/generate?tag=$1&token=${encodeURIComponent(imageGenToken)}&model=${settings.imageModel}&artist=${encodedTargetArtists}&size=${settings.imageSize}&steps=40&scale=6&cfg=0&sampler=k_dpmpp_2m_sde&negative=${encodedUserNegativePrefix}{{{{bad anatomy}}}},{bad feet},bad hands,{{{bad proportions}}},{blurry},cloned face,cropped,{{{deformed}}},{{{disfigured}}},error,{{{extra arms}}},{extra digit},{{{extra legs}}},extra limbs,{{extra limbs}},{fewer digits},{{{fused fingers}}},gross proportions,ink eyes,ink hair,jpeg artifacts,{{{{long neck}}}},low quality,{malformed limbs},{{missing arms}},{missing fingers}},{{missing legs}},{{{more than 2 nipples}}},mutated hands,{{{mutation}}},normal quality,owres,{{poorly drawn face}},{{poorly drawn hands}},reen eyes,signature,text,{{too many fingers}},{{{ugly}}},username,uta,watermark,worst quality,{{{more than 2 legs}}},awkward hand sign,weird hand gesture,contorted hand,unnatural finger pose,deformed hand gesture,{shaka},{hang loose},{{rock on}},{shaka sign}&nocache=0&noise_schedule=karras`;
+            const imageRequestUrl = `${baseUrl}/generate?tag=$1&token=${encodeURIComponent(imageGenToken)}&model=${settings.imageModel}&artist=${encodedTargetArtists}&size=${settings.imageSize}&steps=40&scale=6&cfg=0&sampler=k_dpmpp_2m_sde&negative=${encodedUserNegativePrefix}${AUTO_IMAGE_NEGATIVE_PROMPT}&nocache=0&noise_schedule=karras`;
             const imageGenRegexContent = {
                 name: imageGenRegexName,
                 regex: getImageTagRegex().toString(),
-            replacement: `<div class="generated-image-card is-generating" data-image-request="${imageRequestUrl}" style="width:100%;height:auto;max-width:100%;box-sizing:border-box;padding:2px;border:1px solid rgba(255,255,255,.58);background:transparent;position:relative;border-radius:12px;overflow:hidden;display:flex;justify-content:center;align-items:center;box-shadow:0 4px 14px rgba(148,163,184,.06)"><img alt="" style="max-width:100%;height:100%;width:100%;display:block;object-fit:contain;border-radius:9px;transition:transform .3s ease"><div class="generated-image-progress" aria-live="polite"><svg class="generated-image-spinner" viewBox="0 0 50 50" aria-hidden="true"><circle class="generated-image-spinner-path" cx="25" cy="25" r="20" fill="none" stroke-width="2"></circle></svg><span class="generated-image-progress-label">等待生成</span><span class="generated-image-progress-track"><i class="generated-image-progress-bar"></i></span></div><button type="button" class="generated-image-reroll" title="重新生成图片" aria-label="重新生成图片"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg></button></div>`,
+            replacement: `<div class="generated-image-card is-generating" data-image-request="${imageRequestUrl}" data-rpl-auto-image="1" style="width:100%;height:auto;max-width:100%;box-sizing:border-box;padding:2px;border:1px solid rgba(255,255,255,.58);background:transparent;position:relative;border-radius:12px;overflow:hidden;display:flex;justify-content:center;align-items:center;box-shadow:0 4px 14px rgba(148,163,184,.06)"><img alt="" style="max-width:100%;height:100%;width:100%;display:block;object-fit:contain;border-radius:9px;transition:transform .3s ease"><div class="generated-image-progress" aria-live="polite"><svg class="generated-image-spinner" viewBox="0 0 50 50" aria-hidden="true"><circle class="generated-image-spinner-path" cx="25" cy="25" r="20" fill="none" stroke-width="2"></circle></svg><span class="generated-image-progress-label">等待生成</span><span class="generated-image-progress-track"><i class="generated-image-progress-bar"></i></span></div><button type="button" class="generated-image-reroll" title="重新生成图片" aria-label="重新生成图片"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg></button></div>`,
                 placement: [2],
                 markdownOnly: true,
                 promptOnly: false,
