@@ -8609,9 +8609,10 @@ return function render(_ctx, _cache) {
       _createVNode(_component_action_confirm_modal, {
         show: showConfirmModal,
         message: confirmMessage,
+        "option-label": confirmOptionLabel,
         onConfirm: handleConfirm,
         onCancel: handleCancel
-      }, null, 8 /* PROPS */, ["show", "message", "onConfirm", "onCancel"]),
+      }, null, 8 /* PROPS */, ["show", "message", "option-label", "onConfirm", "onCancel"]),
       _createVNode(_component_model_selector_modal, {
         show: showModelSelector,
         target: modelSelectionTarget,
@@ -20782,9 +20783,10 @@ return function render(_ctx, _cache) {
       _createVNode(_component_action_confirm_modal, {
         show: showConfirmModal,
         message: confirmMessage,
+        "option-label": confirmOptionLabel,
         onConfirm: handleConfirm,
         onCancel: handleCancel
-      }, null, 8 /* PROPS */, ["show", "message", "onConfirm", "onCancel"]),
+      }, null, 8 /* PROPS */, ["show", "message", "option-label", "onConfirm", "onCancel"]),
       _createVNode(_component_model_selector_modal, {
         show: showModelSelector,
         target: modelSelectionTarget,
@@ -25894,17 +25896,22 @@ return function render(_ctx, _cache) {
 })();
 window.RPCompiledRenders.ActionConfirmModal = (function () {
 const _Vue = Vue
-const { createElementVNode: _createElementVNode } = _Vue
+const { createElementVNode: _createElementVNode, createCommentVNode: _createCommentVNode } = _Vue
 
 const _hoisted_1 = { class: "p-6 text-center" }
 const _hoisted_2 = ["innerHTML"]
-const _hoisted_3 = { class: "bg-gray-50 px-4 py-3 sm:px-6 sm:flex sm:flex-row-reverse rounded-b-xl" }
-const _hoisted_4 = ["onClick"]
-const _hoisted_5 = ["onClick"]
+const _hoisted_3 = {
+  key: 0,
+  class: "mt-3 flex items-center gap-3 rounded-lg border border-gray-200 px-3 py-3 text-left text-sm text-gray-700"
+}
+const _hoisted_4 = ["onUpdate:modelValue"]
+const _hoisted_5 = { class: "bg-gray-50 px-4 py-3 sm:px-6 sm:flex sm:flex-row-reverse rounded-b-xl" }
+const _hoisted_6 = ["onClick"]
+const _hoisted_7 = ["onClick"]
 
 return function render(_ctx, _cache) {
   with (_ctx) {
-    const { createElementVNode: _createElementVNode, resolveComponent: _resolveComponent, withCtx: _withCtx, openBlock: _openBlock, createBlock: _createBlock } = _Vue
+    const { createElementVNode: _createElementVNode, openBlock: _openBlock, createElementBlock: _createElementBlock, vModelCheckbox: _vModelCheckbox, withDirectives: _withDirectives, toDisplayString: _toDisplayString, createCommentVNode: _createCommentVNode, resolveComponent: _resolveComponent, withCtx: _withCtx, createBlock: _createBlock } = _Vue
 
     const _component_modal_shell = _resolveComponent("modal-shell")
 
@@ -25934,19 +25941,31 @@ return function render(_ctx, _cache) {
           _createElementVNode("p", {
             class: "text-sm text-gray-500 whitespace-pre-wrap",
             innerHTML: message
-          }, null, 8 /* PROPS */, _hoisted_2)
+          }, null, 8 /* PROPS */, _hoisted_2),
+          optionLabel
+            ? (_openBlock(), _createElementBlock("label", _hoisted_3, [
+                _withDirectives(_createElementVNode("input", {
+                  "onUpdate:modelValue": $event => ((optionChecked) = $event),
+                  type: "checkbox",
+                  class: "h-4 w-4 shrink-0"
+                }, null, 8 /* PROPS */, _hoisted_4), [
+                  [_vModelCheckbox, optionChecked]
+                ]),
+                _createElementVNode("span", null, _toDisplayString(optionLabel), 1 /* TEXT */)
+              ]))
+            : _createCommentVNode("v-if", true)
         ]),
-        _createElementVNode("div", _hoisted_3, [
+        _createElementVNode("div", _hoisted_5, [
           _createElementVNode("button", {
-            onClick: $event => ($emit('confirm')),
+            onClick: $event => ($emit('confirm', !!optionLabel && optionChecked)),
             type: "button",
             class: "w-full inline-flex justify-center rounded-lg border border-transparent shadow-sm px-4 py-2 bg-red-600 text-base font-medium text-white hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-500 sm:ml-3 sm:w-auto sm:text-sm transition-colors"
-          }, "确认", 8 /* PROPS */, _hoisted_4),
+          }, "确认", 8 /* PROPS */, _hoisted_6),
           _createElementVNode("button", {
             onClick: $event => ($emit('cancel')),
             type: "button",
             class: "mt-3 w-full inline-flex justify-center rounded-lg border border-gray-300 shadow-sm px-4 py-2 bg-white text-base font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500 sm:mt-0 sm:ml-3 sm:w-auto sm:text-sm transition-colors"
-          }, "取消", 8 /* PROPS */, _hoisted_5)
+          }, "取消", 8 /* PROPS */, _hoisted_7)
         ])
       ]),
       _: 1 /* STABLE */

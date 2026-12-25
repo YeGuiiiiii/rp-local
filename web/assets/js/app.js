@@ -105,6 +105,7 @@ const {
     managedPresets: BUILTIN_PRESETS
 } = __rpBuiltinPresets;
 const {
+    UI_TEMPLATE_CARRY_SOURCE,
     applyUiTemplateUpdateListToTemplate,
     cloneUiObject,
     createExecutableHtmlIframe,
@@ -114,6 +115,7 @@ const {
     normalizeUiTemplateUpdateList,
     parseUiTemplateUpdates,
     renderUiTemplateHtml,
+    rewindUiTemplateState,
     sanitizeUiTemplateImportEntry,
     setUiTemplateValue,
     stringifyUiSchema,
@@ -764,6 +766,7 @@ const app = createApp({
 
         const showConfirmModal = ref(false);
         const confirmMessage = ref('');
+        const confirmOptionLabel = ref('');
         const confirmCallback = ref(null);
         const showMemoryBackfillModal = ref(false);
         const isGenerating = ref(false);
@@ -12666,7 +12669,7 @@ const app = createApp({
             let state = cloneUiObject(inferInitialUiTemplateState(template));
             const logs = Array.isArray(template.changeLog)
                 ? template.changeLog
-                    .filter(log => Number(log.turn || 0) <= turn)
+                    .filter(log => log && Number(log.turn || 0) <= turn)
                     .sort((a, b) => (a.turn || 0) - (b.turn || 0) || (a.time || 0) - (b.time || 0))
                 : [];
             logs.forEach(log => {
@@ -12696,11 +12699,12 @@ const app = createApp({
             if (!settings.uiTemplateEnabled || !settings.uiTemplateInjectContext || settings.uiTemplateMainModelAnalysis) return '';
             const turn = getLatestCompleteConversationTurn()?.turn;
             const referenceTurn = Number(turn) || 0;
-            if (referenceTurn <= 0) return '';
 
             const sections = activeUiTemplates.value
                 .map(template => {
-                    const state = buildUiTemplateStateAtTurn(template, referenceTurn);
+                    if (referenceTurn <= 0 && !template.changeLog?.some(log => log?.source === UI_TEMPLATE_CARRY_SOURCE)) return null;
+                    const state = rewindUiTemplateState(template, referenceTurn + 1)
+                        ?? buildUiTemplateStateAtTurn(template, referenceTurn);
                     if (!state || Object.keys(state).length === 0) return null;
                     const title = escapeXmlAttribute(template.name || template.id || 'UI模板');
                     return [
@@ -12720,31 +12724,17 @@ const app = createApp({
             ].join('\n');
         };
 
-        const rebuildUiTemplateStateFromLogs = (template, remainingLogs) => {
-            let rebuilt = cloneUiObject(inferInitialUiTemplateState(template));
-            [...remainingLogs]
-                .sort((a, b) => (a.turn || 0) - (b.turn || 0) || (a.time || 0) - (b.time || 0))
-                .forEach(log => {
-                    Object.entries(log.changes || {}).forEach(([key, change]) => {
-                        if (change && Object.prototype.hasOwnProperty.call(change, 'to')) {
-                            rebuilt = setUiTemplateValue(rebuilt, key, change.to);
-                        }
-                    });
-                });
-            template.variableState = rebuilt;
-        };
-
         // 只为受影响的消息和模板构造草稿；不修改原消息、日志或分支快照。
         const prepareUiCleanup = (turn, history) => {
             if (!Number.isFinite(turn) || turn < 1) return null;
             const drafts = [];
             for (const template of currentUiTemplates.value) {
                 if (!Array.isArray(template.changeLog)) continue;
-                const changeLog = template.changeLog.filter(log => (log.turn || 0) < turn);
+                const changeLog = template.changeLog.filter(log => Number(log?.turn || 0) < turn);
                 if (changeLog.length === template.changeLog.length) continue;
-                const draft = { ...template };
-                rebuildUiTemplateStateFromLogs(draft, changeLog);
-                drafts.push({ template, changeLog, variableState: draft.variableState });
+                const variableState = rewindUiTemplateState(template, turn)
+                    ?? buildUiTemplateStateAtTurn(template, turn - 1);
+                drafts.push({ template, changeLog, variableState });
             }
             const affected = new Set();
             for (const info of chatTurnIndex().turns) {
@@ -12762,17 +12752,39 @@ const app = createApp({
             return drafts.length ? drafts : null;
         };
 
-        const resetUiTemplateRuntimeState = () => {
-            abortUiTemplateUpdate();
-            currentUiTemplates.value.forEach(template => {
-                template.variableState = cloneUiObject(template.initialVariableState || {});
-                template.changeLog = [];
+        const getUiTurnBeforeClear = () => {
+            const { turns } = chatTurnIndex();
+            const latest = turns[turns.length - 1];
+            if (!latest) return null;
+            // 如果最后一轮未生成完，上一轮就是最后一轮已完成的对话。
+            for (let index = latest.endIndex + 1; index < chatHistory.value.length; index++) {
+                if (chatHistory.value[index]?.role === 'user') return latest.turn;
+            }
+            return latest.turn > 1 ? latest.turn - 1 : null;
+        };
+
+        const prepareUiClear = (keepTurn) => {
+            let restored = 0;
+            const drafts = currentUiTemplates.value.map(template => {
+                const initial = cloneUiObject(template.initialVariableState || {});
+                let previous = null;
+                if (keepTurn !== null) {
+                    // Some old imports only have a live value, with no way to tell
+                    // if that value belongs to the latest turn or the previous one.
+                    if (template.changeLog?.length) previous = rewindUiTemplateState(template, keepTurn + 1);
+                    else if (JSON.stringify(template.variableState ?? initial) === JSON.stringify(initial)) previous = initial;
+                }
+                if (previous !== null) restored++;
+                const variableState = previous ?? initial;
+                // Treat the carried values as the new branch's opening baseline.
+                // Keep using the existing log/export format and don't retain the deleted turns.
+                const changeLog = previous !== null && JSON.stringify(previous) !== JSON.stringify(initial) ? [{
+                    id: generateUUID(), time: Date.now(), source: UI_TEMPLATE_CARRY_SOURCE, turn: 0,
+                    changes: { $root: { from: initial, to: cloneUiObject(previous) } }
+                }] : [];
+                return { template, changeLog, variableState };
             });
-            saveGlobalUiTemplateRuntimeForCharacter();
-            chatHistory.value.forEach(msg => {
-                if (msg.uiTemplateBlocks) delete msg.uiTemplateBlocks;
-            });
-            markUiTemplateStatus('idle', '待命');
+            return { drafts: drafts.length ? drafts : null, restored };
         };
 
         const getUiTemplateRuntimeKey = (char = currentCharacter.value, branchId = activeStoryBranchId.value) => (
@@ -14019,8 +14031,9 @@ const app = createApp({
             });
         });
 
-        const confirmAction = (message, callback) => {
+        const confirmAction = (message, callback, optionLabel = '') => {
             confirmMessage.value = message;
+            confirmOptionLabel.value = optionLabel;
             confirmCallback.value = callback;
             showConfirmModal.value = true;
         };
@@ -14035,12 +14048,13 @@ const app = createApp({
             }
         };
 
-        const handleConfirm = () => {
+        const handleConfirm = (withOption = false) => {
             const callback = confirmCallback.value;
+            const hasOption = !!confirmOptionLabel.value;
             showConfirmModal.value = false;
             confirmCallback.value = null;
             document.activeElement?.blur?.();
-            if (callback) runConfirmCallback(callback);
+            if (callback) runConfirmCallback(hasOption ? () => callback(withOption === true) : callback);
         };
 
         const handleCancel = () => {
@@ -15646,7 +15660,9 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             if (!storyScopeId) return;
             const scopeEpoch = _b1ScopeEpoch;
             const current = () => scopeEpoch === _b1ScopeEpoch && storyScopeId === getCurrentStoryBranchScopeId();
-            confirmAction('确定要清空聊天记录吗？记忆也将一并清空，此操作无法撤销。', async () => {
+            const canCarry = currentUiTemplates.value.length > 0 && getUiTurnBeforeClear() !== null;
+            const question = '确定要清空聊天记录吗？记忆也将一并清空，此操作无法撤销。';
+            confirmAction(canCarry ? question + '\n不勾选时，面板变量恢复为初始值。' : question, async (carryPrevious) => {
                 if (!current()) { showToast('当前对话已切换，请重新确认清空', 'warning'); return; }
                 if (_chatDeletionPending || chatSendStarting || isConversationBusy.value) {
                     showToast('请等待当前聊天操作完成再清空', 'warning');
@@ -15666,27 +15682,31 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                     const nextHistory = createInitialChatHistory(currentCharacter.value);
                     const intent = await beginMemoryIntent('清空对话');
                     if (!current()) return;
-                    committed = await commitConversationState({ storyScopeId, history: nextHistory, intent, memories: [], confirmedClear: true });
+                    const { drafts, restored } = prepareUiClear(carryPrevious ? getUiTurnBeforeClear() : null);
+                    committed = await commitConversationState({ storyScopeId, history: nextHistory, intent, memories: [], uiDrafts: drafts, confirmedClear: true });
                     if (!current()) return;
+                    if (committed.committed) {
+                        _chatScopePristineRead.delete(storyScopeId);
+                        resetChatRenderWindow();
+                        chatHistory.value = nextHistory;
+                    }
                     if (!committed.ok) throw committed.error || new Error('请重试');
-                    _chatScopePristineRead.delete(storyScopeId);
-                    resetChatRenderWindow();
-                    chatHistory.value = nextHistory;
-                    resetUiTemplateRuntimeState();
-                    const saved = await saveData({ saveMemories: false, saveCharacters: false, saveChat: false });
-                    if (!saved.ok) throw saved.error || new Error('请重试保存设置');
-                    showToast('聊天记录、记忆和变量记录已清空', 'success');
+                    if (carryPrevious && restored !== drafts?.length) {
+                        showToast(restored ? '聊天和记忆已清空；部分变量记录不足，已用初始值' : '聊天和记忆已清空；没有可回退的变量记录，已用初始值', 'warning');
+                    } else {
+                        showToast(carryPrevious ? '聊天和记忆已清空，已沿用上一轮变量' : '聊天记录、记忆和变量记录已清空', 'success');
+                    }
                 } catch (error) {
                     console.error('Clear chat failed:', error);
                     if (current()) {
-                        showToast(committed?.committed ? '聊天和记忆已提交清空，请重新载入核对设置'
+                        showToast(committed?.committed ? '聊天和记忆已提交清空，变量未完整保存，请重新载入核对'
                             : `清空未完整保存：${error.message || '请重试'}`, 'error');
                     }
                 } finally {
                     _chatDeletionPending = false;
                     if (hadPendingSave && !committed?.committed && current()) scheduleChatHistorySave();
                 }
-            });
+            }, canCarry ? '沿用上一轮的面板变量' : '');
         };
 
         const getNativeFullscreenElement = () => document.fullscreenElement || document.webkitFullscreenElement || null;
@@ -22319,7 +22339,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             chatTimeoutFields, updateChatTimeout, resetChatTimeouts, chatDiagnosticCount, copyChatDiagnostics,
             migratePlazaAuth, migratePlazaLogin, migrateDownloadState, migrateAutoMigrate,
             plazaLogin, plazaLogout, downloadPlazaCard,
-            showConfirmModal, confirmMessage, modelMode, isGeminiModel, isTruncationEnabled, isPresetEnabled, chatModelSlots, selectChatModelSlot, slotTemperature, reasoningEffortSlider, reasoningEffortLabel, // Export for template
+            showConfirmModal, confirmMessage, confirmOptionLabel, modelMode, isGeminiModel, isTruncationEnabled, isPresetEnabled, chatModelSlots, selectChatModelSlot, slotTemperature, reasoningEffortSlider, reasoningEffortLabel, // Export for template
             isGenerating, isReceiving, isThinking, hasActiveToolInlineWork, isConversationBusy, activeToolContinuationMessageId, activeToolContinuationHasResponse, userInput, pendingCardInteraction, clearPendingCardInteraction, pendingChatImages, pendingChatImageReadCount, requestChatImageSelection, handleChatImageSelection, removePendingChatImage, modelSearchQuery, activeModelTag, modelTags, characterSearchQuery, filteredModels, filteredCharacters,
             user, settings, apiProviderOptions, selectedApiProvider, isCustomApiProvider, customApiProviderOptions, showApiProviderSelector, selectApiProvider, createCustomApiProvider, onCustomApiEntryClick, requestRemoveCustomApiProvider, removeCustomApiProvider, updateCustomApiProvider, updateCustomApiKey, showCustomArtistEditor, showCustomApiSites, activeCustomArtist, selectCustomArtist, removeCustomArtist, showArtistPreview, previewArtistEntry, openArtistPreview, closeArtistPreview, setArtistPreviewImage, removeArtistPreviewImage, toggleFreezeGeneratedImages, characters, currentCharacter, currentCharacterAvatar, currentCharacterIndex, switchingCharacterIndex, chatHistory, displayedChatMessages, runtimeEnv, refreshRuntimeEnv, copyRuntimeEnv, handleChatScroll, chatAtBottom, jumpChatToBottom, chatTools, chatBall, chatFind, chatAutoRead, chatFloor, fontFamilyOptions: FONT_FAMILY_OPTIONS, uiFontSizeOptions, fontFaceCss, independentImageConfigured, independentImageBusyIndex, independentImageHasPrompts, independentImageAvailableModels, isFetchingIndependentImageModels, openIndependentImageModelSelector, requestIndependentImage, autoIndependentImageFor, channelProviderOptions, resolveChannelApi, independentImageProviderOptions, independentImageDefaultInstruction: INDEPENDENT_IMAGE_INSTRUCTION, presets, presetRoleOptions, fontSizeOptions, availableImageStyleOptions, imageModelOptions, imageModelOptionList, imageModelFetchState, fetchImageGenModels, imageSizeOptions, imageGenCountOptions, imageGenParams, setImageGenParam, resetImageGenParams, imageGenSamplerOptions: IMAGE_GEN_SAMPLER_OPTIONS, imageGenNoiseOptions: IMAGE_GEN_NOISE_OPTIONS, scopeOptions, uiTemplatePlacementOptions, worldInfoPositionOptions, getPresetRoleLabel, getPresetRoleDisplayLabel, getPresetRoleBadgeClass, getSortableItemKey, regexScripts, worldInfo,
             activeTools, activeToolAggressivenessOptions: ACTIVE_TOOL_AGGRESSIVENESS_OPTIONS, editingActiveTool, normalizeActiveTools, isWebActiveTool, getActiveToolDisplayDescription, getActiveToolResultCountMin, getActiveToolResultCountMax,

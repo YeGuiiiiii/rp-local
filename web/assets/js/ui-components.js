@@ -2217,9 +2217,15 @@
     const ActionConfirmModal = {
         props: {
             show: Boolean,
-            message: { type: String, default: '' }
+            message: { type: String, default: '' },
+            optionLabel: { type: String, default: '' }
         },
         emits: ['confirm', 'cancel'],
+        data() { return { optionChecked: false }; },
+        watch: {
+            show() { this.optionChecked = false; },
+            optionLabel() { this.optionChecked = false; }
+        },
         template: `
             <modal-shell :show="show" overlay-class="z-[160] p-4"
                 panel-class="bg-white rounded-xl border border-gray-200 w-full max-w-sm flex flex-col shadow-2xl transform transition-all scale-100">
@@ -2231,9 +2237,13 @@
                         </div>
                         <h3 class="text-lg font-medium text-gray-900 mb-2">确认操作</h3>
                         <p class="text-sm text-gray-500 whitespace-pre-wrap" v-html="message"></p>
+                        <label v-if="optionLabel" class="mt-3 flex items-center gap-3 rounded-lg border border-gray-200 px-3 py-3 text-left text-sm text-gray-700">
+                            <input v-model="optionChecked" type="checkbox" class="h-4 w-4 shrink-0">
+                            <span>{{ optionLabel }}</span>
+                        </label>
                     </div>
                     <div class="bg-gray-50 px-4 py-3 sm:px-6 sm:flex sm:flex-row-reverse rounded-b-xl">
-                        <button @click="$emit('confirm')" type="button" class="w-full inline-flex justify-center rounded-lg border border-transparent shadow-sm px-4 py-2 bg-red-600 text-base font-medium text-white hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-500 sm:ml-3 sm:w-auto sm:text-sm transition-colors">确认</button>
+                        <button @click="$emit('confirm', !!optionLabel && optionChecked)" type="button" class="w-full inline-flex justify-center rounded-lg border border-transparent shadow-sm px-4 py-2 bg-red-600 text-base font-medium text-white hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-500 sm:ml-3 sm:w-auto sm:text-sm transition-colors">确认</button>
                         <button @click="$emit('cancel')" type="button" class="mt-3 w-full inline-flex justify-center rounded-lg border border-gray-300 shadow-sm px-4 py-2 bg-white text-base font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500 sm:mt-0 sm:ml-3 sm:w-auto sm:text-sm transition-colors">取消</button>
                     </div>
             </modal-shell>`
