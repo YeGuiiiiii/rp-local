@@ -13212,6 +13212,7 @@ const app = createApp({
 
         // One host owns one saved block. Reclaiming its DOM never changes the saved HTML.
         const LARGE_CHAT_UI_THRESHOLD = 512 * 1024; // uncompressed UTF-16 code units
+        const CHAT_UI_PANEL_MOUNT_BUDGET_MS = 6;
         const chatUiPanels = new Map();
         const chatUiPlaceholder = (panel, failed = false) => {
             // Keep the retry control mounted across repeated failures, including its keyboard focus.
@@ -13414,6 +13415,9 @@ const app = createApp({
         const processMobileLazyUiTemplates = () => {
             const container = chatContainer.value;
             if (!container || currentView.value !== 'chat' || document.hidden) return;
+            const bodyPlaceholders = container.querySelectorAll('.markdown-body .rphub-msg-frame-lazy');
+            const bodyFrames = container.querySelectorAll('.markdown-body iframe.executable-html-frame:not(.ui-template-iframe)');
+            if (!chatUiPanels.size && !bodyPlaceholders.length && !bodyFrames.length) return;
             const bounds = container.getBoundingClientRect();
             const viewport = window.visualViewport;
             const screenTop = viewport?.offsetTop || 0;
@@ -13452,11 +13456,11 @@ const app = createApp({
             renderQueue.sort((a, b) => a.priority - b.priority || a.distance - b.distance);
             // 正文显示正则生成的 iframe 不是 UI 模板。也先量位置，再与面板一起提交 DOM 改动。
             const evictFrames = [], mountPlaceholders = [];
-            for (const node of container.querySelectorAll('.markdown-body .rphub-msg-frame-lazy')) {
+            for (const node of bodyPlaceholders) {
                 const rect = node.getBoundingClientRect();
                 if (intersects(rect, nearMargin)) mountPlaceholders.push({ node, distance: distance(rect) });
             }
-            for (const frame of container.querySelectorAll('.markdown-body iframe.executable-html-frame:not(.ui-template-iframe)')) {
+            for (const frame of bodyFrames) {
                 const index = Number(frame.closest('[data-chat-index]')?.dataset.chatIndex);
                 if (!Number.isFinite(index) || index === latest || index === historyList.length - 1
                     || index === findIndex.value || frame === focused) continue;
@@ -13473,8 +13477,14 @@ const app = createApp({
                 mutated = true;
             }
             let largeBudget = 1, regularBudget = 6;
+            let mountStartedAt = null;
             for (const { panel } of renderQueue) {
                 if (panel.large ? largeBudget <= 0 : regularBudget <= 0) continue;
+                const now = performance.now();
+                // One visible panel always makes progress. Yield before mounting another if
+                // expanding and inserting the previous ones already consumed this frame.
+                if (mountStartedAt !== null && now - mountStartedAt >= CHAT_UI_PANEL_MOUNT_BUDGET_MS) break;
+                mountStartedAt ??= now;
                 if (panel.large) largeBudget--; else regularBudget--;
                 mountChatUiPanel(panel);
                 mutated = true;
@@ -13512,19 +13522,30 @@ const app = createApp({
                 // 用户已移到新位置时，下一帧不能回写旧锚点。
                 if (Math.abs(container.scrollTop - restoredTop) <= 1) keepViewport();
             });
-            // A resized slot can reveal more work even if the reader stopped scrolling.
-            scheduleMobileLazyUiTemplates();
+            // Re-measure after every batch. Visible work can continue on the next frame;
+            // offscreen prefetch keeps the normal delay. Do not resume failed panels without a retry.
+            scheduleMobileLazyUiTemplates(renderQueue.some(({ panel, priority }) => priority < 2 && panel.state === 'waiting'));
         };
 
         let mobileUiLazyTimer = null, mobileUiLazyFrame = null;
-        const scheduleMobileLazyUiTemplates = () => {
-            if (mobileUiLazyTimer !== null || mobileUiLazyFrame !== null) return;
+        const queueMobileUiLazyFrame = () => {
+            mobileUiLazyFrame = requestAnimationFrame(() => {
+                mobileUiLazyFrame = null;
+                processMobileLazyUiTemplates();
+            });
+        };
+        const scheduleMobileLazyUiTemplates = immediate => {
+            if (mobileUiLazyFrame !== null) return;
+            if (immediate === true) {
+                clearTimeout(mobileUiLazyTimer);
+                mobileUiLazyTimer = null;
+                queueMobileUiLazyFrame();
+                return;
+            }
+            if (mobileUiLazyTimer !== null) return;
             mobileUiLazyTimer = setTimeout(() => {
                 mobileUiLazyTimer = null;
-                mobileUiLazyFrame = requestAnimationFrame(() => {
-                    mobileUiLazyFrame = null;
-                    processMobileLazyUiTemplates();
-                });
+                queueMobileUiLazyFrame();
             }, 40);
         };
         onMounted(() => {

@@ -8,6 +8,87 @@ const web = path.resolve(process.argv.slice(2).find(value => !value.startsWith('
 const baseline = process.argv.includes('--baseline');
 const site = 'https://sta1n156.github.io/RP-Hub/';
 
+async function verifyVisiblePanelBudget(page) {
+    await page.evaluate(() => {
+        const fence = String.fromCharCode(96).repeat(3);
+        qa.chatHistory = Array.from({ length: 14 }, (_, i) => {
+            const assistant = [2, 9, 10].includes(i);
+            return { id: 'budget-' + i, role: assistant ? 'assistant' : 'user', isSelf: !assistant, skipReveal: true,
+                content: i === 2 ? [fence + 'html', '<input id="legacy-draft" aria-label="草稿">', fence].join('\n') : '记录 ' + i };
+        });
+    });
+    await page.locator('[data-chat-index="2"]').waitFor();
+    await page.evaluate(() => scrollToSlot(2, '.markdown-body'));
+    const draft = page.locator('[data-chat-index="2"]').frameLocator('.markdown-body iframe').locator('#legacy-draft');
+    await draft.fill('未提交的草稿');
+
+    const initial = await page.evaluate(async () => {
+        const box = qa.chatContainer;
+        window.legacyBudgetFrame = box.querySelector('[data-chat-index="2"] .markdown-body iframe');
+        const labels = ['heavy', 'next-a', 'next-b'];
+        const original = RPLarge;
+        const panels = labels.map(label => '<div data-budget-panel="' + label
+            + '" style="height:80px">' + label + '</div>');
+        panels[0] = original.pack(panels[0] + '<!--' + 'x'.repeat(525000) + '-->');
+        const trace = window.panelBudgetTrace = [];
+        let frame = 0;
+        const tick = () => { frame++; if (trace.length < panels.length) requestAnimationFrame(tick); };
+        requestAnimationFrame(tick);
+        window.RPLarge = { ...original, expand(value) {
+            const i = panels.indexOf(value);
+            const html = original.expand(value);
+            if (i === 0) {
+                // Make the first mount consume the whole budget even on a fast machine.
+                const until = performance.now() + 9;
+                while (performance.now() < until) { /* synthetic main thread work */ }
+            }
+            if (i >= 0) trace.push({ label: labels[i], frame });
+            return html;
+        } };
+        window.restoreBudgetFixture = () => { window.RPLarge = original; };
+        qa.chatHistory[9].uiTemplateBlocks = { bottom: panels.slice(1) };
+        qa.chatHistory[10].uiTemplateBlocks = { top: panels.slice(0, 1) };
+        await Vue.nextTick();
+        const placeholders = [...box.querySelectorAll('.ui-template-render .rphub-ui-lazy')];
+        const viewport = box.getBoundingClientRect();
+        const first = placeholders[0].getBoundingClientRect();
+        const last = placeholders.at(-1).getBoundingClientRect();
+        box.scrollTop += (first.top + last.bottom - viewport.top - viewport.bottom) / 2;
+        const visible = placeholders.filter(el => {
+            const rect = el.getBoundingClientRect();
+            return rect.top < viewport.bottom && rect.bottom > viewport.top;
+        }).length;
+        window.budgetAnchor = [...box.querySelectorAll('[data-chat-index]')]
+            .find(el => el.getBoundingClientRect().bottom > viewport.top + 8);
+        return { visible, packed: panels[0].startsWith('<!--RPLZ238:'),
+            focused: document.activeElement === legacyBudgetFrame,
+            offset: budgetAnchor.getBoundingClientRect().top - viewport.top };
+    });
+    assert.equal(initial.visible, 3, 'All three waiting panels must start in the viewport');
+    assert.equal(initial.packed, true, 'Exercise expansion of an actual packed large panel');
+    assert.equal(initial.focused, true);
+    await page.locator('[data-budget-panel="next-a"]').waitFor();
+    await page.locator('[data-budget-panel="next-b"]').waitFor();
+    const after = await page.evaluate(async () => {
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        restoreBudgetFixture();
+        const box = qa.chatContainer;
+        return { mounts: panelBudgetTrace, sameIframe: box.contains(legacyBudgetFrame),
+            focused: document.activeElement === legacyBudgetFrame,
+            offset: budgetAnchor.getBoundingClientRect().top - box.getBoundingClientRect().top };
+    });
+    assert.equal(after.mounts[0].label, 'heavy');
+    assert.deepEqual(after.mounts.slice(1).map(mount => mount.label).sort(), ['next-a', 'next-b']);
+    const mountFrames = after.mounts.map(mount => mount.frame - after.mounts[0].frame);
+    assert.equal(mountFrames[1], 1, 'The next visible panel must mount in the following frame: ' + mountFrames);
+    assert.ok(mountFrames[2] <= 2, 'The last visible panel must keep making progress');
+    assert.ok(Math.abs(after.offset - initial.offset) <= 2, 'Keep the reader\'s scroll anchor');
+    assert.equal(after.sameIframe && after.focused, true);
+    await page.evaluate(() => scrollToSlot(2, '.markdown-body'));
+    assert.equal(await draft.inputValue(), '未提交的草稿');
+    return mountFrames;
+}
+
 async function test(browser, skin) {
     const context = await browser.newContext({ viewport: { width: 390, height: 760 }, isMobile: true,
         hasTouch: true, reducedMotion: 'reduce', serviceWorkers: 'block' });
@@ -179,9 +260,10 @@ async function test(browser, skin) {
         assert.equal(retainedRows, 72);
         await page.evaluate(() => qa.selectCharacter(1));
         await page.waitForFunction(() => qa.currentCharacter?.uuid === 'other' && !document.querySelector('.ui-template-render iframe'));
+        const mountFrames = await verifyVisiblePanelBudget(page);
         assert.deepEqual(errors, []);
         console.log(JSON.stringify({ skin, restored: restored.length, automaticLargeLatest: 2,
-            recoveryInHistoryWindow: true, liveAfterScroll, retainedRows }));
+            recoveryInHistoryWindow: true, liveAfterScroll, retainedRows, mountFrames }));
     } finally { await context.close(); }
 }
 
