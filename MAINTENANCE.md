@@ -4,9 +4,15 @@
 
 - **U119 认领**（RFLinggg / Codex，分支 `feat/chat-render-budget`，基线 `0ebe43d` / 2.9.273）。复用相同内联样式的改写结果，保持每楼的作用域、层与动画名；验证大块 HTML 少一次整段解析，保留正则、正文、外链样式、角标及 iframe 行为。桌面回放、Android 真机和发版分别记录。
 
+- ~~**U119 源码与桌面回放**~~：`0fd1f8f`、`4427123`。相同内联样式按原文和媒体条件复用改写计划，每楼仍生成自己的作用域、CSS 层和动画名；外链用原路径。大型内联 HTML 复用清洗后的节点，引用角标、会受重解析影响的前导换行和嵌套模板沿用原解析步骤。`test-card-render-work.cjs`、`test-card-css-layers.cjs`、`test-card-css-imports.cjs`、`test-text-cache-budget.cjs` 均通过；24 个补充的大段 HTML 样本逐条与基线相同。
+- **U119 Android 真机待验证**。Edge 4 倍 CPU 降速，每组 31 次配对：最终版合成大块 HTML 的中位数 543.9 → 419.6 ms，P95 626.3 → 522.6 ms；导出的聊天最近 40 条按原文、不运行卡片规则回放，中位数 111.8 → 112.4 ms，P95 192.2 → 214.0 ms。短、长 Markdown 的重复测试未显示稳定回退。离线计时不代表 Android 帧率，也未测试远程卡片脚本。
+
 ## U120 聊天面板可见区调度
 
 - **U120 认领**（RFLinggg / Codex，分支 `feat/chat-render-budget`）。在 U119 后按优先级调度可由 App 恢复的面板，保护开场、当前楼、滚动锚点和编辑焦点。已有旧卡 iframe 不扩大回收范围，须通过滚动、编辑、变量和跨皮肤回归。
+
+- ~~**U120 源码与桌面回放**~~：`c690103`。App 管理的面板在每帧挂载时按 6 ms 预算让出后续工作，至少推进一个面板；可见的剩余面板在下一帧继续，只有预取时沿用延时。沿用正文 iframe 原有挂载和回收条件。`test-chat-ui-panels.cjs` 在现代（journal）、经典布局都验证旧 iframe 草稿、焦点和滚动锚点；重面板与后续两面板在基线同为第 0 帧，修复后为第 0、1、1 帧。`test-history-message-editor.cjs`、`test-chat-opening.cjs`、`test-ui-variable-rollback.cjs`、`test-high-floor-perf.cjs` 通过。流式资源构建、UI 编译（71 个组件）、资源核对（212 项）和差异检查通过。
+- **U120 Android 真机待验证**。用相同卡片和进度对比开场、持续上下滚动、流式回复和编辑历史楼，在低配设备核对卡顿尾部、内存和 iframe 状态。当前只交付功能分支。
 
 ## P273 2.9.273 双包
 
