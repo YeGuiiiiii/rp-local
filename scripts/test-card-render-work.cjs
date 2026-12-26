@@ -120,6 +120,8 @@ async function openFixture(context) {
             };
             const opening = wrap(body + 'Opening ' + oldFrame + '</div>');
             const withCitation = wrap(body + 'See &#91;M12&#93; ' + oldFrame + '</div>');
+            const withLeadingLines = wrap(body + '<pre>\n\n\ncode</pre><textarea>\n\n\ndraft</textarea>'
+                + oldFrame + '</div>');
             const fenced = String.fromCharCode(96).repeat(3);
             const embedded = wrap(fenced + 'html\n<!doctype html><html><body><p>real frame</p></body></html>\n' + fenced);
             const plain = wrap('A **normal** message');
@@ -130,11 +132,14 @@ async function openFixture(context) {
                 style: opening.querySelector('.hero')?.closest('[data-rphub-css-scope]')?.querySelector('style')?.textContent.includes('rgb(11, 22, 33)'),
                 citation: withCitation.querySelector('.memory-cite')?.dataset.memoryNos,
                 citedStyleRetained: Boolean(withCitation.querySelector('[data-rphub-css-scope] .hero')),
+                code: withLeadingLines.querySelector('pre')?.textContent,
+                draft: withLeadingLines.querySelector('textarea')?.value,
                 fullHtmlFrame: Boolean(embedded.querySelector('iframe.executable-html-frame')),
                 plain: plain.querySelector('strong')?.textContent
             };
         });
-        assert.deepEqual(large, { calls: 2, oldFrame: true, style: true, citation: '12', citedStyleRetained: true, fullHtmlFrame: true, plain: 'normal' });
+        assert.deepEqual(large, { calls: 3, oldFrame: true, style: true, citation: '12', citedStyleRetained: true,
+            code: 'code', draft: 'draft', fullHtmlFrame: true, plain: 'normal' });
         console.log('PASS scoped CSS reuse, distinct animations, collision fallback, eviction, large HTML, citations and iframe compatibility');
     } finally {
         await browser.close();

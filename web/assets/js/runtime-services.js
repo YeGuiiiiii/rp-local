@@ -588,6 +588,17 @@
         return scopeInlineMessage(parsed, html);
     };
     const INLINE_HTML_FRAGMENT_MIN_CHARS = 256 * 1024;
+    const needsInlineHtmlReparse = (body, role) => {
+        if (role === 'assistant' && /\[M\d/.test(body.textContent)) return true;
+        // The HTML parser consumes a leading line break in these elements. Preserve the old
+        // round trip when skipping it would change the serialized text or template contents.
+        for (const element of body.querySelectorAll('pre, textarea, listing, template, noscript')) {
+            if (element.localName === 'template' || element.localName === 'noscript') return true;
+            const first = element.firstChild;
+            if (first?.nodeType === 3 && first.nodeValue.startsWith('\n')) return true;
+        }
+        return false;
+    };
 
     const createMessageRenderer = ({
         processRegex, replaceUserPlaceholder, createExecutableHtmlIframe, marked, DOMPurify,
@@ -841,7 +852,7 @@
                     if (fragment?.nodeType === 11) {
                         const parsed = document.createElement('template');
                         parsed.content.append(fragment);
-                        const html = role === 'assistant' && /\[M\d/.test(parsed.content.textContent)
+                        const html = needsInlineHtmlReparse(parsed.content, role)
                             ? isolateInlineMessageCss(decorateHtml(parsed.innerHTML, role))
                             : scopeInlineMessage(parsed);
                         return cacheValue(renderedCache, cacheKey, html);
