@@ -4,6 +4,9 @@
 
 - **P273 认领**（RFLinggg / Codex，分支 `codex/release-2.9.273`）。以已验收的 2.9.272 双包为底，整合相册与画师串修复、生图 12 张上限 `2e49529` 和小说章节复制 `571a5e4`。正式 2.9.273 / 635，S 版 2.9.273-S / 636，验收原签名、包内回归与覆盖安装。
 
+- ~~**P273 双包装配与包内回归**~~（构建提交 0acae5f）。正式 2.9.273 / 635 为 10,382,029 字节，S 版 2.9.273-S / 636 为 11,000,681 字节。包名 com.rphub.local2、原证书、APK v1/v2/v3 签名、ZIP 对齐、CRC 与版本均通过。三个 DEX 与各自 2.9.272 底包一致，正式版 212 项网页资源与构建提交一致，S 版 214 项资源保留审核台 v5.2.2。
+- UI 编译 71 个组件，资源检查 212 项。用最终 APK 解出的网页通过 test-novel-navigation.cjs、test-image-workbench.cjs、test-independent-image-count.cjs、test-album-image-parameters.cjs、test-image-artist-stability.cjs，覆盖章节复制、12 张上限、相册参数和画师串切换。S 版悬浮球、拖动、审卡入口及 PNG 路径回放通过。双包校验在 outputs/RP-local-2.9.273-双版/ 完成。
+
 ## R273 2.9.273 正式发布与更新源同步
 
 - **R273 认领**（RFLinggg / Codex，分支 `codex/release-2.9.273`，远程主线 `0eac6e3`，GitHub 与稳定源 `2.9.271 / 631`）。主线、正式标签、签名附件、软件内更新源分别回读。S 版交付到本机。
