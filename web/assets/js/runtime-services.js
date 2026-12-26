@@ -335,13 +335,30 @@
     };
     const safeCss = css => css.replace(/<\/style/gi, '\\3c /style');
 
-    const compileScoped = (sheets, scope, body) => {
+    const localAnimationName = (scope, index) => scope + '-animation-' + index;
+    const renamedAnimation = (declarations, keyframes) => {
+        const value = declarations.getPropertyValue('animation-name');
+        if (!value || !keyframes.size) return '';
+        const names = splitCssList(value);
+        const renamed = names.map(name => keyframes.get(name.replace(/^(['"])(.*)\1$/, '$2')) || name);
+        return renamed.some((name, i) => name !== names[i]) ? renamed.join(', ') : '';
+    };
+    const rewriteInlineAnimations = (body, keyframes) => {
+        if (!keyframes.size) return;
+        body.querySelectorAll('[style]').forEach(el => {
+            if (!el.style) return;
+            const renamed = renamedAnimation(el.style, keyframes);
+            if (renamed) el.style.setProperty('animation-name', renamed, el.style.getPropertyPriority('animation-name'));
+        });
+    };
+
+    const compileScoped = (sheets, scope, body, recordNames) => {
         const scopeSelector = scopeFor(scope);
         const keyframes = new Map();
         const collectNames = (sheet, rules, includeImports) => {
             for (const rule of rules) {
                 if (rule.type === CSSRule.KEYFRAMES_RULE) {
-                    if (!keyframes.has(rule.name)) keyframes.set(rule.name, scope + '-animation-' + keyframes.size);
+                    if (!keyframes.has(rule.name)) keyframes.set(rule.name, localAnimationName(scope, keyframes.size));
                 } else if (isConditionalGroup(rule) || isLayerBlock(rule)) {
                     collectNames(sheet, rule.cssRules, includeImports);
                 } else if (includeImports && isImport(rule)) {
@@ -353,22 +370,12 @@
         // Reserve the inline IDs first so hydration does not change existing animations.
         sheets.forEach(sheet => collectNames(sheet, sheet.rules, false));
         if (sheets.some(sheet => sheet.imports.size)) sheets.forEach(sheet => collectNames(sheet, sheet.rules, true));
-        const renamedAnimation = declarations => {
-            const value = declarations.getPropertyValue('animation-name');
-            if (!value || !keyframes.size) return '';
-            const names = splitCssList(value);
-            const renamed = names.map(name => keyframes.get(name.replace(/^(['"])(.*)\1$/, '$2')) || name);
-            return renamed.some((name, i) => name !== names[i]) ? renamed.join(', ') : '';
-        };
-        body.querySelectorAll('[style]').forEach(el => {
-            if (!el.style) return;
-            const renamed = renamedAnimation(el.style);
-            if (renamed) el.style.setProperty('animation-name', renamed, el.style.getPropertyPriority('animation-name'));
-        });
+        if (recordNames) recordNames([...keyframes.keys()]);
+        rewriteInlineAnimations(body, keyframes);
         let copy;
         const serializeDeclarations = (declarations, base) => {
             const updates = [];
-            const animation = renamedAnimation(declarations);
+            const animation = renamedAnimation(declarations, keyframes);
             if (animation) updates.push(['animation-name', animation]);
             if (base) for (const property of Array.from(declarations)) {
                 const value = declarations.getPropertyValue(property);
@@ -469,22 +476,92 @@
         });
     }
 
-    const isolateInlineMessageCss = html => {
-        if (!/<style\b/i.test(html)) return html;
-        const parsed = document.createElement('template');
-        parsed.innerHTML = html;
+    const INLINE_STYLE_PLAN_MIN_CHARS = 1024;
+    const INLINE_STYLE_PLAN_MAX_CHARS = 64 * 1024;
+    const INLINE_STYLE_PLAN_MAX_ENTRIES = 24;
+    const INLINE_STYLE_PLAN_MAX_BYTES = 1024 * 1024;
+    const inlineStylePlans = new Map();
+    let inlineStylePlanBytes = 0;
+
+    const inlineStylePlanKey = sources => {
+        const chars = sources.reduce((total, source) => total + source.text.length + source.media.length, 0);
+        if (chars < INLINE_STYLE_PLAN_MIN_CHARS || chars > INLINE_STYLE_PLAN_MAX_CHARS) return null;
+        // A single unqualified sheet is common; use the exact text without serializing it.
+        return sources.length === 1 && !sources[0].media ? 'single:' + sources[0].text : 'sheets:' + JSON.stringify(sources);
+    };
+    const getInlineStylePlan = key => {
+        const plan = inlineStylePlans.get(key);
+        if (plan) {
+            inlineStylePlans.delete(key);
+            inlineStylePlans.set(key, plan);
+        }
+        return plan;
+    };
+    const setInlineStylePlan = (key, plan, contentBytes = 0) => {
+        const previous = inlineStylePlans.get(key);
+        if (previous) {
+            inlineStylePlanBytes -= previous.bytes;
+            inlineStylePlans.delete(key);
+        }
+        const bytes = 192 + 2 * key.length + contentBytes;
+        if (bytes > INLINE_STYLE_PLAN_MAX_BYTES / 2) return;
+        while (inlineStylePlans.size >= INLINE_STYLE_PLAN_MAX_ENTRIES || inlineStylePlanBytes + bytes > INLINE_STYLE_PLAN_MAX_BYTES) {
+            const [oldest, removed] = inlineStylePlans.entries().next().value;
+            inlineStylePlans.delete(oldest);
+            inlineStylePlanBytes -= removed.bytes;
+        }
+        inlineStylePlans.set(key, { ...plan, bytes });
+        inlineStylePlanBytes += bytes;
+    };
+    const recordInlineStylePlan = (key, draft, css, scope, names) => {
+        const nameBytes = names.reduce((sum, name) => sum + 48 + 2 * name.length, 0);
+        if (!draft) {
+            if (css.includes(scope)) setInlineStylePlan(key, { draftCss: css, scope, names },
+                2 * (css.length + scope.length) + nameBytes);
+            return;
+        }
+        // Compile the first two messages normally. If an author used the same literal as an
+        // issued scope, substituting the first output will disagree with the second output.
+        const parts = draft.draftCss.split(draft.scope);
+        if (parts.length < 2 || parts.join(scope) !== css || draft.names.length !== names.length
+            || names.some((name, i) => name !== draft.names[i])) {
+            setInlineStylePlan(key, { bypass: true });
+            return;
+        }
+        setInlineStylePlan(key, { parts, names }, 2 * draft.draftCss.length + 48 * parts.length + nameBytes);
+    };
+
+    const prepareInlineStyles = (sources, body) => {
+        const key = inlineStylePlanKey(sources);
+        const plan = key ? getInlineStylePlan(key) : null;
+        if (plan?.parts) {
+            const scope = newStyleScope();
+            const keyframes = new Map(plan.names.map((name, i) => [name, localAnimationName(scope, i)]));
+            rewriteInlineAnimations(body, keyframes);
+            return { scope, css: plan.parts.join(scope), loadImports: false, importSources: '' };
+        }
+        const sheets = makeSheets(sources);
+        const hasImports = sheets.some(sheet => sheet.rules.some(isImport));
+        const importSources = hasImports ? JSON.stringify(sources) : '';
+        const loadImports = importSources && importSources.length <= MAX_STYLE_SOURCE_CHARS && window.customElements?.get(loaderTag);
+        if (loadImports) return { scope: '', css: '', loadImports, importSources };
+        const scope = newStyleScope();
+        const learnPlan = key && !hasImports && !plan?.bypass;
+        let names;
+        const css = compileScoped(sheets, scope, body, learnPlan ? value => { names = value; } : null);
+        if (learnPlan) recordInlineStylePlan(key, plan, css, scope, names);
+        return { scope, css, loadImports: false, importSources };
+    };
+
+    const scopeInlineMessage = (parsed, originalHtml) => {
         const styles = [...parsed.content.querySelectorAll('style')];
-        if (!styles.length) return html;
+        if (!styles.length) return originalHtml ?? parsed.innerHTML;
         const data = styles.map(style => {
             const source = { text: style.textContent, media: style.getAttribute('media') || '' };
             style.remove();
             return source;
         });
-        const sheets = makeSheets(data);
-        const importSources = sheets.some(sheet => sheet.rules.some(isImport)) ? JSON.stringify(data) : '';
-        const loadImports = importSources && importSources.length <= MAX_STYLE_SOURCE_CHARS && window.customElements?.get(loaderTag);
-        const scope = loadImports ? '' : newStyleScope();
-        const css = loadImports ? '' : compileScoped(sheets, scope, parsed.content);
+        const { scope, css, loadImports, importSources } = prepareInlineStyles(data, parsed.content);
         if (!css && !loadImports) return parsed.innerHTML;
         const wrapper = document.createElement('div');
         wrapper.setAttribute('data-rphub-css-scope', scope);
@@ -503,6 +580,14 @@
         } else wrapper.append(style, inner);
         return wrapper.outerHTML;
     };
+
+    const isolateInlineMessageCss = html => {
+        if (!/<style\b/i.test(html)) return html;
+        const parsed = document.createElement('template');
+        parsed.innerHTML = html;
+        return scopeInlineMessage(parsed, html);
+    };
+    const INLINE_HTML_FRAGMENT_MIN_CHARS = 256 * 1024;
 
     const createMessageRenderer = ({
         processRegex, replaceUserPlaceholder, createExecutableHtmlIframe, marked, DOMPurify,
@@ -559,6 +644,7 @@
 
         const { normalizeNetEasePlayerFrames } = window.RPHubUiTemplateUtils;
         const sanitizeCardHtml = html => DOMPurify.sanitize(normalizeNetEasePlayerFrames(html), cleanConfig);
+        const cleanFragmentConfig = { ...cleanConfig, RETURN_DOM_FRAGMENT: true };
         const sanitizeMarkdown = text => sanitizeCardHtml(marked.parse(text));
         const markdownOnlyRenderer = new marked.Renderer();
         markdownOnlyRenderer.html = token => String(typeof token === 'string' ? token : token.text)
@@ -748,6 +834,19 @@
 
             if (/^\s*<(div|table|section|article|aside|header|footer|style|script)/i.test(trimmed)
                 && !trimmed.includes('```')) {
+                // Keep DOMPurify's clean result in an inert template. For large styled fragments
+                // this avoids serializing and parsing the entire message (including srcdoc) twice.
+                if (processed.length >= INLINE_HTML_FRAGMENT_MIN_CHARS && /<style\b/i.test(processed)) {
+                    const fragment = DOMPurify.sanitize(normalizeNetEasePlayerFrames(processed), cleanFragmentConfig);
+                    if (fragment?.nodeType === 11) {
+                        const parsed = document.createElement('template');
+                        parsed.content.append(fragment);
+                        const html = role === 'assistant' && /\[M\d/.test(parsed.content.textContent)
+                            ? isolateInlineMessageCss(decorateHtml(parsed.innerHTML, role))
+                            : scopeInlineMessage(parsed);
+                        return cacheValue(renderedCache, cacheKey, html);
+                    }
+                }
                 const html = decorateHtml(sanitizeCardHtml(processed), role);
                 return cacheValue(renderedCache, cacheKey, isolateInlineMessageCss(html));
             }
