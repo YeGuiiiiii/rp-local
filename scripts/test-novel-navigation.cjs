@@ -74,6 +74,70 @@ const types = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascr
         assert.equal(await page.evaluate(() => novelQA.currentChapterIndex), -1);
         assert.deepEqual(errors, []);
         console.log('PASS novel: latest search scroll, dynamic chapter height, collapse cancels pending scroll');
+
+        await page.evaluate(() => localStorage.setItem('rp-local-release-shown', String(Number.MAX_SAFE_INTEGER)));
+        await page.goto(origin + mount + 'index.html');
+        await page.waitForFunction(() => window.__rpDataReady && !document.querySelector('.entry-transition'));
+        await page.evaluate(() => {
+            const app = document.getElementById('app').__vue_app__;
+            const state = (app._instance || app._container._vnode.component).setupState;
+            state.showUserSetupModal = false;
+            state.navigateWorkspace('novel');
+        });
+        const frameElement = await page.waitForSelector('iframe[src*="novel/index.html"]');
+        const novelFrame = await frameElement.contentFrame();
+        await novelFrame.waitForFunction(() => {
+            const app = document.getElementById('app')?.__vue_app__;
+            return (app?._instance || app?._container?._vnode?.component)?.setupState?.currentBookId;
+        });
+        const chapter = { title: '第一章 · 雨夜', content: '**灯亮了。**\n\n第二段 🌙', isExpanded: true };
+        const expected = chapter.title + '\n\n' + chapter.content;
+        await novelFrame.evaluate(chapter => {
+            const app = document.getElementById('app').__vue_app__;
+            window.novelQA = (app._instance || app._container._vnode.component).setupState;
+            novelQA.chapters = [chapter];
+        }, chapter);
+        const scenarios = [
+            { native: 'success', browser: 'denied', calls: ['native'], success: true },
+            { native: 'success', browser: 'missing', calls: ['native'], success: true },
+            { native: 'missing', browser: 'success', calls: ['browser'], success: true },
+            { native: 'false', browser: 'success', calls: ['native', 'browser'], success: true },
+            { native: 'throws', browser: 'success', calls: ['native', 'browser'], success: true },
+            { native: 'false', browser: 'denied', calls: ['native', 'browser'], success: false },
+            { native: 'missing', browser: 'missing', calls: [], success: false },
+        ];
+        for (const scenario of scenarios) {
+            await novelFrame.evaluate(({ native, browser }) => {
+                novelQA.toast.show = false;
+                window.copyAttempts = [];
+                window.AndroidBridge = native === 'missing' ? undefined : {
+                    copyText(text) {
+                        copyAttempts.push(['native', text]);
+                        if (native === 'throws') throw new Error('Native clipboard unavailable');
+                        return native === 'success';
+                    }
+                };
+                Object.defineProperty(navigator, 'clipboard', { configurable: true,
+                    value: browser === 'missing' ? undefined : {
+                        async writeText(text) {
+                            copyAttempts.push(['browser', text]);
+                            if (browser === 'denied') throw new DOMException('Write permission denied', 'NotAllowedError');
+                        }
+                    }
+                });
+            }, scenario);
+            await novelFrame.getByRole('button', { name: '复制', exact: true }).click({ timeout: 5000 });
+            const toast = await novelFrame.waitForFunction(() => novelQA.toast.show && {
+                message: novelQA.toast.message, type: novelQA.toast.type
+            }, null, { timeout: 4000 });
+            assert.deepEqual(await toast.jsonValue(), scenario.success
+                ? { message: '章节内容已复制', type: 'success' }
+                : { message: '复制失败，请长按正文手动复制', type: 'error' },
+                'Novel clipboard: native ' + scenario.native + ', browser ' + scenario.browser);
+            assert.deepEqual(await novelFrame.evaluate(() => copyAttempts), scenario.calls.map(kind => [kind, expected]));
+        }
+        assert.deepEqual(errors, []);
+        console.log('PASS novel: embedded chapter clipboard with native priority, browser fallback and failure feedback');
     } finally {
         await browser.close();
     }

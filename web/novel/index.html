@@ -1776,15 +1776,23 @@
                    });
                 };
                 
-                const copyChapter = (index) => {
+                const copyChapter = async (index) => {
                     const chapter = chapters.value[index];
+                    if (!chapter) return;
                     const text = `${chapter.title}\n\n${chapter.content}`;
-                    navigator.clipboard.writeText(text).then(() => {
+                    let copied = false;
+                    try {
+                        copied = window.AndroidBridge?.copyText?.(text) === true;
+                    } catch {
+                        // 原生剪贴板不可用时继续尝试浏览器剪贴板。
+                    }
+                    try {
+                        if (!copied) await navigator.clipboard.writeText(text);
                         showToast('章节内容已复制', 'success');
-                    }).catch(err => {
-                        console.error('复制失败:', err);
-                        showToast('复制失败，请检查浏览器权限', 'error');
-                    });
+                    } catch (error) {
+                        console.error('复制失败:', error);
+                        showToast('复制失败，请长按正文手动复制', 'error');
+                    }
                 };
 
                 const regenerateChapter = (index) => {
