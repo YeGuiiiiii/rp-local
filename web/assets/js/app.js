@@ -682,6 +682,7 @@ const app = createApp({
             await yieldToUi();
             startupFinished = true;
             try { localStorage.removeItem(SESSION_BOOT_KEY); } catch (_) {}
+            rollingBackup.start();
             if (!safeSessionStartup && autoBackupConfig.value.enabled) {
                 startupBackupTimer = setTimeout(() => {
                     startupBackupTimer = null;
@@ -6508,6 +6509,7 @@ const app = createApp({
                 const restoredEntries = window.RPHubStorage.prepareRestoredMemoryEntries(report.entries);
                 const transaction = getMainDb().transaction(['store'], 'readwrite');
                 const store = transaction.objectStore('store');
+                window.RPHubStorage.invalidateRollingBackup(store);
                 restoredEntries.forEach(entry => {
                     // [rphub 2.8.98] 去掉这里的 cloneForStorage。value 全部来自 JSON.parse，
                     //   既不是响应式代理，也不含 Date / ArrayBuffer，clone 只是白复制一份 ——
@@ -6858,6 +6860,7 @@ const app = createApp({
             'rphub_restore_peak_v1',
             'rphub.bootAttempts',
             'rphub.sessionBootPending',
+            'rphub-rolling-backup',
             '__qa_native_files',
             '__qa_release_native'
         ]);
@@ -7942,7 +7945,9 @@ const app = createApp({
                             req.onsuccess = e => {
                                 const db = e.target.result;
                                 const tx = db.transaction(['moments'], 'readwrite');
-                                tx.objectStore('moments').put(list, 'list');
+                                const store = tx.objectStore('moments');
+                                store.put(list, 'list');
+                                window.RPHubStorage.invalidateRollingBackup(store);
                                 tx.oncomplete = () => { db.close(); resolve(); };
                                 tx.onerror = () => { db.close(); resolve(); };
                             };
@@ -8284,6 +8289,7 @@ const app = createApp({
                         const restoredEntries = window.RPHubStorage.prepareRestoredMemoryEntries(preflight.idbEntries);
                         const transaction = getMainDb().transaction(['store'], 'readwrite');
                         const store = transaction.objectStore('store');
+                        window.RPHubStorage.invalidateRollingBackup(store);
                         // [2.9.030] 单事务写库，巨型 value 每条几十秒，全程只有 7 个跳格。
                         //   把预期写进文案，避免被当成卡死。
                         backupTask.message = '正在写入备份（大包需数分钟，请勿离开本页）';
@@ -22070,6 +22076,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
 
         onBeforeUnmount(() => {
             clearTimeout(startupBackupTimer);
+            rollingBackup.stop();
             cancelSentChatFollow?.();
             cancelChatEditEntryWatch?.();
             window.removeEventListener('rp:startup-finished', finishStartup);
@@ -22366,8 +22373,18 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             blocked: () => isExportingAllData.value || backupUiBusy.value || !!streamImportPanel.value?.isOpen,
             toast: (...args) => showToast(...args)
         });
+        const rollingBackup = window.RPRollingBackup.create({
+            blocked: () => !startupFinished || safeSessionStartup || conversationBlocksBackup() || !!chatHistorySaveTimer
+                || switchingCharacterIndex.value >= 0 || storyBranchSwitching.value || _characterWriteBarrier > 0
+                || isExportingAllData.value || isAutoBackingUp.value || isRestoringAutoBackup.value || backupUiBusy.value
+                || backupCleanupRunning.value || cloudBackup.busy || !!streamImportPanel.value?.isOpen
+                || window.RPHubStorage.rollingWriteBusy(),
+            preferences: () => collectLocalStorageDump(collectLocalStorageEntries()),
+            restore: (name, bytes, openStream) => streamImportPanel.value?.startUrl('', name, bytes, { openStream, preview: true }),
+            notify: (...args) => showToast(...args)
+        });
         const backupUi = reactive({
-            cloud: cloudBackup, openCloud: openCloudBackup, r2: r2Backup,
+            cloud: cloudBackup, openCloud: openCloudBackup, r2: r2Backup, rolling: rollingBackup,
             create: () => exportAllData('folder'), saveAsNew: () => exportAllData(true),
             canChooseFolder: computed(() => !!window.AndroidBridge?.chooseBackupFolder),
             latest: latestManagedBackup, viewLatest: async () => {

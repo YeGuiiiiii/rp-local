@@ -1035,6 +1035,26 @@
                     <button type="button" class="backup-button" :disabled="s.exporting" @click="s.saveAsNew"><icon name="Download"/>另存到其他位置</button>
                   </details>
                 </section>
+                <section v-if="s.rolling.state.available" class="backup-section" aria-label="增量自动备份">
+                  <label class="backup-line backup-switch">
+                    <span><strong>增量自动备份</strong><small>应用打开时定期更新同一份副本</small></span>
+                    <span class="relative inline-flex"><input class="settings-toggle-input sr-only" type="checkbox" role="switch"
+                      aria-label="增量自动备份" :checked="s.rolling.state.enabled" :disabled="!!s.rolling.state.action"
+                      @click.prevent="s.rolling.setEnabled(!s.rolling.state.enabled)"><span class="settings-toggle"></span></span>
+                  </label>
+                  <label v-if="s.rolling.state.enabled" class="backup-field"><span>备份间隔</span>
+                    <select aria-label="自动备份间隔" :value="s.rolling.state.minutes" @change="s.rolling.setMinutes(Number($event.target.value))">
+                      <option value="15">15 分钟</option><option value="30">30 分钟</option>
+                    </select>
+                  </label>
+                  <p class="backup-muted">{{s.rolling.state.folder}}。换设备时，请复制整个文件夹。</p>
+                  <p v-if="s.rolling.state.lastAt" class="backup-muted">最近写入 {{s.time(s.rolling.state.lastAt)}}</p>
+                  <p v-if="s.rolling.state.error" class="shell-error" role="status">{{s.rolling.state.error}}</p>
+                  <div class="backup-actions">
+                    <button type="button" class="backup-button" :disabled="!!s.rolling.state.action" @click="s.rolling.open()"><icon name="FolderOpen"/>查看目录</button>
+                    <button type="button" class="backup-button" :disabled="!!s.rolling.state.action" @click="s.rolling.restore()"><icon name="RotateCcw"/>从自动备份目录恢复</button>
+                  </div>
+                </section>
                 <section v-if="s.cloud.enabled" class="backup-section" aria-label="云端备份">
                   <h2>云端备份</h2>
                   <p class="backup-muted">与 RP 网页共用备份码，包含角色卡和聊天，不含记忆与设置。</p>

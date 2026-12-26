@@ -4535,6 +4535,12 @@
 .method protected onActivityResult(IILandroid/content/Intent;)V
     .locals 6
 
+    invoke-static {p0, p1, p2, p3}, Lcom/rphub/app/RollingBackupFiles;->activityResult(Landroid/app/Activity;IILandroid/content/Intent;)Z
+    move-result v0
+    if-eqz v0, :rolling_backup_unhandled
+    return-void
+    :rolling_backup_unhandled
+
     const/4 v0, -0x1
 
     const/4 v1, 0x0
@@ -5631,6 +5637,7 @@
     iget-object v0, p0, Lcom/rphub/app/MainActivity;->webView:Landroid/webkit/WebView;
     invoke-static {v0}, Lcom/rphub/app/WebResourceUpdates;->close(Landroid/webkit/WebView;)V
     invoke-static {v0}, Lcom/rphub/app/NativeApiConnection;->close(Landroid/webkit/WebView;)V
+    invoke-static {v0}, Lcom/rphub/app/RollingBackupFiles;->close(Landroid/webkit/WebView;)V
 
     .line 1411
     invoke-direct {p0}, Lcom/rphub/app/MainActivity;->stopKeepAliveService()V
@@ -5775,6 +5782,7 @@
     invoke-super {p0, p1, p2, p3}, Landroid/app/Activity;->onRequestPermissionsResult(I[Ljava/lang/String;[I)V
 
     invoke-static {p0, p1, p3}, Lcom/rphub/app/ReplyNotifications;->permissionResult(Landroid/app/Activity;I[I)V
+    invoke-static {p0, p1, p3}, Lcom/rphub/app/RollingBackupFiles;->permissionResult(Landroid/app/Activity;I[I)V
 
     return-void
 .end method

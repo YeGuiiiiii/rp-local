@@ -656,6 +656,7 @@
     <div id="app" v-cloak class="h-full flex flex-col md:flex-row relative"
         :class="{ 'app-native-fullscreen': isChatFullscreen, 'mobile-keyboard-active': isMobileKeyboardOpen }">
         <template id="rphub-main-template">
+        <div v-if="backupUi.rolling.state.writing" class="rolling-backup-spinner" role="status" aria-label="正在写入自动备份" title="正在写入自动备份"></div>
         <component is="style" v-if="settings.fontSize">
             .markdown-body :not(h1):not(h2):not(h3):not(h4):not(h5):not(h6):not(small):not(sub):not(sup):not(code):not(.memory-cite) {
             font-size: inherit !important;
@@ -4676,7 +4677,7 @@
 
     <script>
         (function (stamp) {
-            ['backup-format', 'backup-transfer', 'startup-data-protection', 'built-in-content', 'core-utils', 'android-api', 'api-utils', 'storage-operations', 'stream-import', 'data-services', 'runtime-services', 'cloud-backup', 'r2-backup', 'preset-library',
+            ['backup-format', 'backup-transfer', 'startup-data-protection', 'rolling-backup', 'built-in-content', 'core-utils', 'android-api', 'api-utils', 'storage-operations', 'stream-import', 'data-services', 'runtime-services', 'cloud-backup', 'r2-backup', 'preset-library',
                 'ui-components', 'workspace-ui', 'shell-icons', 'competitions', 'release-notes', 'mascot-dialogue', 'image-parameters', 'image-providers', 'app-updates', 'app-shell', 'gallery-glass', 'gallery-page', 'data-health', 'stream-import-ui', 'main-render', 'app', 'image-workbench'].forEach(name => {
                 document.write('<script src="assets/js/' + name + '.js?v=' + stamp + '"><\/script>');
             });

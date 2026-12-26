@@ -133,6 +133,8 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
     const DB_VERSION = 2;
     const LOCAL_MIRROR_KEY = '__rp_local_mirror_revision';
     const LOCAL_RECOVERY_KEY = '__rp_local_mirror_recovery';
+    const ROLLING_META = '__rp_rolling__:';
+    const ROLLING_EPOCH = ROLLING_META + 'epoch';
     const LOCAL_RECOVERY_WRITE = { mirror: false, force: true, clone: false };
     const generateUUID = () => window.RPHubUtils?.generateUUID?.() ?? crypto.randomUUID();
     const initialReads = new Map();
@@ -1132,6 +1134,22 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
                     return remove(key);
                 };
             }
+            // Track the physical put calls (including rewritten chat parts) in the same transaction.
+            if ((targetDb === mainDb || targetDb === legacyDb) && window.RPRollingBackup?.tracksChanges()) {
+                const rawPut = IDBObjectStore.prototype.put.bind(store);
+                const rawDelete = IDBObjectStore.prototype.delete.bind(store);
+                const put = store.put.bind(store), remove = store.delete.bind(store);
+                let revision;
+                const accepts = window.RPRollingBackup.storageKey;
+                store.put = (value, key) => {
+                    if (accepts(key)) rawPut(revision ||= generateUUID(), ROLLING_META + key);
+                    return put(value, key);
+                };
+                store.delete = key => {
+                    if (accepts(key)) rawDelete(ROLLING_META + key);
+                    return remove(key);
+                };
+            }
             const changed = key => {
                 initialReads.delete(key);
                 pendingCardReads.delete(key);
@@ -1268,8 +1286,66 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
     const readStorageKeys = (targetDb) => new Promise((resolve, reject) => {
         if (!targetDb) return resolve([]);
         const request = targetDb.transaction(['store'], 'readonly').objectStore('store').getAllKeys();
-        request.onsuccess = () => resolve(request.result.map(key => String(key)));
+        request.onsuccess = () => resolve(request.result.map(String).filter(key => !key.startsWith(ROLLING_META)));
         request.onerror = () => reject(request.error);
+    });
+
+    const rollingRead = (db, requests, check) => new Promise((resolve, reject) => {
+        const transaction = db.transaction('store');
+        const pending = requests(transaction.objectStore('store'));
+        transaction.onabort = () => reject(transaction.error || new Error('存档读取中断'));
+        transaction.oncomplete = () => {
+            try { resolve(check(...pending.map(request => request.result))); }
+            catch (error) { reject(error); }
+        };
+    });
+    const rollingInventory = async () => {
+        if (!mainDb) throw new Error('主数据库尚未打开');
+        const sources = [mainDb, legacyDb];
+        const metadata = IDBKeyRange.bound(ROLLING_META, ROLLING_META + '\uffff');
+        const groups = await Promise.all(sources.map((db, source) => db ? rollingRead(db, store => [
+            store.getAllKeys(), store.getAllKeys(metadata), store.getAll(metadata), store.get(ROLLING_EPOCH)
+        ], (keys, markers, values, epoch) => {
+            const versions = new Map(markers.map((key, index) => [key.slice(ROLLING_META.length), values[index]]));
+            return keys.filter(window.RPRollingBackup.storageKey).map(raw => ({
+                raw, source, epoch, revision: versions.get(raw), key: raw.startsWith(LEGACY_STORAGE_PREFIX)
+                    ? STORAGE_PREFIX + raw.slice(LEGACY_STORAGE_PREFIX.length) : raw
+            }));
+        }) : []));
+        const result = new Map();
+        for (const group of groups) {
+            for (const record of group) {
+                if (!result.has(record.key) || (result.get(record.key).source === record.source && record.raw === record.key))
+                    result.set(record.key, { ...record, stamp: JSON.stringify([record.source, record.raw, record.epoch, record.revision]) });
+            }
+        }
+        return result;
+    };
+    const readRollingRecord = record => rollingRead(record.source === 0 ? mainDb : legacyDb,
+        store => [store.get(record.raw), store.get(ROLLING_META + record.raw), store.get(ROLLING_EPOCH)],
+        (value, revision, epoch) => value === undefined || revision !== record.revision || epoch !== record.epoch
+            ? { changed: true } : { value });
+
+    const readRollingMoments = (readValue = false) => new Promise((resolve, reject) => {
+        const absent = { exists: false };
+        const request = indexedDB.open('sf_moments_db');
+        let missing = false;
+        request.onupgradeneeded = () => { missing = true; request.transaction.abort(); };
+        request.onerror = () => missing ? resolve(absent) : reject(request.error);
+        request.onblocked = () => reject(new Error('名场面手记正在被占用'));
+        request.onsuccess = () => {
+            const db = request.result;
+            try {
+                if (!db.objectStoreNames.contains('moments')) { resolve(absent); return; }
+                const table = db.transaction('moments').objectStore('moments');
+                const item = readValue ? table.get('list') : table.count('list');
+                const revision = table.get(ROLLING_EPOCH);
+                table.transaction.oncomplete = () => resolve({ exists: readValue ? item.result !== undefined : item.result > 0,
+                    revision: revision.result, value: readValue ? item.result : undefined });
+                table.transaction.onabort = () => reject(table.transaction.error || new Error('名场面手记读取中断'));
+            } catch (error) { reject(error); }
+            finally { db.close(); }
+        };
     });
 
     const getStorageLogicalKey = (key) => {
@@ -2886,6 +2962,13 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
         syncLocalFiles,
         isDatabaseClosingError,
         readStorageKeys,
+        rollingInventory,
+        readRollingRecord,
+        readRollingMoments,
+        rollingWriteBusy: () => writesPaused || storageActiveWrites.size > 0,
+        invalidateRollingBackup: store => {
+            if (window.RPRollingBackup?.tracksChanges()) store.put(generateUUID(), ROLLING_EPOCH);
+        },
         setScopedStoredValue: (name, id, value, options = {}) => dbSet(scopedStorageKey(name, id), value, options),
         setWritesPaused: (paused) => {
             const next = !!paused;

@@ -535,7 +535,8 @@
                     entriesClose: Number.isFinite(data.entriesClose) ? data.entriesClose : -1 });
                 setPhase('select', 'survey-done');
                 state.storageWarning = '';
-                state.message = data.dataProtection ? '请核对保护文件里的可恢复条目。部分存档可能留在文件的恢复报告和分块中。'
+                state.message = state.name.startsWith('RP本地版-自动备份-') ? '请核对自动备份中的恢复条目。'
+                    : data.dataProtection ? '请核对保护文件里的可恢复条目。部分存档可能留在文件的恢复报告和分块中。'
                     : canRange ? '文件内容已读取，可先核对清单。' : '文件内容已读取，恢复时需再顺序读一次。';
                 return true;
             };
@@ -586,7 +587,7 @@
                 Object.assign(state, { legacy: [], cleanLegacy: false, hasMoments: false, includeMoments: false, progress: 0, committed: false, timing: {}, clock: 0, message: '', name: fileRef.name, bytes: fileRef.size, read: 0, error: '', errorPath: '',
                     storageWarning: '', summary: null, paused: false, items: [], picked: [], unitLimit: 0, legacyCount: 0, legacyTotal: 0,
                     spans: [], indexed: false, entriesOpen: -1, entriesClose: -1,
-                    dataProtection: /^RP本地版-数据保护-/.test(fileRef.name) });
+                    dataProtection: /^RP本地版-(?:数据保护|自动备份)-/.test(fileRef.name) });
                 if (/\.zip$/i.test(fileRef.name)) { fail('ZIP 文件请使用“导入备份”'); return; }
                 surveyedMoments = null;
                 setPhase('confirm', 'chosen');

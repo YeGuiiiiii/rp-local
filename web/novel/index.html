@@ -2099,7 +2099,10 @@
                     const storageDb = await openNovelStorage();
                     return new Promise((resolve, reject) => {
                         const transaction = storageDb.transaction('store', 'readwrite');
-                        transaction.objectStore('store').put(value, key);
+                        const store = transaction.objectStore('store');
+                        store.put(value, key);
+                        // Keep the backup revision in the same transaction as the novel library.
+                        store.put(window.RPHubUtils.generateUUID(), '__rp_rolling__:' + key);
                         transaction.oncomplete = () => resolve();
                         transaction.onerror = () => reject(transaction.error);
                         transaction.onabort = () => reject(transaction.error);

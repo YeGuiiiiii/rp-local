@@ -2521,8 +2521,10 @@
     const db = await momentsDb();
     try {
       const tx = db.transaction("moments", "readwrite");
-      if (value === void 0) tx.objectStore("moments").delete("list");
-      else tx.objectStore("moments").put(value, "list");
+      const store = tx.objectStore("moments");
+      if (value === void 0) store.delete("list");
+      else store.put(value, "list");
+      window.RPHubStorage?.invalidateRollingBackup(store);
       await completed(tx);
     } finally {
       db.close();
@@ -2793,6 +2795,18 @@
         else delete target[field];
       }
     };
+    if (key === "rp_hub_novel_library") {
+      const incomingProviders = incoming.globalSettings?.providers;
+      const localProviders = local.globalSettings?.providers;
+      if (Array.isArray(incomingProviders) && Array.isArray(localProviders)) {
+        const byId = new Map(localProviders.filter((provider) => provider?.id && provider.apiKey).map((provider) => [provider.id, provider]));
+        for (const provider of incomingProviders) {
+          const saved = byId.get(provider?.id);
+          if (provider?.apiUrl && !provider.apiKey && saved?.apiUrl === provider.apiUrl) provider.apiKey = saved.apiKey;
+        }
+      }
+      return;
+    }
     if (key === "rp_hub_memory_settings") {
       if (!incoming.memoryApiKey && local.memoryApiKey) {
         keep(["memoryApiKey", "memoryApiUrl", "memoryApiProviderId", "classicModel", "embeddingModel", "embeddingApiProviderId"]);
@@ -2974,6 +2988,7 @@
         const next = () => {
           cancelled(signal);
           if (index === records.length) {
+            window.RPHubStorage?.invalidateRollingBackup(store);
             writeWeb(extras.web);
             try {
               store.put(true, marker);
@@ -2994,12 +3009,13 @@
             ready = true;
           });
           const pump = () => {
-            const protect = !imageProviders && (record === settingsRecord || record.key === "rp_hub_memory_settings");
+            const readyToWrite = ready;
+            const protect = readyToWrite && !imageProviders && (record === settingsRecord || record.key === "rp_hub_memory_settings" || record.key === "rp_hub_novel_library");
             const request = store.get(protect ? record.key : marker);
             request.onsuccess = () => {
               try {
                 cancelled(signal);
-                if (!ready) {
+                if (!readyToWrite) {
                   pump();
                   return;
                 }

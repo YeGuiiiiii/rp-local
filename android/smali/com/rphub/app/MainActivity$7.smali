@@ -38,6 +38,7 @@
 
     .line 1189
     invoke-super {p0, p1, p2}, Landroid/webkit/WebViewClient;->onPageFinished(Landroid/webkit/WebView;Ljava/lang/String;)V
+    invoke-static {p1, p2}, Lcom/rphub/app/RollingBackupFiles;->pageFinished(Landroid/webkit/WebView;Ljava/lang/String;)V
     invoke-static {p1, p2}, Lcom/rphub/app/ReplyNotifications;->pageFinished(Landroid/webkit/WebView;Ljava/lang/String;)V
     invoke-static {p1, p2}, Lcom/rphub/app/NativeApiConnection;->pageFinished(Landroid/webkit/WebView;Ljava/lang/String;)V
     invoke-static {p1, p2}, Lcom/rphub/app/WebResourceUpdates;->pageFinished(Landroid/webkit/WebView;Ljava/lang/String;)V
@@ -94,6 +95,7 @@
 
     .line 1154
     invoke-super {p0, p1, p2, p3}, Landroid/webkit/WebViewClient;->onPageStarted(Landroid/webkit/WebView;Ljava/lang/String;Landroid/graphics/Bitmap;)V
+    invoke-static {p1}, Lcom/rphub/app/RollingBackupFiles;->close(Landroid/webkit/WebView;)V
     invoke-static {p1}, Lcom/rphub/app/ReplyNotifications;->pageStarted(Landroid/webkit/WebView;)V
     invoke-static {p1}, Lcom/rphub/app/NativeApiConnection;->close(Landroid/webkit/WebView;)V
     invoke-static {p1, p2}, Lcom/rphub/app/WebResourceUpdates;->pageStarted(Landroid/webkit/WebView;Ljava/lang/String;)V

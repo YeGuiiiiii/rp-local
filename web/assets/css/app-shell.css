@@ -500,6 +500,21 @@ body.rphub-character-deck .app-navigation-item {
 .backup-header { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 8px; padding: 12px 16px; background: var(--shell-surface); border-bottom: 1px solid var(--shell-line); }
 .backup-header h1 { margin: 0; font-size: 1.25rem; font-weight: 700; line-height: 1.4; outline: none; }
 .backup-content { padding: 24px 20px calc(40px + env(safe-area-inset-bottom)); }
+.rolling-backup-spinner {
+    position: fixed;
+    z-index: 30;
+    left: calc(10px + env(safe-area-inset-left, 0px));
+    bottom: calc(66px + env(safe-area-inset-bottom, 0px));
+    width: 13px;
+    height: 13px;
+    pointer-events: none;
+    border: 2px solid var(--shell-line, #d1d5db);
+    border-top-color: var(--shell-accent, #2563eb);
+    border-radius: 50%;
+    animation: rolling-backup-spin .8s linear infinite;
+}
+@keyframes rolling-backup-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .rolling-backup-spinner { animation: none; } }
 .backup-export-progress {
     flex: none; align-self: center; box-sizing: border-box; width: min(100% - 24px, 408px);
     padding: 5px 10px; margin: max(6px, env(safe-area-inset-top)) 0 4px; border: 1px solid var(--shell-line);

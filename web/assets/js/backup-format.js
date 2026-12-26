@@ -20,6 +20,12 @@
         const { key, value } = entry;
         if (key === 'rp_hub_settings') return { key, value: redactSettings(value) };
         if (key === 'rp_hub_memory_settings' && plainObject(value)) return { key, value: { ...value, memoryApiKey: '' } };
+        if (key === 'rp_hub_novel_library' && Array.isArray(value?.globalSettings?.providers)) {
+            return { key, value: { ...value, globalSettings: { ...value.globalSettings,
+                providers: value.globalSettings.providers.map(provider => plainObject(provider)
+                    ? { ...provider, apiKey: '' } : provider)
+            } } };
+        }
         if (key !== 'rp_hub_active_tools') return entry;
         const scrubTool = tool => {
             if (!plainObject(tool)) return tool;

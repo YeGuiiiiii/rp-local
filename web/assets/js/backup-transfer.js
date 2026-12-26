@@ -192,5 +192,23 @@
         progress({ percent: 100, done, total, bytes: written, message: '备份已写完' });
         return { count, bytes: written };
     }
-    window.RPBackupTransfer = Object.freeze({ writeBackup, yieldWriteTurn, encodeBackupChunk });
+    // Serialize a physical storage record without assembling large strings or binary fields in memory.
+    async function* rawValueChunks(value) {
+        const format = window.RPBackupFormat;
+        const raw = format.hasBinary(value)
+            ? await format.encodeBinary(value, new WeakSet(), source => new BinaryChunks(source)) : value;
+        let buffer = '';
+        for (const part of jsonParts(raw, new Set(), true)) {
+            if (part instanceof BinaryChunks) {
+                if (buffer) { yield buffer; buffer = ''; }
+                for await (const block of format.base64Chunks(part.source)) yield block;
+            } else {
+                buffer += part;
+                if (buffer.length >= 32768) { yield buffer; buffer = ''; }
+            }
+        }
+        if (buffer) yield buffer;
+    }
+
+    window.RPBackupTransfer = Object.freeze({ writeBackup, rawValueChunks, yieldWriteTurn, encodeBackupChunk });
 })();

@@ -13,7 +13,8 @@
     const validFolder = name => typeof name === 'string' && !!name && name !== '.' && name !== '..' && !/[\/:]/.test(name);
     const skipPreference = key => /^(?:rphub-image-freeze::|__qa_|rphub_(?:import_trace|heap_marks|restore_peak|embedding_cache))/.test(key)
         || /^(?:rp_hub_|silly_tavern_)auto_backup_(?!config$)/.test(key)
-        || ['rphub-web-error', 'roleplay_hub_update_id', 'rphub.bootAttempts', 'rphub.sessionBootPending'].includes(key)
+        || ['rphub-web-error', 'roleplay_hub_update_id', 'rphub.bootAttempts', 'rphub.sessionBootPending',
+            'rphub-rolling-backup', 'rp_hub_cloud_backup'].includes(key)
         || key === window.RPReleaseNotes?.marker || /api.?key|secret|token|password/i.test(key);
 
     function bounded(signal, start, stop) {
@@ -161,7 +162,7 @@
         return valid;
     }
 
-    async function exportData({ signal, progress = () => {} }) {
+    async function exportData({ signal, progress = () => {}, snapshot, sink }) {
         const storage = window.RPHubStorage;
         const layout = storage?.protectionLayout;
         if (!layout || !window.RPBackupTransfer || !window.RPBackupFormat) throw new Error('导出组件未加载，请重新打开应用后重试');
@@ -169,6 +170,7 @@
         const issues = [], readers = [], brokenGroups = [];
         let issueCount = 0, fragmentCount = 0, mirrorReads = 0, cardsSaved = 0;
         const report = (reason, key, part) => {
+            if (snapshot) throw new Error('自动备份的数据不完整：' + key);
             issueCount++;
             if (issues.length < 200) issues.push({ reason, key, part });
         };
@@ -184,13 +186,16 @@
             try { return read(); }
             catch (_) { report('file-read', name); return undefined; }
         };
-        const mirror = window.RPLocalMirrorRead;
+        const mirror = snapshot ? null : window.RPLocalMirrorRead;
         let output;
         try {
             // Open the browser picker during the click gesture. No source is written during export.
-            output = await openOutput(fileName);
+            output = sink || await openOutput(fileName);
             progress({ message: '正在检查数据库和本机副本' });
-            const opened = await Promise.allSettled([open(layout.main, 'store'), open(layout.legacy, 'store'), open('sf_moments_db', 'moments')]);
+            const emptyReader = { get: () => undefined, keys: () => [] };
+            const opened = snapshot
+                ? [{ value: snapshot.main }, { value: emptyReader }, { value: snapshot.moments || emptyReader }]
+                : await Promise.allSettled([open(layout.main, 'store'), open(layout.legacy, 'store'), open('sf_moments_db', 'moments')]);
             checkCancelled();
             const [main, legacy, moments] = opened.map(item => {
                 if (item.status === 'rejected') throw item.reason;
@@ -229,7 +234,10 @@
             addKeys(main, mainKeys); addKeys(mirrorReader, Object.keys(inventory)); addKeys(legacy, oldKeys);
 
             const preferenceNames = new Set(Object.keys(inventory).filter(key => key.startsWith(localPrefix)).map(key => key.slice(localPrefix.length)));
-            attempt('浏览器偏好', () => {
+            const preferences = snapshot ? await snapshot.preferences() : null;
+            if (snapshot) {
+                for (const key of Object.keys(preferences)) preferenceNames.add(key);
+            } else attempt('浏览器偏好', () => {
                 for (let i = 0; i < localStorage.length; i++) preferenceNames.add(localStorage.key(i));
             });
             const readCover = folder => mirror && validFolder(folder) ? attempt('角色卡封面', () => mirror.cover(folder)) : undefined;
@@ -387,7 +395,7 @@
                 }
                 for (const name of preferenceNames) {
                     if (!name || name.startsWith(localPrefix) || skipPreference(name)) continue;
-                    const value = attempt('浏览器偏好', () => localStorage.getItem(name));
+                    const value = snapshot ? preferences[name] : attempt('浏览器偏好', () => localStorage.getItem(name));
                     const key = localPrefix + name;
                     const saved = typeof value === 'string' ? value : await mirrorReader.get(key);
                     if (typeof saved === 'string') yield { key, value: saved };
@@ -441,5 +449,5 @@
         }
     }
 
-    window.RPStartupDataProtection = Object.freeze({ exportData });
+    window.RPStartupDataProtection = Object.freeze({ exportData, skipPreference, serializable });
 })();

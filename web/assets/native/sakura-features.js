@@ -86,7 +86,9 @@
             return new Promise(function (resolve, reject) {
                 try {
                     var tx = db.transaction([store], 'readwrite');
-                    tx.objectStore(store).put(val, key);
+                    var table = tx.objectStore(store);
+                    table.put(val, key);
+                    if (dbName === MOMENTS_DB && key === 'list') window.RPHubStorage?.invalidateRollingBackup(table);
                     tx.oncomplete = function () { resolve(true); };
                     tx.onerror = function () { reject(tx.error || new Error('写入失败')); };
                     tx.onabort = function () { reject(tx.error || new Error('写入事务中断')); };

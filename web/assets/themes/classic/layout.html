@@ -1,5 +1,6 @@
 <!-- Generated from the user-provided RP-Hub 2.8.118 APK by scripts/prepare-classic.cjs. Shared data and local dialogs are retained. -->
 <app-navigation :nav-art="isNavigationOpen && currentCharacter?.avatar ? currentCharacterAvatar : ''" :nav-id="currentCharacter?.uuid || ''" :current-view="currentView" :open="isNavigationOpen" :character-name="currentCharacter?.name || ''" :memory-processing="isActiveBatchExtracting" :ui-template-running="uiTemplateUpdateStatus.state === 'running'" :user="user" @update:current-view="navigateWorkspace($event)" @close="closeNavigation"></app-navigation>
+        <div v-if="backupUi.rolling.state.writing" class="rolling-backup-spinner" role="status" aria-label="正在写入自动备份" title="正在写入自动备份"></div>
         <component is="style" v-if="settings.fontSize">
             .markdown-body :not(h1):not(h2):not(h3):not(h4):not(h5):not(h6):not(small):not(sub):not(sup):not(code):not(.memory-cite) {
             font-size: inherit !important;
