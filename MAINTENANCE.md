@@ -2,7 +2,10 @@
 
 ## U122 聊天生图任务归属与相册删除
 
-- **U122 认领**（RFLinggg / Codex，分支 feat/image-task-persistence，基线 1af2c26 / 2.9.275 双包）。让回图入库独立于聊天界面，限定同一图片位置的任务复用，隔离不同消息和旧失败；相册删除核对文件桥返回值并防止被历史回看自动写回。保留已有图片、历史只读、付费请求保护和 S 版入口。本批不改版本迁移和备份格式。
+- ~~**U122 认领**（RFLinggg / Codex，分支 feat/image-task-persistence，基线 1af2c26 / 2.9.275 双包）。让回图入库独立于聊天界面，限定同一图片位置的任务复用，隔离不同消息和旧失败；相册删除核对文件桥返回值并防止被历史回看自动写回。保留已有图片、历史只读、付费请求保护和 S 版入口。本批不改版本迁移和备份格式。~~
+- ~~**U122 源码与回放**~~（修复提交 `23bc68f`）。回图先验图入库，再核对原角色、分支、消息、配图位置与修订号；切卡和切分支时仍可保存，后台只改原聊天的匹配记录。不同位置的同提示词分开提交。删除失败保留原图、索引和选择，删除成功记录标记，历史回看不重新下载入库或自动生图；手动重生成验图、保存成功后才提交替换。正式与 S 网页（含审卡入口）各通过 `node scripts/test-image-task-persistence.cjs` 的 11 个场景；使用隔离浏览器、模拟安卓文件桥和模拟站点校验请求次数、文件、索引和界面。
+- ~~**U122 回归**~~。通过 `test-image-history.cjs`（固定开、关）、`test-gallery-reroll-cleanup.cjs`、`test-gallery-management.cjs`、`test-image-artist-stability.cjs`、`test-album-image-parameters.cjs`、`test-independent-image-count.cjs`、`test-chat-storage.cjs`、`test-rolling-backup.cjs`、`check-resources.mjs`，流式资源构建和 71 个组件编译通过。
+- **U122 真机待验**。尚未合并主线、打包、发布或更新服务器。待有候选 APK 后验证手机切卡回图、返回及重启后的读图、低剩余空间写入失败、相册删除与手动重生成；当前结果不覆盖系统杀进程时尚未完成的生图。
 
 ## P275 2.9.275 双包与聊天输入隔离
 
