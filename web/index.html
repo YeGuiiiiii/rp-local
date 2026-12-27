@@ -2617,6 +2617,14 @@
                                             </span>
                                             <span class="settings-toggle-status flex-none text-xs font-bold">{{ settings.removeOldGalleryImageOnReroll === true ? '已开启' : '已关闭' }}</span>
                                         </button>
+                                        <button type="button" class="settings-control settings-toggle-row mt-2.5 flex items-center justify-between gap-3 text-left"
+                                            :aria-pressed="settings.keepGeneratedImageOriginal === true" @click="toggleKeepGeneratedImageOriginal()">
+                                            <span class="min-w-0 flex-1">
+                                                <span class="block text-sm font-bold text-gray-700">相册保留生图原文件</span>
+                                                <span class="mt-0.5 block text-[11px] leading-snug text-gray-400">仅影响之后保存的生图。保留站点返回的格式和内嵌参数，占用空间可能增加。</span>
+                                            </span>
+                                            <span class="settings-toggle-status flex-none text-xs font-bold">{{ settings.keepGeneratedImageOriginal ? '已开启' : '已关闭' }}</span>
+                                        </button>
                                     </div>
 
                                     <!-- Image Size -->

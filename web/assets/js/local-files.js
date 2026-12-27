@@ -339,21 +339,41 @@
         reader.onerror = () => reject(reader.error);
         reader.readAsDataURL(blob);
     });
-    const saveImage = async (identity, blob, owner, { trackFailure = true, generation } = {}) => {
+    const albumWriteError = (imageStage, message) => Object.assign(new Error(message), { imageStage });
+    const writeAlbumPhoto = (index, record, base64, onStage = () => {}) => {
+        // Until the atomic image write succeeds, the staged index cannot resolve a file.
+        onStage('index');
+        let previous;
+        try { previous = readRaw(index); write(index, record); }
+        catch (_) { throw albumWriteError('index', '相册索引写入失败'); }
+        onStage('write');
+        try { if (call('writeImage', record.file, base64) !== true) throw new Error(); }
+        catch (_) {
+            try {
+                // Revert only our staged index, and only if there is still no image at that path.
+                if (!call('exists', record.file) && readRaw(index) === JSON.stringify(record)) {
+                    if (previous === null) call('remove', index);
+                    else call('writeText', index, previous);
+                }
+            } catch (_) { /* An index without a file is still retryable. */ }
+            throw albumWriteError('write', '图片文件写入失败');
+        }
+    };
+    const saveImage = async (identity, blob, owner, { trackFailure = true, generation, onStage } = {}) => {
         if (!bridge || !owner) return null;
         const indexPath = await imagePath(identity, owner);
         if (!indexPath) return null;
         const extension = imageExtensions[blob.type];
         if (typeof extension !== 'string') return null;
         const file = imageFileStem(indexPath) + '.' + extension;
-        const base64 = await blobBase64(blob);
+        const base64 = await blobBase64(blob).catch(() => { throw albumWriteError('write', '图片文件无法读取'); });
         const parameters = window.RPImageParameters?.clean(generation);
         return ordered(trackFailure ? 'image:' + indexPath : [], () => {
             if (imageIndexDeleted(indexPath)) return { deleted: true };
             try { if (read(indexPath)?.deleted === true) return { deleted: true }; }
-            catch (error) { if (!(error instanceof SyntaxError)) throw error; }
-            if (call('writeImage', file, base64) !== true) throw new Error('图片文件未保存');
-            write(indexPath, { file, bytes: blob.size, type: blob.type, savedAt: Date.now(), ...(parameters && { generation: parameters }) });
+            catch (error) { if (!(error instanceof SyntaxError)) throw albumWriteError('index', '相册索引读取失败'); }
+            writeAlbumPhoto(indexPath, { file, bytes: blob.size, type: blob.type, savedAt: Date.now(),
+                ...(parameters && { generation: parameters }) }, base64, onStage);
             return { url: imageUrl(file), file };
         });
     };
@@ -426,12 +446,9 @@
             if (occupied()) return false;
             if (entry.deleted) write(index, { deleted: true });
             else {
-                // Publish the index first. Until the atomic image write succeeds, the index
-                // cannot resolve a live file and a restore can retry the same slot.
                 const generation = window.RPImageParameters?.clean(entry.generation);
-                write(index, { file: path, bytes: entry.bytes, type: info.type, savedAt: Number(entry.savedAt) || Date.now(),
-                    ...(generation && { generation }) });
-                if (call('writeImage', path, base64) !== true) throw new Error('相册图片未写入');
+                writeAlbumPhoto(index, { file: path, bytes: entry.bytes, type: info.type, savedAt: Number(entry.savedAt) || Date.now(),
+                    ...(generation && { generation }) }, base64);
             }
             return true;
         });

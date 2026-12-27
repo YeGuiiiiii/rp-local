@@ -98,7 +98,7 @@ async function check(browser, native, skin) {
     };
     const waitForChatImage = () => page.waitForFunction(() => {
         const el = document.querySelector('.generated-image-card');
-        return el?.querySelector('img')?.naturalWidth > 0 && el.dataset.imageJobState === 'frozen' && !el.classList.contains('is-rerolling');
+        return el?.querySelector('img')?.naturalWidth > 0 && el.dataset.imageSaveState === 'saved' && !el.classList.contains('is-rerolling');
     });
     const openAlbum = async () => {
         await page.evaluate(() => qa.navigateWorkspace('album'));

@@ -469,7 +469,7 @@
                 </div>
                 <div class="rpwb-preview-actions">
                   <button type="button" class="rpwb-btn" data-rpwb-insert>插入聊天（不发送）</button>
-                  <button type="button" class="rpwb-btn" data-rpwb-download>下载原图</button>
+                  <button type="button" class="rpwb-btn" data-rpwb-download>导出原图到设备</button>
                 </div>
                 <div class="rpwb-shots" data-rpwb-shots></div>
                 <div class="rpwb-copy-fallback" data-rpwb-copy-fallback hidden>
@@ -668,7 +668,8 @@
         const button = $('[data-rpwb-download]');
         if (!button || !previews.length) return;
         button.disabled = downloading || !previews.some(item => item.blob);
-        button.textContent = downloading ? '正在保存…' : '下载原图';
+        button.textContent = downloading ? '正在导出…' : '导出原图到设备';
+        button.title = previews.some(item => item.blob) ? '导出本次取得的原文件' : '站点链接仅支持预览，无法导出原文件';
     }
 
     function renderSlots() {
@@ -821,13 +822,13 @@
         if (!wrap || !shots) return;
         const img = document.createElement('img');
         img.className = 'rpwb-shot';
-        img.alt = '生图预览 ' + previews.length + ' / ' + total;
+        img.alt = '生图预览 ' + previews.length + ' / ' + total + (item.blob ? '' : ' · 仅预览');
         img.referrerPolicy = 'no-referrer';
         img.src = item.url;
         shots.appendChild(img);
         shots.className = 'rpwb-shots ' + gridClass(previews.length);
         const title = $('[data-rpwb-preview-title]');
-        if (title) title.textContent = '本次出图 · ' + previews.length + (previews.length < total ? ' / ' + total : '') + ' 张';
+        if (title) title.textContent = '本次预览 · ' + previews.length + (previews.length < total ? ' / ' + total : '') + ' 张';
         wrap.classList.add('is-shown');
         ['[data-rpwb-insert]', '[data-rpwb-download]', '[data-rpwb-embed]'].forEach(sel => {
             const el = $(sel);
@@ -917,8 +918,7 @@
             } catch (_) {}
             throw new Error('站点返回的不是有效图片' + (detail ? '：' + detail : ''));
         }
-        if (blob.type && /^image\//i.test(blob.type)) return blob;
-        return new Blob([blob], { type: detected });
+        return blob.type === detected ? blob : new Blob([blob], { type: detected });
     }
 
     async function getPreview(job, provider, endpoint, signal) {
@@ -945,8 +945,7 @@
                         response = await fetch(remote.href, { ...options, redirect: 'error',
                             headers: { 'x-user-token': key, Authorization: 'Bearer ' + key } });
                     }
-                    if (!response.ok) throw new Error('取图失败（HTTP ' + response.status + '）');
-                    return response.blob();
+                    return window.RPHubImageVault.readImageResponse(response);
                 }, 60000);
             } catch (error) {
                 // 某些站点返回的 CDN 链接允许图片显示，但浏览器不允许读取原图字节。
@@ -967,14 +966,24 @@
                 directUrl = remote.href;
             }
         }
-        if (blob) blob = await validateImageBlob(blob);
         const copySource = job.imageUrl || (job.imageId && endpoint + '/api/images/' + encodeURIComponent(job.imageId) + '/content');
         const publicUrl = copySource ? sanitizePublicImageUrl(copySource, endpoint, key) : '';
-        return { blob, publicUrl, url: blob ? URL.createObjectURL(blob) : directUrl };
+        if (!blob) return { blob, publicUrl, url: directUrl };
+        blob = await validateImageBlob(blob);
+        const url = URL.createObjectURL(blob);
+        try {
+            const image = new Image();
+            image.src = url;
+            await image.decode();
+            return { blob, publicUrl, url };
+        } catch (_) {
+            URL.revokeObjectURL(url);
+            throw new Error('图片无法解码');
+        }
     }
 
     async function generate() {
-        if (busy || inserting) return;
+        if (busy || inserting || downloading) return;
         const b = bridge();
         if (!b) return;
         const prompt = String(($('#rpwb-prompt') && $('#rpwb-prompt').value) || '').trim();
@@ -1025,15 +1034,14 @@
                 setStatus(head + '已出图 ' + done + ' / ' + total, 'ok', { progress: Math.round(done / total * 100) });
             }
             const previewOnly = previews.filter(item => !item.blob).length;
-            setStatus('生成完成，共 ' + previews.length + ' 张。' + (previewOnly ? previewOnly + ' 张图片的链接仅支持预览。' : ''),
+            setStatus('生成完成，共 ' + previews.length + ' 张。' + (previewOnly ? previewOnly + ' 张链接仅支持预览，无法导出原文件。' : '可导出原图到设备。'),
                 previewOnly ? 'warn' : 'ok');
             scrollPreviewIntoView();
         } catch (error) {
             if (signal.aborted || cancelled) {
                 setStatus(previews.length ? '已取消，已出的 ' + previews.length + ' 张保留。' : '已取消。', 'warn');
             } else {
-                const message = error?.message || '生成失败';
-                setStatus(provider.key.trim() ? message.split(provider.key.trim()).join('…') : message, 'err');
+                setStatus(b.publicError?.(error?.message, provider) || '生成失败', 'err');
             }
         } finally {
             busy = false;
@@ -1099,18 +1107,18 @@
         if (!batch.length) return;
         downloading = true;
         renderDownload();
+        let exported = 0;
         try {
             const stamp = Date.now();
             for (let i = 0; i < batch.length; i++) {
                 const item = batch[i];
                 const type = item.blob.type || 'image/png';
-                const ext = type.includes('jpeg') ? 'jpg' : type.includes('webp') ? 'webp' : type.includes('gif') ? 'gif' : 'png';
+                const ext = type === 'image/jpeg' ? 'jpg' : type.split('/')[1] || 'png';
                 const name = '生图台-' + stamp + (batch.length > 1 ? '-' + (i + 1) : '') + '.' + ext;
                 if (utils && utils.downloadBlob) {
                     const receipt = await utils.downloadBlob(item.blob, name);
                     if (receipt && receipt.channel === 'native' && receipt.ok === false) {
-                        setStatus('保存失败：' + (receipt.error || '未知原因'), 'err');
-                        return;
+                        throw new Error(receipt.error || '设备没有确认保存');
                     }
                 } else {
                     const a = document.createElement('a');
@@ -1120,10 +1128,14 @@
                     a.click();
                     a.remove();
                 }
+                exported++;
             }
-            setStatus(native ? '已保存，路径见系统提示（下载/RP本地版/导出文件）。' : '已交给浏览器下载。', 'ok');
+            setStatus(native ? '已导出 ' + exported + ' 张，路径见系统提示（下载/RP本地版/导出文件）。'
+                : '已交给浏览器下载 ' + exported + ' 张原图。', 'ok');
         } catch (error) {
-            setStatus('保存失败：' + (error && error.message ? error.message : '未知原因'), 'err');
+            const b = bridge();
+            const detail = b?.publicError?.(error?.message, b.state().imageApi.current) || '请检查设备存储';
+            setStatus((exported ? '已导出 ' + exported + ' 张，其余导出失败：' : '导出失败：') + detail, 'err');
         } finally {
             downloading = false;
             renderDownload();
@@ -1134,7 +1146,7 @@
         if (!previews.length) return;
         // 只复制不带密钥的公开地址。
         if (previews.some(item => !item.publicUrl)) {
-            setStatus('站点没给公开图片地址，这张不能生成嵌入代码；请用「下载原图」。', 'err');
+            setStatus('站点没给公开图片地址，无法生成嵌入代码。能取得原文件的图片可导出到设备。', 'err');
             return;
         }
         const code = previews.map(item => '<img src="' + esc(item.publicUrl) + '" alt="gen">').join('\n');

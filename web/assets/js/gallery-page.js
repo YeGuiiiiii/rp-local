@@ -2,6 +2,34 @@
     'use strict';
     const { ref, computed, nextTick, onMounted, onBeforeUnmount, watch } = Vue;
     const PAGE_SIZE = 48;
+    const THUMB_SIZE = 224, THUMB_CACHE = 64, THUMB_WORKERS = 2;
+
+    async function galleryThumbnail(blob) {
+        let image, url;
+        const canvas = document.createElement('canvas');
+        try {
+            if (typeof createImageBitmap === 'function') {
+                try { image = await createImageBitmap(blob); } catch (_) { /* Try the WebView decoder. */ }
+            }
+            if (!image) {
+                url = URL.createObjectURL(blob);
+                image = new Image();
+                await new Promise((resolve, reject) => { image.onload = resolve; image.onerror = reject; image.src = url; });
+            }
+            const width = image.naturalWidth || image.width, height = image.naturalHeight || image.height;
+            const scale = Math.min(1, THUMB_SIZE / Math.max(width, height));
+            canvas.width = Math.max(1, Math.round(width * scale));
+            canvas.height = Math.max(1, Math.round(height * scale));
+            canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+            const result = await new Promise(resolve => canvas.toBlob(resolve, 'image/webp', 0.8));
+            if (!result) throw new Error('缩略图无法生成');
+            return result;
+        } finally {
+            image?.close?.();
+            if (url) URL.revokeObjectURL(url);
+            canvas.width = canvas.height = 0;
+        }
+    }
 
     const withBrowserPhotos = (mode, run) => new Promise((resolve, reject) => {
         const request = indexedDB.open('RPHubImageVaultV1', 1);
@@ -51,7 +79,7 @@
                     done(page);
                     return;
                 }
-                page.entries.push({ name: item.k, blob: item.b, bytes: item.n || item.b.size });
+                page.entries.push({ name: item.k, bytes: item.n || item.b.size });
                 page.next = row.primaryKey;
             }
             row.continue();
@@ -75,6 +103,7 @@
             const readError = ref('');
             const hasMore = ref(false);
             const previewIndex = ref(-1);
+            const previewUrl = ref(''), previewLoading = ref(false), previewFailure = ref('');
             const zoomed = ref(false);
             const saving = ref(false);
             const previewImage = ref(null), detailsTrigger = ref(null), detailsPanel = ref(null), detailsClose = ref(null);
@@ -88,13 +117,114 @@
             let sequence = 0;
             let nativeEntries = [];
             let nextKey = null;
-            const urls = new Set();
-            const releaseUrls = () => { urls.forEach(url => URL.revokeObjectURL(url)); urls.clear(); };
             const local = window.RPLocalStore;
             const selected = computed(() => props.characters.find(card => card.uuid === selectedId.value));
             const albums = computed(() => props.characters.filter(card =>
                 String(card.name || '').toLocaleLowerCase().includes(search.value.trim().toLocaleLowerCase())));
             const preview = computed(() => photos.value[previewIndex.value] || null);
+            const originalBlob = async (photo, owner, signal) => {
+                if (!photo.url) {
+                    const record = await readBrowserPhoto(owner, photo.name);
+                    if (record?.b) return record.b;
+                } else {
+                    const response = await fetch(photo.url, { signal });
+                    if (response.ok) return response.blob();
+                }
+                throw new Error('原图片读取失败');
+            };
+            const originalForDownload = async (photo, owner) => photo.url || originalBlob(photo, owner);
+            watch([preview, selected, () => props.active], ([photo, card, active], _, onCleanup) => {
+                let ownedUrl = '', cancelled = false;
+                onCleanup(() => { cancelled = true; if (ownedUrl) URL.revokeObjectURL(ownedUrl); });
+                previewUrl.value = '';
+                previewFailure.value = '';
+                previewLoading.value = false;
+                if (!photo || !card || !active) return;
+                if (photo.url) { previewUrl.value = photo.url; return; }
+                previewLoading.value = true;
+                originalBlob(photo, card.uuid).then(blob => {
+                    if (!cancelled) previewUrl.value = ownedUrl = URL.createObjectURL(blob);
+                }).catch(() => { if (!cancelled) previewFailure.value = '原图片读取失败'; })
+                    .finally(() => { if (!cancelled) previewLoading.value = false; });
+            });
+            const thumbElements = new Map(), thumbPhotos = new WeakMap(), thumbWanted = new Set();
+            const thumbQueue = new Set(), thumbBusy = new Set(), thumbCache = new Map();
+            let thumbObserver, thumbAbort = new AbortController();
+            const releaseThumb = photo => {
+                const url = thumbCache.get(photo);
+                if (url) URL.revokeObjectURL(url);
+                thumbCache.delete(photo);
+                photo.thumb = '';
+            };
+            const trimThumbs = () => {
+                for (const photo of thumbCache.keys()) {
+                    if (thumbCache.size <= THUMB_CACHE) break;
+                    if (!thumbWanted.has(photo)) releaseThumb(photo);
+                }
+            };
+            const runThumbs = () => {
+                if (!props.active) return;
+                while (thumbBusy.size < THUMB_WORKERS && thumbQueue.size) {
+                    const photo = thumbQueue.values().next().value;
+                    thumbQueue.delete(photo);
+                    const owner = selected.value?.uuid, { signal } = thumbAbort;
+                    if (!owner || !thumbWanted.has(photo) || thumbBusy.has(photo) || photo.thumb || photo.thumbFailed) continue;
+                    thumbBusy.add(photo);
+                    originalBlob(photo, owner, signal).then(blob => {
+                        if (!signal.aborted && thumbWanted.has(photo)) return galleryThumbnail(blob);
+                    }).then(thumbnail => {
+                        if (!thumbnail || signal.aborted || !thumbElements.has(photo)) return;
+                        const url = URL.createObjectURL(thumbnail);
+                        thumbCache.set(photo, url);
+                        photo.thumb = url;
+                        trimThumbs();
+                    }).catch(() => { if (!signal.aborted) photo.thumbFailed = true; })
+                        .finally(() => {
+                            thumbBusy.delete(photo);
+                            if (!signal.aborted && thumbWanted.has(photo) && !photo.thumb && !photo.thumbFailed) thumbQueue.add(photo);
+                            runThumbs();
+                        });
+                }
+            };
+            const queueThumb = photo => {
+                thumbWanted.add(photo);
+                if (thumbCache.has(photo)) {
+                    const url = thumbCache.get(photo);
+                    thumbCache.delete(photo);
+                    thumbCache.set(photo, url);
+                } else if (!thumbBusy.has(photo)) thumbQueue.add(photo);
+            };
+            const trackThumb = (photo, element) => {
+                const old = thumbElements.get(photo);
+                if (old === element) return;
+                if (old) { thumbObserver?.unobserve(old); thumbElements.delete(photo); thumbPhotos.delete(old); }
+                if (!element) {
+                    thumbWanted.delete(photo); thumbQueue.delete(photo); releaseThumb(photo);
+                    return;
+                }
+                thumbElements.set(photo, element);
+                thumbPhotos.set(element, photo);
+                if (typeof IntersectionObserver !== 'function') { queueThumb(photo); runThumbs(); return; }
+                const { signal } = thumbAbort;
+                thumbObserver ||= new IntersectionObserver(entries => {
+                    if (signal.aborted) return;
+                    for (const entry of entries) {
+                        const candidate = thumbPhotos.get(entry.target);
+                        if (!candidate || thumbElements.get(candidate) !== entry.target) continue;
+                        if (entry.isIntersecting) queueThumb(candidate);
+                        else { thumbWanted.delete(candidate); thumbQueue.delete(candidate); }
+                    }
+                    trimThumbs();
+                    runThumbs();
+                }, { root: element.closest('.shell-gallery-scroll'), rootMargin: '160px 0px' });
+                thumbObserver.observe(element);
+            };
+            const resetThumbs = () => {
+                thumbAbort.abort(); thumbAbort = new AbortController();
+                thumbObserver?.disconnect(); thumbObserver = null;
+                thumbQueue.clear(); thumbWanted.clear(); thumbElements.clear();
+                for (const photo of thumbCache.keys()) releaseThumb(photo);
+            };
             const parameterSections = computed(() => {
                 const parameters = window.RPImageParameters;
                 return [
@@ -114,7 +244,7 @@
             const resetPhotos = () => {
                 sequence++;
                 closeDetails(false);
-                releaseUrls();
+                resetThumbs();
                 nativeEntries = [];
                 nextKey = null;
                 photos.value = [];
@@ -145,13 +275,7 @@
                     } else {
                         const page = await readBrowserPhotos(card.uuid, nextKey);
                         if (token !== sequence) return;
-                        // 只在结果仍属于当前相簿时，为本页创建对象 URL。
-                        const batch = page.entries.map(({ name, blob, bytes }) => {
-                            const url = URL.createObjectURL(blob);
-                            urls.add(url);
-                            return { name, url, bytes };
-                        });
-                        photos.value = photos.value.concat(batch);
+                        photos.value = photos.value.concat(page.entries);
                         hasMore.value = page.hasMore;
                         nextKey = page.next;
                         counts.value[card.uuid] = page.hasMore ? undefined : photos.value.length;
@@ -186,12 +310,14 @@
                 error.value = '';
             };
             const save = async () => {
-                if (!preview.value || saving.value) return;
+                if (!preview.value || !previewUrl.value || saving.value) return;
+                const photo = preview.value, card = selected.value, token = sequence;
+                if (!card) return;
                 saving.value = true;
                 try {
-                    await window.RPImageDownload.run(preview.value.url, { name: selected.value?.importedName || selected.value?.name });
-                    error.value = '';
-                } catch (failure) { error.value = failure.message; }
+                    await window.RPImageDownload.run(await originalForDownload(photo, card.uuid), { name: card.importedName || card.name });
+                    if (token === sequence) error.value = '';
+                } catch (failure) { if (token === sequence) error.value = failure.message; }
                 finally { saving.value = false; }
             };
             const closeDetails = (restoreFocus = true) => {
@@ -336,12 +462,13 @@
                 saving.value = true; notice.value = '';
                 const token = sequence;
                 const native = typeof window.AndroidBridge?.saveImageToGallery === 'function';
+                const owner = selected.value?.uuid;
                 const targetName = selected.value?.importedName || selected.value?.name;
                 let ok = 0, fail = 0;
                 const chosen = new Set(picked.value);
                 for (const photo of photos.value.filter(item => chosen.has(item.name))) {
                     if (token !== sequence) break;
-                    try { await window.RPImageDownload.run(photo.url, { name: targetName }); ok += 1; }
+                    try { await window.RPImageDownload.run(await originalForDownload(photo, owner), { name: targetName }); ok += 1; }
                     catch (_) { fail += 1; }
                 }
                 saving.value = false;
@@ -367,9 +494,6 @@
                         } catch (_) {}
                     }
                     if (token !== sequence) return;
-                    for (const photo of photos.value) {
-                        if (removed.has(photo.name) && urls.delete(photo.url)) URL.revokeObjectURL(photo.url);
-                    }
                     photos.value = photos.value.filter(photo => !removed.has(photo.name));
                     nativeEntries = nativeEntries.filter(photo => !removed.has(photo.name));
                     counts.value[card.uuid] = local.available ? nativeEntries.length : hasMore.value ? undefined : photos.value.length;
@@ -417,13 +541,14 @@
             watch(selected, card => { if (!card && selectedId.value) { selectedId.value = ''; resetPhotos(); } });
             onBeforeUnmount(() => {
                 closeDetails(false);
-                sequence++; endPress(); releaseUrls();
+                sequence++; endPress(); resetThumbs();
                 window.removeEventListener('keydown', keys);
                 window.removeEventListener('rp-gallery-images-changed', onImagesChanged);
             });
             expose({ back, open, selectedId });
             return { search, selected, albums, photos, counts, loading, error, readError, hasMore, loadMore, preview, previewIndex, zoomed, saving, open, back, move, save, coverLoaded,
-                previewImage, detailsTrigger, detailsPanel, detailsClose, detailsOpen, detailsLoading, detailsError, copyNotice,
+                previewImage, previewUrl, previewLoading, previewFailure, trackThumb,
+                detailsTrigger, detailsPanel, detailsClose, detailsOpen, detailsLoading, detailsError, copyNotice,
                 detailsTab, detailsScroll, chooseDetailsTab, parameterSections, openDetails, closeDetails, copyDetails, copyParameters,
                 visionTarget, visionBusy, visionError, visionOutput, runVision, cancelVision,
                 selectMode, picked, notice, isPicked, enterSelectMode, togglePick, selectAll, exitSelect, startPress, movePress, endPress, onPhotoClick, batchSave, batchRemove,
@@ -455,10 +580,12 @@
                 <div class="shell-photo-grid" :class="{'is-selecting':selectMode}" @pointermove.passive="movePress" @pointerup="endPress" @pointercancel="endPress" @pointerleave="endPress">
                   <button v-for="(photo,index) in photos" :key="photo.name" type="button"
                     class="image-glass shell-photo-cell" :class="{'is-picked':isPicked(photo.name)}"
+                    :ref="el => trackThumb(photo, el)"
                     @pointerdown="startPress(photo, $event)" @click="onPhotoClick(photo, index, $event)"
                     :aria-pressed="selectMode ? isPicked(photo.name) : null"
                     :aria-label="'第 '+(index+1)+' 张图片'">
-                    <img :src="photo.url" alt="" loading="lazy">
+                    <img v-if="photo.thumb" :src="photo.thumb" alt="" decoding="async">
+                    <icon v-else name="Images" class="shell-photo-placeholder" aria-hidden="true"/>
                     <small>{{Math.round(photo.bytes/1024)}} KB</small>
                     <span v-if="selectMode" class="shell-photo-check" :class="{'is-on':isPicked(photo.name)}"><icon name="Check"/></span>
                   </button>
@@ -475,16 +602,16 @@
                 <div class="shell-gallery-action-buttons">
                   <button type="button" class="shell-gallery-action" :disabled="saving" @click="selectAll"><icon name="CheckCheck"/><span>全选当前已加载</span></button>
                   <button type="button" class="shell-gallery-action" :disabled="!picked.length||saving" @click="batchSave"><icon name="Download"/><span>{{saving?'保存中':'下载'}}</span></button>
-                  <button type="button" class="shell-gallery-action is-danger" :disabled="!picked.length||saving" @click="batchRemove"><icon name="Trash2"/><span>删除</span></button>
+                  <button type="button" class="shell-gallery-action is-danger" title="从角色相册删除" :disabled="!picked.length||saving" @click="batchRemove"><icon name="Trash2"/><span>删除</span></button>
                 </div>
               </div>
             </template>
             <teleport to="body">
               <div v-if="preview && active" ref="previewSurface" class="shell-photo-viewer" role="dialog" :aria-modal="!detailsOpen" aria-label="查看图片" @click.self="back" @pointermove.passive="glassPointer" @pointerleave="glassReset">
-                <header :inert="detailsOpen || undefined"><button type="button" class="shell-icon-button" aria-label="关闭大图" @click="back"><icon name="X"/></button><span>{{previewIndex+1}} / {{photos.length}}{{hasMore?'+':''}}</span><div class="shell-photo-header-actions"><button ref="detailsTrigger" type="button" class="shell-photo-detail-button" @click="openDetails">生图参数</button><button type="button" class="shell-icon-button" :disabled="saving" aria-label="保存图片到相册" title="保存图片到相册" @click="save"><icon name="Download"/></button></div></header>
-                <div class="shell-photo-stage" :class="{'is-zoomed':zoomed}" :inert="detailsOpen || undefined"><div class="shell-photo-glass image-glass"><img ref="previewImage" :src="preview.url" alt="生成的图片" @click="zoomed=!zoomed"></div></div>
+                <header :inert="detailsOpen || undefined"><button type="button" class="shell-icon-button" aria-label="关闭大图" @click="back"><icon name="X"/></button><span>{{previewIndex+1}} / {{photos.length}}{{hasMore?'+':''}}</span><div class="shell-photo-header-actions"><button ref="detailsTrigger" type="button" class="shell-photo-detail-button" @click="openDetails">生图参数</button><button type="button" class="shell-icon-button" :disabled="saving || !previewUrl" aria-label="导出图片到设备" title="导出图片到设备" @click="save"><icon name="Download"/></button></div></header>
+                <div class="shell-photo-stage" :class="{'is-zoomed':zoomed}" :inert="detailsOpen || undefined"><div class="shell-photo-glass image-glass"><img v-if="previewUrl" ref="previewImage" :src="previewUrl" alt="生成的图片" @click="zoomed=!zoomed" @error="previewFailure='原图片无法显示'"><p v-else-if="previewLoading" role="status">正在打开原图…</p></div></div>
                 <footer :inert="detailsOpen || undefined"><button type="button" class="shell-icon-button" :disabled="previewIndex===0" aria-label="上一张图片" @click="move(-1)"><icon name="ChevronLeft"/></button><button type="button" class="shell-icon-button" aria-label="切换图片缩放" @click="zoomed=!zoomed"><icon name="Expand"/></button><button type="button" class="shell-icon-button" :disabled="loading || (previewIndex===photos.length-1 && !hasMore)" aria-label="下一张图片" @click="move(1)"><icon name="ChevronRight"/></button></footer>
-                <p v-if="error || readError" role="alert" class="shell-viewer-error">{{error || readError}}</p>
+                <p v-if="error || previewFailure || readError" role="alert" class="shell-viewer-error">{{error || previewFailure || readError}}</p>
                 <div v-if="detailsOpen" class="shell-photo-details-backdrop" @click.self="closeDetails()">
                   <section ref="detailsPanel" class="shell-photo-details" role="dialog" aria-modal="true" aria-label="生图参数">
                     <div class="shell-photo-details-title"><h2>生图参数</h2><button ref="detailsClose" type="button" class="shell-icon-button" aria-label="关闭生图参数" @click="closeDetails()"><icon name="X"/></button></div>

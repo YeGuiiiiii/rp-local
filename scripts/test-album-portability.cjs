@@ -142,7 +142,7 @@ async function saveFixture(page, card, index, bytes, seed, deleted = false) {
             try { saved = await RPHubImageVault.saveGenerated(request, url, owner, { verify: true, request: generation.request }); }
             finally { URL.revokeObjectURL(url); }
         }
-        if (!saved?.url) throw new Error('Could not save fixture photo');
+        if (!saved?.url && saved?.blob?.size !== blob.size) throw new Error('Could not save fixture photo');
         if (deleted && !await RPHubImageVault.removeAlbumPhoto(owner, identity)) throw new Error('Failed to prepare deletion');
     }, { source: bytes.toString('base64'), api, owner: slot(card, index), tag: tags[index], seed, deleted });
 }

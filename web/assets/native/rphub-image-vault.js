@@ -5,7 +5,7 @@
     window.__rphubImageVaultLoaded = true;
     const local = () => window.RPLocalStore;
     const pending = new Map();
-    const urls = new Map();
+    const imageUrls = new WeakMap();
     let database;
     const open = () => database ||= new Promise((resolve, reject) => {
         const request = indexedDB.open('RPHubImageVaultV1', 1);
@@ -44,9 +44,25 @@
     const scopedIdentity = (owner, tag) => owner.identity + (owner.revision ? '\nreroll:' + owner.revision : '') + '\n' + tag;
     const identity = (request, owner) => owner?.identity
         ? scopedIdentity(owner, new URL(request, location.href).searchParams.get('tag') || '') : canonical(request);
-    const blobUrl = (key, blob) => {
-        if (!urls.has(key)) urls.set(key, URL.createObjectURL(blob));
-        return urls.get(key);
+    const releaseImage = image => {
+        const active = imageUrls.get(image);
+        if (active) URL.revokeObjectURL(active.url);
+        imageUrls.delete(image);
+    };
+    function display(image, entry) {
+        const active = imageUrls.get(image);
+        if (entry.blob && active?.key === entry.key && image.getAttribute('src') === active.url) return false;
+        releaseImage(image);
+        const url = entry.blob ? URL.createObjectURL(entry.blob) : entry.url;
+        if (entry.blob) imageUrls.set(image, { key: entry.key, url });
+        if (image.getAttribute('src') === url) return false;
+        image.src = url;
+        return true;
+    }
+    const releaseDetached = root => {
+        if (!root || root.isConnected || root.nodeType !== Node.ELEMENT_NODE) return;
+        if (root.matches('img')) releaseImage(root);
+        else root.querySelectorAll('img').forEach(releaseImage);
     };
     const deletedKey = key => 'album-deleted:' + key;
     // A native album backup contains only safe file names and opaque stems, never provider URLs.
@@ -106,49 +122,84 @@
         const record = await browserMatch([...keys], owner, exactOnly);
         if (record?.deleted) return record;
         // Reading a chat does not copy an old URL record into the album.
-        return record?.b ? { url: blobUrl(record.k, record.b), bytes: record.b.size } : null;
+        return record?.b ? { key: record.k, blob: record.b, bytes: record.b.size } : null;
     }
-    function store(request, source, owner, { verify = false, request: sent = null, generated = false } = {}) {
+    const imageFailure = (imageStage, message) => Object.assign(new Error(message), { imageStage });
+    async function readImageResponse(response) {
+        const cap = 32 * 1024 * 1024;
+        if (!response.ok) throw imageFailure('fetch', '图片下载失败（HTTP ' + response.status + '）');
+        if (Number(response.headers.get('content-length')) > cap) {
+            void response.body?.cancel().catch(() => {});
+            throw imageFailure('fetch', '图片文件超过 32 MB');
+        }
+        if (!response.body) {
+            const blob = await response.blob();
+            if (blob.size > cap) throw imageFailure('fetch', '图片文件超过 32 MB');
+            return blob;
+        }
+        const reader = response.body.getReader(), parts = [];
+        let size = 0, complete = false;
+        try {
+            for (;;) {
+                const { done, value } = await reader.read();
+                if (done) { complete = true; break; }
+                size += value.byteLength;
+                if (size > cap) throw imageFailure('fetch', '图片文件超过 32 MB');
+                parts.push(value);
+            }
+            return new Blob(parts, { type: response.headers.get('content-type')?.split(';')[0] || '' });
+        } finally {
+            if (!complete) void reader.cancel().catch(() => {});
+            reader.releaseLock();
+        }
+    }
+    function store(request, source, owner, { verify = false, request: sent = null, generated = false,
+        keepOriginal = false, onStage = () => {} } = {}) {
         const key = identity(request, owner);
         if (pending.has(key)) return pending.get(key);
         const task = (async () => {
             // A successful generation may reuse its own saved revision. It must never
             // take the historical or legacy URL fallback used when restoring an old image.
-            const saved = generated && !owner?.revision ? null : await lookup(request, owner, { exactOnly: generated });
+            const saved = generated && !owner?.revision ? null : await lookup(request, owner, { exactOnly: generated })
+                .catch(() => { throw imageFailure('index', '相册索引读取失败'); });
             if (saved) return saved;
             const controller = new AbortController();
             const timer = setTimeout(() => controller.abort(), 30000);
             let original;
             try {
-                const response = await fetch(source, { cache: 'force-cache', signal: controller.signal });
-                if (!response.ok) throw new Error('图片下载失败：HTTP ' + response.status);
-                original = await response.blob();
+                onStage('fetch');
+                original = await readImageResponse(await fetch(source, { cache: 'force-cache', signal: controller.signal }));
+            } catch (error) {
+                if (error?.imageStage) throw error;
+                throw imageFailure('fetch', controller.signal.aborted ? '下载图片超时' : '无法从站点读取图片文件');
             } finally {
                 clearTimeout(timer);
             }
-            if (!original.type.startsWith('image/')) {
-                const bytes = new Uint8Array(await original.slice(0, 16).arrayBuffer());
-                const mime = bytes[0] === 137 && bytes[1] === 80 ? 'image/png'
-                    : bytes[0] === 255 && bytes[1] === 216 ? 'image/jpeg'
-                    : String.fromCharCode(...bytes.slice(0, 4)) === 'RIFF' && String.fromCharCode(...bytes.slice(8, 12)) === 'WEBP' ? 'image/webp'
-                    : String.fromCharCode(...bytes.slice(0, 3)) === 'GIF' ? 'image/gif' : '';
-                if (!mime) throw new Error('返回内容不是可识别的图片');
-                original = new Blob([original], { type: mime });
-            }
-            if (!original.size || original.size > 32 * 1024 * 1024) throw new Error('图片大小异常');
+            onStage('decode');
+            if (!original.size) throw imageFailure('decode', '站点返回了空图片');
+            const bytes = new Uint8Array(await original.slice(0, 16).arrayBuffer());
+            const mime = bytes[0] === 137 && bytes[1] === 80 ? 'image/png'
+                : bytes[0] === 255 && bytes[1] === 216 ? 'image/jpeg'
+                : String.fromCharCode(...bytes.slice(0, 4)) === 'RIFF' && String.fromCharCode(...bytes.slice(8, 12)) === 'WEBP' ? 'image/webp'
+                : String.fromCharCode(...bytes.slice(0, 3)) === 'GIF' ? 'image/gif' : '';
+            if (!mime && !original.type.startsWith('image/')) throw imageFailure('decode', '站点返回的内容不是可识别的图片');
+            if (mime && mime !== original.type) original = new Blob([original], { type: mime });
             if (verify) {
                 const url = URL.createObjectURL(original);
                 try {
                     const image = new Image();
                     image.src = url;
                     await image.decode();
-                } finally { URL.revokeObjectURL(url); }
+                } catch (_) { throw imageFailure('decode', '图片无法解码'); }
+                finally { URL.revokeObjectURL(url); }
             }
             const generation = await collectGeneration(original, { request: sent });
-            const blob = await compress(original);
+            const blob = keepOriginal ? original : await compress(original);
             // A failed candidate never becomes the chat image, so it need not block later data exports.
-            const file = await local()?.saveImage(key, blob, owner, { trackFailure: !verify, generation });
+            onStage('write');
+            const file = await local()?.saveImage(key, blob, owner, { trackFailure: !verify, generation, onStage });
             if (file) return file;
+            if (local()?.available && owner?.uuid) throw imageFailure('write', '此图片格式无法存入角色相册');
             let deleted = false;
             await transaction('readwrite', (store, meta) => {
                 const read = meta.get(deletedKey(key));
@@ -160,8 +211,8 @@
                         ...(generation && { generation }),
                     });
                 };
-            }, true);
-            return deleted ? { deleted: true } : { url: blobUrl(key, blob), bytes: blob.size };
+            }, true).catch(() => { throw imageFailure('write', '浏览器相册写入失败'); });
+            return deleted ? { deleted: true } : { key, blob, bytes: blob.size };
         })().finally(() => pending.delete(key));
         pending.set(key, task);
         return task;
@@ -191,10 +242,6 @@
                 removed = true;
             };
         });
-        if (removed && urls.has(entry.key)) {
-            URL.revokeObjectURL(urls.get(entry.key));
-            urls.delete(entry.key);
-        }
         return removed;
     }
     async function removeAlbumPhoto(owner, name) {
@@ -211,10 +258,6 @@
                 removed = true;
             };
         }, true);
-        if (removed && urls.has(name)) {
-            URL.revokeObjectURL(urls.get(name));
-            urls.delete(name);
-        }
         return removed;
     }
     async function* browserRows(meta = false) {
@@ -278,7 +321,7 @@
         if (deletedOnly) return false;
         const image = card.querySelector('img');
         if (!image) return false;
-        image.src = saved.url;
+        display(image, saved);
         card.classList.remove('is-generating', 'is-waiting', 'is-generation-error');
         card.dataset.imageJobState = 'frozen';
         return true;
@@ -304,11 +347,12 @@
     }, true);
     window.RPHubImageVault = Object.freeze({
         available: () => !!indexedDB,
-        remember, saveGenerated, restore, compress, findSaved, removeSaved, removeAlbumPhoto,
+        remember, saveGenerated, restore, display, releaseDetached, readImageResponse, compress, findSaved, removeSaved, removeAlbumPhoto,
         scopedIdentity, albumStem, albumEntries, putAlbumEntry,
         attach: (card, request, owner) => restore(card, request, owner),
         resolve: async (request, owner) => {
             const item = await lookup(request, owner, { recoverUnindexed: true });
+            if (item?.blob) return item.blob;
             if (!item?.url) return null;
             return (await fetch(item.url)).blob();
         },

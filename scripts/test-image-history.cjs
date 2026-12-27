@@ -152,7 +152,7 @@ const freezeOff = process.argv.includes('--freeze-off');
         // The user can explicitly generate the missing historical image.
         await oldImage().getByRole('button', { name: '重新生成图片', exact: true }).click();
         await page.waitForFunction(() =>
-            document.querySelector('[data-chat-index="0"] .generated-image-card')?.dataset.imageJobState === 'frozen');
+            document.querySelector('[data-chat-index="0"] .generated-image-card')?.dataset.imageSaveState === 'saved');
         assert.equal(posts.length, 2, 'One explicit historical reroll must submit once');
         assert.match(posts[1].prompt, /historical illustration/);
         await page.waitForFunction(() =>

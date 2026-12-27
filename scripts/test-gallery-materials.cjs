@@ -141,7 +141,7 @@ const portrait = fs.readFileSync(path.join(root, 'dist/app-icon.png'));
             window.AndroidBridge = { isNativeApp: () => true,
               saveImageToGallery: (bytes, name, mime) => { window.__glassSaved = { bytes, name, mime }; } };
           });
-          await page.getByRole('button', { name: '保存图片到相册', exact: true }).click();
+          await page.getByRole('button', { name: '导出图片到设备', exact: true }).click();
           await page.waitForFunction(() => window.__glassSaved);
           assert.equal(await page.evaluate(() => __glassSaved.bytes === __qaNativeFiles['图片/大梦未觉/one.webp'].binary), true,
             'Saving reads original bytes and never bakes the glass overlay into the image');

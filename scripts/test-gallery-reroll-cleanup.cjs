@@ -15,6 +15,7 @@ async function check(browser, native, skin) {
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     let jobs = 0, pngs = [], result = 'ok', hold;
+    const prompts = [];
     await context.route('**/*', async route => {
         const url = new URL(route.request().url());
         if (url.origin === 'https://reroll.test') {
@@ -23,6 +24,7 @@ async function check(browser, native, skin) {
             if (route.request().method() === 'OPTIONS') return route.fulfill({ headers, body: '' });
             if (route.request().method() === 'POST') {
                 const count = ++jobs;
+                prompts.push(route.request().postDataJSON().prompt);
                 if (hold) await hold.promise;
                 if (result === 'failure') return route.fulfill({ headers, status: 400, json: { error: { message: 'Fixture error' } } });
                 const data = result === 'invalid' ? 'AAAA' : pngs[(count - 1) % pngs.length].split(',')[1];
@@ -72,7 +74,7 @@ async function check(browser, native, skin) {
     const reroll = () => card().getByRole('button', { name: '重新生成图片', exact: true }).click();
     const waitForPhoto = () => page.waitForFunction(() => {
         const card = document.querySelector('[data-chat-index="0"] .generated-image-card');
-        return !card?.classList.contains('is-rerolling') && card?.dataset.imageJobState === 'frozen'
+        return !card?.classList.contains('is-rerolling') && card?.dataset.imageSaveState === 'saved'
             && card.querySelector('img')?.naturalWidth > 0;
     });
     const takeInventory = () => page.evaluate(async () => {
@@ -123,7 +125,7 @@ async function check(browser, native, skin) {
             qa.characters = ['Gallery fixture', 'Other fixture'].map((name, index) => ({ uuid: 'fixture-' + index, name,
                 first_mes: '', worldInfo: [], regexScripts: [], uiTemplates: [] }));
             await RPHubStorage.saveCharacterLibrary(qa.characters);
-            const tags = ['silver tree, bright sky', 'red fox, sunset'];
+            const tags = ['silver tree', 'red fox, sunset'];
             await RPHubStorage.setScopedStoredValue('chat', 'fixture-0', [{ id: 'message-0', role: 'assistant',
                 content: ['This conversation has two saved pictures.', ...tags.map(tag => 'image###' + tag + '###')].join('\n') }]);
             const seed = (char, tag, identity, image) => {
@@ -142,6 +144,8 @@ async function check(browser, native, skin) {
         await chat();
         await waitForPhoto();
         const initial = await takeInventory();
+        const readRow = () => page.evaluate(async () => (await RPHubStorage.getScopedStoredValue('chat', 'fixture-0'))[0]);
+        const initialRow = await readRow();
 
         await reroll();
         await waitForPhoto();
@@ -151,6 +155,8 @@ async function check(browser, native, skin) {
         assertRetained(initial, afterOff);
         assert.equal(photo(afterOff, firstReroll).binary, pngs[0].split(',')[1]);
         assert.equal(jobs, 1);
+        assert.equal((await readRow()).content, initialRow.content);
+        assert.ok(prompts[0].startsWith('silver tree'));
 
         const enabled = await settings();
         await enabled.click();
@@ -163,7 +169,7 @@ async function check(browser, native, skin) {
         await reroll();
         await page.waitForFunction(() => qa.toasts.some(toast => toast.message === '已重新生成图片'));
         await waitForPhoto();
-        // The chat write and cleanup run after the image becomes visible.
+        // Old gallery cleanup runs after both the file and the chat link have been written.
         for (let attempt = 0; attempt < 40 && (await takeInventory())[firstReroll[0]]; attempt++) await page.waitForTimeout(50);
         const afterOn = await takeInventory();
         const secondReroll = added(afterOff, afterOn);
@@ -171,6 +177,8 @@ async function check(browser, native, skin) {
         assertRetained(afterOff, afterOn, firstReroll);
         assert.equal(photo(afterOn, secondReroll).binary, pngs[1].split(',')[1]);
         assert.equal(jobs, 2);
+        assert.equal(prompts[1], prompts[0]);
+        assert.equal((await readRow()).content, initialRow.content);
 
         await page.evaluate(() => qa.navigateWorkspace('album'));
         await page.getByRole('button', { name: '打开相簿：Gallery fixture', exact: true }).click();
@@ -199,6 +207,25 @@ async function check(browser, native, skin) {
         assert.deepEqual(await takeInventory(), afterOn, 'Undecodable new bytes must not trigger old image removal');
 
         result = 'ok';
+        const beforeLinkFailure = await readRow();
+        await page.evaluate(() => {
+            const put = IDBObjectStore.prototype.put;
+            window.qaRestoreChatPut = () => { IDBObjectStore.prototype.put = put; };
+            IDBObjectStore.prototype.put = function(value, key) {
+                if (key === 'rp_hub_chat_fixture-0') throw new DOMException('Fixture chat write failed', 'QuotaExceededError');
+                return put.apply(this, arguments);
+            };
+        });
+        await reroll();
+        await page.waitForFunction(() => qa.toasts.some(toast => toast.message === '新图已存入相册，已保留聊天原图'));
+        await waitForPhoto();
+        await page.evaluate(() => qaRestoreChatPut());
+        assert.deepEqual(await readRow(), beforeLinkFailure);
+        assert.equal(await page.evaluate(() => qa.chatHistory[0].imageVaultRerolls[0].revision), beforeLinkFailure.imageVaultRerolls[0].revision);
+        const beforeSwitch = await takeInventory();
+        assertRetained(afterOn, beforeSwitch);
+        assert.equal(added(afterOn, beforeSwitch).length, native ? 2 : 1, 'New file remains available in the album');
+
         hold = {};
         hold.promise = new Promise(resolve => { hold.release = resolve; });
         const requestStarted = page.waitForRequest(request => request.url().startsWith('https://reroll.test/')
@@ -208,24 +235,46 @@ async function check(browser, native, skin) {
         await page.evaluate(() => qa.selectCharacter(1));
         hold.release();
         hold = null;
-        await page.waitForTimeout(400);
-        assert.deepEqual(await takeInventory(), afterOn, 'Switching characters must retain the original gallery');
+        const previousRevision = beforeLinkFailure.imageVaultRerolls[0].revision;
+        let nextRevision;
+        for (let tries = 0; tries < 60; tries++) {
+            nextRevision = (await readRow()).imageVaultRerolls?.[0]?.revision;
+            if (nextRevision && nextRevision !== previousRevision) break;
+            await page.waitForTimeout(50);
+        }
+        assert.ok(nextRevision && nextRevision !== previousRevision, 'The saved image must link to the original chat after switching');
+        const afterSwitch = await takeInventory();
+        assertRetained(beforeSwitch, afterSwitch);
+        assert.equal(photo(afterSwitch, added(beforeSwitch, afterSwitch)).binary, pngs[1].split(',')[1]);
+        assert.equal((await readRow()).content, initialRow.content);
+        await chat();
+        await waitForPhoto();
+        assert.equal(jobs, 6);
         if (native) {
-            await chat();
-            await waitForPhoto();
             await page.evaluate(() => {
                 window.qaWriteImage = RPLocalFiles.writeImage;
                 RPLocalFiles.writeImage = () => JSON.stringify({ ok: false, error: 'Fixture disk full' });
             });
             await reroll();
-            await page.waitForFunction(() => qa.toasts.some(toast => toast.message === '新图未能保存，已保留原图'));
+            await page.waitForFunction(() => qa.toasts.some(toast => toast.message === '写入相册失败，未重新生图'));
             await waitForPhoto();
             await page.evaluate(async () => {
                 RPLocalFiles.writeImage = window.qaWriteImage;
                 await RPLocalStore.flush();
             });
-            assert.equal(jobs, 6);
-            assert.deepEqual(await takeInventory(), afterOn, 'A native write failure must retain the old image and index');
+            assert.equal(jobs, 7);
+            assert.deepEqual(await takeInventory(), afterSwitch, 'A native write failure must retain the old image and index');
+            await page.evaluate(() => {
+                window.qaWriteText = RPLocalFiles.writeText;
+                RPLocalFiles.writeText = (path, ...args) => path.startsWith('图片/') && path.includes('/.索引/')
+                    ? JSON.stringify({ ok: false, error: 'Fixture index error' }) : qaWriteText(path, ...args);
+            });
+            await reroll();
+            await page.waitForFunction(() => qa.toasts.some(toast => toast.message === '写入索引失败，未重新生图'));
+            await waitForPhoto();
+            await page.evaluate(() => { RPLocalFiles.writeText = qaWriteText; });
+            assert.equal(jobs, 8);
+            assert.deepEqual(await takeInventory(), afterSwitch, 'A native index failure must not publish the candidate file');
         }
         assert.deepEqual(errors, []);
         console.log('PASS gallery reroll, persistence, failed response and switched character: ' + (native ? 'file bridge' : 'browser'));

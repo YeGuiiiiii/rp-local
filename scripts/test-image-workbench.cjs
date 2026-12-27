@@ -41,6 +41,8 @@ async function run(browser, skin) {
             const json = data => route.fulfill({ headers: cors, json: data });
             if (pathname === '/v1/models') return json({ data: [{ id: 'openai-image-fixture' }] });
             if (hostname === 'openai.test' && pathname === '/v1/images/generations') {
+                if (output === 'error') return route.fulfill({ headers: cors, status: 400,
+                    json: { error: { message: 'fixture-openai tried https://other.test/error?token=OTHER_SECRET' } } });
                 return json({ data: [output === 'url' ? { url: 'https://cdn.test/result.png' }
                     : { b64_json: png.toString('base64') }] });
             }
@@ -153,14 +155,19 @@ async function run(browser, skin) {
         assert.equal(posts().at(-1).auth, 'Bearer fixture-openai');
         assert.deepEqual(await page.evaluate(() => __nativeImage), [{ url: 'https://openai.test/v1/images/generations', operation: 'image-generation' }]);
         const downloadPromise = page.waitForEvent('download');
-        await workbench.getByRole('button', { name: '下载原图' }).click();
+        await workbench.getByRole('button', { name: '导出原图到设备' }).click();
         assert.match((await downloadPromise).suggestedFilename(), /\.png$/);
         await workbench.getByRole('button', { name: /插入聊天/ }).click();
         await page.waitForFunction(() => __qa.pendingChatImages.length === 1);
         output = 'url';
         await prompt.fill('workbench cross origin'); await generate(); await waitImage();
-        assert.match(await status.innerText(), /1 张图片的链接仅支持预览/);
+        assert.match(await status.innerText(), /1 张链接仅支持预览，无法导出原文件/);
+        assert.equal(await workbench.getByRole('button', { name: '导出原图到设备' }).isDisabled(), true);
         assert.equal(requests.filter(item => item.url === 'https://cdn.test/result.png').some(item => item.auth), false);
+        output = 'error';
+        await prompt.fill('workbench rejected request'); await generate();
+        await status.filter({ hasText: '地址已隐藏' }).waitFor();
+        assert.doesNotMatch(await status.innerText(), /fixture-openai|OTHER_SECRET|other.test/);
         output = 'base64';
 
         await page.setViewportSize({ width: 360, height: 640 });
