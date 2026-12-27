@@ -17,9 +17,14 @@ function installMock() {
     const files = new Map(), counters = new Map();
     let picked = new Map(), output, input;
     const mock = window.rollingMock = {
-        files, counters, holdAppend: false, rejectIndex: false, denyAccess: false,
+        files, counters, holdAppend: false, holdIndexAppend: false, rejectIndex: false, denyAccess: false,
         advance(ms) { offset += ms; document.dispatchEvent(new Event('visibilitychange')); },
-        copy() { picked = new Map(files); },
+        copy(omit) {
+            picked = new Map(files);
+            const snapshot = this.snapshot();
+            if (omit === 'index') picked.delete(snapshot.name);
+            if (omit === 'part') picked.delete(snapshot.records[0][2]);
+        },
         release() { this.resumeAppend?.(); this.resumeAppend = null; },
         snapshot() {
             const indexes = [...files.keys()].filter(name => name.startsWith('rp-s')).sort();
@@ -44,8 +49,9 @@ function installMock() {
                 if (op === 'list') value = [...(request.picked ? picked : files)].map(([key, text]) => [key, encode.encode(text).length]);
                 if (op === 'writeStart') output = { name, text: '' };
                 if (op === 'append') {
-                    if (mock.holdAppend) {
+                    if (mock.holdAppend || (mock.holdIndexAppend && output.name.startsWith('rp-s'))) {
                         mock.holdAppend = false;
+                        mock.holdIndexAppend = false;
                         await new Promise(resolve => { mock.resumeAppend = resolve; });
                     }
                     output.text += request.text;
@@ -149,8 +155,22 @@ function installMock() {
         await page.waitForFunction(() => !qa.backupUi.rolling.state.writing);
         assert.equal(await page.evaluate(() => qa.backupCapturingData), false);
         assert.equal(await page.evaluate(() => rollingMock.counters.get('append')), appends);
-        await page.evaluate(() => { qa.isGenerating = false; });
+        // Leave the first set of blocks on disk but stop just before publishing its index.
+        const restoreButton = page.getByRole('button', { name: '从自动备份目录恢复' });
+        const openButton = page.getByRole('button', { name: '查看目录', exact: true });
+        await page.evaluate(() => { rollingMock.holdIndexAppend = true; qa.isGenerating = false; });
+        await page.waitForFunction(() => rollingMock.resumeAppend && rollingMock.snapshot().names.some(name => name.startsWith('rp-b')));
+        assert.equal(await page.evaluate(() => rollingMock.snapshot().name), undefined);
+        for (const button of [restoreButton, openButton]) {
+            await button.click();
+            assert.equal(await page.evaluate(() => qa.backupUi.rolling.state.action), '',
+                'Opening the backup directory must not interrupt the first snapshot before it has an index');
+            await page.getByText('首份自动备份正在进行，出现「最近写入」后再查看或恢复').last().waitFor({ timeout: 4000 });
+        }
+        assert.equal(await page.evaluate(() => rollingMock.counters.get('abort') || 0), 0);
+        await page.evaluate(() => { rollingMock.release(); });
         await page.waitForFunction(() => qa.backupUi.rolling.state.lastAt > 0);
+        await page.getByText(/^最近写入 /).waitFor();
         const first = await page.evaluate(() => rollingMock.snapshot());
         const firstChat = first.records.find(([key]) => key === chatKey);
         assert.ok(firstChat && first.records.some(([key]) => key === deletedKey));
@@ -202,6 +222,15 @@ function installMock() {
 
         await toggle.evaluate(element => element.click());
         await page.waitForFunction(() => !qa.backupUi.rolling.state.enabled);
+        for (const [omit, notice] of [
+            ['index', '所选目录只有备份分块，缺少索引'],
+            ['part', '所选目录的备份索引无效或数据分块不齐']
+        ]) {
+            await page.evaluate(omit => rollingMock.copy(omit), omit);
+            await restoreButton.click();
+            await page.getByText(notice, { exact: false }).first().waitFor({ timeout: 4000 });
+            assert.equal(await page.getByRole('heading', { name: '选择要导入的内容' }).count(), 0);
+        }
         await page.evaluate(async () => {
             rollingMock.copy();
             const storage = window.RPHubStorage;
@@ -209,7 +238,7 @@ function installMock() {
             await storage.deleteScopedStoredValue('rolling_example', 'binary');
             await storage.deleteStoredValue('novel_library');
         });
-        await page.getByRole('button', { name: '从自动备份目录恢复' }).click();
+        await restoreButton.click();
         await page.getByRole('heading', { name: '选择要导入的内容' }).waitFor();
         await page.getByRole('button', { name: '确认恢复所选' }).click();
         await page.waitForFunction(async ({ expected, key }) => {
@@ -221,6 +250,6 @@ function installMock() {
             return record?.data instanceof Blob && (await record.data.text()) === '真实附件📖'
                 && localStorage.getItem(key) === '保存外观偏好' && library?.books?.some(book => book.title === '从小说页独立保存');
         }, { expected: edited, key: 'rphub-test-rolling-preference' });
-        console.log('PASS permission denial, first and unchanged backups, chat priority, failed publish, incremental chat and novel writes, deletion and copied-folder restore');
+        console.log('PASS first-backup folder guard, incomplete-folder notices, permission denial, chat priority, failed publish, incremental writes and copied-folder restore');
     } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });
