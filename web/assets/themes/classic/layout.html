@@ -613,7 +613,7 @@
                             </div>
                         </transition>
                         <p v-if="backupCapturingData" class="backup-chat-hint" role="status">{{ backupChatHint }}</p>
-                        <textarea v-model="userInput" @input="autoResizeInput" @focus="handleChatInputFocus" @blur="handleChatInputBlur" enterkeyhint="enter" @keydown="handleChatInputEnter" :placeholder="'输入消息...'" class="island-input chat-input-scrollbar" rows="1" ref="inputBox"></textarea>
+                        <rphub-chat-draft :field="chatDraftField" @input="autoResizeInput" @focus="handleChatInputFocus" @blur="handleChatInputBlur" enterkeyhint="enter" @keydown="handleChatInputEnter" :placeholder="'输入消息...'" class="island-input chat-input-scrollbar" rows="1"></rphub-chat-draft>
                         <div class="island-toolbar" @pointerdown="chatTools.sortDown" @pointermove="chatTools.sortSlide" @pointerup="chatTools.sortEnd" @pointercancel="chatTools.sortEnd" @lostpointercapture="chatTools.sortEnd" @click.capture="chatTools.sortClick">
 <div class="ct-actions"><input ref="chatImageInput" type="file" accept="image/*" multiple="" class="hidden" @change="handleChatImageSelection">
 <template v-for="id in chatTools.order" :key="id">
@@ -649,7 +649,7 @@
                                     </svg>
                                 </button>
 </template></div><div class="ct-fixed">
-<button v-if="!isConversationBusy" @click="sendMessage" :disabled="backupCapturingData || (!userInput.trim() &amp;&amp; pendingChatImages.length === 0 &amp;&amp; !pendingCardInteraction) || pendingChatImageReadCount > 0" class="island-send" title="发送">
+<button v-if="!isConversationBusy" @click="sendMessage" :disabled="backupCapturingData || (!hasChatDraft &amp;&amp; pendingChatImages.length === 0 &amp;&amp; !pendingCardInteraction) || pendingChatImageReadCount > 0" class="island-send" title="发送">
                                     <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.268 21a2 2 0 0 0 3.464 0"></path>
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"></path>

@@ -1,4 +1,4 @@
-const { createApp, ref, reactive, computed, onMounted, onBeforeUnmount, watch, nextTick, getCurrentInstance } = Vue;
+const { createApp, ref, reactive, computed, onMounted, onBeforeUnmount, watch, nextTick } = Vue;
 const { useTokenUsage } = window.RPHubComposables;
 const { createMessageRenderer } = window.RPHubMessageRenderer;
 const { AppNavigation } = window.RPHubLayoutComponents;
@@ -178,60 +178,17 @@ const RollingText = {
         </span>`
 };
 
-// [rphub 2.7.63] 输入行独立子组件。
-// 目的：把 userInput 从「父组件 render 依赖」中摘出去。
-//   实测（200 条 × 3000 字）：输入框与消息列表同组件时，userInput 每变一次
-//   都会重跑模板内全部消息的函数（parseCot×6 / processMainContent×3 / renderMarkdown×2），
-//   删除时每键一次 ⇒ 5.00 ms/键；隔离后 0.10 ms/键（约 50 倍）。
-//   中文 IME 合成期 v-model 不更新、退格每键更新，这就是「打字不卡、删除卡」的原因。
-// 实现要点：setup 直接复用父组件 setupState ⇒ 模板可逐字照抄，
-//   不必把 userInput / sendMessage 等改写成 ctx.xxx（改动面最小的关键）。
-//   ref="inputBox" 仍会写回父组件的 inputBox ref；v-model 双向绑定照常。
-const RphubInputRow = {
-    name: 'RphubInputRow',
-    setup() {
-        // 复用父组件 setupState：模板可逐字照抄，不必改写 userInput → ctx.userInput。
-        // 父组件若因故取不到（理论上不会），退回空对象由 Vue 报错定位，不静默白屏。
-        const inst = getCurrentInstance();
-        const parent = inst && inst.parent;
-        return (parent && parent.setupState) || {};
+// Keep draft updates out of the chat history render while preserving the textarea v-model and its native events.
+const RphubChatDraft = {
+    name: 'RphubChatDraft',
+    props: { field: { type: Object, required: true } },
+    setup(props) {
+        return { draft: props.field.text, bindInput: props.field.mount };
     },
-    template: `
-<div class="relative w-full flex items-end gap-2 px-1">
-    <textarea v-model="userInput" @input="autoResizeInput" @focus="handleChatInputFocus"
-        @blur="handleChatInputBlur" @keydown="handleChatInputEnter"
-        :placeholder="'输入消息...'"
-        class="flex-1 bg-gray-100/70 text-gray-800 rounded-2xl px-4 py-2.5 md:px-4 md:py-2.5 focus:outline-none focus:ring-2 focus:ring-primary-500/30 focus:border-primary-400 resize-none border border-transparent shadow-inner transition-all focus:bg-white chat-input-scrollbar min-h-[44px] md:min-h-[46px] max-h-[140px] md:max-h-[160px]"
-        rows="1" ref="inputBox"></textarea>
-
-    <!-- Send/Stop Button -->
-    <div class="flex-shrink-0 flex items-center gap-1" @pointerdown.capture="flushChatInput">
-        <button v-if="!isConversationBusy" @click="sendMessage"
-            :disabled="(!userInput.trim() && pendingChatImages.length === 0 && !pendingCardInteraction) || pendingChatImageReadCount > 0"
-            class="p-2 md:p-2.5 bg-primary-600 text-white rounded-2xl md:hover:bg-primary-700 md:hover:shadow-lg md:hover:-translate-y-0.5 active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:translate-y-0 transition-all shadow-md flex items-center justify-center w-[44px] h-[44px] md:w-[46px] md:h-[46px]"
-            title="发送">
-            <svg class="w-5 h-5" fill="none"
-                stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                    d="M10.268 21a2 2 0 0 0 3.464 0"></path>
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                    d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"></path>
-            </svg>
-        </button>
-        <button v-else @click="stopGeneration"
-            class="p-2 md:p-2.5 bg-red-500 text-white rounded-2xl md:hover:bg-red-600 md:hover:shadow-lg md:hover:-translate-y-0.5 active:scale-95 transition-all shadow-md flex items-center justify-center w-[44px] h-[44px] md:w-[46px] md:h-[46px]"
-            title="中止生成">
-            <svg class="w-5 h-5" fill="none" stroke="currentColor"
-                viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                    d="M6 18L18 6M6 6l12 12"></path>
-            </svg>
-        </button>
-    </div>
-</div>`
+    template: `<textarea v-model="draft" :ref="bindInput"></textarea>`
 };
 
-RphubInputRow.render = window.RPCompiledRenders?.RphubInputRow;
+RphubChatDraft.render = window.RPCompiledRenders?.RphubChatDraft;
 let activeMainRender;
 const app = createApp({
     render(...args) {
@@ -242,8 +199,7 @@ const app = createApp({
         return layout;
     },
     components: {
-        // [rphub 2.7.63] 输入行隔离组件
-        RphubInputRow,
+        RphubChatDraft,
         ActionConfirmModal,
         ActiveToolEditorModal,
         AddCharacterModal,
@@ -782,6 +738,7 @@ const app = createApp({
         let activeToolQueueAbortController = null;
         const abortController = ref(null);
         const userInput = ref('');
+        const hasChatDraft = computed(() => userInput.value.trim().length > 0);
         const pendingCardInteraction = ref('');
         const pendingChatImages = ref([]);
         const pendingChatImageReadCount = ref(0);
@@ -812,6 +769,7 @@ const app = createApp({
         };
         const isMobileKeyboardOpen = ref(false);
         const inputBox = ref(null);
+        const chatDraftField = Object.freeze({ text: userInput, mount: el => { inputBox.value = el; } });
         const messageElements = ref([]);
         let mobileViewportRaf = null;
         let mobileKeyboardBlurTimer = null;
@@ -22472,7 +22430,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             migratePlazaAuth, migratePlazaLogin, migrateDownloadState, migrateAutoMigrate,
             plazaLogin, plazaLogout, downloadPlazaCard,
             showConfirmModal, confirmMessage, confirmOptionLabel, modelMode, isGeminiModel, isTruncationEnabled, isPresetEnabled, chatModelSlots, selectChatModelSlot, slotTemperature, reasoningEffortSlider, reasoningEffortLabel, // Export for template
-            isGenerating, isReceiving, isThinking, hasActiveToolInlineWork, isConversationBusy, activeToolContinuationMessageId, activeToolContinuationHasResponse, userInput, pendingCardInteraction, clearPendingCardInteraction, pendingChatImages, pendingChatImageReadCount, requestChatImageSelection, handleChatImageSelection, removePendingChatImage, modelSearchQuery, activeModelTag, modelTags, characterSearchQuery, filteredModels, filteredCharacters,
+            isGenerating, isReceiving, isThinking, hasActiveToolInlineWork, isConversationBusy, activeToolContinuationMessageId, activeToolContinuationHasResponse, userInput, hasChatDraft, chatDraftField, pendingCardInteraction, clearPendingCardInteraction, pendingChatImages, pendingChatImageReadCount, requestChatImageSelection, handleChatImageSelection, removePendingChatImage, modelSearchQuery, activeModelTag, modelTags, characterSearchQuery, filteredModels, filteredCharacters,
             user, settings, apiProviderOptions, selectedApiProvider, isCustomApiProvider, customApiProviderOptions, showApiProviderSelector, selectApiProvider, createCustomApiProvider, onCustomApiEntryClick, requestRemoveCustomApiProvider, removeCustomApiProvider, updateCustomApiProvider, updateCustomApiKey, showCustomArtistEditor, showCustomApiSites, activeCustomArtist, selectCustomArtist, removeCustomArtist, showArtistPreview, previewArtistEntry, openArtistPreview, closeArtistPreview, setArtistPreviewImage, removeArtistPreviewImage, toggleFreezeGeneratedImages, characters, currentCharacter, currentCharacterAvatar, currentCharacterIndex, switchingCharacterIndex, chatHistory, displayedChatMessages, runtimeEnv, refreshRuntimeEnv, copyRuntimeEnv, handleChatScroll, chatAtBottom, jumpChatToBottom, chatTools, chatBall, chatFind, chatAutoRead, chatFloor, fontFamilyOptions: FONT_FAMILY_OPTIONS, uiFontSizeOptions, fontFaceCss, independentImageConfigured, independentImageBusyIndex, independentImageHasPrompts, independentImageAvailableModels, isFetchingIndependentImageModels, openIndependentImageModelSelector, requestIndependentImage, autoIndependentImageFor, channelProviderOptions, resolveChannelApi, independentImageProviderOptions, independentImageDefaultInstruction: INDEPENDENT_IMAGE_INSTRUCTION, presets, presetRoleOptions, fontSizeOptions, availableImageStyleOptions, imageModelOptions, imageModelOptionList, imageModelFetchState, fetchImageGenModels, imageSizeOptions, imageGenCountOptions, imageGenParams, setImageGenParam, resetImageGenParams, imageGenSamplerOptions: IMAGE_GEN_SAMPLER_OPTIONS, imageGenNoiseOptions: IMAGE_GEN_NOISE_OPTIONS, scopeOptions, uiTemplatePlacementOptions, worldInfoPositionOptions, getPresetRoleLabel, getPresetRoleDisplayLabel, getPresetRoleBadgeClass, getSortableItemKey, regexScripts, worldInfo,
             activeTools, activeToolAggressivenessOptions: ACTIVE_TOOL_AGGRESSIVENESS_OPTIONS, editingActiveTool, normalizeActiveTools, isWebActiveTool, getActiveToolDisplayDescription, getActiveToolResultCountMin, getActiveToolResultCountMax,
             isFetchingActiveToolModels, chooseActiveToolModel,
