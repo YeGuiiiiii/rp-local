@@ -1020,7 +1020,7 @@
                     <span class="backup-muted">最近成功：{{s.latest ? s.time(s.latest.timestamp) + ' · ' + s.size(s.latest.sizeBytes) : '此目录暂无核对完成的备份'}}</span>
                     <button v-if="s.latest" type="button" class="backup-button" @click="s.viewLatest">查看文件</button>
                   </div>
-                  <p class="backup-muted">备份范围：{{s.scopeText}}。独立图片文件夹请另行复制。</p>
+                  <p class="backup-muted">备份范围：{{s.scopeText}}。角色相册可在下方单独备份。</p>
                   <div class="backup-actions">
                     <button type="button" class="backup-button backup-primary" :disabled="s.exporting" @click="s.create"><icon name="Save"/>立即备份</button>
                     <label class="backup-button backup-file-picker"><icon name="Upload"/>导入备份<input type="file" accept=".json,.zip,application/json,application/zip" aria-label="选择备份文件" @change="s.importJson"></label>
@@ -1034,6 +1034,16 @@
                     <button type="button" class="backup-button" @click="s.resetScope"><icon name="CheckCheck"/>全部包含</button>
                     <button type="button" class="backup-button" :disabled="s.exporting" @click="s.saveAsNew"><icon name="Download"/>另存到其他位置</button>
                   </details>
+                </section>
+                <section v-if="s.album" class="backup-section" aria-label="角色相册备份">
+                  <h2>角色相册备份</h2>
+                  <p class="backup-muted">单独保存相册里的本地图片及生图参数。换设备时，先恢复原来的角色卡和聊天备份，再恢复相册。</p>
+                  <div class="backup-actions">
+                    <button type="button" class="backup-button" :disabled="s.album.busy" @click="s.album.export"><icon name="Download"/>导出相册备份</button>
+                    <label class="backup-button backup-file-picker"><icon name="Upload"/>恢复相册备份<input type="file" :disabled="s.album.busy" accept=".rpalbum,application/octet-stream" aria-label="选择相册备份文件" @change="s.album.import"></label>
+                  </div>
+                  <p v-if="s.album.status" class="backup-muted" role="status">{{s.album.status}}</p>
+                  <p v-if="s.album.error" class="shell-error" role="alert">{{s.album.error}}</p>
                 </section>
                 <section v-if="s.rolling.state.available" class="backup-section" aria-label="增量自动备份">
                   <label class="backup-line backup-switch">

@@ -2199,6 +2199,8 @@
                             <p>分支 {{ report.branches }} · 消息 {{ report.messages }} · 记忆 {{ report.memories }} · 变量 {{ report.templates }}</p>
                             <p v-if="report.uiMigrationFailed" class="text-amber-700">UI 变量或变更记录未完整写入，旧卡已保留。</p>
                             <p>图片：复制 {{ report.images.copied }} · 跳过 {{ report.images.skipped }} · 失败 {{ report.images.failed < 0 ? '未知' : report.images.failed }}</p>
+                            <p v-if="report.images.linked || report.images.deleted">新关联聊天图片 {{ report.images.linked }} · 保留删除记录 {{ report.images.deleted }}</p>
+                            <p v-if="report.images.missing || report.images.failed" class="text-amber-700">有图片未能迁移<span v-if="report.images.missing">（缺少 {{ report.images.missing }} 张本地原图）</span>，旧卡已保留。</p>
                             <p v-if="report.addedBranches.length">新增分支：{{ report.addedBranches.join('、') }}</p>
                             <p v-if="report.skippedBranches">按「跳过」策略略过 {{ report.skippedBranches }} 个分支</p>
                         </section>

@@ -270,6 +270,21 @@
         return `图片/${folderOf(owner)}/.索引/${await hash(identity)}.json`;
     };
     const imageExtensions = { 'image/webp': 'webp', 'image/jpeg': 'jpg', 'image/png': 'png', 'image/gif': 'gif' };
+    const albumTypes = { webp: 'image/webp', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif' };
+    const albumName = (name, deleted = false) => {
+        if (typeof name !== 'string' || name.length > 180 || !name || /[<>:"/\\|?*\u0000-\u001f]/.test(name)
+            || name === '.' || name === '..' || /[. ]$/.test(name)) return null;
+        const extension = name.split('.').pop().toLowerCase();
+        if (deleted) return { stem: name };
+        if (!name.includes('.') || !Object.prototype.hasOwnProperty.call(albumTypes, extension)) return null;
+        const stem = name.slice(0, -extension.length - 1);
+        return stem && stem !== '.' && stem !== '..' ? { stem, type: albumTypes[extension] } : null;
+    };
+    const albumRoot = owner => {
+        const folder = folderOf(owner);
+        if (!albumName(folder, true)) throw new Error('角色相册目录无效');
+        return '图片/' + folder + '/';
+    };
     const imageFileStem = indexPath => indexPath.replace('/.索引/', '/').slice(0, -'.json'.length);
     const deletionKey = indexPath => 'rp-album-deleted::' + indexPath;
     const deletedImageIndexes = new Set();
@@ -318,6 +333,12 @@
         const entry = read(base + '.索引/' + stem + '.json');
         return entry?.file === base + name && entry.bytes === bytes ? entry.generation || null : null;
     };
+    const blobBase64 = blob => new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result.split(',')[1]);
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(blob);
+    });
     const saveImage = async (identity, blob, owner, { trackFailure = true, generation } = {}) => {
         if (!bridge || !owner) return null;
         const indexPath = await imagePath(identity, owner);
@@ -325,12 +346,7 @@
         const extension = imageExtensions[blob.type];
         if (typeof extension !== 'string') return null;
         const file = imageFileStem(indexPath) + '.' + extension;
-        const base64 = await new Promise((resolve, reject) => {
-            const reader = new FileReader();
-            reader.onload = () => resolve(reader.result.split(',')[1]);
-            reader.onerror = () => reject(reader.error);
-            reader.readAsDataURL(blob);
-        });
+        const base64 = await blobBase64(blob);
         const parameters = window.RPImageParameters?.clean(generation);
         return ordered(trackFailure ? 'image:' + indexPath : [], () => {
             if (imageIndexDeleted(indexPath)) return { deleted: true };
@@ -339,6 +355,85 @@
             if (call('writeImage', file, base64) !== true) throw new Error('图片文件未保存');
             write(indexPath, { file, bytes: blob.size, type: blob.type, savedAt: Date.now(), ...(parameters && { generation: parameters }) });
             return { url: imageUrl(file), file };
+        });
+    };
+    const readAlbumIndex = path => {
+        try { return read(path); }
+        catch (error) { if (error instanceof SyntaxError) return null; throw error; }
+    };
+    const albumDeletionFallback = () => {
+        const fallback = new Set(deletedImageIndexes), start = deletionKey('图片/');
+        try {
+            for (let i = 0; i < localStorage.length; i++) {
+                const key = localStorage.key(i);
+                if (key?.startsWith(start) && localStorage.getItem(key) === '1') fallback.add(key.slice(deletionKey('').length));
+            }
+        } catch (_) {}
+        return fallback;
+    };
+    async function* albumEntries(owner, fallback) {
+        const base = albumRoot(owner);
+        const groups = new Map(), represented = new Set();
+        const tombstone = name => ({ owner: owner.uuid, name, bytes: 0, deleted: true });
+        for (const file of call('list', base.slice(0, -1))) {
+            const info = !file.directory && albumName(file.name);
+            if (!info) continue;
+            if (!groups.has(info.stem)) groups.set(info.stem, []);
+            groups.get(info.stem).push({ ...file, type: info.type });
+        }
+        for (const [stem, files] of groups) {
+            const index = base + '.索引/' + stem + '.json';
+            const entry = readAlbumIndex(index);
+            represented.add(stem);
+            if (entry?.deleted === true || imageIndexDeleted(index)) { yield tombstone(stem); continue; }
+            const preferred = files.find(file => entry?.file === base + file.name && entry.bytes === file.bytes);
+            const sorted = preferred ? [preferred, ...files.filter(file => file !== preferred)] : files;
+            for (const file of sorted) {
+                yield { owner: owner.uuid, name: file.name, bytes: file.bytes, type: file.type,
+                    generation: file === preferred ? entry.generation : undefined,
+                    url: imageUrl(base + file.name), savedAt: (file === preferred && entry.savedAt) || file.modified,
+                    ambiguous: !preferred && files.length > 1 };
+            }
+        }
+        for (const file of call('list', base + '.索引')) {
+            if (file.directory || !file.name.endsWith('.json')) continue;
+            const name = file.name.slice(0, -5), index = base + '.索引/' + file.name;
+            if (!albumName(name, true) || represented.has(name)) continue;
+            if (imageIndexDeleted(index) || readAlbumIndex(index)?.deleted === true) {
+                represented.add(name);
+                yield tombstone(name);
+            }
+        }
+        // A delete can succeed when the index volume is too full to write its marker.
+        const prefix = base + '.索引/';
+        for (const index of fallback) {
+            if (!index.startsWith(prefix) || !index.endsWith('.json')) continue;
+            const name = index.slice(prefix.length, -5);
+            if (albumName(name, true) && !represented.has(name)) yield tombstone(name);
+        }
+    }
+    const putAlbumEntry = async (owner, entry, getBlob) => {
+        const base = albumRoot(owner), info = albumName(entry.name, entry.deleted === true);
+        if (!info || entry.owner !== owner.uuid) throw new Error('相册图片归属或文件名无效');
+        const index = base + '.索引/' + info.stem + '.json';
+        const path = base + entry.name;
+        const occupied = () => imageIndexDeleted(index) || readAlbumIndex(index)?.deleted === true
+            || (!entry.deleted && call('exists', path))
+            || Object.keys(albumTypes).some(ext => call('exists', base + info.stem + '.' + ext));
+        if (occupied()) return false;
+        const base64 = entry.deleted ? null : await blobBase64(await getBlob());
+        return ordered([], () => {
+            if (occupied()) return false;
+            if (entry.deleted) write(index, { deleted: true });
+            else {
+                // Publish the index first. Until the atomic image write succeeds, the index
+                // cannot resolve a live file and a restore can retry the same slot.
+                const generation = window.RPImageParameters?.clean(entry.generation);
+                write(index, { file: path, bytes: entry.bytes, type: info.type, savedAt: Number(entry.savedAt) || Date.now(),
+                    ...(generation && { generation }) });
+                if (call('writeImage', path, base64) !== true) throw new Error('相册图片未写入');
+            }
+            return true;
         });
     };
     const removeAlbumImage = async (owner, name) => {
@@ -378,6 +473,7 @@
     window.RPLocalStore = Object.freeze({
         available: !!bridge, call, read, write, safeName, hash, imageUrl, assignFolders,
         initialize, ownerOf, findImage, readPhotoGeneration, saveImage, removeSavedImage, removeAlbumImage,
+        albumName, albumEntries, albumDeletionFallback, putAlbumEntry,
         readRevision: () => read('个人数据/同步版本.json'),
         saveRevision: revision => ordered('revision', () => write('个人数据/同步版本.json', revision)),
         save: (key, value) => ordered('record:' + key, async () => {

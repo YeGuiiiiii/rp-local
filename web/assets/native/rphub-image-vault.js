@@ -41,15 +41,35 @@
         pairs.sort((a, b) => a[0].localeCompare(b[0]));
         return url.origin + url.pathname + '?' + pairs.map(pair => pair.join('=')).join('&');
     };
+    const scopedIdentity = (owner, tag) => owner.identity + (owner.revision ? '\nreroll:' + owner.revision : '') + '\n' + tag;
     const identity = (request, owner) => owner?.identity
-        ? owner.identity + (owner.revision ? '\nreroll:' + owner.revision : '')
-            + '\n' + (new URL(request, location.href).searchParams.get('tag') || '')
-        : canonical(request);
+        ? scopedIdentity(owner, new URL(request, location.href).searchParams.get('tag') || '') : canonical(request);
     const blobUrl = (key, blob) => {
         if (!urls.has(key)) urls.set(key, URL.createObjectURL(blob));
         return urls.get(key);
     };
     const deletedKey = key => 'album-deleted:' + key;
+    // A native album backup contains only safe file names and opaque stems, never provider URLs.
+    const albumKey = (uuid, stem) => 'rp-album-file:' + JSON.stringify([uuid, stem]);
+    const albumStem = key => local().hash(key);
+    const imageExt = { 'image/webp': 'webp', 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif' };
+    const browserAlbumName = async (key, photo) => photo?.albumName
+        || (await albumStem(key)) + '.' + (imageExt[photo.b?.type] || '');
+    async function browserMatch(keys, owner, exactOnly) {
+        let reads;
+        const candidates = owner?.uuid ? await Promise.all(keys.map(async key => [key, albumKey(owner.uuid, await albumStem(key))]))
+            : keys.map(key => [key]);
+        await transaction('readonly', (store, meta) => {
+            reads = candidates.map(slot => slot.map(key => ({ photo: store.get(key), deletion: meta.get(deletedKey(key)) })));
+        }, true);
+        for (const slot of reads) {
+            if (slot.some(({ deletion }) => deletion.result && (!deletion.result.owner || deletion.result.owner === owner?.uuid))) return { deleted: true };
+            const matches = slot.map(({ photo }) => photo.result).filter(record => record?.b);
+            const record = matches.find(item => item.owner === owner?.uuid) || (!exactOnly && matches[0]);
+            if (record) return record;
+        }
+        return null;
+    }
     async function compress(blob) {
         if (blob.size < 200 * 1024 || !/^image\/(png|jpeg)$/.test(blob.type)) return blob;
         let bitmap;
@@ -83,18 +103,10 @@
         }
         const keys = new Set([key]);
         if (!owner?.revision && !exactOnly) { keys.add(canonical(request)); keys.add(legacyKey(request)); }
-        let reads;
-        await transaction('readonly', (store, meta) => {
-            reads = [...keys].map(k => ({ photo: store.get(k), deletion: meta.get(deletedKey(k)) }));
-        }, true);
-        for (const { photo, deletion } of reads) {
-            if (deletion.result && (!deletion.result.owner || deletion.result.owner === owner?.uuid)) return { deleted: true };
-            const record = photo.result;
-            if (!record?.b || (exactOnly && record.owner !== owner.uuid)) continue;
-            // Reading a chat does not copy an old URL record into the album.
-            return { url: blobUrl(record.k, record.b), bytes: record.b.size };
-        }
-        return null;
+        const record = await browserMatch([...keys], owner, exactOnly);
+        if (record?.deleted) return record;
+        // Reading a chat does not copy an old URL record into the album.
+        return record?.b ? { url: blobUrl(record.k, record.b), bytes: record.b.size } : null;
     }
     function store(request, source, owner, { verify = false, request: sent = null, generated = false } = {}) {
         const key = identity(request, owner);
@@ -162,10 +174,10 @@
         await pending.get(key);
         if (local()?.available) {
             const file = await local().findImage(key, owner);
-            return file?.url ? { key, ...file } : null;
+            if (file) return file.url ? { key, ...file } : null;
         }
-        const record = await transaction('readonly', store => store.get(key));
-        return record?.b && record.owner === owner.uuid ? { key, savedAt: record.t, bytes: record.b.size } : null;
+        const record = await browserMatch([key], owner, true);
+        return record?.b ? { key: record.k, savedAt: record.t, bytes: record.b.size } : null;
     }
     async function removeSaved(entry, owner, guard) {
         if (entry.file) return local()?.removeSavedImage(entry.key, owner, entry, guard);
@@ -193,7 +205,9 @@
             read.onsuccess = () => {
                 if (!read.result?.b || read.result.owner !== owner.uuid) return;
                 store.delete(name);
-                meta.put({ k: deletedKey(name), owner: owner.uuid });
+                const albumName = read.result.albumName;
+                meta.put({ k: deletedKey(name), owner: owner.uuid,
+                    ...(albumName && { albumStem: local().albumName(albumName)?.stem }) });
                 removed = true;
             };
         }, true);
@@ -202,6 +216,59 @@
             urls.delete(name);
         }
         return removed;
+    }
+    async function* browserRows(meta = false) {
+        let cursor;
+        for (;;) {
+            const rows = await transaction('readonly', (store, metadata) => (meta ? metadata : store).getAll(
+                cursor === undefined ? null : IDBKeyRange.lowerBound(cursor, true), 48), meta);
+            if (!rows.length) return;
+            yield* rows;
+            if (rows.length < 48) return;
+            cursor = rows[rows.length - 1].k;
+        }
+    }
+    async function* albumEntries(owners) {
+        const cards = new Map(owners.map(owner => [owner.uuid, owner]));
+        if (!cards.size) return;
+        if (local()?.available) {
+            const fallback = local().albumDeletionFallback();
+            for (const owner of cards.values()) yield* local().albumEntries(owner, fallback);
+        }
+        // In the browser an older ordinary entry and a newly restored entry can use
+        // different keys for the same photo. Preserve the effective delete on export.
+        for await (const row of browserRows(true)) {
+            if (!cards.has(row?.owner) || typeof row.k !== 'string' || !row.k.startsWith('album-deleted:')) continue;
+            const name = row.albumStem || await albumStem(row.k.slice('album-deleted:'.length));
+            if (local().albumName(name, true)) yield { owner: row.owner, name, bytes: 0, deleted: true };
+        }
+        for await (const row of browserRows()) {
+            if (!row?.b || !cards.has(row.owner)) continue;
+            const name = await browserAlbumName(row.k, row);
+            const type = local().albumName(name)?.type;
+            if (!type) continue;
+            yield { owner: row.owner, name, type, bytes: row.b.size, generation: row.generation, savedAt: row.t, blob: row.b };
+        }
+    }
+    async function putAlbumEntry(owner, entry, getBlob) {
+        if (local()?.available) return local().putAlbumEntry(owner, entry, getBlob);
+        const info = local().albumName(entry.name, entry.deleted === true);
+        if (!info || entry.owner !== owner.uuid) throw new Error('相册图片归属或文件名无效');
+        const key = albumKey(owner.uuid, info.stem);
+        const blob = entry.deleted ? null : await getBlob();
+        const generation = window.RPImageParameters?.clean(entry.generation);
+        let written = false;
+        await transaction('readwrite', (store, meta) => {
+            const photo = store.get(key), removal = meta.get(deletedKey(key));
+            removal.onsuccess = () => {
+                if (photo.result || removal.result) return;
+                if (entry.deleted) meta.put({ k: deletedKey(key), owner: owner.uuid, albumStem: info.stem });
+                else store.put({ k: key, owner: owner.uuid, albumName: entry.name, b: blob, n: blob.size,
+                    a: Date.now(), t: Number(entry.savedAt) || Date.now(), compressed: true, ...(generation && { generation }) });
+                written = true;
+            };
+        }, true);
+        return written;
     }
     async function restore(card, request, owner, { exactOnly = false, deletedOnly = false, isCurrent = () => card.isConnected } = {}) {
         const inFlight = owner?.revision ? pending.get(identity(request, owner)) : null;
@@ -238,6 +305,7 @@
     window.RPHubImageVault = Object.freeze({
         available: () => !!indexedDB,
         remember, saveGenerated, restore, compress, findSaved, removeSaved, removeAlbumPhoto,
+        scopedIdentity, albumStem, albumEntries, putAlbumEntry,
         attach: (card, request, owner) => restore(card, request, owner),
         resolve: async (request, owner) => {
             const item = await lookup(request, owner, { recoverUnindexed: true });

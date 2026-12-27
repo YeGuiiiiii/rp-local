@@ -7631,6 +7631,111 @@ const app = createApp({
             if (!pickedToken) throw Object.assign(new Error('已取消保存，原数据未改动'), { name: 'AbortError' });
             return { bridge, token: pickedToken, target: 'picker' };
         };
+        const albumBackup = reactive({ busy: false, status: '', error: '', export: () => exportAlbumBackup(), import: event => importAlbumBackup(event) });
+        const albumOwners = () => {
+            if (characters.value.some(card => !card.storageFolder)) window.RPLocalStore.assignFolders(characters.value);
+            return characters.value.map(({ uuid, storageFolder }) => ({ uuid, storageFolder }));
+        };
+        const exportAlbumBackup = async () => {
+            if (albumBackup.busy) return;
+            const operation = acquireStorageOperation('export');
+            if (!operation) return;
+            albumBackup.busy = true;
+            albumBackup.status = '正在准备相册备份…';
+            albumBackup.error = '';
+            const filename = 'RP相册-' + new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-') + '.rpalbum';
+            const mime = 'application/octet-stream';
+            let native, writer;
+            try {
+                const parts = [];
+                let size = 0;
+                if (window.AndroidBridge?.isNativeApp?.()) {
+                    native = await openBackupPicker(filename, mime);
+                    if (!native) throw new Error('当前安卓外壳不支持单独保存相册备份');
+                } else if (window.showSaveFilePicker) {
+                    const handle = await window.showSaveFilePicker({ suggestedName: filename,
+                        types: [{ description: 'RP 角色相册备份', accept: { [mime]: ['.rpalbum'] } }] });
+                    writer = await handle.createWritable();
+                }
+                const write = async bytes => {
+                    if (native) {
+                        const result = String(native.bridge.writeBackupChunk(native.token, window.RPBackupTransfer.encodeBackupChunk(bytes)) || '');
+                        if (result !== 'OK') throw new Error(result.startsWith('ERR:') ? result.slice(4) : '相册备份写入失败');
+                    } else if (writer) await writer.write(bytes);
+                    else {
+                        if (size + bytes.byteLength > 64 * 1024 * 1024) {
+                            throw new Error('此浏览器不能流式保存，相册备份超过 64 MB，请在 App 或支持选择保存位置的浏览器中导出');
+                        }
+                        size += bytes.byteLength;
+                        parts.push(bytes.slice());
+                    }
+                };
+                const result = await window.RPAlbumTransfer.writeArchive(albumOwners(), write, value => {
+                    albumBackup.status = '已写入 ' + value.photos + ' 张图片 · ' + formatDataHealthSize(value.size);
+                });
+                if (native) await finishChunkedBackup(native, result.records);
+                else if (writer) { await writer.close(); writer = null; }
+                else {
+                    const url = URL.createObjectURL(new Blob(parts, { type: mime }));
+                    const anchor = document.createElement('a');
+                    anchor.href = url;
+                    anchor.download = filename;
+                    anchor.click();
+                    setTimeout(() => URL.revokeObjectURL(url), 30000);
+                }
+                albumBackup.status = '已导出 ' + result.photos + ' 张图片 · ' + formatDataHealthSize(result.size)
+                    + (result.skipped ? ' · 跳过同名记录 ' + result.skipped + ' 项' : '');
+            } catch (error) {
+                abortChunkedBackup(native);
+                try { await writer?.abort(); } catch (_) {}
+                albumBackup.status = '';
+                if (error?.name !== 'AbortError') albumBackup.error = error?.message || '相册备份未完成';
+            } finally {
+                albumBackup.busy = false;
+                releaseStorageOperation(operation);
+            }
+        };
+        const importAlbumBackup = async event => {
+            const input = event.target;
+            const file = input.files?.[0];
+            input.value = '';
+            if (!file || albumBackup.busy) return;
+            if (pendingGeneratedImages.size || pendingImageOpenings.size || manualImageRerolls) {
+                showToast('请等聊天图片保存后再恢复相册', 'info');
+                return;
+            }
+            const operation = acquireStorageOperation('import');
+            if (!operation) return;
+            albumBackup.busy = true;
+            albumBackup.status = '正在核对相册备份…';
+            albumBackup.error = '';
+            try {
+                const owners = albumOwners();
+                const summary = await window.RPAlbumTransfer.inspectArchive(file, owners);
+                if (!summary.matched) throw new Error('没有匹配的角色卡。请先导入原来的角色卡和聊天备份，再恢复相册');
+                const detail = '备份含 ' + summary.photos + ' 张图片（' + formatDataHealthSize(summary.bytes) + '）和 '
+                    + summary.deletions + ' 条删除记录。将恢复已有角色的相册，不覆盖现有图片。'
+                    + (summary.unmatched ? ' 找不到对应角色的 ' + summary.unmatched + ' 项会跳过。' : '');
+                if (!await showVueConfirmModal('恢复角色相册', detail, { confirmText: '恢复相册' })) {
+                    albumBackup.status = '';
+                    return;
+                }
+                const result = await window.RPAlbumTransfer.restoreArchive(file, albumOwners(), value => {
+                    albumBackup.status = '已恢复 ' + value.restored + ' 张图片';
+                });
+                albumBackup.status = '恢复图片 ' + result.restored + ' 张 · 删除记录 ' + result.deleted + ' 条 · 已存在 ' + result.skipped + ' 项'
+                    + (result.unmatched ? ' · 角色未匹配 ' + result.unmatched + ' 项' : '')
+                    + (result.failed ? ' · 失败 ' + result.failed + ' 项' : '');
+                if (result.failed) albumBackup.error = '有图片校验或写入失败，已有图片已保留。检查文件或剩余空间后可重试。';
+                for (const owner of owners) window.dispatchEvent(new CustomEvent('rp-gallery-images-changed', { detail: owner.uuid }));
+            } catch (error) {
+                albumBackup.status = '';
+                albumBackup.error = error?.message || '相册恢复未完成';
+            } finally {
+                albumBackup.busy = false;
+                releaseStorageOperation(operation);
+            }
+        };
         const exportAllData = async (pickLocation = false, safetyCopy = false, cloudClient = null) => {
             if (isExportingAllData.value) {
                 showToast('正在导出，请稍候', 'info');
@@ -9091,70 +9196,38 @@ const app = createApp({
                 migrateDownloadState.value = { busy: false, id: failure ? item.id : '', error: failure, progress: 0 };
             }
         };
-        // 历史图片不是文件路径，而是两处记录：
-        //   ① localStorage「冻结表」rphub-image-freeze::<作用域>（每分支一份）
-        //   ② IndexedDB RPHubImageVaultV1.images（键 k = <作用域>::<tag>，owner = 角色 uuid）
-        // 两者都按角色/分支作用域归属。只搬聊天消息，这两处仍是旧作用域，
-        // 渲染时命中不到就落到「历史图片未找到」。这里按分支映射一起搬。
-        const migrateImageVaultRecords = async (source, target, scopePairs, sourceFolder, targetFolder) => {
-            const local = window.RPLocalStore;
-            if (!local?.available || !scopePairs.length) return 0;
-            const db = await new Promise((resolve, reject) => {
-                const request = indexedDB.open('RPHubImageVaultV1', 1);
-                request.onupgradeneeded = () => {
-                    const store = request.result.createObjectStore('images', { keyPath: 'k' });
-                    store.createIndex('g', 'g'); store.createIndex('a', 'a');
-                    request.result.createObjectStore('meta', { keyPath: 'k' });
-                };
-                request.onsuccess = () => resolve(request.result);
-                request.onerror = () => reject(request.error);
-            });
-            try {
-                const records = await new Promise((resolve, reject) => {
-                    const tx = db.transaction('images', 'readonly');
-                    const get = tx.objectStore('images').getAll();
-                    get.onsuccess = () => resolve(get.result || []);
-                    get.onerror = () => reject(get.error);
-                });
-                const map = new Map(scopePairs);
-                const oldOwner = { uuid: source.uuid, storageFolder: sourceFolder, identity: '' };
-                const newOwner = { uuid: target.uuid, storageFolder: targetFolder, identity: '' };
-                let migrated = 0;
-                for (const record of records) {
-                    const key = String(record?.k || '');
-                    const sep = key.indexOf('::');
-                    if (sep < 0) continue;
-                    const newScope = map.get(key.slice(0, sep));
-                    if (!newScope) continue;
-                    const newKey = newScope + key.slice(sep);
-                    let blob = record.b instanceof Blob ? record.b : null;
-                    let generation = record.generation;
-                    if (!blob) {
-                        // 早先的版本会把记录挪到 图片/<角色>/.索引/，这里按旧身份读回来再落到新目录。
-                        try {
-                            const found = await local.findImage(key, oldOwner);
-                            if (found?.file) {
-                                const stored = local.call('readImage', found.file);
-                                if (stored?.base64) {
-                                    const binary = atob(stored.base64);
-                                    const bytes = new Uint8Array(binary.length);
-                                    for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
-                                    blob = new Blob([bytes], { type: stored.mime || 'image/png' });
-                                    generation = found.generation;
-                                }
-                            }
-                        } catch (error) {
-                            // 单张读不回来不影响其它图片
-                        }
+        const addMigratedImageLinks = (links, sourceScope, targetScope, messages, retained = null) => {
+            const vault = window.RPHubImageVault;
+            const byId = new Map();
+            for (const row of retained || []) if (row?.id) byId.set(row.id, byId.has(row.id) ? null : row);
+            const sourceIds = new Map();
+            if (retained) for (const row of messages) if (row?.id) sourceIds.set(row.id, (sourceIds.get(row.id) || 0) + 1);
+            const matches = content => /image###/i.test(content || '')
+                ? cardUtils.findUnprotectedMatches(String(content), getImageTagRegex()) : [];
+            const ownerKey = row => row.id ? 'm:' + row.id : 'c:' + imageFreezeHash(imageFreezeNormalize(row.content));
+            messages.forEach((row, index) => {
+                if (!row || (!row.imageVaultRerolls && !/image###/i.test(row.content || ''))) return;
+                const target = retained ? (row.id ? (sourceIds.get(row.id) === 1 && byId.get(row.id)) : retained[index]) : row;
+                if (!target || target.role !== row.role || target.id !== row.id || (!row.id && row.content !== target.content)) return;
+                const markers = matches(row.content), targetMarkers = target === row ? markers : matches(target.content);
+                const revisions = row.imageVaultRerolls || {};
+                const positions = new Set([...markers.keys(), ...Object.keys(revisions).map(Number)]);
+                const fromKey = ownerKey(row), toKey = ownerKey(target);
+                for (const position of positions) {
+                    if (!Number.isSafeInteger(position) || position < 0) continue;
+                    const revision = revisions[position], targetRevision = target.imageVaultRerolls?.[position];
+                    const marker = markers[position]?.[1];
+                    if (retained && (marker !== targetMarkers[position]?.[1] || (marker === undefined && row.content !== target.content)
+                        || revision?.revision !== targetRevision?.revision || revision?.tag !== targetRevision?.tag)) continue;
+                    const bound = typeof revision?.revision === 'string' && revision.revision && typeof revision.tag === 'string';
+                    const tags = bound ? [revision.tag] : [...new Set([marker?.trim(), marker].filter(Boolean))];
+                    for (const tag of tags) {
+                        const oldOwner = { identity: sourceScope + '::' + fromKey + '#' + position, revision: bound ? revision.revision : undefined };
+                        const nextOwner = { ...oldOwner, identity: targetScope + '::' + toKey + '#' + position };
+                        links.push({ from: vault.scopedIdentity(oldOwner, tag), to: vault.scopedIdentity(nextOwner, tag), required: !!bound });
                     }
-                    if (!blob) continue;
-                    const saved = await local.saveImage(newKey, blob, newOwner, { generation });
-                    if (saved) migrated += 1;
                 }
-                return migrated;
-            } finally {
-                try { db.close(); } catch (_) {}
-            }
+            });
         };
 
         const runVersionMigration = async () => {
@@ -9165,6 +9238,12 @@ const app = createApp({
                 return;
             }
             if (migrateBusy.value) return;
+            if (pendingGeneratedImages.size || pendingImageOpenings.size || manualImageRerolls) {
+                showToast('请等聊天图片保存后再迁移', 'info');
+                return;
+            }
+            const operation = acquireStorageOperation('import');
+            if (!operation) return;
             migrateBusy.value = true;
             migrateReport.value = null;
             try {
@@ -9211,6 +9290,8 @@ const app = createApp({
 
                 const chatWrites = [];
                 const uiScopePairs = [];
+                const imageScopePairs = [];
+                const imageLinks = [];
                 let movedMessages = 0;
                 let movedBranches = 0;
                 let skippedBranches = 0;
@@ -9222,14 +9303,21 @@ const app = createApp({
                     const sourceScope = getStoryBranchScopeId(source.uuid, branch.id);
                     const targetScope = getStoryBranchScopeId(target.uuid, targetBranchId);
                     const existingCount = await storedChatCount(targetScope);
+                    const sourceChat = await getScopedStoredValue('chat', sourceScope);
+                    const messages = Array.isArray(sourceChat) ? sourceChat : [];
                     if (migrateStrategy.value === 'skip' && existingCount > 0) {
+                        // Repair a previously migrated slot without replacing any newer target chat.
+                        if (messages.length) {
+                            const retained = await getScopedStoredValue('chat', targetScope);
+                            if (Array.isArray(retained)) addMigratedImageLinks(imageLinks, sourceScope, targetScope, messages, retained);
+                        }
                         skippedBranches += 1;
                         continue;
                     }
-                    const sourceChat = await getScopedStoredValue('chat', sourceScope);
-                    const messages = Array.isArray(sourceChat) ? sourceChat : [];
                     if (messages.length) {
                         chatWrites.push({ key: window.RPHubStorage.scopedStorageKeyFor('chat', targetScope), value: messages });
+                        addMigratedImageLinks(imageLinks, sourceScope, targetScope, messages);
+                        imageScopePairs.push([sourceScope, targetScope]);
                         movedMessages += messages.length;
                     }
                     // A source with no saved chat does not replace an existing conversation.
@@ -9277,35 +9365,28 @@ const app = createApp({
                     console.warn('[迁移] 变量还原失败:', error);
                 }
 
-                // 图库：只复制不移动，失败不回滚已复制的文件。
-                const sourceFolder = source.storageFolder || window.RPLocalStore?.safeName?.(source.importedName || source.name);
-                const targetFolder = target.storageFolder || window.RPLocalStore?.safeName?.(target.importedName || target.name);
-                let gallery = { copied: 0, skipped: 0, failed: 0 };
+                // Files linked to chat use the new identity's name. Other photos remain album-only.
+                let gallery = { copied: 0, skipped: 0, failed: 0, linked: 0, deleted: 0, missing: 0 };
                 try {
-                    if (sourceFolder && targetFolder && sourceFolder !== targetFolder && window.RPLocalStore?.copyFolder) {
-                        gallery = await window.RPLocalStore.copyFolder(sourceFolder, targetFolder);
-                    }
+                    if (!source.storageFolder || !target.storageFolder) window.RPLocalStore.assignFolders(characters.value);
+                    gallery = await window.RPAlbumTransfer.migrateAlbum(source, target, imageLinks);
+                    window.dispatchEvent(new CustomEvent('rp-gallery-images-changed', { detail: target.uuid }));
                 } catch (error) {
                     console.warn('[迁移] 图库复制失败:', error);
-                    gallery = { copied: 0, skipped: 0, failed: -1 };
+                    gallery.failed = -1;
                 }
 
                 // 历史图片记录：冻结表 + 本地图库，按分支作用域搬过去。
                 let imageTables = 0;
-                let imageVault = 0;
                 try {
-                    const scopePairs = [...mapping].map(([oldBranchId, newBranchId]) => [
-                        getStoryBranchScopeId(source.uuid, oldBranchId),
-                        getStoryBranchScopeId(target.uuid, newBranchId)
-                    ]).filter(([oldScope, newScope]) => oldScope && newScope && oldScope !== newScope);
-                    for (const [oldScope, newScope] of scopePairs) {
+                    for (const [oldScope, newScope] of imageScopePairs) {
                         const raw = localStorage.getItem('rphub-image-freeze::' + oldScope);
                         if (!raw) continue;
                         localStorage.setItem('rphub-image-freeze::' + newScope, raw);
                         imageTables += 1;
                     }
-                    imageVault = await migrateImageVaultRecords(source, target, scopePairs, sourceFolder, targetFolder);
                 } catch (error) {
+                    if (gallery.failed >= 0) gallery.failed++;
                     console.warn('[迁移] 历史图片记录未搬完:', error);
                 }
 
@@ -9347,20 +9428,23 @@ const app = createApp({
                     templates: restoredTemplates,
                     uiMigrationFailed,
                     skippedBranches,
-                    images: { ...gallery, frozen: imageTables, vault: imageVault }
+                    images: { ...gallery, frozen: imageTables }
                 };
                 const parts = [`分支 ${movedBranches}`, `消息 ${movedMessages}`];
                 if (movedMemories) parts.push(`记忆 ${movedMemories}`);
                 if (gallery.copied || gallery.skipped) parts.push(`图片 ${gallery.copied + gallery.skipped}`);
-                if (imageTables || imageVault) parts.push(`历史图记录 ${imageTables + imageVault}`);
+                if (gallery.linked) parts.push('已关联聊天图片 ' + gallery.linked);
+                const incompleteAlbum = gallery.failed !== 0 || gallery.missing > 0;
                 if (uiMigrationFailed) {
                     showToast('UI 变量或变更记录未完整写入，已保留旧卡', 'warning', 6000);
+                } else if (incompleteAlbum) {
+                    showToast('聊天已迁移，部分相册图片未迁完，已保留旧卡', 'warning', 6000);
                 } else {
                     if (restoredTemplates) parts.push(`变量 ${restoredTemplates}`);
                     showToast('迁移完成：' + parts.join(' · '), 'success', 4000);
                 }
 
-                if (!migrateKeepOld.value && !uiMigrationFailed) {
+                if (!migrateKeepOld.value && !uiMigrationFailed && !incompleteAlbum) {
                     migrateBusy.value = false;
                     closeVersionMigration();
                     setTimeout(() => {
@@ -9373,6 +9457,7 @@ const app = createApp({
                 showToast('迁移失败：' + (error?.message || error), 'error', 4000);
             } finally {
                 migrateBusy.value = false;
+                releaseStorageOperation(operation);
             }
         };
 
@@ -21719,7 +21804,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 if (isConversationBusy.value || isClassicBatchExtracting.value || independentImageBusyIndex.value >= 0
                     || pendingGeneratedImages.size || pendingImageOpenings.size || manualImageRerolls
                     || _characterWriteBarrier > 0 || window.RPHubStorage.getStorageWriteState().paused
-                    || backupUiBusy.value || isAutoBackingUp.value || isRestoringAutoBackup.value
+                    || backupUiBusy.value || albumBackup.busy || migrateBusy.value || isAutoBackingUp.value || isRestoringAutoBackup.value
                     || isExportingAllData.value || backupCleanupRunning.value || cloudBackup.busy || streamImportPanel.value?.isOpen)
                     throw new Error('有回复、生图或数据处理还在进行，请完成后再更新。');
                 if (isChatInputComposing || isAnyMessageEditing.value || userInput.value || inputBox.value?.value
@@ -22381,7 +22466,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             notify: (...args) => showToast(...args)
         });
         const backupUi = reactive({
-            cloud: cloudBackup, openCloud: openCloudBackup, r2: r2Backup, rolling: rollingBackup,
+            cloud: cloudBackup, openCloud: openCloudBackup, r2: r2Backup, rolling: rollingBackup, album: albumBackup,
             create: () => exportAllData('folder'), saveAsNew: () => exportAllData(true),
             canChooseFolder: computed(() => !!window.AndroidBridge?.chooseBackupFolder),
             latest: latestManagedBackup, viewLatest: async () => {
