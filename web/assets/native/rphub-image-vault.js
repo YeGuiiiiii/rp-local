@@ -18,11 +18,11 @@
         request.onsuccess = () => resolve(request.result);
         request.onerror = () => { database = null; reject(request.error); };
     });
-    const transaction = async (mode, operation) => {
+    const transaction = async (mode, operation, withMeta = false) => {
         const db = await open();
         return new Promise((resolve, reject) => {
-            const tx = db.transaction('images', mode);
-            const request = operation(tx.objectStore('images'));
+            const tx = db.transaction(withMeta ? ['images', 'meta'] : 'images', mode);
+            const request = operation(tx.objectStore('images'), withMeta ? tx.objectStore('meta') : null);
             tx.oncomplete = () => resolve(request?.result);
             tx.onerror = () => reject(tx.error);
             tx.onabort = () => reject(tx.error || new Error('图片保存已中止'));
@@ -49,6 +49,7 @@
         if (!urls.has(key)) urls.set(key, URL.createObjectURL(blob));
         return urls.get(key);
     };
+    const deletedKey = key => 'album-deleted:' + key;
     async function compress(blob) {
         if (blob.size < 200 * 1024 || !/^image\/(png|jpeg)$/.test(blob.type)) return blob;
         let bitmap;
@@ -80,27 +81,20 @@
             const file = await local().findImage(key, owner, { recoverUnindexed: recoverUnindexed && !!owner?.identity && !!owner.uuid });
             if (file) return file;
         }
-        let record = await transaction('readonly', store => store.get(key));
-        if (!record && !owner?.revision && !exactOnly) {
-            record = await transaction('readonly', store => store.get(canonical(request)))
-                || await transaction('readonly', store => store.get(legacyKey(request)));
+        const keys = new Set([key]);
+        if (!owner?.revision && !exactOnly) { keys.add(canonical(request)); keys.add(legacyKey(request)); }
+        let reads;
+        await transaction('readonly', (store, meta) => {
+            reads = [...keys].map(k => ({ photo: store.get(k), deletion: meta.get(deletedKey(k)) }));
+        }, true);
+        for (const { photo, deletion } of reads) {
+            if (deletion.result && (!deletion.result.owner || deletion.result.owner === owner?.uuid)) return { deleted: true };
+            const record = photo.result;
+            if (!record?.b || (exactOnly && record.owner !== owner.uuid)) continue;
+            // Reading a chat does not copy an old URL record into the album.
+            return { url: blobUrl(record.k, record.b), bytes: record.b.size };
         }
-        if (!record?.b || (exactOnly && record.owner !== owner.uuid)) return null;
-        if (exactOnly) return { url: blobUrl(key, record.b), bytes: record.b.size };
-        const willMove = local()?.available || !record.compressed || record.k !== key;
-        const generation = willMove ? await collectGeneration(record.b, record.generation) : null;
-        const blob = record.compressed ? record.b : await compress(record.b);
-        const file = await local()?.saveImage(key, blob, owner, { generation });
-        if (file) {
-            await transaction('readwrite', store => store.delete(record.k));
-        } else if (!record.compressed || record.k !== key) {
-            await transaction('readwrite', store => store.put({
-                k: key, b: blob, n: blob.size, a: Date.now(), t: record.t || Date.now(),
-                compressed: true, owner: owner?.uuid || '', g: record.g || '',
-                ...(generation && { generation }),
-            }));
-        }
-        return file || { url: blobUrl(key, blob), bytes: blob.size };
+        return null;
     }
     function store(request, source, owner, { verify = false, request: sent = null, generated = false } = {}) {
         const key = identity(request, owner);
@@ -110,11 +104,11 @@
             // take the historical or legacy URL fallback used when restoring an old image.
             const saved = generated && !owner?.revision ? null : await lookup(request, owner, { exactOnly: generated });
             if (saved) return saved;
-            const controller = verify ? new AbortController() : null;
-            const timer = controller && setTimeout(() => controller.abort(), 30000);
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), 30000);
             let original;
             try {
-                const response = await fetch(source, { cache: 'force-cache', signal: controller?.signal });
+                const response = await fetch(source, { cache: 'force-cache', signal: controller.signal });
                 if (!response.ok) throw new Error('图片下载失败：HTTP ' + response.status);
                 original = await response.blob();
             } finally {
@@ -142,12 +136,20 @@
             const blob = await compress(original);
             // A failed candidate never becomes the chat image, so it need not block later data exports.
             const file = await local()?.saveImage(key, blob, owner, { trackFailure: !verify, generation });
-            if (!file) await transaction('readwrite', store => store.put({
-                k: key, b: blob, n: blob.size, a: Date.now(), t: Date.now(),
-                compressed: true, owner: owner?.uuid || '', g: new URL(request, location.href).searchParams.get('tag') || '',
-                ...(generation && { generation }),
-            }));
-            return file || { url: blobUrl(key, blob), bytes: blob.size };
+            if (file) return file;
+            let deleted = false;
+            await transaction('readwrite', (store, meta) => {
+                const read = meta.get(deletedKey(key));
+                read.onsuccess = () => {
+                    deleted = !!read.result && (!read.result.owner || read.result.owner === owner?.uuid);
+                    if (!deleted) store.put({
+                        k: key, b: blob, n: blob.size, a: Date.now(), t: Date.now(),
+                        compressed: true, owner: owner?.uuid || '', g: new URL(request, location.href).searchParams.get('tag') || '',
+                        ...(generation && { generation }),
+                    });
+                };
+            }, true);
+            return deleted ? { deleted: true } : { url: blobUrl(key, blob), bytes: blob.size };
         })().finally(() => pending.delete(key));
         pending.set(key, task);
         return task;
@@ -160,7 +162,7 @@
         await pending.get(key);
         if (local()?.available) {
             const file = await local().findImage(key, owner);
-            return file ? { key, ...file } : null;
+            return file?.url ? { key, ...file } : null;
         }
         const record = await transaction('readonly', store => store.get(key));
         return record?.b && record.owner === owner.uuid ? { key, savedAt: record.t, bytes: record.b.size } : null;
@@ -183,10 +185,30 @@
         }
         return removed;
     }
-    async function restore(card, request, owner, { exactOnly = false, isCurrent = () => card.isConnected } = {}) {
+    async function removeAlbumPhoto(owner, name) {
+        if (local()?.available) return local().removeAlbumImage(owner, name);
+        let removed = false;
+        await transaction('readwrite', (store, meta) => {
+            const read = store.get(name);
+            read.onsuccess = () => {
+                if (!read.result?.b || read.result.owner !== owner.uuid) return;
+                store.delete(name);
+                meta.put({ k: deletedKey(name), owner: owner.uuid });
+                removed = true;
+            };
+        }, true);
+        if (removed && urls.has(name)) {
+            URL.revokeObjectURL(urls.get(name));
+            urls.delete(name);
+        }
+        return removed;
+    }
+    async function restore(card, request, owner, { exactOnly = false, deletedOnly = false, isCurrent = () => card.isConnected } = {}) {
         const inFlight = owner?.revision ? pending.get(identity(request, owner)) : null;
         const saved = await inFlight?.catch(() => null) || await lookup(request, owner, { recoverUnindexed: true, exactOnly });
         if (!saved || !isCurrent()) return false;
+        if (saved.deleted) return 'deleted';
+        if (deletedOnly) return false;
         const image = card.querySelector('img');
         if (!image) return false;
         image.src = saved.url;
@@ -215,11 +237,11 @@
     }, true);
     window.RPHubImageVault = Object.freeze({
         available: () => !!indexedDB,
-        remember, saveGenerated, restore, compress, findSaved, removeSaved,
+        remember, saveGenerated, restore, compress, findSaved, removeSaved, removeAlbumPhoto,
         attach: (card, request, owner) => restore(card, request, owner),
         resolve: async (request, owner) => {
             const item = await lookup(request, owner, { recoverUnindexed: true });
-            if (!item) return null;
+            if (!item?.url) return null;
             return (await fetch(item.url)).blob();
         },
         stats: async () => ({ count: await transaction('readonly', store => store.count()), persistentFiles: !!local()?.available }),

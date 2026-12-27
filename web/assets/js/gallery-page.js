@@ -58,14 +58,6 @@
         };
     });
 
-    const removeBrowserPhoto = (owner, name) => withBrowserPhotos('readwrite', (store, done) => {
-        const request = store.get(name);
-        request.onsuccess = () => {
-            if (request.result?.owner !== owner) return;
-            store.delete(name);
-            done(true);
-        };
-    });
     const readBrowserPhoto = (owner, name) => withBrowserPhotos('readonly', (store, done) => {
         const request = store.get(name);
         request.onsuccess = () => done(request.result?.owner === owner ? request.result : null);
@@ -361,7 +353,8 @@
                 if (!picked.value.length || saving.value || !selected.value) return;
                 const list = [...picked.value];
                 const card = selected.value, token = sequence;
-                const base = '图片/' + folder(card), removed = new Set();
+                const owner = local.available ? { uuid: card.uuid, storageFolder: folder(card) } : { uuid: card.uuid };
+                const removed = new Set();
                 saving.value = true;
                 try {
                     const confirmMsg = '从角色相册删除选中的 ' + list.length + ' 张本地图片？此操作不可撤销。';
@@ -370,12 +363,7 @@
                     if (!confirmed || token !== sequence) return;
                     for (const name of list) {
                         try {
-                            if (local.available) {
-                                local.call('remove', base + '/' + name);
-                                const stem = String(name || '').replace(/\.[^.]+$/, '');
-                                if (stem) { try { local.call('remove', base + '/.索引/' + stem + '.json'); } catch (_) {} }
-                            } else if (!await removeBrowserPhoto(card.uuid, name)) continue;
-                            removed.add(name);
+                            if (await window.RPHubImageVault.removeAlbumPhoto(owner, name)) removed.add(name);
                         } catch (_) {}
                     }
                     if (token !== sequence) return;

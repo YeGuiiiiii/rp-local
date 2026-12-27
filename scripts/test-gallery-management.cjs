@@ -12,6 +12,7 @@ async function seed(page, skin) {
     const app = document.getElementById('app').__vue_app__._container._vnode.component.setupState;
     app.closeAnnouncement();
     app.showUserSetupModal = false;
+    app.autoBackupConfig.enabled = false;
     app.user.name = '图库测试';
     app.characters = [
       { uuid: 'album-a', name: '青山来信', avatar: '/fixture.png', worldInfo: [], regexScripts: [], uiTemplates: [] },

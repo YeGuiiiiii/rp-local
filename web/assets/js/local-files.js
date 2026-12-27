@@ -271,13 +271,30 @@
     };
     const imageExtensions = { 'image/webp': 'webp', 'image/jpeg': 'jpg', 'image/png': 'png', 'image/gif': 'gif' };
     const imageFileStem = indexPath => indexPath.replace('/.索引/', '/').slice(0, -'.json'.length);
+    const deletionKey = indexPath => 'rp-album-deleted::' + indexPath;
+    const deletedImageIndexes = new Set();
+    const imageIndexDeleted = indexPath => {
+        try { return deletedImageIndexes.has(indexPath) || localStorage.getItem(deletionKey(indexPath)) === '1'; }
+        catch (_) { return deletedImageIndexes.has(indexPath); }
+    };
+    const markImageDeleted = indexPath => {
+        try { write(indexPath, { deleted: true }); }
+        catch (error) {
+            // The file really is gone. Keep the deletion effective if its storage directory cannot be written.
+            deletedImageIndexes.add(indexPath);
+            try { localStorage.setItem(deletionKey(indexPath), '1'); } catch (_) {}
+            console.warn('图库删除标记未能写入图片索引:', error);
+        }
+    };
     const findImage = async (identity, owner, { recoverUnindexed = false } = {}) => {
         if (!bridge) return null;
         const indexPath = await imagePath(identity, owner);
         if (!indexPath) return null;
         let record;
+        if (imageIndexDeleted(indexPath)) return { deleted: true };
         try { record = read(indexPath); }
         catch (error) { if (!recoverUnindexed || !(error instanceof SyntaxError)) throw error; }
+        if (record?.deleted === true) return { deleted: true };
         if (typeof record?.file === 'string' && record.file && call('exists', record.file)) {
             return { ...record, url: imageUrl(record.file) };
         }
@@ -315,11 +332,33 @@
             reader.readAsDataURL(blob);
         });
         const parameters = window.RPImageParameters?.clean(generation);
-        await ordered(trackFailure ? 'image:' + indexPath : [], () => {
+        return ordered(trackFailure ? 'image:' + indexPath : [], () => {
+            if (imageIndexDeleted(indexPath)) return { deleted: true };
+            try { if (read(indexPath)?.deleted === true) return { deleted: true }; }
+            catch (error) { if (!(error instanceof SyntaxError)) throw error; }
             if (call('writeImage', file, base64) !== true) throw new Error('图片文件未保存');
             write(indexPath, { file, bytes: blob.size, type: blob.type, savedAt: Date.now(), ...(parameters && { generation: parameters }) });
+            return { url: imageUrl(file), file };
         });
-        return { url: imageUrl(file), file };
+    };
+    const removeAlbumImage = async (owner, name) => {
+        const folder = folderOf(owner);
+        if (!bridge || !folder || /[\/\\]/.test(folder) || ['.', '..'].includes(folder)
+            || typeof name !== 'string' || /[\/\\]/.test(name) || !/\.(webp|png|jpe?g|gif)$/i.test(name)) return false;
+        const base = '图片/' + folder + '/';
+        const file = base + name;
+        const stem = name.replace(/\.[^.]+$/, '');
+        const indexPath = base + '.索引/' + stem + '.json';
+        return ordered([], () => {
+            if (call('remove', file) !== true) return false;
+            // A rare name collision can leave another extension with a live index.
+            let existing;
+            try { existing = read(indexPath); } catch (_) {}
+            if ((!existing?.file || existing.file === file) && (existing || /^[a-f0-9]{64}$/.test(stem))) {
+                markImageDeleted(indexPath);
+            }
+            return true;
+        });
     };
     const removeSavedImage = async (identity, owner, expected, guard) => {
         const folder = folderOf(owner);
@@ -338,7 +377,7 @@
     };
     window.RPLocalStore = Object.freeze({
         available: !!bridge, call, read, write, safeName, hash, imageUrl, assignFolders,
-        initialize, ownerOf, findImage, readPhotoGeneration, saveImage, removeSavedImage,
+        initialize, ownerOf, findImage, readPhotoGeneration, saveImage, removeSavedImage, removeAlbumImage,
         readRevision: () => read('个人数据/同步版本.json'),
         saveRevision: revision => ordered('revision', () => write('个人数据/同步版本.json', revision)),
         save: (key, value) => ordered('record:' + key, async () => {

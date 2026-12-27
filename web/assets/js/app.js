@@ -10785,32 +10785,16 @@ const app = createApp({
         };
 
         const generatedImageTasks = new Map();
-        // Keep only the original text reference for saved messages with image markers. Split protected
-        // blocks and count tokens on first display, not for every off-screen message during startup.
-        const historicalImageCounts = new WeakMap();
-        const countHistoricalImageTokens = message => {
-            if (!message) return 0;
-            const raw = Vue.toRaw(message);
-            const saved = historicalImageCounts.get(raw);
-            if (typeof saved !== 'string') return saved || 0;
-            const count = cardUtils.findUnprotectedMatches(saved, getImageTagRegex()).length;
-            historicalImageCounts.set(raw, count);
-            return count;
-        };
+        const pendingGeneratedImages = new Set();
+        const pendingImageOpenings = new Map();
+        let manualImageRerolls = 0;
+        // Keep the original text reference so both built-in and card-provided image rules
+        // can hydrate an unchanged saved message without sending another paid request.
+        const historicalImageSources = new WeakMap();
         let generatedImageObserver = null;
 
-        // [rphub 2.7.70 / 2.7.72] 生图固定（设置页可开关）。
-        //   根因：画师串 / 生图风格一变，生图正则的 artist= 被重写 ⇒ 所有消息重渲染 ⇒
-        //   卡片上的 data-imageJobState 是 DOM 属性、随重渲染丢失 ⇒ hydrateGeneratedImages()
-        //   把整屏旧图重新 POST 一遍。这就是「一换画师串全部重新生成」。
-        //   做法：开启后把「已生成完成的图」按身份记入 localStorage；重渲染命中就直接复用旧图
-        //   的 src，不再发请求。记录里存 tag 做二次校验：reroll 会改 tag ⇒ 视为新图，
-        //   重新生成并覆盖记录，所以 reroll 依旧可用。
-        //   2.7.72 修身份：原用「正文哈希 + 图序」，但官方 handleGeneratedImageReroll 收尾会把
-        //   改过 tag 顺序的 token 写回 message.content（seed app.js:2155）⇒ 同一条回复里所有图的
-        //   身份一起变 ⇒ 点一张、同层别的图跟着重新生成（被点那张还会被生成两次）。
-        //   现改为：优先用官方持久唯一字段 message.id（createAssistantMessage 里的 generateUUID），
-        //   拿不到才退到「归一化正文哈希」——把图片 token 整体换成占位符，token 内的变化不影响哈希。
+        // Prefer exact local images; the old freeze table is a read-only fallback for remote previews.
+        // Message IDs survive edits. Older saved messages fall back to a normalized body hash.
         const IMAGE_FREEZE_LS_PREFIX = 'rphub-image-freeze::';
         const IMAGE_FREEZE_MAX_ENTRIES = 1000;
         const imageFreezeScopeKey = () => {
@@ -11149,13 +11133,13 @@ const app = createApp({
                 showToast('配图失败：' + String(error && error.message ? error.message : error).slice(0, 160), 'warning', 6000);
             }
         };
-        const readImageFreezeTable = () => {
+        const readImageFreezeTable = (scope = imageFreezeScopeKey()) => {
             try {
-                const parsed = JSON.parse(localStorage.getItem(IMAGE_FREEZE_LS_PREFIX + imageFreezeScopeKey()) || '{}');
+                const parsed = JSON.parse(localStorage.getItem(IMAGE_FREEZE_LS_PREFIX + scope) || '{}');
                 return parsed && typeof parsed === 'object' ? parsed : {};
             } catch (e) { return {}; }
         };
-        const writeImageFreezeTable = (table) => {
+        const writeImageFreezeTable = (table, scope = imageFreezeScopeKey()) => {
             try {
                 const keys = Object.keys(table);
                 if (keys.length > IMAGE_FREEZE_MAX_ENTRIES) {
@@ -11164,7 +11148,7 @@ const app = createApp({
                         .slice(0, keys.length - IMAGE_FREEZE_MAX_ENTRIES)
                         .forEach(pair => { delete table[pair[0]]; });
                 }
-                localStorage.setItem(IMAGE_FREEZE_LS_PREFIX + imageFreezeScopeKey(), JSON.stringify(table));
+                localStorage.setItem(IMAGE_FREEZE_LS_PREFIX + scope, JSON.stringify(table));
             } catch (e) { /* 存储配额已满：固定失效，但不影响正常生图 */ }
         };
         // [rphub 2.8.64] 三态判定：用户没点过开关就按「开启」算。
@@ -11225,18 +11209,17 @@ const app = createApp({
             //   若此时写进固定表，等于把「可用的远端 URL」覆盖成「必然失效的死链」
             //   （freezeExistingImagesNow 在用户打开开关时就会走到这里）。跳过不记，
             //   原本生成时记下的那条远端 URL 就保住了。
-            if (/^(blob|data):/i.test(imageUrl)) return false;
-            const entry = { tag: imageFreezeTagOf(requestUrl), url: imageUrl, ts: Date.now() };
-            // 只写前两个键；第三个（旧版裸哈希）只读不写，避免白占配额
-            keys.slice(0, 2).forEach(key => { table[key] = entry; });
+            if (!/^https?:/i.test(imageUrl)) return false;
+            if (!keys[0].startsWith('m:')) return false;
+            table[keys[0]] = { tag: imageFreezeTagOf(requestUrl), url: imageUrl, ts: Date.now() };
             return true;
         };
-        const imageOwnerOf = (card, requestUrl = card?.dataset.imageRequest) => {
+        const imageOwnerOf = (card, requestUrl = card?.dataset.imageRequest, context = imageMessageContextOf(card)) => {
             const char = currentCharacter.value;
             if (!char) return null;
             if (!char.storageFolder) window.RPLocalStore?.assignFolders(characters.value);
-            const context = imageMessageContextOf(card);
-            const key = imageFreezeKeysOf(context)[0];
+            const key = context.message?.id && context.position >= 0
+                ? 'm:' + context.message.id + '#' + context.position : imageFreezeKeysOf(context)[0];
             const reroll = context.message?.imageVaultRerolls?.[context.position];
             return {
                 uuid: char.uuid, importedName: char.importedName || char.name,
@@ -11245,18 +11228,100 @@ const app = createApp({
                 revision: reroll?.tag === imageFreezeTagOf(requestUrl) ? reroll.revision : undefined,
             };
         };
-        // [rphub 2.9.135] 会话内已生成记录：键 = 冻结键，值 = 图片地址。
-        //   固定表只认远端 URL，遇到 data: / blob: 会直接跳过（见 captureImageFreezeEntry 的 2.8.64 注释）。
-        //   而 OpenAI 兼容接口常直接回 b64_json 或走本地仓库换 blob:，于是「重新生成」回写正文后
-        //   重渲染算不出命中，又发一次 POST —— 用户看到的就是两次调用、两次扣费。
-        //   这张表只在内存里活一次会话，专门兜住这种「刚生成完、几秒后又要一次」的场景。
-        const recentImageResults = new Map();
-        const recentImageKeyOf = card => {
-            const context = imageMessageContextOf(card);
-            const key = imageFreezeKeysOf(context)[0];
-            if (!key) return '';
-            const index = key.startsWith('m:') ? '' : context.index;
-            return JSON.stringify([imageFreezeScopeKey(), key, index]);
+        const imageSlotTokens = new WeakMap();
+        const imageSlotToken = (message, position) => {
+            const row = Vue.toRaw(message);
+            const content = String(row.content || '');
+            let cached = imageSlotTokens.get(row);
+            if (!cached || cached.content !== content) {
+                cached = { content, matches: cardUtils.findUnprotectedMatches(content, getImageTagRegex()) };
+                imageSlotTokens.set(row, cached);
+            }
+            return cached.matches[position]?.[0];
+        };
+        const imageSlotOf = (card, requestUrl, context) => {
+            const { message, index, position } = context;
+            const owner = imageOwnerOf(card, requestUrl, context);
+            if (!owner?.identity || !message || position < 0) return null;
+            const id = message.id;
+            const uniqueId = id && !chatHistory.value.some((row, at) => at !== index && row?.id === id);
+            const token = imageSlotToken(message, position);
+            return { key: JSON.stringify([owner.uuid, owner.identity, uniqueId ? null : index]),
+                scope: imageFreezeScopeKey(), owner, index, position, id, uniqueId, role: message.role, token,
+                source: token && uniqueId ? undefined : message.content,
+                previousRevision: message.imageVaultRerolls?.[position]?.revision };
+        };
+        const sameImageSlot = (slot, row) => !!row && row.id === slot.id && row.role === slot.role
+            && (slot.source === undefined || row.content === slot.source)
+            && imageSlotToken(row, slot.position) === slot.token;
+        const withImageRevision = (row, task) => {
+            const slot = task.slot;
+            if (!sameImageSlot(slot, row) || row.imageVaultRerolls?.[slot.position]?.revision !== slot.previousRevision) return null;
+            return { ...row.imageVaultRerolls, [slot.position]: { tag: task.tag, revision: task.revision } };
+        };
+        const imageOpeningNeedsAnchor = (slot, message) => _chatScopePristineRead.has(slot.scope)
+            && slot.index === 0 && chatHistory.value.length === 1 && message.role === 'assistant'
+            && message.content === currentCharacter.value?.first_mes;
+        const anchorImageOpening = (slot, message) => {
+            const { scope } = slot;
+            if (pendingImageOpenings.has(scope)) return pendingImageOpenings.get(scope);
+            const storage = window.RPHubStorage;
+            const key = storage.scopedStorageKeyFor('chat', scope);
+            const writeEpoch = storage.getStorageWriteState().epoch;
+            const guard = () => !_chatDeletionPending && getCurrentStoryBranchScopeId() === scope
+                && chatHistory.value[0] === message && imageOpeningNeedsAnchor(slot, message);
+            // A fresh greeting normally is not saved. Reserve its real row before spending a request,
+            // and only if the existing chat is still empty in the write transaction.
+            const promise = (async () => {
+                const baseline = await storage.readChatBaseline(key);
+                if (baseline.value !== undefined && (!Array.isArray(baseline.value) || baseline.value.length)) return false;
+                const result = await storage.compareAndWriteStoredValues({ writeEpoch, guard,
+                    expected: [{ key, value: baseline.value }], changes: [{ key, operation: 'set', value: [message] }] });
+                if (result.committed) _chatScopePristineRead.delete(scope);
+                return result.status === 'committed';
+            })().catch(error => { console.warn('开场图片位置未保存:', error); return false; })
+                .finally(() => pendingImageOpenings.delete(scope));
+            pendingImageOpenings.set(scope, promise);
+            return promise;
+        };
+        const commitGeneratedImage = async task => {
+            const { slot, writeEpoch } = task;
+            const storage = window.RPHubStorage;
+            const valid = () => generatedImageTasks.get(slot.key) === task
+                && storage.getStorageWriteState().epoch === writeEpoch && !storage.getStorageWriteState().paused;
+            const transitioning = () => switchingCharacterIndex.value >= 0 || storyBranchSwitching.value || _chatDeletionPending;
+            for (let attempt = 0; attempt < 3 && valid(); attempt++) {
+                // Let a switch finish loading before deciding whether to update the view or the stored row.
+                for (let wait = 0; wait < 150 && transitioning() && valid(); wait++) {
+                    await new Promise(resolve => setTimeout(resolve, 40));
+                }
+                if (!valid()) return false;
+                if (transitioning()) continue;
+                if (slot.scope === getCurrentStoryBranchScopeId() && slot.owner.uuid === currentCharacter.value?.uuid) {
+                    const history = chatHistory.value;
+                    let row = history[slot.index];
+                    if (slot.uniqueId && row?.id !== slot.id) row = history.find(item => item?.id === slot.id);
+                    const revisions = withImageRevision(row, task);
+                    if (!revisions) return false;
+                    row.imageVaultRerolls = revisions;
+                    if (await saveChatHistoryNow(slot.scope, history)) return true;
+                    // A newer live save can supersede this intent and already include the same revision.
+                    if (slot.scope === getCurrentStoryBranchScopeId() && chatHistory.value === history) scheduleChatHistorySave();
+                    return true;
+                }
+                const epoch = _b1ScopeEpoch, switchEpoch = _characterSwitchEpoch;
+                try {
+                    return await storage.patchStoredChatRow(slot.scope, slot.index, row => {
+                        const revisions = withImageRevision(row, task);
+                        return revisions ? { ...row, imageVaultRerolls: revisions } : null;
+                    }, { writeEpoch, guard: () => valid() && !transitioning()
+                        && _b1ScopeEpoch === epoch && _characterSwitchEpoch === switchEpoch
+                        && getCurrentStoryBranchScopeId() !== slot.scope });
+                } catch (error) {
+                    if (error?.name !== 'StorageConflictError' || error.committed) throw error;
+                }
+            }
+            return false;
         };
         const AUTO_IMAGE_NEGATIVE_PROMPT = '{{{{bad anatomy}}}},{bad feet},bad hands,{{{bad proportions}}},{blurry},cloned face,cropped,{{{deformed}}},{{{disfigured}}},error,{{{extra arms}}},{extra digit},{{{extra legs}}},extra limbs,{{extra limbs}},{fewer digits},{{{fused fingers}}},gross proportions,ink eyes,ink hair,jpeg artifacts,{{{{long neck}}}},low quality,{malformed limbs},{{missing arms}},{missing fingers}},{{missing legs}},{{{more than 2 nipples}}},mutated hands,{{{mutation}}},normal quality,owres,{{poorly drawn face}},{{poorly drawn hands}},reen eyes,signature,text,{{too many fingers}},{{{ugly}}},username,uta,watermark,worst quality,{{{more than 2 legs}}},awkward hand sign,weird hand gesture,contorted hand,unnatural finger pose,deformed hand gesture,{shaka},{hang loose},{{rock on}},{shaka sign}';
         const prepareImageRequest = (requestUrl, provider, useCurrentStyle) => {
@@ -11278,97 +11343,59 @@ const app = createApp({
         const imageRequestIdentity = (provider, url) => JSON.stringify([
             provider.id, provider.protocol, provider.url, provider.model, provider.size, url
         ]);
-        const recentImageRequestOf = (provider, requestUrl) => {
-            const request = new URL(requestUrl);
-            request.searchParams.delete('nocache');
-            request.searchParams.sort();
-            return imageRequestIdentity(provider, request.href);
+        const imageGenerationRequest = (requestUrl, useCurrentStyle) => {
+            const provider = { ...imageApi.current };
+            const request = prepareImageRequest(requestUrl, provider, useCurrentStyle);
+            const canonical = new URL(request.href);
+            canonical.searchParams.delete('nocache');
+            canonical.searchParams.sort();
+            return { provider, request, requestKey: imageRequestIdentity(provider, canonical.href) };
         };
-        const rememberRecentImage = (card, request) => {
-            const key = recentImageKeyOf(card);
-            const src = card?.querySelector?.('img')?.getAttribute('src') || '';
-            if (!key || !src) return;
-            const now = Date.now();
-            recentImageResults.set(key, { url: src, request, ts: now });
-            if (recentImageResults.size > 200) {
-                [...recentImageResults.entries()]
-                    .sort((a, b) => a[1].ts - b[1].ts)
-                    .slice(0, recentImageResults.size - 200)
-                    .forEach(([key]) => recentImageResults.delete(key));
-            }
+        const rememberImagePreview = (slot, url, tag, revision) => {
+            if (!slot.uniqueId || !/^https?:/i.test(url)) return;
+            const table = readImageFreezeTable(slot.scope);
+            table['m:' + slot.id + '#' + slot.position] = { tag, url, revision, ts: Date.now() };
+            writeImageFreezeTable(table, slot.scope);
         };
-        const recallRecentImage = (card, requestUrl) => {
-            const hit = recentImageResults.get(recentImageKeyOf(card));
-            if (!hit || Date.now() - hit.ts >= 10 * 60 * 1000 || /^blob:/i.test(hit.url)) return null;
-            const provider = imageApi.current;
-            const request = prepareImageRequest(requestUrl, provider, card.dataset.rplAutoImage === '1');
-            return hit.request === recentImageRequestOf(provider, request.href) ? hit : null;
+        const showImageUnavailable = (card, state, label) => {
+            ensureGeneratedImageProgressUi(card);
+            card.dataset.imageJobState = state;
+            card.classList.remove('is-generating', 'is-waiting');
+            card.classList.add('is-generation-error');
+            card.querySelector('.generated-image-progress-label').textContent = label;
         };
-        const assignGeneratedImageRevision = (card, task) => {
-            const owner = card.__imageOwner;
-            const { message, position } = imageMessageContextOf(card);
-            if (!owner?.identity || !message || position < 0) return;
-            // The same completed task can be mounted again. A different result gets a new file,
-            // leaving previous gallery images and their request parameters intact.
-            const revisions = task.revisions ||= new Map();
-            const revision = revisions.get(owner.identity) || generateUUID();
-            revisions.set(owner.identity, revision);
-            card.__imageOwner = { ...owner, revision };
-            if (message.imageVaultRerolls?.[position]?.revision === revision) return;
-            message.imageVaultRerolls = { ...message.imageVaultRerolls, [position]: {
-                tag: imageFreezeTagOf(task.requestUrl), revision
-            } };
-            scheduleChatHistorySave();
+        const isHistoricalImageCard = ({ message, position }) => {
+            const saved = message && historicalImageSources.get(Vue.toRaw(message));
+            if (!saved || position < 0) return false;
+            if (message.content === saved.source) return true;
+            saved.count ??= cardUtils.findUnprotectedMatches(saved.source, getImageTagRegex()).length;
+            return position < saved.count;
         };
-        const recordImageFreezeEntry = (card, requestUrl, savedImage = null, request = null) => {
-            // [rphub 2.8.64] 去掉 isImageFreezeEnabled() 门控。
-            //   原实现「关着就一条不记」，导致用户事后再打开开关也救不回历史图
-            //   （freezeExistingImagesNow 只能扫当前 DOM，没渲染过的消息扫不到）。
-            //   只写 URL 成本极低，开关只该决定「命中时复不复用」。
-            const table = readImageFreezeTable();
-            if (captureImageFreezeEntry(card, requestUrl, table)) writeImageFreezeTable(table);
-            // 顺带把原图落到本地仓库：远端 URL 一旦失效，还能靠它顶替。
+        const applyFrozenImage = async (card, requestUrl, context, isCurrent, { freeze, historical, deletedOnly }) => {
             try {
-                const vault = window.RPHubImageVault;
-                const src = card?.querySelector?.('img')?.getAttribute('src') || '';
-                const owner = card.__imageOwner || imageOwnerOf(card);
-                const isCurrent = card.__imageLoad;
-                if (vault && src) (savedImage ? Promise.resolve(savedImage) : vault.saveGenerated(requestUrl, src, owner, { request })).then(saved => {
-                    if (saved?.url && isCurrent?.() && card.__imageOwner === owner
-                        && card.querySelector('img')?.getAttribute('src') === src) {
-                        card.querySelector('img').src = saved.url;
-                    }
-                }).catch(error => showToast('图片本地保存失败，未重新生图：' + error.message, 'warning'));
-            } catch (e) { /* 落盘失败不影响固定 */ }
-        };
-        const isHistoricalImageCard = card => {
-            const { message, position } = imageMessageContextOf(card);
-            return position >= 0 && position < countHistoricalImageTokens(message);
-        };
-        const applyFrozenImage = async (card, requestUrl, isCurrent) => {
-            const freeze = isImageFreezeEnabled();
-            // The setting controls image generation reuse. A saved chat image can still be read locally.
-            if (!freeze && !isHistoricalImageCard(card)) return false;
-            try {
-                if (await window.RPHubImageVault?.restore(card, requestUrl, card.__imageOwner, { exactOnly: !freeze, isCurrent })) return true;
+                const outcome = await window.RPHubImageVault?.restore(card, requestUrl, card.__imageOwner,
+                    { exactOnly: !freeze || !historical, isCurrent, deletedOnly });
+                if (outcome === 'deleted') {
+                    showImageUnavailable(card, 'deleted', '已从角色相册删除，可手动重新生成');
+                    return true;
+                }
+                if (outcome) return true;
             } catch (error) {
                 if (!isCurrent()) return false;
-                ensureGeneratedImageProgressUi(card);
-                card.dataset.imageJobState = 'storage-error';
-                card.classList.add('is-generation-error');
-                card.querySelector('.generated-image-progress-label').textContent = '本地图片读取失败，未自动重新生图';
+                showImageUnavailable(card, 'storage-error', '本地图片读取失败，未自动重新生图');
                 console.warn('本地图片读取失败:', error);
                 return true;
             }
-            if (!freeze || !isCurrent()) return false;
-            const keys = imageFreezeKeysOf(imageMessageContextOf(card));
+            if (!freeze || deletedOnly || !isCurrent()) return false;
+            const keys = imageFreezeKeysOf(context).slice(0, historical ? 3 : 1);
             if (!keys.length) return false;
             const table = readImageFreezeTable();
             let entry = null;
             for (let i = 0; i < keys.length; i += 1) {
                 if (table[keys[i]]) { entry = table[keys[i]]; break; }
             }
-            if (!entry || !entry.url || entry.tag !== imageFreezeTagOf(requestUrl)) return false;
+            if (!entry || !entry.url || entry.tag !== imageFreezeTagOf(requestUrl)
+                || (entry.revision && entry.revision !== card.__imageOwner?.revision)) return false;
             try {
                 const size = new URL(requestUrl, window.location.href).searchParams.get('size');
                 // [rphub 2.8.65] 冻结表命中时同样要按 includes 判比例，否则 2K横图 会被当成竖图。
@@ -11380,14 +11407,6 @@ const app = createApp({
             if (image) image.src = imageFreezeRefreshUrl(entry.url, requestUrl);
             card.classList.remove('is-generating', 'is-waiting', 'is-generation-error');
             card.dataset.imageJobState = 'frozen';
-            // [rphub 2.8.64] 本地有原图就换成本地图，远端已死也能立刻出图。
-            try {
-                const vault = window.RPHubImageVault;
-                const src = image?.getAttribute('src');
-                if (vault && src) vault.remember(requestUrl, image.src, card.__imageOwner).then(saved => {
-                    if (saved?.url && isCurrent() && image.getAttribute('src') === src) image.src = saved.url;
-                }).catch(() => {});
-            } catch (e) { /* 仓库没装上就照旧用远端图 */ }
             return true;
         };
         const freezeExistingImagesNow = () => {
@@ -11644,11 +11663,10 @@ const app = createApp({
         };
 
         const requestGeneratedImage = async (provider, endpoint, params, {
-            publish, signal, cachedImage = null, jobTimeoutMs = Infinity, queueTimeoutMs = Infinity
+            publish, signal, jobTimeoutMs = Infinity, queueTimeoutMs = Infinity
         }) => {
             if (provider.protocol === 'novelai') {
                 publish({ status: 'running' });
-                if (cachedImage) return { status: 'done', ...cachedImage };
                 const model = String(provider.model || params.model || '');
                 const learned = readImageModelLimits(model);
                 const restricted = /-medium/i.test(model) || !!learned;
@@ -11741,7 +11759,6 @@ const app = createApp({
 
         const renderGeneratedImageJob = (card, task, job) => {
             if (card.__imageTask !== task || !card.__imageLoad?.()) return task.cards.delete(card);
-            task.job = job;
             card.dataset.imageJobId = job.id || '';
             const progress = Math.max(0, Math.min(100, Number(job.generationProgress?.percent || 0)));
             const label = card.querySelector('.generated-image-progress-label');
@@ -11769,11 +11786,7 @@ const app = createApp({
                 return;
             }
 
-            const imageUrl = job.imageUrl
-                ? new URL(job.imageUrl, task.baseUrl).href
-                : job.id
-                    ? `${task.baseUrl}/api/jobs/${encodeURIComponent(job.id)}/content?token=${encodeURIComponent(task.token)}`
-                    : '';
+            const imageUrl = task.saved?.url || task.source;
             if (!imageUrl) {
                 card.classList.remove('is-generating');
                 card.classList.add('is-generation-error');
@@ -11782,6 +11795,7 @@ const app = createApp({
             }
 
             const image = card.querySelector('img');
+            if (!image) return;
             if (task.protocol !== 'jobs') image.addEventListener('load', () => {
                 if (image.naturalWidth && image.naturalHeight)
                     card.style.aspectRatio = image.naturalWidth + ' / ' + image.naturalHeight;
@@ -11824,84 +11838,77 @@ const app = createApp({
                     }
                 } catch (error) { /* 画布被污染就跳过检测 */ }
             };
-            if (job.status === 'done' && !task.fresh) assignGeneratedImageRevision(card, task);
+            if (task.saved?.url) card.__imageOwner = { ...task.slot.owner, revision: task.revision };
             image.src = imageUrl;
             card.classList.remove('is-generating', 'is-generation-error', 'is-waiting');
             card.dataset.imageJobState = job.status;
-            // [rphub 2.7.70] 生成完成：若开着固定，记下这张图，供切换画师串后复用。
-            if (job.status === 'done' && !task.fresh) {
-                recordImageFreezeEntry(card, task.requestUrl, null, job.generation);
-                rememberRecentImage(card, task.recentRequest);
-            }
         };
 
-        // 同一提示词的结果缓存：10 分钟内不再重复生成（仅非 fresh 生效）
-        const IMAGE_RESULT_CACHE_MS = 10 * 60 * 1000;
-        const _imageResultCache = new Map();
-        const startGeneratedImageTask = (requestUrl, fresh, useCurrentStyle) => {
-            const provider = { ...imageApi.current };
-            const request = prepareImageRequest(requestUrl, provider, useCurrentStyle);
-            const token = request.searchParams.get('token');
-            const requestKey = imageRequestIdentity(provider, request.href);
-            const key = fresh ? `${requestKey}#${Date.now()}-${Math.random()}` : requestKey;
-            if (generatedImageTasks.has(key)) return generatedImageTasks.get(key);
-            const task = { key, requestUrl: request.href, recentRequest: recentImageRequestOf(provider, request.href),
-                baseUrl: '', protocol: provider.protocol, token, fresh, cards: new Set(), job: null };
+        const startGeneratedImageTask = (slot, prepared, fresh) => {
+            const { provider, request, requestKey } = prepared;
+            const task = { slot, requestKey, requestUrl: request.href, tag: imageFreezeTagOf(request.href), revision: generateUUID(),
+                writeEpoch: window.RPHubStorage.getStorageWriteState().epoch, protocol: provider.protocol,
+                cards: new Set(), job: null, settled: false, source: '', saved: null };
             const publish = (job) => {
                 task.job = job;
-                [...task.cards].forEach(card => renderGeneratedImageJob(card, task, job));
+                for (const card of task.cards) {
+                    try { renderGeneratedImageJob(card, task, job); }
+                    catch (error) {
+                        task.cards.delete(card);
+                        console.warn('配图预览更新失败:', error);
+                    }
+                }
             };
-            // [rphub 2.9.093] 真正的病根：第一张出图后，消息重渲染会再走一次
-            //   loadGeneratedImageCard → startGeneratedImageTask，而任务表里那一条
-            //   已经被重编号/清理掉，于是判定为「新图」，再调一次 generateNovelImage
-            //   —— 这就是 14 秒后那笔重复扣费。
-            //   这里加一层「按规范 URL 记住已生成结果」的缓存：同一个提示词在一次会话内
-            //   只真的生成一次；只有 fresh（用户主动重新生成，标签顺序已变、URL 不同）才绕过。
-            const canonicalKey = (() => {
-                try {
-                    const canonical = new URL(request.href);
-                    canonical.searchParams.delete('nocache');
-                    return imageRequestIdentity(provider, canonical.href);
-                } catch (_) { return requestKey; }
-            })();
-            // [rphub 2.9.094] 不能在这里提前 return：那样会跳过 publish → 卡片收不到完成事件，
-            //   一直停在「等待生成」。改成只算出「能不能复用」，让正常流程继续走，
-            //   真正省下请求的是下面 novelai 分支里的那次条件调用。
-            const cachedImage = (() => {
-                if (fresh || provider.protocol !== 'novelai') return null;
-                const hit = _imageResultCache.get(canonicalKey);
-                return hit && Date.now() - hit.at < IMAGE_RESULT_CACHE_MS
-                    ? { imageUrl: hit.imageUrl, generation: hit.generation } : null;
-            })();
             task.promise = (async () => {
-                task.baseUrl = imageApi.endpoint(provider);
-                return requestGeneratedImage(provider, task.baseUrl, Object.fromEntries(request.searchParams), { publish, cachedImage });
-            })().then((job) => {
-                publish(job);
-                // [rphub 2.9.085] 重新生成（fresh）必须把任务按「去掉 nocache 的规范 URL」重新登记。
-                //   原来这段只写在 jobs 协议分支末尾，而 novelai / openai 两个分支是提前 return 的，
-                //   永远走不到 —— 于是重渲染按规范 URL 查不到任务，另起一条新的，
-                //   表现为「点一次重新生成，隔几秒再扣一次费」。
-                if (job && job.status === 'done' && job.imageUrl) {
-                    try { _imageResultCache.set(canonicalKey, { imageUrl: job.imageUrl, generation: job.generation, at: Date.now() }); } catch (_) {}
+                const endpoint = imageApi.endpoint(provider);
+                const job = await requestGeneratedImage(provider, endpoint, Object.fromEntries(request.searchParams), { publish });
+                if (job.status !== 'done') { publish(job); return job; }
+                task.source = job.imageUrl ? new URL(job.imageUrl, endpoint).href : job.id
+                    ? `${endpoint}/api/jobs/${encodeURIComponent(job.id)}/content?token=${encodeURIComponent(request.searchParams.get('token') || '')}` : '';
+                if (!task.source) throw new Error('生图接口未返回图片');
+                const { imageUrl, ...result } = job;
+                publish(result);
+                if (fresh) return { ...result, source: task.source, revision: task.revision };
+                try {
+                    // A completed request belongs to the original slot even after its DOM was unloaded.
+                    const saved = await window.RPHubImageVault.saveGenerated(task.requestUrl, task.source,
+                        { ...slot.owner, revision: task.revision }, { verify: true, request: job.generation });
+                    if (!saved?.url) throw new Error('没有可用的本地图片文件');
+                    task.saved = saved;
+                    const linked = await commitGeneratedImage(task);
+                    if (linked) rememberImagePreview(slot, task.source, task.tag, task.revision);
+                    task.source = '';
+                    for (const card of task.cards) {
+                        if (card.__imageTask !== task || !card.__imageLoad?.()) continue;
+                        const image = card.querySelector('img');
+                        if (!image) continue;
+                        card.__imageOwner = { ...slot.owner, revision: task.revision };
+                        image.src = saved.url;
+                    }
+                    window.dispatchEvent(new CustomEvent('rp-gallery-images-changed', { detail: slot.owner.uuid }));
+                } catch (error) {
+                    console.warn('保存聊天配图失败:', error);
+                    const label = task.saved ? '图片已存入角色相册，聊天未能关联' : '图片本地保存失败，未重新生图';
+                    showToast(label, 'warning');
                 }
-                if (fresh && job && job.status === 'done') {
-                    try {
-                        const reusable = new URL(task.requestUrl);
-                        reusable.searchParams.delete('nocache');
-                        generatedImageTasks.delete(task.key);
-                        task.requestUrl = reusable.href;
-                        task.key = imageRequestIdentity(provider, reusable.href);
-                        generatedImageTasks.set(task.key, task);
-                    } catch (error) { console.warn('[rphub] 重生成任务重编号失败', error); }
-                }
-                return job;
-            }).catch((error) => {
+                return result;
+            })().catch((error) => {
                 const job = { status: 'failed', error: error.message || '生成失败' };
                 publish(job);
                 return job;
+            }).finally(() => {
+                task.settled = true;
+                task.cards.clear();
+                pendingGeneratedImages.delete(task);
+                if (generatedImageTasks.size > 200) {
+                    for (const [key, entry] of generatedImageTasks) {
+                        if (entry.settled && entry !== task) generatedImageTasks.delete(key);
+                        if (generatedImageTasks.size <= 200) break;
+                    }
+                }
             });
-            generatedImageTasks.set(key, task);
+            if (!fresh) generatedImageTasks.set(slot.key, task);
+            pendingGeneratedImages.add(task);
             return task;
         };
 
@@ -11915,83 +11922,88 @@ const app = createApp({
         };
 
         const loadGeneratedImageCard = async (card, requestUrl = card.dataset.imageRequest, options = {}) => {
-            if (!requestUrl) return Promise.resolve({ status: 'failed' });
-            // [rphub 2.7.70] 生图固定：命中固定记录 ⇒ 直接复用旧图，不再请求生成。
-            //   options.fresh（reroll）时跳过固定，保证 reroll 仍能生成新图并覆盖记录。
+            if (!requestUrl) return { status: 'failed' };
+            const fresh = options.fresh === true;
             const scope = imageFreezeScopeKey();
-            const { message, index } = imageMessageContextOf(card);
+            const context = imageMessageContextOf(card);
+            const { message, index } = context;
             const isCurrent = () => card.isConnected && card.__imageLoad === isCurrent
                 && scope === imageFreezeScopeKey() && (!message || chatHistory.value[index] === message);
             card.__imageLoad = isCurrent;
             card.__imageTask?.cards.delete(card);
             card.__imageTask = null;
-            card.__imageOwner = imageOwnerOf(card, requestUrl);
+            const slot = imageSlotOf(card, requestUrl, context);
+            if (!slot) return { status: 'failed' };
+            card.__imageOwner = slot.owner;
             delete card.dataset.imageVaultTried;
             card.dataset.imageJobState = 'restoring';
-            if (options.fresh !== true && await applyFrozenImage(card, requestUrl, isCurrent)) {
-                return Promise.resolve({ status: 'done', frozen: true });
+            let prepared;
+            try { prepared = imageGenerationRequest(requestUrl, card.dataset.rplAutoImage === '1'); }
+            catch (error) {
+                showImageUnavailable(card, 'failed', error.message || '生图请求地址无效');
+                return { status: 'failed' };
             }
-            if (!isCurrent()) return { status: 'failed', cancelled: true };
-            if (options.fresh !== true) {
-                const recent = recallRecentImage(card, requestUrl);
-                if (recent) {
-                    const image = card.querySelector('img');
-                    if (image) {
-                        // 复用前先探一次：地址过期就作废这条记录，别把一块黑图顶上屏幕。
-                        const probe = new Image();
-                        const verdict = await new Promise(resolve => {
-                            const settle = ok => resolve(ok);
-                            const timer = setTimeout(() => settle(false), 6000);
-                            probe.onload = () => { clearTimeout(timer); settle(true); };
-                            probe.onerror = () => { clearTimeout(timer); settle(false); };
-                            probe.src = recent.url;
-                        });
-                        if (!isCurrent()) return { status: 'failed', cancelled: true };
-                        if (verdict) {
-                            image.src = recent.url;
-                            card.dataset.imageJobState = 'done';
-                            card.classList.remove('is-generating', 'is-waiting', 'is-generation-error');
-                            return Promise.resolve({ status: 'done', replayed: true });
-                        }
-                        recentImageResults.forEach((value, key) => {
-                            if (value.url === recent.url) recentImageResults.delete(key);
-                        });
-                    }
-                }
-            }
-            if (!isCurrent()) return { status: 'failed', cancelled: true };
-            ensureGeneratedImageProgressUi(card);
             const size = new URL(requestUrl, window.location.href).searchParams.get('size');
             card.style.aspectRatio = size && size.includes('横') ? '1216 / 832'
                 : size && size.includes('方') ? '1'
                 : '832 / 1216';
-            // Loading saved image tokens is a read operation, even when their files were not migrated.
-            if (options.fresh !== true && isHistoricalImageCard(card)) {
-                card.dataset.imageJobState = 'history';
-                card.classList.remove('is-generating', 'is-waiting');
-                card.classList.add('is-generation-error');
-                card.querySelector('.generated-image-progress-label').textContent = '历史图片未找到，可手动重新生成';
-                return { status: 'history' };
+            const freeze = isImageFreezeEnabled();
+            const historical = isHistoricalImageCard(context);
+            const previousTask = () => {
+                const found = generatedImageTasks.get(slot.key);
+                if (found && sameImageSlot(found.slot, message) && found.tag === imageFreezeTagOf(requestUrl)
+                    && [found.slot.previousRevision, found.revision].includes(message.imageVaultRerolls?.[slot.position]?.revision)) return found;
+                return null;
+            };
+            const canReuse = task => task && (freeze || historical || task.requestKey === prepared.requestKey);
+            let task = !fresh && previousTask();
+            if (!fresh && (!canReuse(task) || task.settled)) {
+                const changedRequest = task && !canReuse(task);
+                if (await applyFrozenImage(card, requestUrl, context, isCurrent, { freeze, historical, deletedOnly: changedRequest })) {
+                    return { status: card.dataset.imageJobState };
+                }
+                if (!isCurrent()) return { status: 'failed', cancelled: true };
+                task = previousTask();
+                if (!canReuse(task) || task.settled && task.saved) {
+                    // Saved history, or a result that has already been associated with this slot, is read-only.
+                    if (historical || !changedRequest && (slot.owner.revision || task?.saved)) {
+                        showImageUnavailable(card, 'history', '历史图片未找到，可手动重新生成');
+                        return { status: 'history' };
+                    }
+                    task = null;
+                }
             }
+            if (!isCurrent()) return { status: 'failed', cancelled: true };
+            if (!task && !fresh && imageOpeningNeedsAnchor(slot, message)) {
+                const anchored = await anchorImageOpening(slot, message);
+                if (!isCurrent()) return { status: 'failed', cancelled: true };
+                if (!anchored) {
+                    showImageUnavailable(card, 'storage-error', '开场图片位置未保存，请检查聊天存储后重试');
+                    return { status: 'storage-error' };
+                }
+                const existing = previousTask();
+                if (canReuse(existing)) task = existing;
+            }
+            ensureGeneratedImageProgressUi(card);
             card.querySelector('img')?.setAttribute('alt', '');
             const animationTime = performance.now();
             card.querySelector('.generated-image-spinner')?.style.setProperty('animation-delay', `-${animationTime % 2000}ms`);
             card.querySelector('.generated-image-spinner-path')?.style.setProperty('animation-delay', `-${animationTime % 1500}ms`);
             const label = card.querySelector('.generated-image-progress-label');
             const bar = card.querySelector('.generated-image-progress-bar');
-            const task = startGeneratedImageTask(requestUrl, options.fresh === true, card.dataset.rplAutoImage === '1');
+            if (!task) task = startGeneratedImageTask(slot, prepared, fresh);
             if (!task.job) {
                 if (label) label.textContent = '等待生成';
                 if (bar) bar.style.width = '0%';
             }
             card.__imageTask = task;
-            task.cards.add(card);
+            if (!task.settled) task.cards.add(card);
             card.dataset.imageRequest = requestUrl;
             card.dataset.imageJobState = 'loading';
             card.classList.add('is-generating');
             card.classList.remove('is-generation-error');
             if (task.job) renderGeneratedImageJob(card, task, task.job);
-            return { ...(await task.promise), recentRequest: task.recentRequest };
+            return task.promise;
         };
 
         const hydrateGeneratedImages = (root) => {
@@ -12024,7 +12036,7 @@ const app = createApp({
             styleFilteredContentCache.clear();
             window.RPHubUtils.clearParseCache();
             await nextTick();
-            generatedImageTasks.forEach(task => {
+            pendingGeneratedImages.forEach(task => {
                 task.cards.forEach(card => { if (!card.isConnected) task.cards.delete(card); });
             });
         };
@@ -12048,6 +12060,10 @@ const app = createApp({
             const imageMatch = imageMatches[imageIndex];
             if (!message || imageIndex < 0 || !imageMatch) return;
             if (card.classList.contains('is-rerolling')) return;
+            if (card.__imageTask && !card.__imageTask.settled) {
+                showToast('当前图片还在保存，请稍后再重新生成', 'info');
+                return;
+            }
 
             const tags = imageMatch[1].split(',').map(tag => tag.trim()).filter(Boolean);
             if (tags.length < 2) {
@@ -12078,7 +12094,9 @@ const app = createApp({
             const scope = getCurrentStoryBranchScopeId();
             const sameMessage = () => getCurrentStoryBranchScopeId() === scope && chatHistory.value[messageIndex] === message;
             const canReplace = () => sameMessage() && message.content === originalContent && card.isConnected;
-            const oldOwner = imageOwnerOf(card, sourceUrl);
+            const slot = imageSlotOf(card, sourceUrl, imageMessageContextOf(card));
+            if (!slot) return;
+            const oldOwner = slot.owner;
             const vault = window.RPHubImageVault;
             // The legacy body hash and URL keys may be shared by multiple messages.
             const mayRemoveOld = () => settings.removeOldGalleryImageOnReroll === true && message.id && oldOwner?.identity
@@ -12088,50 +12106,50 @@ const app = createApp({
                 : null;
             card.classList.add('is-rerolling');
             button.disabled = true;
+            manualImageRerolls++;
 
             let accepted = false;
             try {
                 const job = await loadGeneratedImageCard(card, nextImageUrl.href, { fresh: true });
                 if (!canReplace()) return;
-                const newSrc = image?.getAttribute('src');
-                if (job.status !== 'done' || card.dataset.imageJobState !== 'done' || !newSrc) {
+                if (job.status !== 'done' || !job.source) {
                     if (originalSrc) showToast('重新生成失败，已保留原图', 'warning');
                     return;
                 }
                 // A reroll gets a distinct gallery identity even when it returns to an earlier tag order.
-                const reroll = { tag: imageFreezeTagOf(nextImageUrl.href), revision: generateUUID() };
-                const newOwner = oldOwner && { ...oldOwner, revision: reroll.revision };
+                const reroll = { tag: imageFreezeTagOf(nextImageUrl.href), revision: job.revision };
+                const newOwner = { ...oldOwner, revision: reroll.revision };
                 const oldPhoto = await oldGalleryImage;
                 if (!canReplace()) return;
-                const savedImage = oldPhoto && mayRemoveOld()
-                    ? await vault.saveGenerated(nextImageUrl.href, newSrc, newOwner, { verify: true, request: job.generation }) : null;
+                const savedImage = await vault.saveGenerated(nextImageUrl.href, job.source, newOwner,
+                    { verify: true, request: job.generation });
                 if (!canReplace()) return;
+                if (!savedImage?.url) throw new Error('新图未保存到本地');
 
+                generatedImageTasks.delete(slot.key);
                 message.imageVaultRerolls = { ...message.imageVaultRerolls, [imageIndex]: reroll };
                 message.content = updatedContent;
                 message.shouldAnimate = false;
                 accepted = true;
                 card.__imageOwner = newOwner;
-                recordImageFreezeEntry(card, nextImageUrl.href, savedImage, job.generation);
-                rememberRecentImage(card, job.recentRequest);
+                image.src = savedImage.url;
+                rememberImagePreview(slot, job.source, reroll.tag, reroll.revision);
+                window.dispatchEvent(new CustomEvent('rp-gallery-images-changed', { detail: newOwner.uuid }));
                 showToast('已重新生成图片', 'success');
-                if (!savedImage || !mayRemoveOld()) {
-                    scheduleChatHistorySave();
-                    return;
-                }
 
                 const stillReplacement = () => sameMessage() && message.content === updatedContent
                     && message.imageVaultRerolls?.[imageIndex]?.revision === reroll.revision;
                 const chatSaved = await saveChatHistoryNow(scope, chatHistory.value, stillReplacement, true);
                 if (!chatSaved) {
                     if (stillReplacement()) scheduleChatHistorySave();
-                } else if (await vault.removeSaved(oldPhoto, oldOwner, () => stillReplacement() && mayRemoveOld())) {
+                } else if (oldPhoto && mayRemoveOld() && await vault.removeSaved(oldPhoto, oldOwner, () => stillReplacement() && mayRemoveOld())) {
                     window.dispatchEvent(new CustomEvent('rp-gallery-images-changed', { detail: oldOwner.uuid }));
                 }
             } catch (error) {
                 console.warn('重新生成图片时图库操作失败:', error);
                 if (sameMessage()) showToast(accepted ? '新图已保存，图库旧图清理失败' : '新图未能保存，已保留原图', 'warning');
             } finally {
+                manualImageRerolls--;
                 if (!accepted && canReplace() && originalSrc) {
                     card.dataset.imageRequest = sourceUrl;
                     card.dataset.imageJobState = originalState;
@@ -19954,7 +19972,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             .filter(msg => msg !== null && msg !== undefined)
             .map(msg => {
                 const savedText = String(msg.content || '');
-                if (/image###/i.test(savedText)) historicalImageCounts.set(Vue.toRaw(msg), savedText);
+                historicalImageSources.set(Vue.toRaw(msg), { source: savedText });
                 // [rphub 2.8.16] 编辑态是瞬态 UI 状态，不该跨会话存活。
                 // 官网 saveChatHistoryNow 用 cloneForStorage(history) 全量落库、不剥离 isEditing_Message，
                 // 本函数加载时也不清理 ⇒ 一旦落库，isAnyMessageEditing 恒为 true，
@@ -21699,7 +21717,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             const requireIdle = () => {
                 if (!_initComplete || !getMainDb()) throw new Error('页面尚在加载，请稍后再更新。');
                 if (isConversationBusy.value || isClassicBatchExtracting.value || independentImageBusyIndex.value >= 0
-                    || [...generatedImageTasks.values()].some(task => !['done', 'failed', 'cancelled'].includes(task.job?.status))
+                    || pendingGeneratedImages.size || pendingImageOpenings.size || manualImageRerolls
                     || _characterWriteBarrier > 0 || window.RPHubStorage.getStorageWriteState().paused
                     || backupUiBusy.value || isAutoBackingUp.value || isRestoringAutoBackup.value
                     || isExportingAllData.value || backupCleanupRunning.value || cloudBackup.busy || streamImportPanel.value?.isOpen)

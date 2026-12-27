@@ -147,6 +147,7 @@ const freezeOff = process.argv.includes('--freeze-off');
             document.querySelectorAll('[data-chat-index="0"] .generated-image-card')[1]?.dataset.imageJobState === 'done');
         assert.equal(posts.length, 1);
         assert.match(posts[0].prompt, /continuation illustration/);
+        await page.waitForFunction(() => document.querySelector('[data-chat-index="0"] .generated-image-card')?.dataset.imageJobState === 'history');
         assert.equal(await oldImage().getAttribute('data-image-job-state'), 'history');
         // The user can explicitly generate the missing historical image.
         await oldImage().getByRole('button', { name: '重新生成图片', exact: true }).click();

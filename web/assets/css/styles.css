@@ -1911,6 +1911,10 @@ button.sortable-item-main:focus-visible { outline: 2px solid rgb(var(--primary-4
 
 .generated-image-card { position: relative; }
 .generated-image-card.is-generating { min-height: 220px; }
+.generated-image-card[data-rpl-auto-image="1"].is-generation-error {
+    min-inline-size: min(13rem, 55vw);
+    min-block-size: 8rem;
+}
 
 .generated-image-reroll {
     position: absolute;

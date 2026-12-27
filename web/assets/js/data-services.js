@@ -2296,6 +2296,56 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
         // 未分块的旧格式（条数少、整体不到一块）本身就是数组，直接给长度即可。
         return { value: raw, length: Array.isArray(raw) ? raw.length : 0, directory: null };
     };
+    // Background results can update an existing row without borrowing a chat view or
+    // rewriting the whole branch. Read and check the row in the write transaction.
+    const patchStoredChatRow = async (scopeId, index, update, options) => {
+        if (!scopeId || !Number.isSafeInteger(index) || index < 0) return false;
+        if (!mainDb) await initDB();
+        const key = scopedStorageKey('chat', scopeId);
+        let changed = false;
+        await runStorageWriteTransaction(mainDb, (store, tx, fail) => {
+            const apply = (rows, at, write) => {
+                try {
+                    assertStorageWriteAllowed(options, options.writeEpoch);
+                    const updated = rows[at] && update(rows[at]);
+                    if (!updated) return;
+                    rows[at] = updated;
+                    write(rows);
+                    changed = true;
+                } catch (error) { fail(error); }
+            };
+            const header = store.get(key);
+            header.onsuccess = () => {
+                try {
+                    const dir = header.result;
+                    if (Array.isArray(dir)) return apply(dir, index, rows => store.put(rows, key));
+                    if (!isChatDirectory(dir)) return;
+                    if (!chatDirectoryValid(dir)) throw storageWriteError('StorageDataError', '聊天存档目录损坏，已停止写入');
+                    if (index >= dir.length) return;
+                    if (!chatDirectoryIndexed(dir)) {
+                        // Older directories have no part sizes; retain their normal read/write path.
+                        return readChatParts(tx.objectStore('store'), key, dir, null, null,
+                            ({ value }) => apply(value, index, rows => store.put(rows, key)), fail);
+                    }
+                    let part = 0, offset = index;
+                    while (offset >= dir.sizes[part]) offset -= dir.sizes[part++];
+                    const partKey = chatPartKey(dir, part);
+                    const read = store.get(partKey);
+                    read.onsuccess = () => {
+                        try {
+                            checkChatPart(read.result, dir.sizes[part]);
+                            apply(read.result, offset, rows => {
+                                // Image references do not change row IDs or binary attachments.
+                                store.put(rows, partKey);
+                                store.put({ ...dir, seq: (dir.seq || 0) + 1 }, key);
+                            });
+                        } catch (error) { fail(error); }
+                    };
+                } catch (error) { fail(error); }
+            };
+        }, options);
+        return changed;
+    };
     const readStoredValueSet = async (keys) => {
         if (!mainDb) await initDB();
         return readStoredValueSetFrom(mainDb, keys);
@@ -2912,6 +2962,7 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
         storageContentKey,
         readStoredValueSet,
         readChatBaseline,
+        patchStoredChatRow,
         readChatPage,
         snapshotChatHistory,
         bindChatDisplay,
