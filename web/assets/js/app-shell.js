@@ -1049,6 +1049,7 @@
                   </label>
                   <p class="backup-muted">{{s.rolling.state.folder}}。换设备时，请复制整个文件夹。</p>
                   <p v-if="s.rolling.state.lastAt" class="backup-muted">最近写入 {{s.time(s.rolling.state.lastAt)}}</p>
+                  <p v-else-if="s.rolling.state.enabled && !s.rolling.state.error" class="backup-muted">首份备份尚未完成。出现「最近写入」后，即可从本机备份目录恢复。</p>
                   <p v-if="s.rolling.state.error" class="shell-error" role="status">{{s.rolling.state.error}}</p>
                   <div class="backup-actions">
                     <button type="button" class="backup-button" :disabled="!!s.rolling.state.action" @click="s.rolling.open()"><icon name="FolderOpen"/>查看目录</button>

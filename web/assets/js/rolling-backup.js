@@ -322,6 +322,10 @@
         };
         const folderAction = async pick => {
             if (!port || state.action) return;
+            if (job && !state.lastAt) {
+                notify('首份自动备份正在进行，出现「最近写入」后再查看或恢复', 'info');
+                return;
+            }
             if (pick && blocked()) { notify('请等当前对话或存储操作结束后再恢复', 'info'); return; }
             state.action = pick ? 'restore' : 'open';
             controller?.abort();
@@ -330,7 +334,17 @@
                 await call(pick ? 'pick' : 'open');
                 if (!pick) return;
                 const files = await listFiles(true), index = await latest(files, true);
-                if (!index || !index.records.size) throw new Error('所选目录没有可恢复的自动备份，请选择完整的「自动备份」文件夹');
+                if (!index) {
+                    const names = [...files.keys()];
+                    if (names.some(name => indexName.test(name))) {
+                        throw new Error('所选目录的备份索引无效或数据分块不齐，请重新复制整个「自动备份」文件夹。');
+                    }
+                    if (names.some(name => partName.test(name))) {
+                        throw new Error('所选目录只有备份分块，缺少索引。请等首次备份完成，或复制整个「自动备份」文件夹。');
+                    }
+                    throw new Error('所选目录没有可恢复的自动备份，请选择完整的「自动备份」文件夹');
+                }
+                if (!index.records.size) throw new Error('此自动备份没有可恢复的数据');
                 const bytes = [...index.records.values()].reduce((sum, item) => sum + item.bytes, 0);
                 await restore('RP本地版-自动备份-' + new Date(index.at).toISOString().slice(0, 10) + '.json', bytes,
                     signal => restoreStream(index, signal));
