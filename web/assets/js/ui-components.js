@@ -2253,20 +2253,36 @@
 
     const RetryConfirmModal = {
         props: { state: { type: Object, required: true } },
+        setup(props) {
+            const primary = ref(null);
+            watch(() => props.state.show && props.state.dismissOnly, visible => {
+                if (visible) nextTick(() => primary.value?.focus({ preventScroll: true }));
+            });
+            const handleKey = event => {
+                if (!props.state.dismissOnly) return;
+                if (event.key === 'Tab') event.preventDefault();
+                if (event.key === 'Escape') { event.stopPropagation(); props.state.onCancel?.(); }
+            };
+            return { primary, handleKey };
+        },
         template: `
             <modal-shell :show="state.show" overlay-class="z-[200] px-4 pt-4 pb-20 text-center sm:p-0"
                     panel-class="bg-white rounded-2xl shadow-[0_20px_60px_-10px_rgba(0,0,0,0.15)] transform transition-transform w-full max-w-sm overflow-hidden relative z-10 border border-gray-100 p-6 flex flex-col items-center animate-slide-up">
+                    <section class="flex w-full flex-col items-center" :role="state.dismissOnly ? 'alertdialog' : null"
+                        :aria-modal="state.dismissOnly ? 'true' : null" :aria-label="state.dismissOnly ? state.title : null"
+                        :aria-describedby="state.dismissOnly ? 'backup-failure-summary' : null" @keydown="handleKey">
                         <div class="w-12 h-12 rounded-full bg-yellow-50 flex items-center justify-center mb-4 border border-yellow-100 shadow-sm">
                             <svg class="w-6 h-6 text-yellow-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path>
                             </svg>
                         </div>
                         <h3 class="text-lg font-bold text-gray-900 mb-2 tracking-tight">{{ state.title }}</h3>
-                        <p class="text-[13px] text-gray-500 mb-6 whitespace-pre-wrap leading-relaxed px-2">{{ state.message }}</p>
+                        <p :id="state.dismissOnly ? 'backup-failure-summary' : null" class="text-[13px] text-gray-500 mb-6 whitespace-pre-wrap leading-relaxed px-2">{{ state.message }}</p>
                         <div class="flex space-x-3 w-full">
-                            <button type="button" @click="state.onCancel" class="modal-secondary-button flex-1">{{ state.cancelText || '取消' }}</button>
-                            <button type="button" @click="state.onConfirm" class="modal-primary-button flex-1 justify-center">{{ state.confirmText || '确认' }}</button>
+                            <button v-if="!state.dismissOnly" type="button" @click="state.onCancel" class="modal-secondary-button flex-1">{{ state.cancelText || '取消' }}</button>
+                            <button ref="primary" type="button" @click="state.onConfirm" class="modal-primary-button flex-1 justify-center">{{ state.confirmText || '确认' }}</button>
                         </div>
+                    </section>
             </modal-shell>`
     };
 

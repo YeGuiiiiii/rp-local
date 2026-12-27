@@ -501,14 +501,27 @@ body.rphub-character-deck .app-navigation-item {
 .backup-header { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 8px; padding: 12px 16px; background: var(--shell-surface); border-bottom: 1px solid var(--shell-line); }
 .backup-header h1 { margin: 0; font-size: 1.25rem; font-weight: 700; line-height: 1.4; outline: none; }
 .backup-content { padding: 24px 20px calc(40px + env(safe-area-inset-bottom)); }
-.rolling-backup-spinner {
+.rolling-backup-indicator {
     position: fixed;
     z-index: 30;
     left: calc(10px + env(safe-area-inset-left, 0px));
     bottom: calc(66px + env(safe-area-inset-bottom, 0px));
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    pointer-events: none;
+}
+.rolling-backup-label {
+    color: var(--shell-text);
+    opacity: .65;
+    font-size: 0.6875rem;
+    line-height: 1;
+    white-space: nowrap;
+}
+.rolling-backup-spinner {
+    flex: none;
     width: 13px;
     height: 13px;
-    pointer-events: none;
     border: 2px solid var(--shell-line, #d1d5db);
     border-top-color: var(--shell-accent, #2563eb);
     border-radius: 50%;

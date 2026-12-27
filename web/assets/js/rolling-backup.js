@@ -183,7 +183,7 @@
         return pipe.readable;
     }
 
-    function create({ blocked, preferences, restore, notify }) {
+    function create({ blocked, preferences, restore, notify, onFailure }) {
         const state = Vue.reactive({ available: !!port, enabled: config.enabled, minutes: config.minutes,
             lastAt: config.lastAt, writing: false, action: '', error: '', folder });
         let started = false, timer, job, controller;
@@ -284,16 +284,17 @@
             if (blocked()) { due = Date.now() + 2000; schedule(); return; }
             controller = new AbortController();
             const { signal } = controller;
-            let retrySoon = false;
+            let retrySoon = false, failure = '';
             job = update(signal).then(() => { state.error = ''; }, error => {
                 if (signal.aborted) return;
                 if (error.name === 'RollingSnapshotChanged') { retrySoon = true; return; }
-                state.error = reason(error);
+                state.error = failure = reason(error);
             }).finally(() => {
                 if (!signal.aborted) due = Date.now() + (retrySoon ? 15000 : config.minutes * 60000);
                 job = controller = null;
                 state.writing = false;
                 schedule();
+                if (failure) onFailure?.(failure);
             });
         }
         const setEnabled = async enabled => {

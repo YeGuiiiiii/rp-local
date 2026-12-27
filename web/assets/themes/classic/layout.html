@@ -1,6 +1,9 @@
 <!-- Generated from the user-provided RP-Hub 2.8.118 APK by scripts/prepare-classic.cjs. Shared data and local dialogs are retained. -->
 <app-navigation :nav-art="isNavigationOpen && currentCharacter?.avatar ? currentCharacterAvatar : ''" :nav-id="currentCharacter?.uuid || ''" :current-view="currentView" :open="isNavigationOpen" :character-name="currentCharacter?.name || ''" :memory-processing="isActiveBatchExtracting" :ui-template-running="uiTemplateUpdateStatus.state === 'running'" :user="user" @update:current-view="navigateWorkspace($event)" @close="closeNavigation"></app-navigation>
-        <div v-if="backupUi.rolling.state.writing" class="rolling-backup-spinner" role="status" aria-label="正在写入自动备份" title="正在写入自动备份"></div>
+        <div v-if="backupUi.rolling.state.writing" class="rolling-backup-indicator" role="status" aria-label="正在写入自动备份">
+            <span class="rolling-backup-spinner" aria-hidden="true"></span>
+            <span class="rolling-backup-label">自动备份中</span>
+        </div>
         <component is="style" v-if="settings.fontSize">
             .markdown-body :not(h1):not(h2):not(h3):not(h4):not(h5):not(h6):not(small):not(sub):not(sup):not(code):not(.memory-cite) {
             font-size: inherit !important;
@@ -3631,7 +3634,7 @@
 
         <story-branch-modal :show="showStoryBranchModal" :current-branch="currentStoryBranch" :branches="storyBranches" :route-map="storyRouteMap" :dragging="storyRouteMapDragging" :selected-node="selectedStoryRouteNode" :switching="storyBranchSwitching" :can-delete="selectedStoryRouteCanDelete" :show-name-editor="showStoryBranchNameEditor" :name-draft="storyBranchNameDraft" @close="showStoryBranchModal = false" @start-drag="startStoryRouteDrag" @move-drag="moveStoryRouteDrag" @end-drag="endStoryRouteDrag" @select-node="handleStoryRouteNodeClick" @switch-branch="switchStoryBranch" @open-name-editor="openStoryBranchNameEditor" @delete-branch="deleteSelectedStoryBranch" @close-name-editor="showStoryBranchNameEditor = false" @update:name-draft="storyBranchNameDraft = $event" @save-name="saveStoryBranchName"></story-branch-modal>
 
-        <retry-confirm-modal :state="globalConfirmModal"></retry-confirm-modal>
+        <retry-confirm-modal :state="globalConfirmModal.show ? globalConfirmModal : autoBackupFailureModal"></retry-confirm-modal>
 
         <!-- 记忆工具：只读审计浮层。与记忆系统主流程完全隔离，不写任何记忆数据。 -->
         <div v-if="showMemTools" class="fixed inset-0 z-[95] bg-gray-50 flex flex-col">
