@@ -2,7 +2,10 @@
 
 ## U123 相册迁移与独立图片备份
 
-- **U123 认领**（RFLinggg / Codex，分支 `feat/album-portability`，基线 `7a61ce2` / U122）。新版角色迁移按聊天图片身份重建目标索引，保留旧卡、旧图和删除标记；增加独立的可选相册备份和恢复，保留原有轻量备份、未知字段和 S 版入口。按图读写，验收目标聊天能走本地文件，不重发生图请求。
+- ~~**U123 认领**（RFLinggg / Codex，分支 feat/album-portability，基线 7a61ce2 / U122）。新版角色迁移按聊天图片身份重建目标索引，保留旧卡、旧图和删除标记；增加独立的可选相册备份和恢复，保留原有轻量备份、未知字段和 S 版入口。按图读写，验收目标聊天能走本地文件，不重发生图请求。~~
+- ~~**U123 源码与专项回放**~~（修复提交 `edc65c3`）。按角色、分支、消息、图片位置、提示词及修订号重建目标关联；「跳过」只修仍匹配的图片位，迁移未完整时保留旧卡。数据与备份新增独立 `.rpalbum`，按图保存本地图片字节、参数和删除标记。先恢复角色卡和聊天，再按角色 ID 补相册，保留目标已有图片及删除标记。旧 JSON、云备份及自动备份的范围不变。正式网页和 S 覆盖层各运行 `node scripts/test-album-portability.cjs [web目录]`，验证不同分支 ID、旧版残留文件、正文未知字段、原图字节、参数面板、本地读图且无新请求、双向恢复、取消、文件截断、CRC、空间写入失败和重复恢复。
+- ~~**U123 回归与编译**~~。正式和 S 网页均通过 `test-version-migration-ui.cjs`、`test-image-task-persistence.cjs`、`test-image-history.cjs`（固定开、关）、`test-album-image-parameters.cjs`、`test-rolling-backup.cjs`；正式网页另通过 `test-backup-simple.cjs`、`test-backup-transfer.cjs`。完成 `build-stream.cjs`、双版网页组件编译（各 71 个组件）、`check-resources.mjs`（214 项资源零错误）及差异检查。
+- **U123 真机与出包待验**。本轮为独立源码分支，未合并主线、打包或发布。后续候选包需在真机验证 Android 系统选择器及实际选中的文件提供方写入和读取、低剩余空间、大相册用时和跨设备恢复；覆装由玲验收。
 
 ## U122 聊天生图任务归属与相册删除
 
