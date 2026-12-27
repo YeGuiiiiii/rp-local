@@ -1,7 +1,11 @@
 # 维护问题清单
+
 ## U129 旧卡记忆状态失效后无法切换
 
-- **U129 认领**（RFLinggg / Codex，分支 feat/memory-switch-recovery，基线 8e34af7）。现场日志反复出现切卡前的 MemoryNotLoadedError。核对旧角色或分支的记忆版本与正文，在确认没有未提交改动、库内记忆可校验时恢复切换。覆盖原版本仍有效、草稿、读库异常和迟到结果的回归。
+- ~~**U129 认领**（RFLinggg / Codex，分支 feat/memory-switch-recovery，基线 8e34af7）。现场日志反复出现切卡前的 MemoryNotLoadedError。核对旧角色或分支的记忆版本与正文，在确认没有未提交改动、库内记忆可校验时恢复切换。覆盖原版本仍有效、草稿、读库异常和迟到结果的回归。~~
+- ~~**U129 源码与回归**~~（修复 1b47f18）。切换前先保存旧卡聊天。遇到记忆就绪状态失效时，只读核对同一角色或分支的库内记录。同版本正文一致且界面没有草稿时继续切换。存在草稿、删除标记、库内记录无法核验或存储维护时保留原卡，迟到读取不能放行过期切换。
+- ~~**U129 验证**~~。旧代码在校验中断后复现持续阻止切卡。修复后公开源码、277 正式和 S 包网页隔离副本各通过 test-memory-switch-timeout.cjs 的 4 项回放，含原修订、未知字段、聊天持久化和冲突保护。test-memory-load-recovery.cjs 8 项、test-memory-system.cjs、test-upstream-storage.cjs 均通过。模拟配额异常和记忆删除标记仍拦截切换并保留已提交数据。build-stream.cjs、compile-ui.cjs、check-resources.mjs、语法和差异检查均通过。
+- **U129 合并、APK 与真机待验**。修复在 feat/memory-switch-recovery。后续构建后在原反馈设备检查角色和剧情分支切换、旧卡聊天与记忆回读。
 
 ## R276 2.9.276 正式发布
 
