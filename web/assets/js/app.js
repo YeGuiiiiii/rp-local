@@ -499,6 +499,13 @@ const app = createApp({
             navigateWorkspace('competition');
             closeAnnouncement();
         };
+        const canLeaveNovel = () => {
+            if (currentView.value !== 'novel') return true;
+            const frame = document.querySelector('iframe[src*="novel/index.html"]');
+            const message = frame?.contentDocument?.defaultView?.RPNovelNavigation?.beforeLeave?.();
+            if (message) showToast(message, 'warning', 4000);
+            return !message;
+        };
         const navigateWorkspace = target => {
             if (streamImportPanel.value?.isOpen) return;
             const requestedView = typeof target === 'string' ? target : target.view;
@@ -519,7 +526,7 @@ const app = createApp({
                 try { window.AndroidBridge.openLighthouse(lighthouseUrl.value); return; }
                 catch (error) { showToast('独立窗口打开失败，改用内嵌页面', 'warning'); }
             }
-            if (view === currentView.value) return;
+            if (view === currentView.value || !canLeaveNovel()) return;
             if (shellRoots.includes(view)) {
                 shellHistory.length = 0;
                 if (view === 'settings' && (currentView.value === 'chat' || chatReturnScope.value))
@@ -604,6 +611,7 @@ const app = createApp({
                 navigateWorkspace('chat');
                 return true;
             }
+            if (!canLeaveNovel()) return true;
             if (currentView.value === 'characters') return false;
             if (shellRoots.includes(currentView.value)) {
                 navigateWorkspace(currentView.value === 'settings' && canReturnChat.value ? 'chat' : 'characters');

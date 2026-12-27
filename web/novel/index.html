@@ -224,10 +224,36 @@
         @media (max-width: 767px) {
             .novel-sidebar:not(.is-open) { transform: translateX(-100%); }
         }
+        .novel-storage-gate { width: min(100% - 2rem, 420px); margin: auto; padding: 1.25rem; }
+        .novel-save-warning {
+            position: absolute; top: 12px; right: 12px; z-index: 60;
+            width: min(100% - 24px, 400px); max-height: 55%; overflow: auto; padding: 12px;
+            border: 1px solid #b98648; border-radius: 12px; background: #fff8e9; color: #582d17;
+            box-shadow: 0 6px 22px #58311526; font-size: 14px; line-height: 1.5;
+        }
+        @media (max-width: 767px) { .novel-save-warning { top: 54px; } }
+        .novel-storage-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+        .novel-storage-actions button { min-height: 36px; padding: 4px 9px; border: 1px solid currentColor; border-radius: 6px; }
+        .novel-storage-actions button:first-child { background: #47392d; color: white; }
     </style>
 </head>
 <body class="h-screen flex flex-col md:flex-row overflow-hidden selection:bg-stone-300 selection:text-stone-900">
     <div id="app" class="w-full h-full flex relative">
+        <section v-if="storageLoadState !== 'ready'" class="novel-storage-gate" data-novel-storage-gate>
+            <p role="status">{{ storageLoadState === 'loading' ? '正在读取小说存档…' : '小说存档暂时无法读取，原存档未被覆盖。' }}</p>
+            <div v-if="storageLoadState === 'error'" class="novel-storage-actions">
+                <button type="button" @click="initializeLibrary">重试读取</button>
+            </div>
+        </section>
+        <template v-else>
+        <section v-if="storageSaveState === 'error' || storageSaveState === 'conflict'" class="novel-save-warning" data-novel-save-warning>
+            <p role="alert">{{ storageSaveState === 'conflict' ? '书架已在别处更新，本页修改还未保存。请先导出当前小说，再重读存档。' : '小说保存失败，本页内容仍在。请重试保存，或先导出当前小说。' }}</p>
+            <div class="novel-storage-actions">
+                <button v-if="storageSaveState === 'error'" type="button" @click="retrySave">重试保存</button>
+                <button type="button" @click="exportBook">导出当前小说</button>
+                <button type="button" @click="reloadSavedLibrary">重读已保存书架</button>
+            </div>
+        </section>
         
         <!-- Toast 提示 -->
         <div class="fixed top-5 left-1/2 -translate-x-1/2 z-[100] pointer-events-none">
@@ -361,7 +387,7 @@
                         </div>
 
                         <div class="px-6 py-4 pt-2 shrink-0">
-                            <button @click="() => { const id = createNewBook(); loadBook(id); }" class="w-full py-3 bg-stone-800 text-white rounded-lg hover:bg-stone-700 active:scale-95 transition-all flex items-center justify-center gap-2 shadow-lg">
+                            <button @click="openNewBook" class="w-full py-3 bg-stone-800 text-white rounded-lg hover:bg-stone-700 active:scale-95 transition-all flex items-center justify-center gap-2 shadow-lg">
                                 <svg class="icon w-4 h-4" viewBox="0 0 24 24"><path d="M13 7h-2v4H7v2h4v4h2v-4h4v-2h-4V7zm-1-5C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8z"/></svg>
                                 新建书籍
                             </button>
@@ -1088,10 +1114,11 @@
 
     <!-- 隐藏的文件输入框, 必须在 #app 内部 -->
     <input type="file" ref="importFileInput" @change="importBook" accept=".txt" class="hidden">
+        </template>
     </div>
 
-   <script>
-        const { createApp, ref, computed, onMounted, nextTick, watch } = Vue;
+    <script>
+        const { createApp, ref, computed, onMounted, onUnmounted, nextTick, watch } = Vue;
         const { buildApiEndpoint } = window.RPHubApiUtils;
 
         createApp({
@@ -1498,10 +1525,9 @@
                     openDeleteConfirm({
                         title: '删除角色',
                         message: '确定要删除这个角色吗？此操作无法撤销。'
-                    }, () => {
+                    }, async () => {
                         structuredCharacters.value.splice(index, 1);
-                        saveData();
-                        showToast('角色已删除', 'success');
+                        if (await saveData()) showToast('角色已删除', 'success');
                     });
                 };
 
@@ -1543,17 +1569,16 @@
                     chapters.value[index].isEditing = true;
                 };
 
-                const saveChapterEdit = (index) => {
-                    chapters.value[index].content = chapters.value[index].tempContent;
-                    chapters.value[index].title = chapters.value[index].tempTitle;
-                    chapters.value[index].isEditing = false;
-                    chapters.value[index].wordCount = chapters.value[index].content.length;
-                    saveData();
-                    showToast('章节已保存，正在更新书评...', 'success');
+                const saveChapterEdit = async (index) => {
+                    const chapter = chapters.value[index];
+                    chapter.content = chapter.tempContent;
+                    chapter.title = chapter.tempTitle;
+                    chapter.isEditing = false;
+                    chapter.wordCount = (chapter.content || '').length;
                     // 如果正在搜索，重新搜索以更新结果
                     if (searchQuery.value) performSearch();
-                    
-                    // 重新生成评论
+                    if (!await saveData() || chapters.value[index] !== chapter) return;
+                    showToast('章节已保存', 'success');
                     generateChapterComments(index);
                 };
 
@@ -1812,10 +1837,7 @@
                 
                 // 导出书籍功能
                 const exportBook = () => {
-                   if (chapters.value.length === 0) {
-                       showToast('暂无章节可导出', 'error');
-                       return;
-                   }
+                   if (!currentBookId.value) return;
                    showImportExportModal.value = false; // 关闭弹窗
                    let content = `${novel.value.title || '无题'}\n\n`;
                     content += `简介/世界观：\n${novel.value.worldView || '暂无'}\n\n`;
@@ -1825,8 +1847,10 @@
                     content += `===========================\n\n`;
                     
                     chapters.value.forEach((chapter, index) => {
-                        content += `第 ${index + 1} 章 ${chapter.title}\n\n`;
-                        content += `${chapter.content}\n\n`;
+                        const title = chapter.isEditing ? chapter.tempTitle ?? chapter.title : chapter.title;
+                        const text = chapter.isEditing ? chapter.tempContent ?? chapter.content : chapter.content;
+                        content += `第 ${index + 1} 章 ${title}\n\n`;
+                        content += `${text}\n\n`;
                         content += `---------------------------\n\n`;
                     });
 
@@ -1856,11 +1880,12 @@
                     document.body.appendChild(link);
                     link.click();
                     document.body.removeChild(link);
-                    URL.revokeObjectURL(url);
+                    setTimeout(() => URL.revokeObjectURL(url), 1000);
                     showToast('小说已开始导出', 'success');
                 };
 
                 const triggerImport = () => {
+                    if (!canChangeBook()) return;
                     showImportExportModal.value = false; // 关闭弹窗
                     // 使用 nextTick 确保在 DOM 更新后执行 click
                     nextTick(() => {
@@ -1887,11 +1912,10 @@
                    }, () => {
                        // 用户确认后，才开始读取和解析文件
                        const reader = new FileReader();
-                       reader.onload = (e) => {
+                       reader.onload = async (e) => {
                            try {
                                const content = e.target.result;
-                               parseAndLoadImportedContent(content);
-                               showToast('小说导入成功', 'success');
+                               if (await parseAndLoadImportedContent(content)) showToast('小说导入成功', 'success');
                            } catch (err) {
                                console.error("导入失败:", err);
                                openConfirmModal({
@@ -1915,10 +1939,8 @@
                 };
 
                 const parseAndLoadImportedContent = (content) => {
-                   // 1. 创建新书
-                   const newId = createNewBook();
-                   
-                   // 2. 解析内容
+                   if (!canChangeBook()) return false;
+                   // 先解析，通过后再新建书籍。
                    let newNovel = { title: '', worldView: '', negativePrompt: '', isAdultMode: false };
                    let newChapters = [];
 
@@ -2036,15 +2058,17 @@
                        });
                    });
 
-                   // 3. 更新新书数据
+                    snapshotActiveBook();
+                    const newId = createNewBook();
+                    // 更新新书数据
                    const bookIndex = books.value.findIndex(b => b.id === newId);
                    books.value[bookIndex].novel = newNovel;
                    books.value[bookIndex].chapters = newChapters;
                    books.value[bookIndex].characters = newCharacters; // 更新角色数据
 
-                   // 4. 切换到新书
+                    // 切换到新书
                    loadBook(newId);
-                   saveData();
+                    return saveData();
                 };
 
                 const clearAll = () => {
@@ -2052,20 +2076,27 @@
                        title: '清空所有内容',
                        message: '确定要清空所有小说内容、角色和设定吗？此操作不可恢复。',
                        confirmBtnText: '全部清空'
-                   }, () => {
+                    }, async () => {
                        novel.value = { title: '', worldView: '', negativePrompt: '', isAdultMode: false };
                        structuredCharacters.value = [];
                        chapters.value = [];
-                       saveData();
-                       showToast('所有内容已清空', 'success');
+                        if (await saveData()) showToast('所有内容已清空', 'success');
                    });
                 };
 
                 const NOVEL_LIBRARY_STORAGE_KEY = 'rp_hub_novel_library';
+                const NOVEL_REVISION_KEY = '__rp_rolling__:' + NOVEL_LIBRARY_STORAGE_KEY;
+                const storageLoadState = ref('loading');
+                const storageSaveState = ref('idle');
                 let novelStorageDbPromise = null;
+                let loadingLibrary = false;
+                let libraryMetadata = {};
+                let loadedStorage = null;
+                let requestedSave = 0, committedSave = 0, saveTask = null;
+                let discardingDraft = false;
                 const openNovelStorage = () => {
                     if (novelStorageDbPromise) return novelStorageDbPromise;
-                    novelStorageDbPromise = new Promise((resolve, reject) => {
+                    const pending = new Promise((resolve, reject) => {
                         const request = indexedDB.open('RPHubDB');
                         request.onupgradeneeded = () => {
                             if (!request.result.objectStoreNames.contains('store')) {
@@ -2074,38 +2105,66 @@
                         };
                         request.onsuccess = () => {
                             const db = request.result;
-                            db.onversionchange = () => {
-                                try { db.close(); } catch (_) {}
-                                novelStorageDbPromise = null;
+                            const resetConnection = () => {
+                                if (novelStorageDbPromise === pending) novelStorageDbPromise = null;
                             };
+                            db.onversionchange = () => {
+                                db.close();
+                                resetConnection();
+                            };
+                            db.onclose = resetConnection;
                             resolve(db);
                         };
                         request.onerror = () => {
-                            novelStorageDbPromise = null;
                             reject(request.error || new Error('无法打开小说生成数据库'));
                         };
                     });
-                    return novelStorageDbPromise;
+                    novelStorageDbPromise = pending;
+                    pending.catch(() => {
+                        if (novelStorageDbPromise === pending) novelStorageDbPromise = null;
+                    });
+                    return pending;
                 };
-                const novelStorageGet = async key => {
+                const readNovelLibrary = async () => {
                     const storageDb = await openNovelStorage();
                     return new Promise((resolve, reject) => {
-                        const request = storageDb.transaction('store', 'readonly').objectStore('store').get(key);
-                        request.onsuccess = () => resolve(request.result);
-                        request.onerror = () => reject(request.error);
+                        const transaction = storageDb.transaction('store', 'readonly');
+                        const store = transaction.objectStore('store');
+                        const value = store.get(NOVEL_LIBRARY_STORAGE_KEY);
+                        const key = store.getKey(NOVEL_LIBRARY_STORAGE_KEY);
+                        const revision = store.get(NOVEL_REVISION_KEY);
+                        transaction.oncomplete = () => resolve({
+                            value: value.result, exists: key.result !== undefined, revision: revision.result
+                        });
+                        transaction.onabort = () => reject(transaction.error || new Error('小说书架读取中断'));
                     });
                 };
-                const novelStorageSet = async (key, value) => {
+                const writeNovelLibrary = async (value, expected) => {
                     const storageDb = await openNovelStorage();
                     return new Promise((resolve, reject) => {
                         const transaction = storageDb.transaction('store', 'readwrite');
                         const store = transaction.objectStore('store');
-                        store.put(value, key);
-                        // Keep the backup revision in the same transaction as the novel library.
-                        store.put(window.RPHubUtils.generateUUID(), '__rp_rolling__:' + key);
-                        transaction.oncomplete = () => resolve();
-                        transaction.onerror = () => reject(transaction.error);
-                        transaction.onabort = () => reject(transaction.error);
+                        let failure;
+                        const nextRevision = window.RPHubUtils.generateUUID();
+                        const key = store.getKey(NOVEL_LIBRARY_STORAGE_KEY);
+                        const revision = store.get(NOVEL_REVISION_KEY);
+                        revision.onsuccess = () => {
+                            try {
+                                if ((key.result !== undefined) !== expected.exists || revision.result !== expected.revision) {
+                                    const error = new Error('小说书架已被另一个页面或恢复操作更新');
+                                    error.name = 'NovelStorageConflict';
+                                    throw error;
+                                }
+                                store.put(value, NOVEL_LIBRARY_STORAGE_KEY);
+                                // The rolling backup revision must commit together with the library.
+                                store.put(nextRevision, NOVEL_REVISION_KEY);
+                            } catch (error) {
+                                failure = error;
+                                transaction.abort();
+                            }
+                        };
+                        transaction.oncomplete = () => resolve({ exists: true, revision: nextRevision });
+                        transaction.onabort = () => reject(failure || transaction.error || new Error('小说书架写入中断'));
                     });
                 };
                 const readRPHubSettings = () => new Promise((resolve, reject) => {
@@ -2209,7 +2268,8 @@
                             || providers.find(provider => provider.apiKey);
                         if (activeProvider) selectApiProvider(activeProvider, false);
                         else settings.value = { ...settings.value, providerId: '', apiUrl: '', apiKey: '' };
-                        await saveData();
+                        // Opening a book can refresh providers without rewriting the stored novel.
+                        if (notify && !await saveData()) return false;
                         const configuredCount = providers.filter(provider => provider.apiKey).length;
                         if (notify) showToast(`已同步 ${configuredCount} 个已配置供应商`, 'success');
                         return true;
@@ -2256,8 +2316,7 @@
                     await fetchModels();
                 };
 
-                const saveData = async () => {
-                    // 1. 更新当前书籍在 books 数组中的数据
+                const snapshotActiveBook = () => {
                     if (currentBookId.value) {
                         const bookIndex = books.value.findIndex(b => b.id === currentBookId.value);
                         if (bookIndex !== -1) {
@@ -2269,6 +2328,7 @@
                                 characters: JSON.parse(JSON.stringify(structuredCharacters.value)),
                                 chapters: JSON.parse(JSON.stringify(chapters.value)),
                                 localSettings: {
+                                    ...books.value[bookIndex].localSettings,
                                     providerId: settings.value.providerId,
                                     model: settings.value.model,
                                     reviewModel: settings.value.reviewModel,
@@ -2279,23 +2339,73 @@
                             };
                         }
                     }
+                };
 
-                    // 2. 保存同步后的供应商和当前选择
-                    globalSettings.value.providers = JSON.parse(JSON.stringify(apiProviders.value));
-                    globalSettings.value.activeProviderId = settings.value.providerId || '';
+                const saveData = () => {
+                    if (storageLoadState.value !== 'ready' || storageSaveState.value === 'conflict') return Promise.resolve(false);
+                    requestedSave++;
+                    if (saveTask) return saveTask;
+                    storageSaveState.value = 'saving';
+                    saveTask = Promise.resolve().then(async () => {
+                        try {
+                            while (committedSave < requestedSave) {
+                                const target = requestedSave;
+                                snapshotActiveBook();
+                                const snapshot = JSON.parse(JSON.stringify({
+                                    version: 1,
+                                    ...libraryMetadata,
+                                    currentBookId: currentBookId.value,
+                                    globalSettings: {
+                                        ...globalSettings.value,
+                                        providers: apiProviders.value,
+                                        activeProviderId: settings.value.providerId || ''
+                                    },
+                                    books: books.value
+                                }));
+                                loadedStorage = await writeNovelLibrary(snapshot, loadedStorage);
+                                committedSave = target;
+                            }
+                            storageSaveState.value = 'idle';
+                            return true;
+                        } catch (error) {
+                            console.error('小说生成数据保存失败:', error);
+                            storageSaveState.value = error.name === 'NovelStorageConflict' ? 'conflict' : 'error';
+                            return false;
+                        } finally {
+                            saveTask = null;
+                        }
+                    });
+                    return saveTask;
+                };
 
-                    // 3. 保存整个库
-                    const library = {
-                        version: 1,
-                        currentBookId: currentBookId.value,
-                        globalSettings: globalSettings.value,
-                        books: books.value
-                    };
-                    try {
-                        await novelStorageSet(NOVEL_LIBRARY_STORAGE_KEY, JSON.parse(JSON.stringify(library)));
-                    } catch (error) {
-                        console.error('小说生成数据保存失败:', error);
+                const retrySave = async () => {
+                    if (await saveData()) showToast('小说已保存', 'success');
+                };
+
+                const novelLeaveWarning = () => {
+                    if (storageSaveState.value === 'saving') return '小说正在保存，请稍候再离开';
+                    if (storageSaveState.value !== 'idle') return '小说还有未保存的修改，请先处理保存提示';
+                    if (isGenerating.value) return '小说正在生成，请先停止或等生成完成';
+                    if (chapters.value.some(chapter => chapter.isEditing &&
+                        (chapter.tempContent !== chapter.content || chapter.tempTitle !== chapter.title))) {
+                        return '章节正在编辑，请先保存或取消编辑';
                     }
+                    return '';
+                };
+                const beforeNovelUnload = event => {
+                    if (discardingDraft || !novelLeaveWarning()) return;
+                    event.preventDefault();
+                    event.returnValue = '';
+                };
+                const reloadSavedLibrary = () => {
+                    openConfirmModal({
+                        title: '重读已保存书架',
+                        message: '本页未保存的修改会丢失。如果需要保留正文，请先导出当前小说。',
+                        confirmBtnText: '放弃修改并重读'
+                    }, () => {
+                        discardingDraft = true;
+                        location.reload();
+                    });
                 };
 
                 const createNewBook = () => {
@@ -2360,11 +2470,25 @@
                     return true;
                 };
 
-                const switchBook = (id) => {
-                    if (id === currentBookId.value) return;
-                    // 切换前先保存当前状态（虽然 saveData 在输入时会触发，但为了保险）
+                const canChangeBook = () => {
+                    document.activeElement?.blur?.();
+                    const message = novelLeaveWarning();
+                    if (message) showToast(message, 'error');
+                    return !message;
+                };
+
+                const openNewBook = () => {
+                    if (!canChangeBook()) return;
+                    snapshotActiveBook();
+                    loadBook(createNewBook());
                     saveData();
-                    if (loadBook(id)) {
+                };
+
+                const switchBook = async (id) => {
+                    if (id === currentBookId.value) return;
+                    if (!canChangeBook()) return;
+                    snapshotActiveBook();
+                    if (loadBook(id) && await saveData()) {
                         showToast(`已切换至《${novel.value.title || '无题'}》`, 'success');
                     }
                 };
@@ -2373,7 +2497,7 @@
                     openDeleteConfirm({
                         title: '删除书籍',
                         message: '确定要删除这本书吗？此操作不可恢复。'
-                    }, () => {
+                    }, async () => {
                         const index = books.value.findIndex(b => b.id === id);
                         if (index !== -1) {
                             books.value.splice(index, 1);
@@ -2388,32 +2512,49 @@
                                     loadBook(newId);
                                 }
                             }
-                            saveData();
-                            showToast('书籍已删除', 'success');
+                            if (await saveData()) showToast('书籍已删除', 'success');
                         }
                     });
                 };
 
-                const loadData = async () => {
+                const isNovelRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+                const initializeLibrary = async () => {
+                    if (loadingLibrary || storageLoadState.value === 'ready') return;
+                    loadingLibrary = true;
+                    storageLoadState.value = 'loading';
                     try {
-                        const library = await novelStorageGet(NOVEL_LIBRARY_STORAGE_KEY);
-                        if (library && Array.isArray(library.books) && library.books.length) {
+                        const { value: library, exists, revision } = await readNovelLibrary();
+                        if (exists) {
+                            const validLibrary = isNovelRecord(library) && Array.isArray(library.books) && library.books.length > 0
+                                && library.books.every(book => isNovelRecord(book) && typeof book.id === 'string' && book.id
+                                    && isNovelRecord(book.novel) && Array.isArray(book.characters) && Array.isArray(book.chapters)
+                                    && book.characters.every(isNovelRecord) && book.chapters.every(isNovelRecord));
+                            if (!validLibrary) throw new Error('无法识别已有小说书架');
+                            const { books: savedBooks, globalSettings: savedSettings, currentBookId: savedId, ...metadata } = library;
+                            libraryMetadata = metadata;
                             globalSettings.value = {
-                                providers: Array.isArray(library.globalSettings?.providers) ? library.globalSettings.providers : [],
-                                activeProviderId: library.globalSettings?.activeProviderId || ''
+                                ...savedSettings,
+                                providers: Array.isArray(savedSettings?.providers) ? savedSettings.providers : [],
+                                activeProviderId: savedSettings?.activeProviderId || ''
                             };
                             apiProviders.value = JSON.parse(JSON.stringify(globalSettings.value.providers));
-                            books.value = library.books;
-                            if (!loadBook(library.currentBookId)) loadBook(books.value[0].id);
-                            return;
+                            books.value = savedBooks;
+                            if (!loadBook(savedId)) loadBook(savedBooks[0].id);
+                        } else {
+                            // Creating a blank draft is safe after a successful read found no key.
+                            loadBook(createNewBook());
                         }
+                        loadedStorage = { exists, revision };
+                        storageLoadState.value = 'ready';
                     } catch (error) {
                         console.error('小说生成数据读取失败:', error);
+                        storageLoadState.value = 'error';
+                        return;
+                    } finally {
+                        loadingLibrary = false;
                     }
-
-                    const newId = createNewBook();
-                    loadBook(newId);
-                    await saveData();
+                    nextTick(updateTabSlider);
+                    await syncRPHubAndModels(false);
                 };
 
                 const generateChapterComments = async (chapterIndex) => {
@@ -2654,7 +2795,10 @@ ${charPrompt}
 
                             streamContent.value = '';
                             nextChapterPrompt.value = '';
-                            saveData();
+                            if (!await saveData()) {
+                                isGenerating.value = false;
+                                return;
+                            }
                             
                             // 生成评论
                             generateChapterComments(newChapterIndex);
@@ -2689,10 +2833,20 @@ ${charPrompt}
                 };
 
                 onMounted(() => {
-                    loadData().then(() => syncRPHubAndModels(false));
+                    initializeLibrary();
                     window.addEventListener('resize', handleResize);
-                    // 初始化 Tab 滑块
-                    nextTick(() => updateTabSlider());
+                    window.addEventListener('beforeunload', beforeNovelUnload);
+                    window.RPNovelNavigation = {
+                        beforeLeave: () => {
+                            document.activeElement?.blur?.();
+                            return novelLeaveWarning();
+                        }
+                    };
+                });
+                onUnmounted(() => {
+                    window.removeEventListener('resize', handleResize);
+                    window.removeEventListener('beforeunload', beforeNovelUnload);
+                    delete window.RPNovelNavigation;
                 });
 
                 return {
@@ -2714,7 +2868,8 @@ ${charPrompt}
                     performSearch, replaceCurrentMatch, replaceAll, nextMatch, prevMatch, jumpToMatch,
                     tabRefs, tabSliderStyle, onListBeforeEnter, onListEnter, onListLeave,
                     reviewTabRefs, reviewTabSliderStyle,
-                    books, currentBookId, createNewBook, switchBook, deleteBook
+                    books, currentBookId, openNewBook, switchBook, deleteBook,
+                    storageLoadState, storageSaveState, initializeLibrary, retrySave, reloadSavedLibrary
                 };
             }
         }).mount('#app');
