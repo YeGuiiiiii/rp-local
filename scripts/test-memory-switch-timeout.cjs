@@ -8,7 +8,7 @@ fs.mkdirSync(output, { recursive: true });
 (async () => {
     const browser = await chromium.launch({ channel: 'msedge', headless: true });
     try {
-        for (const scenario of (process.argv[2] ? [process.argv[2]] : ['boot-skipped', 'boot-timeout', 'target-timeout'])) {
+        for (const scenario of (process.argv[2] ? [process.argv[2]] : ['boot-skipped', 'boot-timeout', 'target-timeout', 'stale-readiness'])) {
             const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
             const page = await context.newPage();
             await context.addInitScript(() => {
@@ -65,6 +65,40 @@ fs.mkdirSync(output, { recursive: true });
                 await page.reload();
                 await ready();
                 assert.equal(await page.evaluate(() => __qa.currentCharacter.uuid), 'timeout-a');
+                let originalRevision;
+                if (scenario === 'stale-readiness') {
+                    const conflict = await page.evaluate(async () => {
+                        const storage = RPHubStorage;
+                        const state = await storage.readMemoryState('timeout-a');
+                        window.RPHubStorage = { ...storage, verifyMemoryState: async () => ({
+                            status: 'conflict', committed: false,
+                            error: Object.assign(new Error('Memory verification interrupted'), { name: 'StorageConflictError' })
+                        }) };
+                        try {
+                            return { switched: (await __qa.selectCharacter(1)) === true, active: __qa.currentCharacter.uuid, revision: state.revision };
+                        } finally {
+                            window.RPHubStorage = storage;
+                        }
+                    });
+                    assert.equal(conflict.switched, false, 'A failed verification must hold the first switch');
+                    assert.equal(conflict.active, 'timeout-a');
+                    originalRevision = conflict.revision;
+
+                    const draft = await page.evaluate(async () => {
+                        const memory = __qaMemorySource.value[0];
+                        const original = memory.summary;
+                        memory.summary = 'Uncommitted edit after interrupted verification';
+                        try {
+                            return { switched: (await __qa.selectCharacter(1)) === true, active: __qa.currentCharacter.uuid, summary: memory.summary };
+                        } finally {
+                            memory.summary = original;
+                        }
+                    });
+                    assert.deepEqual(draft, {
+                        switched: false, active: 'timeout-a', summary: 'Uncommitted edit after interrupted verification'
+                    });
+                    await page.evaluate(() => __qa.chatHistory.push({ id: 'edited-a', role: 'user', content: 'A still saves' }));
+                }
                 if (scenario === 'target-timeout') {
                     await page.evaluate(() => {
                         const storage = RPHubStorage;
@@ -107,6 +141,15 @@ fs.mkdirSync(output, { recursive: true });
                     b: (await RPHubStorage.getScopedStoredValue('classic_memories', 'timeout-b'))[0],
                     bChat: (await RPHubStorage.getScopedStoredValue('chat', 'timeout-b')).at(-1).content
                 }));
+                if (scenario === 'stale-readiness') {
+                    const recovered = await page.evaluate(async () => ({
+                        revision: (await RPHubStorage.readMemoryState('timeout-a')).revision,
+                        chat: (await RPHubStorage.getScopedStoredValue('chat', 'timeout-a')).at(-1).content
+                    }));
+                    assert.deepEqual(recovered, { revision: originalRevision, chat: 'A still saves' },
+                        'Recovering readiness must leave the old memory revision intact and save the departing chat');
+                    assert.deepEqual(preserved.a.extension, { preserve: true });
+                }
                 assert.equal(preserved.a.summary, 'Memory Card a');
                 assert.equal(preserved.b.summary, 'Memory Card b');
                 assert.deepEqual(preserved.b.extension, { preserve: true });

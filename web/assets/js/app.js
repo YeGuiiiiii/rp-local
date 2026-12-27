@@ -20333,7 +20333,9 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             const char = currentCharacter.value;
             const storyScopeId = getCurrentStoryBranchScopeId();
             if (!char?.uuid || !storyScopeId) return true;
-            const isCurrentRequest = () => switchEpoch === null || switchEpoch === _characterSwitchEpoch;
+            const scopeEpoch = _b1ScopeEpoch;
+            const isCurrentRequest = () => scopeEpoch === _b1ScopeEpoch
+                && (switchEpoch === null || switchEpoch === _characterSwitchEpoch);
             if (retryingClassicMemoryId.value) {
                 showToast('请等待当前总结记忆重试完成后再切换分支', 'warning');
                 return false;
@@ -20361,7 +20363,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 showToast('聊天记录未保存，已取消这次切换，请重试', 'error', 5000);
                 return false;
             }
-            // 只放行可核实的外部新版本；配额、连接、协议错误均保留当前卡供重试。
+            // 记忆状态未就绪时，核实库内记录后可以离开没有草稿的旧卡。
             const baseline = _b1MemoryState;
             if (hasDeferredMemories() && classicMemories.value.length) {
                 showToast('记忆未载入时出现了尚未保存的内容，已取消切换', 'error', 6000);
@@ -20372,20 +20374,27 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                     await saveClassicMemoriesNow(storyScopeId, classicMemories.value);
                 } catch (memoryError) {
                     if (!isCurrentRequest()) return false;
-                    let newer = null;
-                    if (['StorageConflictError', 'MemoryNotLoadedError'].includes(memoryError?.name)
-                        && !memoryError.committed && baseline.scopeId === storyScopeId) {
-                        try { newer = await window.RPHubStorage.readMemoryState(storyScopeId); }
+                    const storage = window.RPHubStorage;
+                    const needsReload = memoryError?.name === 'MemoryNotLoadedError';
+                    const viewMatches = () => memoryContentKey(classicMemories.value) === _b1MemoryViewKey;
+                    let stored = null;
+                    if ((needsReload || memoryError?.name === 'StorageConflictError')
+                        && !memoryError.committed && baseline.scopeId === storyScopeId && viewMatches()) {
+                        try { stored = await storage.readMemoryState(storyScopeId, { migrate: false }); }
                         catch (readError) { console.warn('[切卡] 记忆版本核对失败', readError); }
                     }
                     if (!isCurrentRequest()) return false;
-                    if (!newer || newer.scopeId !== storyScopeId || newer.revision === baseline.revision
-                        || memoryContentKey(classicMemories.value) !== _b1MemoryViewKey) {
+                    const writeState = storage.getStorageWriteState();
+                    const canKeepStoredMemory = stored?.scopeId === storyScopeId && !stored.deleted
+                        && (!baseline.exists || stored.exists) && !writeState.paused && stored.writeEpoch === writeState.epoch
+                        && (stored.revision !== baseline.revision || (needsReload && stored.sameStoredBody(baseline)))
+                        && viewMatches();
+                    if (!canKeepStoredMemory) {
                         console.warn('[切卡] 记忆保存失败，取消切换', memoryError);
                         showToast(memoryError?.committed ? '记忆已提交但未完成核对，请重新载入' : '记忆未保存，已取消切换，请检查存储后重试', 'error', 6000);
                         return false;
                     }
-                    console.warn('[切卡] 已确认库内记忆版本变化，保留库内记录');
+                    console.warn('[切卡] 已核对库内记忆，保留库内记录');
                 }
             }
             if (!isCurrentRequest()) return false;
