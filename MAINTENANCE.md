@@ -2,7 +2,11 @@
 
 ## U133 聊天配图原文件下载和重抽回退
 
-- **U133 认领**（RFLinggg / Codex，分支 feat/chat-image-original-download，基线 7e6dc08）。修复 2.9.279 聊天配图对需鉴权原图的下载兼容，处理批量取原图限流，回放六张入册、逐张重抽、跨域原图和失败时保留原图。
+- ~~**U133 认领**（RFLinggg / Codex，分支 feat/chat-image-original-download，基线 7e6dc08）。修复 2.9.279 聊天配图对需鉴权原图的下载兼容，处理批量取原图限流，回放六张入册、逐张重抽、跨域原图和失败时保留原图。~~
+- ~~**U133 源码**~~（`c76b204`）。聊天配图与生图台共用任务接口的同源原图鉴权回退。聊天配图对同一来源的远程原图最多并行下载两张，短时间的 429 或 503 只重试一次原图请求。重抽取图失败时显示具体原因，并保留原先的聊天图片。
+- ~~**U133 对照回放**~~。用 2.9.279 正式 APK 解包网页复现两张成功、四张下载失败。修复后浏览器相册与模拟安卓文件桥均通过六张入册和第 3 至第 6 张重抽。文件桥收到六张原图导出，短限流未增加生图提交次数。长限流时保留旧图，第三方地址与重定向未收到生图凭据。
+- ~~**U133 验证命令**~~。运行 node scripts/test-image-workflow-finish.cjs、test-image-workbench.cjs、test-gallery-reroll-cleanup.cjs、test-image-download.cjs、test-image-task-persistence.cjs 和 test-image-providers.cjs 均通过。接口专项等入册完成后再重抽，并核对含阶段前缀的失败提示。build-stream.cjs、compile-ui.cjs、check-resources.mjs、语法与差异检查通过。
+- **U133 合入、APK 与现场待验**。交付修复分支。后续用包含修复的安装包在反馈设备和原生图站复测，记录失败时的接口类型、首条提示及对应原图响应。
 
 ## R279 2.9.279 正式发布
 
