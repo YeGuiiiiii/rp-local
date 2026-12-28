@@ -1,0 +1,18 @@
+[Unit]
+Description=Count anonymous RP-local foreground sessions
+After=network.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+EnvironmentFile=/etc/rp-presence/admin.env
+ExecStart=/usr/bin/python3 -B /opt/rp-presence/presence.py
+Restart=on-failure
+RestartSec=5s
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

@@ -1,6 +1,9 @@
 <!-- Generated from the user-provided RP-Hub 2.8.118 APK by scripts/prepare-classic.cjs. Shared data and local dialogs are retained. -->
 <app-navigation :nav-art="isNavigationOpen && currentCharacter?.avatar ? currentCharacterAvatar : ''" :nav-id="currentCharacter?.uuid || ''" :current-view="currentView" :open="isNavigationOpen" :character-name="currentCharacter?.name || ''" :memory-processing="isActiveBatchExtracting" :ui-template-running="uiTemplateUpdateStatus.state === 'running'" :user="user" @update:current-view="navigateWorkspace($event)" @close="closeNavigation"></app-navigation>
-        <div v-if="backupUi.rolling.state.writing" class="rolling-backup-spinner" role="status" aria-label="正在写入自动备份" title="正在写入自动备份"></div>
+        <div v-if="backupUi.rolling.state.writing" class="rolling-backup-indicator" role="status" aria-label="正在写入自动备份">
+            <span class="rolling-backup-spinner" aria-hidden="true"></span>
+            <span class="rolling-backup-label">自动备份中</span>
+        </div>
         <component is="style" v-if="settings.fontSize">
             .markdown-body :not(h1):not(h2):not(h3):not(h4):not(h5):not(h6):not(small):not(sub):not(sup):not(code):not(.memory-cite) {
             font-size: inherit !important;
@@ -33,7 +36,7 @@
             <div v-if="hasOpenedChat" v-show="currentView === 'chat'" class="chat-view-root flex flex-col h-full relative" :class="{'has-backup-export':backupExportVisible}">
 
                 <!-- Character Background Layer -->
-                <div v-if="settings.useCharacterBackground &amp;&amp; currentCharacter?.avatar" class="absolute -inset-4 bg-cover bg-center bg-no-repeat pointer-events-none transition-opacity duration-500 z-0 blur-[2px] char-bg-blur" :style="{ backgroundImage: `url(${JSON.stringify(currentCharacterAvatar)})`, opacity: 0.9 }">
+                <div v-if="settings.useCharacterBackground &amp;&amp; currentCharacter?.avatar" class="absolute -inset-4 bg-cover bg-center bg-no-repeat pointer-events-none transition-opacity duration-500 z-0 blur-[2px] char-bg-blur" :class="{ 'has-cover-background-blur': coverBackgroundBlur > 0 }" :style="characterBackgroundStyle">
                 </div>
 
                 <!-- Blur Overlay for Description Panel -->
@@ -1834,13 +1837,7 @@
 </details></section>
 <!-- Settings Toggles Grid -->
                             <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-                                <label v-if="showSection('appearance')" class="settings-toggle-row group">
-                                    <span class="text-sm font-medium text-gray-600 group-hover:text-gray-900 transition-colors">使用封面背景</span>
-                                    <div class="relative inline-flex flex-none items-center">
-                                        <input type="checkbox" v-model="settings.useCharacterBackground" class="settings-toggle-input sr-only">
-                                        <div class="settings-toggle"></div>
-                                    </div>
-                                </label>
+                                <cover-background-setting v-if="showSection('appearance')" v-model:enabled="settings.useCharacterBackground" v-model:blur="coverBackgroundBlur" :max-blur="coverBackgroundBlurMax"></cover-background-setting>
                                 <label v-if="showSection('appearance')" class="settings-toggle-row group">
                                     <span class="text-sm font-medium text-gray-600 group-hover:text-gray-900 transition-colors">沉浸模式</span>
                                     <div class="relative inline-flex flex-none items-center">
@@ -3413,13 +3410,7 @@
 </details></section>
 <!-- Settings Toggles Grid -->
                             <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-                                <label class="settings-toggle-row group">
-                                    <span class="text-sm font-medium text-gray-600 group-hover:text-gray-900 transition-colors">使用封面背景</span>
-                                    <div class="relative inline-flex flex-none items-center">
-                                        <input type="checkbox" v-model="settings.useCharacterBackground" class="settings-toggle-input sr-only">
-                                        <div class="settings-toggle"></div>
-                                    </div>
-                                </label>
+                                <cover-background-setting v-model:enabled="settings.useCharacterBackground" v-model:blur="coverBackgroundBlur" :max-blur="coverBackgroundBlurMax"></cover-background-setting>
                                 <label class="settings-toggle-row group">
                                     <span class="text-sm font-medium text-gray-600 group-hover:text-gray-900 transition-colors">沉浸模式</span>
                                     <div class="relative inline-flex flex-none items-center">
@@ -3631,7 +3622,7 @@
 
         <story-branch-modal :show="showStoryBranchModal" :current-branch="currentStoryBranch" :branches="storyBranches" :route-map="storyRouteMap" :dragging="storyRouteMapDragging" :selected-node="selectedStoryRouteNode" :switching="storyBranchSwitching" :can-delete="selectedStoryRouteCanDelete" :show-name-editor="showStoryBranchNameEditor" :name-draft="storyBranchNameDraft" @close="showStoryBranchModal = false" @start-drag="startStoryRouteDrag" @move-drag="moveStoryRouteDrag" @end-drag="endStoryRouteDrag" @select-node="handleStoryRouteNodeClick" @switch-branch="switchStoryBranch" @open-name-editor="openStoryBranchNameEditor" @delete-branch="deleteSelectedStoryBranch" @close-name-editor="showStoryBranchNameEditor = false" @update:name-draft="storyBranchNameDraft = $event" @save-name="saveStoryBranchName"></story-branch-modal>
 
-        <retry-confirm-modal :state="globalConfirmModal"></retry-confirm-modal>
+        <retry-confirm-modal :state="globalConfirmModal.show ? globalConfirmModal : autoBackupFailureModal"></retry-confirm-modal>
 
         <!-- 记忆工具：只读审计浮层。与记忆系统主流程完全隔离，不写任何记忆数据。 -->
         <div v-if="showMemTools" class="fixed inset-0 z-[95] bg-gray-50 flex flex-col">

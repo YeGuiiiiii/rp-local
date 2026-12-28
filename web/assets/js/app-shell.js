@@ -1313,6 +1313,25 @@
           </dialog>
         </teleport>`
     };
+    const CoverBackgroundSetting = {
+        props: { enabled: Boolean, blur: Number, maxBlur: Number },
+        emits: ['update:enabled', 'update:blur'],
+        template: `<div class="cover-background-setting">
+            <label class="settings-toggle-row group">
+                <span class="text-sm font-medium text-gray-600 group-hover:text-gray-900 transition-colors">使用封面背景</span>
+                <span class="relative inline-flex flex-none items-center">
+                    <input type="checkbox" :checked="enabled" @change="$emit('update:enabled', $event.target.checked)" class="settings-toggle-input sr-only">
+                    <span class="settings-toggle"></span>
+                </span>
+            </label>
+            <label v-if="enabled" class="cover-background-level">
+                <span class="cover-background-level-summary"><span>背景模糊</span><output aria-hidden="true">{{ blur }} px</output></span>
+                <input class="compact-range w-full h-1.5 bg-primary-100 rounded-lg appearance-none accent-primary-500" aria-label="背景模糊"
+                    type="range" :value="blur" min="0" :max="maxBlur" step="1" @input="$emit('update:blur', $event.target.valueAsNumber)">
+            </label>
+        </div>`
+    };
+
     const Settings = {
         components: { Icon, MascotHeader, PersonaAvatar, UpdatePanel },
         props: { user: Object },
@@ -1713,5 +1732,5 @@
         },
         template: '<button ref="element" type="button" class="review-desk-bubble" aria-label="打开审卡台" title="点击打开审卡台，拖动调整位置" :style="positionStyle" :inert="disabled" @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="up" @lostpointercapture="up" @click="isTap($event) && open()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h8l4 4v14H7z"></path><path d="M15 3v5h5M10 12h6M10 16h6"></path></svg></button>'
     };
-    window.RPAppShell = Object.freeze({ Icon, ReturnChat, ResourceBatchActions, ThemeMascot, PersonaAvatar, PokeMascot, MascotHeader, Dock, WorkshopPicker, ChatMenu, CardNightSelect, ImageArtistEditor, ImageProviderSettings, ReplyNotificationSetting, BackupPage, CompetitionList, CompetitionDetail, Advanced, ImageManagement, Settings, Utilities, UpdatePanel, UpdateNotice, ImageDownloadSheet, ClockFace, PageClock, ChatArtistPicker, ChatFloorPicker, ChatFloorReader, ChatMessageEditor, ReviewDeskFloatingBall, ReleaseAnnouncement });
+    window.RPAppShell = Object.freeze({ Icon, ReturnChat, ResourceBatchActions, ThemeMascot, PersonaAvatar, PokeMascot, MascotHeader, Dock, WorkshopPicker, ChatMenu, CardNightSelect, ImageArtistEditor, ImageProviderSettings, ReplyNotificationSetting, BackupPage, CompetitionList, CompetitionDetail, Advanced, ImageManagement, CoverBackgroundSetting, Settings, Utilities, UpdatePanel, UpdateNotice, ImageDownloadSheet, ClockFace, PageClock, ChatArtistPicker, ChatFloorPicker, ChatFloorReader, ChatMessageEditor, ReviewDeskFloatingBall, ReleaseAnnouncement });
 })();

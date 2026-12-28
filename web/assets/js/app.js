@@ -562,6 +562,7 @@ const app = createApp({
             if (imageDownload) { imageDownload.close(); return true; }
             if (streamImportPanel.value?.handleBack()) return true;
             if (backupModalOpen.value) return true;
+            if (autoBackupFailureModal.value.show) { dismissAutoBackupFailure(); return true; }
             if (cloudBackup.busy) return true;
             if (cloudBackup.mode) { closeCloudBackup(); return true; }
             const chatExportPanel = document.getElementById('rphub-chat-export-panel');
@@ -1118,6 +1119,7 @@ const app = createApp({
             activeToolModel: '',
 
             useCharacterBackground: true,
+            characterBackgroundBlur: 0,
             immersiveMode: false,
             showLatestUsageBar: false,
             preventTruncation: false,
@@ -5924,6 +5926,18 @@ const app = createApp({
             const readiness = await inspectBackupReadiness();
             if (!readiness.ok) throw Object.assign(new Error(readiness.reason), { name: 'BackupReadinessError' });
         };
+        const autoBackupFailureMessage = ref('');
+        const autoBackupFailureForeground = ref(!document.hidden);
+        const reportAutoBackupFailure = message => {
+            autoBackupFailureMessage.value = String(message || '请检查备份目录和剩余空间。');
+        };
+        const dismissAutoBackupFailure = () => { autoBackupFailureMessage.value = ''; };
+        const autoBackupFailureModal = computed(() => ({
+            show: !!autoBackupFailureMessage.value && autoBackupFailureForeground.value && !globalConfirmModal.value.show
+                && !showConfirmModal.value && !backupModalOpen.value && !streamImportPanel.value?.isOpen,
+            title: '自动备份失败', message: autoBackupFailureMessage.value, confirmText: '知道了',
+            dismissOnly: true, onConfirm: dismissAutoBackupFailure, onCancel: dismissAutoBackupFailure
+        }));
         const performDailyAutoBackup = async (isManualTrigger = false) => {
             if (!isManualTrigger && (!startupFinished || safeSessionStartup)) return;
             if (backupUiBusy.value || streamImportPanel.value?.isOpen || cloudBackup.busy) return;
@@ -6123,9 +6137,7 @@ const app = createApp({
                 } catch (_) {}
                 Object.assign(backupTask, { locked: false, message: '每日备份未完成', error: failureMessage,
                     retryExport: () => exportAllData('folder') });
-                if (isManualTrigger) {
-                    showToast('自动备份失败：' + failureMessage, 'error', 6000);
-                }
+                reportAutoBackupFailure(failureMessage);
             } finally {
                 backupTask.cancelExport = null;
                 isAutoBackingUp.value = false;
@@ -11540,7 +11552,7 @@ const app = createApp({
                     showImageUnavailable(card, 'deleted', '已从角色相册删除，可手动重新生成');
                     return true;
                 }
-                if (outcome) { setImageSaveStatus(card, 'saved', '已存入相册'); return true; }
+                if (outcome) { setImageSaveStatus(card, 'saved', ''); return true; }
             } catch (error) {
                 if (!isCurrent()) return false;
                 showImageUnavailable(card, 'storage-error', '本地图片读取失败，未自动重新生图');
@@ -11986,7 +11998,7 @@ const app = createApp({
             }
 
             const stored = !!task.saved, saveError = task.saveError, fitImage = task.protocol !== 'jobs';
-            const badge = stored ? '已存入相册' : '保存失败 · ' + (imageSaveStep[saveError?.step] || '相册');
+            const badge = stored ? '' : '保存失败 · ' + (imageSaveStep[saveError?.step] || '相册');
             setImageSaveStatus(card, stored ? 'saved' : 'failed', badge);
             image.style.height = '100%';
             // [rphub 2.9.141] 加载失败必须说出来。
@@ -12599,6 +12611,19 @@ const app = createApp({
             }
             return avatarDisplayCache.url;
         });
+        const coverBackgroundBlurMax = 16;
+        const normalizeCoverBackgroundBlur = value => {
+            const amount = Number(value);
+            return Number.isFinite(amount) ? Math.max(0, Math.min(coverBackgroundBlurMax, Math.round(amount))) : 0;
+        };
+        const coverBackgroundBlur = computed({
+            get: () => normalizeCoverBackgroundBlur(settings.characterBackgroundBlur),
+            set: value => { settings.characterBackgroundBlur = normalizeCoverBackgroundBlur(value); }
+        });
+        const characterBackgroundStyle = computed(() => ({
+            backgroundImage: 'url(' + JSON.stringify(currentCharacterAvatar.value) + ')',
+            opacity: 0.9, '--cover-background-blur': coverBackgroundBlur.value > 0 ? coverBackgroundBlur.value + 'px' : null
+        }));
         const scopeOptions = computed(() => [
             { value: 'character', label: '绑定当前角色卡', disabled: !currentCharacter.value },
             { value: 'global', label: '全局生效' }
@@ -21929,6 +21954,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             try { flushPendingChatHistorySave(); } catch (_) {}
         };
         const handleDocumentVisibilityChange = () => {
+            autoBackupFailureForeground.value = !document.hidden;
             if (document.visibilityState === 'hidden') {
                 flushPendingSavesOnHide();
                 return;
@@ -22566,7 +22592,8 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 || window.RPHubStorage.rollingWriteBusy(),
             preferences: () => collectLocalStorageDump(collectLocalStorageEntries()),
             restore: (name, bytes, openStream) => streamImportPanel.value?.startUrl('', name, bytes, { openStream, preview: true }),
-            notify: (...args) => showToast(...args)
+            notify: (...args) => showToast(...args),
+            onFailure: reportAutoBackupFailure
         });
         const backupUi = reactive({
             cloud: cloudBackup, openCloud: openCloudBackup, r2: r2Backup, rolling: rollingBackup, album: albumBackup,
@@ -22994,7 +23021,8 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             showRegexEditor, showWorldInfoEditor, editingRegex, editingWorldInfo, worldInfoKeysText, updateEditingWorldInfoKeys,
             resourceBatch, resourceTap, visibleWorldInfo, worldInfoPage, worldInfoPageCount, worldInfoTotalCount, worldInfoQuery, setWorldInfoPage, worldInfoViewport, worldInfoScrolled, onWorldInfoScroll, scrollWorldInfoTop, resourceScope, managedRegexScripts,
             worldInfoSettings, showWorldInfoSettings, showMemorySettings, settingsHelpTopic, showActiveToolSettings, showUiTemplateSettings, estimatedGenerationTime, currentWaitTime,
-            globalConfirmModal,
+            coverBackgroundBlurMax, coverBackgroundBlur, characterBackgroundStyle,
+            globalConfirmModal, autoBackupFailureModal,
 
             // User Setup Method
             showUserSetupModal, tempUserSetup,
@@ -23086,6 +23114,7 @@ app.component('BackupPage', window.RPAppShell.BackupPage);
 app.component('ResourceBatchActions', window.RPAppShell.ResourceBatchActions);
 app.component('ShellAdvanced', window.RPAppShell.Advanced);
 app.component('ShellImageManagement', window.RPAppShell.ImageManagement);
+app.component('CoverBackgroundSetting', window.RPAppShell.CoverBackgroundSetting);
 app.component('ShellSettings', window.RPAppShell.Settings);
 app.component('UpdatePanel', window.RPAppShell.UpdatePanel);
 app.component('UpdateNotice', window.RPAppShell.UpdateNotice);

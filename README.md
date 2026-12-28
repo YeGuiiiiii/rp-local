@@ -2,7 +2,11 @@
 
 [下载安装包](https://github.com/YeGuiiiiii/rp-local/releases/latest) · [贡献与鸣谢](#贡献与鸣谢) · [源码来源与署名](#源码来源与署名) · [构建说明](BUILDING.md) · [协作说明](CONTRIBUTING.md)
 
-当前安装包为 **2.9.260 / 608**。[下载 APK](https://github.com/YeGuiiiiii/rp-local/releases/download/v2.9.260/RP-local-2.9.260.apk) · [SHA256 校验文件](https://github.com/YeGuiiiiii/rp-local/releases/download/v2.9.260/SHA256SUMS-2.9.260.txt)。本版优化长聊天检索、记忆翻页与云备份传输，更新万相广场入口。发布及软件内更新验收见 [维护清单](MAINTENANCE.md)。
+当前安装包为 **2.9.278 / 647**，修复角色和剧情分支切换时旧卡记忆校验反复拦截的问题。 [下载 APK](https://github.com/YeGuiiiiii/rp-local/releases/download/v2.9.278/RP-local-2.9.278.apk) · [SHA-256 校验文件](https://github.com/YeGuiiiiii/rp-local/releases/download/v2.9.278/SHA256SUMS-2.9.278.txt)
+
+## 匿名在线统计
+
+包含此功能的 RP-local 安卓正式版在前台默认每分钟发送一次临时会话号，用于统计最近 3 分钟使用应用的会话数。号码只在当前页面的内存里生成，不读取账号、设备标识、聊天、角色卡、备份或 API 密钥。服务器只在内存里保留会话号和过期时间，统计接口不记访问日志，只有授权维护者能查看汇总。后台、离线和不支持该功能的版本不会报到；统计不等同于总用户数。
 
 ## 贡献与鸣谢
 

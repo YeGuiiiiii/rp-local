@@ -233,6 +233,13 @@ async function replay(browser, skin) {
         await exportBar.getByText('每日备份已保存', { exact: true }).waitFor();
         assert.equal(await page.evaluate(() => __managed.finished), 4);
         assert.equal(await page.evaluate(() => RPStorageOperations.current()), null);
+        await closeExport();
+        await page.evaluate(async () => { __managed.mode = 'permission'; await __qa.performDailyAutoBackup(true); });
+        const failureAlert = page.getByRole('alertdialog', { name: '自动备份失败' });
+        await failureAlert.getByText(/备份目录/).waitFor();
+        await failureAlert.getByRole('button', { name: '知道了' }).click();
+        await failureAlert.waitFor({ state: 'hidden' });
+        assert.equal(await page.evaluate(() => __managed.finished), 4, 'the failing daily backup did not publish a new file');
         assert.deepEqual(errors, []);
         console.log('PASS ' + skin + ': one-click save across pages, short timers held, chat draft and generation lock, verified output, restore preview, cancellation, write failures, new folder, save as');
     } finally { await context.close(); }

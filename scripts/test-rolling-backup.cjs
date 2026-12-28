@@ -4,6 +4,7 @@ const path = require('node:path');
 const { chromium } = require('./playwright.cjs');
 
 const web = path.resolve(process.argv[2] || path.join(__dirname, '../web'));
+const skin = process.argv[3] || '';
 const site = 'https://sta1n156.github.io/RP-Hub/';
 const chatKey = 'rp_hub_chat_rolling-fixture';
 const deletedKey = 'rp_hub_rolling_example_remove';
@@ -98,6 +99,7 @@ function installMock() {
     try {
         const context = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 390, height: 850 } });
         await context.addInitScript(installMock);
+        if (skin) await context.addInitScript(skin => { localStorage.setItem('rphub-layout118', '1'); localStorage.setItem('rphub-ui-pack', skin); }, skin);
         await context.route('**/*', route => {
             const url = new URL(route.request().url());
             if (!url.href.startsWith(site)) return route.abort();
@@ -132,6 +134,8 @@ function installMock() {
             return (await storage.readChatBaseline('rp_hub_chat_rolling-fixture')).directory.sizes;
         });
         assert.equal(sizes.length, 2);
+        if (skin) assert.equal(await page.evaluate(() => RPThemePacks.current), skin);
+        const failureAlert = page.getByRole('alertdialog', { name: '自动备份失败' });
         const toggle = page.getByRole('switch', { name: '增量自动备份' });
         await page.evaluate(() => { rollingMock.denyAccess = true; });
         await toggle.evaluate(element => element.click());
@@ -155,6 +159,7 @@ function installMock() {
         await page.waitForFunction(() => !qa.backupUi.rolling.state.writing);
         assert.equal(await page.evaluate(() => qa.backupCapturingData), false);
         assert.equal(await page.evaluate(() => rollingMock.counters.get('append')), appends);
+        assert.equal(await failureAlert.count(), 0, 'suspending for a reply is not a backup failure');
         // Leave the first set of blocks on disk but stop just before publishing its index.
         const restoreButton = page.getByRole('button', { name: '从自动备份目录恢复' });
         const openButton = page.getByRole('button', { name: '查看目录', exact: true });
@@ -200,10 +205,20 @@ function installMock() {
             chat[chat.length - 1] = { ...chat.at(-1), content: text };
             await storage.setScopedStoredValue('chat', 'rolling-fixture', chat);
             await storage.deleteScopedStoredValue('rolling_example', 'remove');
+            qa.navigateWorkspace('settings');
+            void qa.showVueConfirmModal('先完成当前确认', '这是备份之外的操作。');
             rollingMock.rejectIndex = true;
             rollingMock.advance(16 * 60000);
         }, edited);
         await page.waitForFunction(() => qa.backupUi.rolling.state.error.includes('模拟索引写入失败'));
+        await page.getByRole('heading', { name: '先完成当前确认' }).waitFor();
+        assert.equal(await failureAlert.count(), 0, 'an automatic backup must not replace the current confirmation');
+        await page.getByRole('button', { name: '取消', exact: true }).click();
+        await failureAlert.getByText('模拟索引写入失败', { exact: true }).waitFor();
+        assert.equal(await page.evaluate(() => qa.currentView), 'settings');
+        await failureAlert.getByRole('button', { name: '知道了', exact: true }).click();
+        await failureAlert.waitFor({ state: 'hidden' });
+        await page.evaluate(() => qa.navigateWorkspace('backup'));
         const interrupted = await page.evaluate(() => rollingMock.snapshot());
         assert.equal(interrupted.name, first.name);
         assert.ok(first.names.every(name => interrupted.names.includes(name)), 'old snapshot and all its blocks survive a failed publish');
@@ -219,6 +234,7 @@ function installMock() {
         assert.equal(latest.records.some(([key]) => key === deletedKey), false);
         assert.equal(await page.evaluate(() => rollingMock.counters.get('writeStart')), writesAfterFailure + 1);
         assert.equal(latest.names.length, latest.records.length + 1);
+        assert.equal(await failureAlert.count(), 0, 'a successful retry must not reopen the failure alert');
 
         await toggle.evaluate(element => element.click());
         await page.waitForFunction(() => !qa.backupUi.rolling.state.enabled);
@@ -250,6 +266,6 @@ function installMock() {
             return record?.data instanceof Blob && (await record.data.text()) === '真实附件📖'
                 && localStorage.getItem(key) === '保存外观偏好' && library?.books?.some(book => book.title === '从小说页独立保存');
         }, { expected: edited, key: 'rphub-test-rolling-preference' });
-        console.log('PASS first-backup folder guard, incomplete-folder notices, permission denial, chat priority, failed publish, incremental writes and copied-folder restore');
+        console.log('PASS first-backup folder guard, incomplete-folder notices, permission denial, chat priority, failed publish alert across pages, incremental writes and copied-folder restore');
     } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });
