@@ -2,7 +2,11 @@
 
 ## U130 长对话连续保存报错
 
-- **U130 认领**（RFLinggg / Codex，分支 feat/chat-save-order，基线 be72232）。修复同一聊天连续保存时，后续保存仍引用旧分块版本，导致工具续写阶段弹出警告或最后一轮未落库。用 2.9.273 和 2.9.278 的复现用例回归，并验证外部存档改写仍会阻止过期覆盖。
+- ~~**U130 认领**（RFLinggg / Codex，分支 feat/chat-save-order，基线 be72232）。修复同一聊天连续保存时，后续保存仍引用旧分块版本，导致工具续写阶段弹出警告或最后一轮未落库。用 2.9.273 和 2.9.278 的复现用例回归，并验证外部存档改写仍会阻止过期覆盖。~~
+- ~~**U130 源码修复**（d3b828a）。聊天事务完成时先同步当前视图的分块版本，再结束保存。已经排队的保存以本视图已提交的版本重组旧面板引用，并在事务内校验数据库版本。无改动判断在执行时对照已提交快照，覆盖上一笔写入过程中撤回编辑的情况。~~
+- ~~**U130 回归**。隔离 Edge 的 384 条历史回放中，原 2.9.278 的定时保存与普通回复结尾重叠时弹出警告，重载只有 385 条。相同时序下修复后重载为 386 条，最新回复和旧面板均在。主模型及专用 API 掷骰、关键词检索和续写回读通过。同一页面连续保存成功，独立写入介入时仍拦截过期候选并保留独立写入。~~
+- ~~**U130 检查命令**。使用仓库脚本运行 node scripts/test-chat-page-io.cjs、node scripts/test-active-tool-api.cjs、node scripts/test-chat-storage.cjs --file-bridge、node scripts/test-chat-delete.cjs、node scripts/test-chat-import-atomic.cjs、node scripts/test-memory-switch-timeout.cjs、node scripts/test-rolling-backup.cjs。分页测试含跨块面板移动和排队撤回，切卡测试 4 项通过。build-stream.cjs、compile-ui.cjs、check-resources.mjs、JS 语法和差异检查通过。~~
+- **U130 合入、APK 发布与真机待验**。修复在 feat/chat-save-order。需要包含 d3b828a 的安卓测试包和原反馈手机复测，验证工具续写、普通聊天连续保存及重进后的正文与面板。
 
 ## R278 2.9.278 正式发布
 
