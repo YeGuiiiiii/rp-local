@@ -1544,6 +1544,8 @@ const app = createApp({
         const getApiProviderById = (id) => apiProviderOptions.find(provider => provider.id === id);
         const getApiProviderByUrl = (url) => {
             const currentUrl = normalizeApiProviderUrl(url);
+            // Older settings can identify the built-in STA1N preset by its original URL alone.
+            if (currentUrl === 'https://sta1n.ai/v1') return getApiProviderById('sta1n');
             return apiProviderOptions.find(provider => normalizeApiProviderUrl(provider.apiUrl) === currentUrl);
         };
         const syncCurrentApiKeyToProvider = () => {
