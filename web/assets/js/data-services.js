@@ -603,6 +603,10 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
         directory.backupBinary = flags;
     };
 
+    const afterChatCommit = (store, publish) => {
+        if (store.onChatCommit) store.onChatCommit(publish);
+        else store.transaction.addEventListener('complete', publish, { once: true });
+    };
     // 同一事务内通过请求回调续写，不在事务内等待计时器。只有独立保存走分批路径。
     const putChatParts = (store, key, value, directory, baseline, parts, previous = null) => {
         store.checkChatWrite?.();
@@ -615,7 +619,7 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
             publishChatPanels(value, directory);
             if (baseline && !windowed) rememberChatBaseline(key, directory, baseline, true);
         };
-        store.transaction.addEventListener('complete', publish, { once: true });
+        afterChatCommit(store, publish);
         if (!store.checkChatWrite || parts.length < 4) {
             for (const part of parts) store.put(part.items, chatPartKey(directory, part.index));
             return store.put(directory, key);
@@ -637,7 +641,7 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
         const groups = chunkChatMessages(value);
         if (groups.length <= 1) {
             chatVersions.delete(value);
-            store.transaction.addEventListener('complete', () => publishChatPanels(value, null), { once: true });
+            afterChatCommit(store, () => publishChatPanels(value, null));
             return store.put(value, key);
         }
         const directory = {
@@ -712,7 +716,7 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
         if (plan.first === directory.parts) {
             if (plan.dirtyParts.length === 0) {
                 chatVersions.set(value, directory);
-                store.transaction.addEventListener('complete', () => publishChatPanels(value, directory), { once: true });
+                afterChatCommit(store, () => publishChatPanels(value, directory));
                 return;
             }
             const nextGroups = plan.baseline;
@@ -739,7 +743,7 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
             if (value.some(panelRef)) throw storageWriteError('StorageDataError', '历史面板不完整，已停止写入');
             removeChatParts(store, key);
             chatVersions.delete(value);
-            store.transaction.addEventListener('complete', () => publishChatPanels(value, null), { once: true });
+            afterChatCommit(store, () => publishChatPanels(value, null));
             return store.put(value, key);
         }
         // 块数变少时把尾部多余的块删掉（revision 不变，key 也就没变）。
@@ -1061,6 +1065,7 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
         let result;
         let onSignalAbort = null;
         const mirrors = new Map();
+        const chatPublications = [];
         let mirrorRevision;
         const settle = (ok, value) => {
             if (settled) return;
@@ -1080,6 +1085,12 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
             transaction = targetDb.transaction(['store'], 'readwrite');
             transaction.oncomplete = () => {
                 storageActiveWrites.delete(transaction);
+                // Update the chat view before the save promise resumes its caller.
+                let publicationError;
+                for (const publish of chatPublications) {
+                    try { publish(); }
+                    catch (error) { publicationError ||= error; }
+                }
                 let mirrorAccounted = false;
                 const finishMirror = () => {
                     if (!mirrorRevision || mirrorAccounted) return false;
@@ -1096,7 +1107,10 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
                         if (finishMirror() && !mirrorFailed)
                             return window.RPLocalStore.saveRevision(latestMirrorRevision);
                     })
-                    .then(() => settle(true, result),
+                    .then(() => {
+                        if (publicationError) settle(false, Object.assign(publicationError, { committed: true }));
+                        else settle(true, result);
+                    },
                         error => {
                             finishMirror();
                             mirrorFailed = true;
@@ -1113,6 +1127,7 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
             }
             const store = transaction.objectStore('store');
             store.fail = abortWith;
+            store.onChatCommit = publish => { chatPublications.push(publish); };
             if (options.singleChatWrite) store.checkChatWrite = () => assertStorageWriteAllowed(options, options.writeEpoch);
             const mirror = targetDb === mainDb && options.mirror !== false && window.RPLocalStore?.available;
             if (mirror) {
@@ -2205,6 +2220,24 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
         chatDisplayViews.set(history, view);
         return history;
     };
+    const refreshQueuedChatPanels = snapshot => {
+        const pending = chatPanelWrites.get(snapshot);
+        if (!pending) return;
+        const { view, raw, pages } = pending;
+        const { version } = view;
+        if (!version || pending.version === version || chatDisplayViews.get(raw) !== view) return;
+
+        // Only a commit from this view can move these slots. The transaction still checks the stored version.
+        const refreshed = new Map();
+        for (const entries of pages.values()) for (const entry of entries) {
+            const { slot } = entry;
+            if (slot.view !== view || slot.version !== version) return;
+            if (!refreshed.has(slot.part)) refreshed.set(slot.part, []);
+            refreshed.get(slot.part).push(entry);
+        }
+        pending.pages = refreshed;
+        pending.version = version;
+    };
     const chatViewUnchanged = (history, snapshot) => {
         const view = chatDisplayViews.get(Vue.toRaw(history));
         if (!view?.snapshot || mirrorFailed || !sameStorableValue(view.snapshot, snapshot)) return false;
@@ -2966,6 +2999,7 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
         readChatPage,
         snapshotChatHistory,
         bindChatDisplay,
+        refreshQueuedChatPanels,
         chatViewUnchanged,
         verifyChatView,
         resolveChatPanels,

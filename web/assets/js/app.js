@@ -9857,7 +9857,6 @@ const app = createApp({
                 const intentId = (chatWriteIntents.get(storyScopeId) || 0) + 1;
                 chatWriteIntents.set(storyScopeId, intentId);
                 const historyToSave = storage.snapshotChatHistory(storyScopeId, history);
-                const unchangedView = !explicitChange && storage.chatViewUnchanged(history, historyToSave);
                 const guard = () => !storage.getStorageWriteState().paused
                     && storage.getStorageWriteState().epoch === writeState.epoch
                     && _b1ScopeEpoch === scopeEpoch
@@ -9866,7 +9865,8 @@ const app = createApp({
                 const saveTask = async () => {
                     try {
                         if (!guard()) throw Object.assign(new Error('聊天写入意图已过期'), { name: 'StorageConflictError' });
-                        if (unchangedView) {
+                        if (history === chatHistory.value) storage.refreshQueuedChatPanels(historyToSave);
+                        if (!explicitChange && storage.chatViewUnchanged(history, historyToSave)) {
                             await storage.verifyChatView(storyScopeId, history);
                             return guard();
                         }

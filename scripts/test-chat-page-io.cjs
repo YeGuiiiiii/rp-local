@@ -29,6 +29,13 @@ const site = 'https://sta1n156.github.io/RP-Hub/';
             const file = path.resolve(web, decodeURIComponent(url.pathname.slice('/RP-Hub/'.length)) || 'index.html');
             if (!file.startsWith(web + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile())
                 return route.fulfill({ status: 404, body: '' });
+            if (!measure && file === path.join(web, 'assets/js/app.js')) {
+                const source = fs.readFileSync(file, 'utf8');
+                const marker = '        const uiSnapshotPreferenceKey = ';
+                assert.ok(source.includes(marker));
+                return route.fulfill({ contentType: 'application/javascript',
+                    body: source.replace(marker, '        window.saveChatForTest = saveChatHistoryNow;\n' + marker) });
+            }
             return route.fulfill({ path: file });
         });
         const page = await context.newPage();
@@ -252,6 +259,54 @@ const site = 'https://sta1n156.github.io/RP-Hub/';
         assert.ok(race);
         await page.waitForFunction(() => qa.chatHistory[150].uiTemplateBlocks.bottom[0] === panel(150)
             && qa.displayedChatMessages.some(row => row.index === 150));
+        const queued = await page.evaluate(async () => {
+            const proto = IDBObjectStore.prototype, put = proto.put;
+            const read = async options => (await s.readChatPage('paged', { ...options, limit: 1 })).value[0];
+            const saveWhileCommitting = async onNextSave => {
+                let attached = false, nextSave;
+                proto.put = function (value, key) {
+                    const request = put.call(this, value, key);
+                    if (!attached && key === 'rp_hub_chat_paged') {
+                        attached = true;
+                        request.addEventListener('success', () => { nextSave = onNextSave(); }, { once: true });
+                    }
+                    return request;
+                };
+                try {
+                    const first = await saveChatForTest();
+                    if (!nextSave) throw new Error('Second save was not queued before commit completed');
+                    return [first, await nextSave];
+                } finally { proto.put = put; }
+            };
+            const history = qa.chatHistory;
+            const tail = history.at(-1), original = tail.content;
+            const early = history[8], late = history[302];
+            history[8] = late;
+            history[302] = early;
+            tail.content = '前一笔写入';
+            const replaced = await saveWhileCommitting(() => {
+                tail.content = '排队后的正文';
+                return saveChatForTest();
+            });
+            const moved = [(await read({ start: 8 })).uiTemplateBlocks.bottom[0] === panel(302),
+                (await read({ start: 302 })).uiTemplateBlocks.bottom[0] === panel(8)];
+            const replacedText = (await read({})).content;
+
+            history[8] = early;
+            history[302] = late;
+            tail.content = original;
+            await saveChatForTest();
+            tail.content = '撤回前的正文';
+            const reverted = await saveWhileCommitting(() => {
+                tail.content = original;
+                return saveChatForTest();
+            });
+            return { replaced, moved, replacedText, reverted, restored: (await read({})).content === original };
+        });
+        assert.deepEqual(queued, {
+            replaced: [true, true], moved: [true, true], replacedText: '排队后的正文',
+            reverted: [true, true], restored: true
+        });
         const shortening = await page.evaluate(async () => {
             const snapshot = rows => s.snapshotChatHistory('paged', rows);
             const save = payload => s.setScopedStoredValue('chat', 'paged', payload, { clone: false });
