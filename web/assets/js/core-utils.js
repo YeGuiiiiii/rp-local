@@ -1062,13 +1062,14 @@ window.RPHubUtils = {
 
 // --- Application configuration ---
 (function () {
+    const sta1nApiUrl = 'https://cdn.sta1n.cn/v1';
     window.RPHubConfig = Object.freeze({
         systemRegexNames: Object.freeze(['NAI画图正则']),
         systemWorldInfoNames: Object.freeze(['自动生图']),
         imageGenBaseUrl: 'https://nai.sta1n.cn',
         defaultApiProviderId: 'sta1n',
         defaultApiConfig: Object.freeze({
-            apiUrl: 'https://sta1n.ai/v1',
+            apiUrl: sta1nApiUrl,
             apiKey: '',
             model: '',
             qualityModel: '',
@@ -1079,7 +1080,7 @@ window.RPHubUtils = {
             Object.freeze({
                 id: 'sta1n',
                 name: 'STA1N API',
-                apiUrl: 'https://sta1n.ai/v1',
+                apiUrl: sta1nApiUrl,
                 icon: 'https://img.cdn1.vip/i/6a11f4d96fa99_1779561689.webp'
             }),
             Object.freeze({

@@ -8,7 +8,7 @@ const outputs = process.env.RPHUB_TEST_OUTPUT_DIR || path.join(root, 'verificati
 const appOrigin = 'https://sta1n156.github.io';
 const publicModel = '[公益]Gemini';
 const paidModel = 'gemini-paid-fixture';
-const mockHosts = ['api.sta1n.site', 'sta1n.ai', 'models.example.test'];
+const mockHosts = ['cdn.sta1n.cn', 'api.sta1n.site', 'sta1n.ai', 'models.example.test'];
 const cors = {
     'access-control-allow-origin': appOrigin,
     'access-control-allow-headers': 'content-type,authorization',
@@ -76,7 +76,8 @@ async function checkPolicy(frame, calls) {
     await frame.waitForFunction(() => typeof getSettingsApiProfile === 'function' && typeof fetchModels === 'function' && S.opt.apiProfiles?.length);
     const outcome = await frame.evaluate(async ({ publicModel, paidModel }) => {
         const prof = getSettingsApiProfile();
-        Object.assign(prof, { url: 'https://api.sta1n.site/v1', key: 'fixture-only', models: [publicModel, paidModel] });
+        const sta1n = 'https://cdn.sta1n.cn/v1';
+        Object.assign(prof, { url: sta1n, key: 'fixture-only', models: [publicModel, paidModel] });
         renderSettingsAPI();
         const cached = document.querySelector('#api-model-list')?.textContent || '';
         const added = addModelToLibrary(publicModel, prof.id, true);
@@ -85,11 +86,15 @@ async function checkPolicy(frame, calls) {
         const selectionPreserved = getCurrentModel() === before;
         await fetchModels();
         const post = model => ({ method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model }) });
-        const blocked = await fetch('https://api.sta1n.site/v1/chat/completions', post(publicModel));
-        const aliasBlocked = await fetch(new Request('https://sta1n.ai/v1/embeddings', post(publicModel)));
-        const paid = await fetch('https://api.sta1n.site/v1/chat/completions', post(paidModel));
+        const blocked = await fetch(sta1n + '/chat/completions', post(publicModel));
+        const aliases = ['https://sta1n.ai', 'https://api.sta1n.site'];
+        const aliasStatuses = await Promise.all(aliases.map(async origin => {
+            const response = await fetch(new Request(origin + '/v1/embeddings', post(publicModel)));
+            return response.status;
+        }));
+        const paid = await fetch(sta1n + '/chat/completions', post(paidModel));
         const otherProvider = await fetch('https://models.example.test/v1/chat/completions', post(publicModel));
-        return { cached, added, selected, selectionPreserved, models: prof.models, blocked: blocked.status, aliasBlocked: aliasBlocked.status,
+        return { cached, added, selected, selectionPreserved, models: prof.models, blocked: blocked.status, aliasStatuses,
             message: (await blocked.json()).error.message, paid: paid.status, otherProvider: otherProvider.status,
             inheritedSettings: window.__receivedWorkshopSettings };
     }, { publicModel, paidModel });
@@ -99,13 +104,13 @@ async function checkPolicy(frame, calls) {
     assert.equal(outcome.selectionPreserved, true);
     assert.deepEqual(outcome.models, [paidModel]);
     assert.equal(outcome.blocked, 403);
-    assert.equal(outcome.aliasBlocked, 403);
+    assert.deepEqual(outcome.aliasStatuses, [403, 403]);
     assert.match(outcome.message, /公益模型.*仅限 RP-Hub/);
     assert.equal(outcome.paid, 200);
     assert.equal(outcome.otherProvider, 200);
     assert.equal(outcome.inheritedSettings, 0);
     assert.deepEqual(calls, [
-        { host: 'api.sta1n.site', path: '/v1/chat/completions', model: paidModel },
+        { host: 'cdn.sta1n.cn', path: '/v1/chat/completions', model: paidModel },
         { host: 'models.example.test', path: '/v1/chat/completions', model: publicModel }
     ], 'A blocked request must never reach the network');
 }

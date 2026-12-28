@@ -5131,7 +5131,7 @@ return function render(_ctx, _cache) {
                                 _cache[137] || (_cache[137] = _createElementVNode("div", { class: "mb-2 ml-1 flex items-center justify-between gap-3" }, [
                                   _createElementVNode("label", { class: "settings-label !mb-0" }, "API 提供商"),
                                   _createElementVNode("a", {
-                                    href: "https://sta1n.ai/keys",
+                                    href: "https://cdn.sta1n.cn/keys",
                                     target: "_blank",
                                     rel: "noopener noreferrer",
                                     class: "text-primary-600 hover:text-primary-700 hover:underline cursor-pointer transition-colors text-xs normal-case font-medium"
@@ -15427,7 +15427,7 @@ return function render(_ctx, _cache) {
                                 _cache[145] || (_cache[145] = _createElementVNode("div", { class: "mb-2 ml-1 flex items-center justify-between gap-3" }, [
                                   _createElementVNode("label", { class: "settings-label !mb-0" }, "API 提供商"),
                                   _createElementVNode("a", {
-                                    href: "https://sta1n.ai/keys",
+                                    href: "https://cdn.sta1n.cn/keys",
                                     target: "_blank",
                                     rel: "noopener noreferrer",
                                     class: "text-primary-600 hover:text-primary-700 hover:underline cursor-pointer transition-colors text-xs normal-case font-medium"
@@ -19344,7 +19344,7 @@ return function render(_ctx, _cache) {
                                 _cache[360] || (_cache[360] = _createElementVNode("div", { class: "mb-2 ml-1 flex items-center justify-between gap-3" }, [
                                   _createElementVNode("label", { class: "settings-label !mb-0" }, "API 提供商"),
                                   _createElementVNode("a", {
-                                    href: "https://sta1n.ai/keys",
+                                    href: "https://cdn.sta1n.cn/keys",
                                     target: "_blank",
                                     rel: "noopener noreferrer",
                                     class: "text-primary-600 hover:text-primary-700 hover:underline cursor-pointer transition-colors text-xs normal-case font-medium"

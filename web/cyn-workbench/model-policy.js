@@ -1,8 +1,8 @@
 (function () {
     'use strict';
 
-    const STA1N_HOSTS = new Set(['api.sta1n.site', 'sta1n.ai']);
-    // Both hosts publish the same catalog at /api/pricing. The 公益/免费 group is restricted to RP-Hub.
+    const STA1N_HOSTS = new Set(['cdn.sta1n.cn', 'api.sta1n.site', 'sta1n.ai']);
+    // The STA1N hosts share a catalog. The 公益/免费 group is restricted to RP-Hub.
     const MESSAGE = 'Sta1n 公益模型仅限 RP-Hub 使用。请在紫临工坊切换到付费模型或其他 API 连接。';
     const ERROR_CODE = 'cyn_sta1n_public_model_forbidden';
     const MODEL_METHODS = new Set(['POST', 'PUT', 'PATCH']);
