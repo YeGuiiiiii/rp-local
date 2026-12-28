@@ -67,6 +67,52 @@ async function testLayout(browser, skin) {
         });
         assert.deepEqual(replaced, { bodies: 0, sameRef: true, shown: 12 }, 'Draft changes should not cause existing messages to reevaluate');
 
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        await page.evaluate(() => {
+            const qa = draftQA;
+            const body = qa.messageBody;
+            const rows = [...qa.chatContainer.querySelectorAll('[data-chat-index]')];
+            let calls = 0;
+            qa.messageBody = (...args) => { calls++; return body(...args); };
+            window.readNavigationResult = () => {
+                qa.messageBody = body;
+                return {
+                    calls,
+                    draft: qa.userInput,
+                    rowsKept: rows.every(row => row.parentElement === qa.chatContainer && qa.messageElements.includes(row))
+                };
+            };
+        });
+        const trigger = page.locator('.chat-view-root .app-nav-trigger--chat');
+        const menu = page.locator(skin === 'classic' ? '#app-navigation-panel' : '#shell-chat-menu');
+        await trigger.press('Enter');
+        await page.waitForFunction(() => draftQA.isNavigationOpen && document.activeElement.closest('[aria-modal="true"]'));
+        await field.evaluate(element => element.focus({ preventScroll: true }));
+        assert.equal(await menu.evaluate(element => element.contains(document.activeElement)), true, 'Focus stays in the open menu');
+        const controls = menu.locator('button:enabled:visible');
+        await controls.first().focus();
+        await page.keyboard.press('Shift+Tab');
+        assert.equal(await controls.last().evaluate(element => element === document.activeElement), true);
+        await page.keyboard.press('Tab');
+        assert.equal(await controls.first().evaluate(element => element === document.activeElement), true);
+        await page.keyboard.press('Escape');
+        await page.waitForFunction(() => !draftQA.isNavigationOpen && document.activeElement.matches('.app-nav-trigger--chat'));
+
+        const quick = page.getByRole('button', { name: '快捷面板', exact: true });
+        const ball = page.locator('.chat-view-root .cb-root');
+        await ball.waitFor({ state: 'visible' });
+        await quick.press('Enter');
+        await page.waitForFunction(() => document.activeElement.matches('.chat-quick-close'));
+        await ball.waitFor({ state: 'hidden' });
+        await page.keyboard.press('Escape');
+        await ball.waitFor({ state: 'visible' });
+        assert.equal(await quick.getAttribute('aria-expanded'), 'false');
+        assert.equal(await quick.evaluate(element => element === document.activeElement), true);
+        assert.deepEqual(await page.evaluate(() => readNavigationResult()), {
+            calls: 0, draft: '刚才说的话已转成文字', rowsKept: true
+        }, 'Menus keep the chat message render, refs and draft isolated');
+        await page.emulateMedia({ reducedMotion: null });
+
         const composition = await field.evaluate(async el => {
             const qa = draftQA;
             const before = qa.userInput;
@@ -103,7 +149,7 @@ async function testLayout(browser, skin) {
             Array.from({ length: 12 }, (_, i) => '原有消息 ' + i));
         assert.deepEqual(errors, []);
         assert.equal(posts, 0);
-        console.log('PASS ' + skin + ': draft isolation, IME commit, caret, newline, paste, resizing and send readiness');
+        console.log('PASS ' + skin + ': menu focus and message isolation, draft isolation, IME, caret, newline, paste and send readiness');
     } finally { await context.close(); }
 }
 

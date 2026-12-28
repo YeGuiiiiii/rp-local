@@ -122,12 +122,7 @@ html:-webkit-full-screen #app .app-main {
    Shared motion
    ========================================================================== */
 
-@keyframes view-in { from { opacity: 0; transform: translate3d(0, 10px, 0); } }
-
-/* Management pages enter softly; backwards fill leaves no transform behind once done.
-   Settings pages already use the shorter route animation. */
-.management-view:not(.settings-view) { animation: view-in var(--dur-4) var(--ease-out) backwards; }
-
+/* The route watcher owns management page transitions, including reduced motion. */
 .fade-enter-active, .fade-leave-active { transition: opacity var(--dur-3) var(--ease-out); }
 .fade-enter-from, .fade-leave-to { opacity: 0; }
 
@@ -180,10 +175,26 @@ html:-webkit-full-screen #app .app-main {
     transition: color var(--dur-1) ease, transform var(--dur-2) var(--ease-out);
 }
 
-.app-nav-trigger--chat { color: #fff; }
+.app-nav-trigger--chat {
+    width: 44px;
+    height: 44px;
+    margin: 0 2px 0 -10px;
+    border-radius: 50%;
+    color: #fff;
+    touch-action: manipulation;
+    transition: background-color 100ms ease, transform 100ms var(--ease-out);
+}
+.app-nav-trigger--chat:active { background-color: rgba(255, 255, 255, .2); transition-duration: 0s; }
 
-.app-navigation-layer { position: fixed; inset: 0; z-index: 50; opacity: .001; pointer-events: none; }
-.app-navigation-layer.is-open { opacity: 1; pointer-events: auto; }
+/* Keep high-z-index chat tools below the navigation mask. */
+.app-main[aria-hidden="true"] { z-index: 0; }
+
+.app-navigation-layer { position: fixed; inset: 0; z-index: 50; visibility: hidden; pointer-events: none; }
+.app-navigation-layer.is-open { visibility: visible; pointer-events: auto; }
+@media (prefers-reduced-motion: reduce) {
+    /* The global short transition duration also applies to inherited visibility. */
+    .app-navigation-layer, .app-navigation-layer * { transition-property: none !important; }
+}
 .app-navigation-layer--centered { display: flex; align-items: center; justify-content: center; }
 .app-navigation-layer--centered .app-navigation-panel { position: relative; top: auto; left: auto; transform-origin: center; }
 
@@ -238,8 +249,9 @@ html:-webkit-full-screen #app .app-main {
 .app-navigation-close {
     display: grid;
     place-items: center;
-    width: 32px;
-    height: 32px;
+    width: 44px;
+    height: 44px;
+    margin: -6px;
     border-radius: 50%;
     color: var(--c-text-3);
     transition: color var(--dur-1) ease, background-color var(--dur-2) ease, transform var(--dur-3) var(--ease-spring);
@@ -899,12 +911,10 @@ label:is(:active, :focus-within) .settings-toggle::after { transition: transform
     grid-template-rows: 0fr;
     opacity: 0;
     pointer-events: none;
-    transition: grid-template-rows var(--dur-3) var(--ease-out), opacity var(--dur-2) ease;
+    transition: grid-template-rows 160ms var(--ease-out), opacity 100ms ease;
 }
 .settings-collapse.is-open { grid-template-rows: 1fr; opacity: 1; pointer-events: auto; }
 .settings-collapse__inner { min-height: 0; overflow: hidden; }
-.settings-collapse__content { opacity: 0.6; transform: translateY(-0.375rem); transition: transform var(--dur-3) var(--ease-out), opacity var(--dur-3) ease; }
-.settings-collapse.is-open .settings-collapse__content { opacity: 1; transform: none; }
 .settings-collapse-trigger { transition: color var(--dur-2) ease, background-color var(--dur-2) ease, box-shadow var(--dur-2) ease; }
 .settings-collapse-chevron { transition: transform var(--dur-3) var(--ease-out) !important; }
 
@@ -1667,10 +1677,27 @@ button.sortable-item-main:focus-visible { outline: 2px solid rgb(var(--primary-4
 
 /* Nested inside the island's own backdrop-filter, so a live blur would not reach the page:
    use an opaque surface instead. */
+.chat-quick-popover {
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + 0.75rem);
+    z-index: 50;
+    width: min(22rem, calc(100vw - 3rem));
+    max-height: calc(100dvh - 12rem);
+    pointer-events: auto;
+}
 .chat-quick-panel {
     border: 1px solid var(--c-border);
     background: linear-gradient(160deg, var(--glass-sheen), transparent 40%), var(--c-surface);
     box-shadow: var(--glass-highlight), var(--shadow-3);
+}
+.chat-quick-close { width: 44px; height: 44px; margin: -8px; }
+.chat-quick-close:focus-visible { outline: 2px solid rgb(var(--primary-500)); outline-offset: -2px; }
+.chat-quick-leave-active { pointer-events: none !important; }
+@media (prefers-reduced-motion: no-preference) {
+    .chat-quick-enter-active { transition: transform 140ms var(--ease-out), opacity 120ms ease-out; }
+    .chat-quick-leave-active { transition: transform 90ms ease-in, opacity 90ms ease-in; }
+    .chat-quick-enter-from, .chat-quick-leave-to { opacity: 0; transform: translateY(5px); }
 }
 .chat-quick-panel .settings-toggle--compact { position: relative; }
 .chat-quick-panel .compact-range { height: 20px; margin: 0; background: linear-gradient(rgb(var(--gray-300)), rgb(var(--gray-300))) center / 100% 3px no-repeat; }

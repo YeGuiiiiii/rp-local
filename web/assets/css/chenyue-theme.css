@@ -194,8 +194,8 @@
 }
 .yy-menu-header > .yy-poke-mascot { width: 118px; height: 102px; flex: none; margin-right: 2px; }
 .chenyue-theme .yy-menu-header .yy-menu-close {
-    position: absolute; right: -11px; top: -9px; width: 40px; height: 40px;
-    background: var(--yy-close) center/100% 100% no-repeat; border-radius: 0; z-index: 2;
+    position: absolute; right: -13px; top: -11px; width: 44px; height: 44px;
+    background: var(--yy-close) center/40px 40px no-repeat; border-radius: 0; z-index: 2;
 }
 .yy-menu-close > .shell-icon { opacity: 0; }
 .yy-online-toolbar {

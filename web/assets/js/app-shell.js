@@ -462,8 +462,9 @@
             };
             const hidden = () => { if (document.hidden) clear(); };
             const scroll = () => {
+                if (!speech.value) return;
                 const bounds = target.value?.getBoundingClientRect();
-                if (speech.value && bounds && (bounds.x !== anchor.x || bounds.y !== anchor.y)) clear();
+                if (bounds && (bounds.x !== anchor.x || bounds.y !== anchor.y)) clear();
             };
             watch(() => props.active, active => { if (!active) clear(); else nextTick(greet); });
             watch(mascots, enabled => { if (!enabled) clear(); });
@@ -493,14 +494,15 @@
             </teleport>
           </button>`
     };
-    function useDialogFocus(open, selector) {
+    function useDialogFocus(open, selector, initial = 'button:not(:disabled)') {
         let previous;
         watch(open, async value => {
+            if (value) previous = document.activeElement;
+            await nextTick();
+            if (open() !== value) return;
             if (value) {
-                previous = document.activeElement;
-                await nextTick();
-                document.querySelector(selector)?.querySelector('button:not(:disabled)')?.focus();
-            } else if (previous?.isConnected) previous.focus();
+                document.querySelector(selector)?.querySelector(initial)?.focus({ preventScroll: true });
+            } else if (previous?.isConnected) previous.focus({ preventScroll: true });
         });
         return event => {
             if (event.key !== 'Tab') return;
@@ -721,14 +723,16 @@
     };
     const ChatMenu = {
         components: { Icon, PokeMascot },
-        props: { show: Boolean, name: String },
+        props: { show: Boolean, inChat: Boolean, name: String },
         emits: ['close', 'navigate'],
         setup(props) {
             const theme = useThemePack();
+            const panel = ref(null);
+            watch(() => props.show, show => { if (!show && panel.value) panel.value.scrollTop = 0; });
             return {
-                night: theme.night, toggleDayNight: theme.toggleDayNight,
+                panel, night: theme.night, toggleDayNight: theme.toggleDayNight,
                 version: window.RP_LOCAL_VERSION,
-                trapFocus: useDialogFocus(() => props.show, '.shell-chat-menu'),
+                trapFocus: useDialogFocus(() => props.show, '.shell-chat-menu', '.yy-menu-close'),
                 items: [
                     { view: 'worldinfo', name: '世界书', label: '当前角色世界书', icon: 'BookOpen' },
                     { view: 'regex', name: '正则', label: '当前角色正则', icon: 'Code2' },
@@ -739,11 +743,11 @@
         },
         template: `
           <teleport to="body">
-            <div v-if="show" class="shell-menu-mask" @click.self="$emit('close')" @keydown.esc.stop.prevent="$emit('close')" @keydown="trapFocus">
-              <section class="shell-chat-menu" role="dialog" aria-modal="true" aria-label="聊天菜单">
+            <div v-if="inChat || show" v-show="show" class="shell-menu-mask" @click.self="$emit('close')" @keydown.esc.stop.prevent="$emit('close')" @keydown="trapFocus">
+              <section ref="panel" id="shell-chat-menu" class="shell-chat-menu" role="dialog" aria-modal="true" aria-label="聊天菜单">
                 <header class="yy-menu-header">
                   <div><small>玥玥的快捷手账</small><strong>{{name || '聊天'}}</strong></div>
-                  <poke-mascot pose="welcome" context="menu"></poke-mascot>
+                  <poke-mascot pose="welcome" context="menu" :active="show"></poke-mascot>
                   <button type="button" class="shell-icon-button yy-menu-close" aria-label="关闭聊天菜单" @click="$emit('close')"><icon name="X"/></button>
                 </header>
                 <button type="button" class="yy-menu-return" @click="$emit('navigate','characters')"><icon name="ArrowLeft"/><span>返回角色卡目录</span><icon name="FolderOpen"/></button>

@@ -358,7 +358,11 @@
                 emit('close');
             };
             watch(() => props.open, async open => {
-                if (!open) { restoreFocus(); return; }
+                if (!open) {
+                    await nextTick();
+                    restoreFocus();
+                    return;
+                }
                 returnFocus = document.activeElement;
                 centered.value = onlineItems.some(item => item.view === activeView.value);
                 await nextTick();
@@ -384,7 +388,8 @@
             };
             const trapFocus = event => {
                 if (event.key !== 'Tab') return;
-                const buttons = [...panel.value.querySelectorAll('button:not(:disabled), select:not(:disabled)')];
+                const buttons = [...panel.value.querySelectorAll('button:not(:disabled), input:not(:disabled), select:not(:disabled), a[href]')]
+                    .filter(element => element.getClientRects().length && element.tabIndex >= 0);
                 const first = buttons[0], last = buttons[buttons.length - 1];
                 if (event.shiftKey && (document.activeElement === first || document.activeElement === panel.value)) {
                     event.preventDefault();
@@ -398,9 +403,9 @@
         },
         template: `
             <div class="app-navigation-layer" :class="{ 'is-open': open, 'app-navigation-layer--centered': centered }"
-                :aria-hidden="open ? null : 'true'"
+                :aria-hidden="open ? null : 'true'" :inert="!open"
                 @click.self="open && $emit('close')"
-                @keydown.esc.stop.prevent="open && $emit('close')" @keydown="open && trapFocus">
+                @keydown.esc.stop.prevent="open && $emit('close')" @keydown="trapFocus">
                 <section ref="panel" id="app-navigation-panel" class="app-navigation-panel" :class="{ 'rpl-ac':localBrand, 'has-art':artReady && artSource }"
                     :style="position" role="dialog" aria-modal="true" aria-label="应用导航" tabindex="-1">
                     <div v-if="localBrand" class="rpl-art" aria-hidden="true">

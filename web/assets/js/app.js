@@ -189,6 +189,13 @@ const RphubChatDraft = {
 };
 
 RphubChatDraft.render = window.RPCompiledRenders?.RphubChatDraft;
+
+// A stable slot tracks the message loop in its own render effect. Keep the rows
+// directly under chatContainer so scroll anchors and message refs still work.
+const RphubChatMessages = {
+    render() { return this.$slots.default(); }
+};
+
 let activeMainRender;
 const app = createApp({
     render(...args) {
@@ -200,6 +207,7 @@ const app = createApp({
     },
     components: {
         RphubChatDraft,
+        RphubChatMessages,
         ActionConfirmModal,
         ActiveToolEditorModal,
         AddCharacterModal,
@@ -437,16 +445,16 @@ const app = createApp({
             shellReturning = false;
             shellMotion?.cancel();
             nextTick(() => {
-                if (currentView.value !== view) return;
+                if (currentView.value !== view || view === 'chat') return;
                 const page = visiblePage();
-                if (!page || view === 'chat') return;
+                if (!page) return;
                 if (shellRoots.includes(view)) page.scrollTop = shellScroll.get(view) || 0;
-                const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+                if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
                 const rootChange = shellRoots.includes(view) && shellRoots.includes(previous);
                 shellMotion = page.animate([
-                    { opacity: .6, transform: reduced ? 'none' : rootChange ? 'translateY(5px)' : `translateX(${returning ? -6 : 6}px)` },
+                    { opacity: .6, transform: rootChange ? 'translateY(5px)' : `translateX(${returning ? -6 : 6}px)` },
                     { opacity: 1, transform: 'none' }
-                ], { duration: reduced ? 90 : rootChange ? 160 : 180, easing: 'cubic-bezier(.22,1,.36,1)' });
+                ], { duration: rootChange ? 160 : 180, easing: 'cubic-bezier(.22,1,.36,1)' });
             });
         }, { flush: 'pre' });
         const shellRoot = computed(() => shellRoots.includes(currentView.value) || currentView.value === 'image-management');
@@ -660,6 +668,21 @@ const app = createApp({
         const showModelSelector = ref(false);
         const modelSelectionTarget = ref('model');
         const showChatModelSelector = ref(false);
+        watch([isNavigationOpen, currentView], ([menuOpen, view]) => {
+            if (menuOpen || view !== 'chat') showChatModelSelector.value = false;
+        });
+        const toggleChatQuickPanel = async event => {
+            showChatModelSelector.value = !showChatModelSelector.value;
+            if (event.detail !== 0 || !showChatModelSelector.value) return;
+            await nextTick();
+            if (showChatModelSelector.value) document.querySelector('#chat-quick-panel .chat-quick-close')?.focus({ preventScroll: true });
+        };
+        const closeChatQuickPanel = event => {
+            if (event.detail === 0 && showChatModelSelector.value) {
+                document.querySelector('.chat-view-root [data-tool="quick"]')?.focus({ preventScroll: true });
+            }
+            showChatModelSelector.value = false;
+        };
         const showCharacterEditor = ref(false);
         const showPresetEditor = ref(false);
         const showUiTemplateEditor = ref(false);
@@ -898,6 +921,14 @@ const app = createApp({
             isNavigationOpen.value = false;
         };
 
+        // The full-screen navigation mask handles touch, and Tab stays in the dialog.
+        // Redirect background focus without toggling inert on every rendered message.
+        const guardNavigationFocus = () => {
+            if (!isNavigationOpen.value) return;
+            document.querySelector('.app-navigation-layer.is-open .app-navigation-close, .shell-chat-menu .yy-menu-close')
+                ?.focus({ preventScroll: true });
+        };
+
         const keepMobileEditorVisible = ({ chatViewportChanged = false } = {}) => {
             const input = document.activeElement;
             if (!isMobileViewport() || !input?.matches('input, textarea') || input === inputBox.value) return;
@@ -958,7 +989,8 @@ const app = createApp({
 
         const syncMobileVisualViewport = ({ force = false } = {}) => {
             if (!isMobileViewport()) {
-                closeNavigation();
+                // Only dismiss when crossing from the mobile viewport. Desktop focus also syncs the viewport.
+                if (lastAppliedMobileViewportHeight > 0) closeNavigation();
                 isMobileKeyboardOpen.value = false;
                 lastAppliedMobileViewportHeight = 0;
                 lastAppliedMobileBackgroundHeight = 0;
@@ -1939,6 +1971,10 @@ const app = createApp({
             };
         } catch (error) {}
         const showApiQuickSelector = ref(false);
+        watch(showChatModelSelector, open => {
+            if (open && chatBall.expanded) chatBall.close();
+            if (!open) showApiQuickSelector.value = false;
+        });
         const quickApiProviders = computed(() => [
             ...apiProviderOptions.filter(provider => (
                 provider.id === settings.apiProviderId || String(settings.apiProviderKeys?.[provider.id] || '').trim()
@@ -22635,7 +22671,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             switchProfile, createNewProfile, deleteProfile, userProfiles, activeProfileId, showProfileDropdown,
             bindCurrentCardProfile, currentCardProfileId, defaultUserProfile,
             processMainContent, replaceUserNamePlaceholder,
-            currentView, showDescriptionPanel, showModelSelector, modelSelectionTarget, openModelSelector, showChatModelSelector, showCharacterEditor, showAddCharacterMenu, showPresetEditor, showUiTemplateEditor,
+            currentView, showDescriptionPanel, showModelSelector, modelSelectionTarget, openModelSelector, showChatModelSelector, toggleChatQuickPanel, closeChatQuickPanel, showCharacterEditor, showAddCharacterMenu, showPresetEditor, showUiTemplateEditor,
             showActiveToolEditor,
             showExportModal, exportItems, selectedExportIndices, // Export Modal
             showContextViewerModal, lastContextMessages, lastTriggeredWorldInfos,
@@ -22745,7 +22781,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             createNewCharacter, editCharacter, saveCharacter, deleteCharacter, selectCharacter, toggleCharacterFavorite, isCharacterFavorite,
             currentUiTemplates, managedUiTemplates, activeUiTemplates, uiTemplateUpdateStatus, createUiTemplate, editUiTemplate, saveUiTemplate, deleteUiTemplate, importUiTemplates, updateUiTemplatesFromChat, renderEditingUiTemplatePreview, handleUiTemplateClick, syncChatUiPanel, removeChatUiPanel,
             uiSnapshotRetention, uiSnapshotRetentionDraft, changingUiSnapshotMode, canChangeUiSnapshotMode, applyUiSnapshotRetention,
-            isBatchDeleteMode, isNavigationOpen, selectedCharacterIndices, toggleBatchDeleteMode, toggleCharacterSelection, batchDeleteCharacters,
+            isBatchDeleteMode, isNavigationOpen, guardNavigationFocus, selectedCharacterIndices, toggleBatchDeleteMode, toggleCharacterSelection, batchDeleteCharacters,
             handleAvatarUpload, characterAvatarLoading, importCharacter,
             showMemTools, openMemTools, closeMemTools, memToolsScopeId, memToolsAudit, memToolsDiag, runMemToolsDiag, memToolsConfig, runMemToolsAudit, saveMemToolsConfig,
             memToolsVersions, loadMemToolsVersions, saveMemToolsSnapshot, restoreMemToolsSnapshot, deleteMemToolsSnapshot, memToolsTimeText,

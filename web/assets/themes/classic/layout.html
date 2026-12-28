@@ -27,7 +27,8 @@
         <stream-import-panel ref="streamImportPanel" :prepare="prepareStreamImport" :decode="restoreRphubBinaryDeep" :task="backupTask" :profile="backupProfile"></stream-import-panel>
         <page-clock v-if="currentView !== 'chat' &amp;&amp; settings.chatBallEnabled &amp;&amp; chatBall.clockShape" :ball="chatBall" :disabled="isNavigationOpen || onlineOpen"></page-clock>
 
-        <div class="app-main flex-1 flex flex-col h-full overflow-hidden bg-gray-50 relative" :inert="isNavigationOpen">
+        <div class="app-main flex-1 flex flex-col h-full overflow-hidden bg-gray-50 relative"
+            :aria-hidden="isNavigationOpen || null" @focusin.capture="guardNavigationFocus">
             <backup-export-progress v-if="currentView !== 'chat'" :task="backupTask" @dismiss="dismissBackupExport"></backup-export-progress>
 
 
@@ -116,7 +117,8 @@
                 </transition>
 
                 <!-- Chat Header -->
-                <div v-if="settings.chatBallEnabled && !chatFind.mode && !chatFloor.open && !chatAutoRead.active" class="cb-root" :class="['cb-shape-'+chatBall.shape,{'cb-left':chatBall.left,'cb-drag':chatBall.dragging,'cb-dim':chatBall.dim && !chatBall.expanded}]" :style="{left:chatBall.x+'px',top:chatBall.y+'px'}" @keydown.esc="chatBall.close">
+                <div v-if="settings.chatBallEnabled && !chatFind.mode && !chatFloor.open && !chatAutoRead.active" class="cb-root" :class="['cb-shape-'+chatBall.shape,{'cb-left':chatBall.left,'cb-drag':chatBall.dragging,'cb-dim':chatBall.dim && !chatBall.expanded}]"
+                    :style="{left:chatBall.x+'px',top:chatBall.y+'px',visibility:showChatModelSelector ? 'hidden' : null}" @keydown.esc="chatBall.close">
   <button type="button" class="cb-handle" :aria-label="chatBall.clockShape ? '聊天工具，当前时间 ' + chatBall.clockText : '聊天工具'" :aria-expanded="chatBall.expanded" @pointerdown="chatBall.down" @pointermove="chatBall.move" @pointerup="chatBall.up" @pointercancel="chatBall.up" @lostpointercapture="chatBall.up" @click.stop="chatBall.toggle">
     <clock-face v-if="chatBall.clockShape &amp;&amp; !chatBall.expanded" :time="chatBall.clockText" :stacked="chatBall.shape === 'clock-vertical'"></clock-face>
     <svg v-else="" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path v-if="chatBall.expanded" d="M6 6l12 12M18 6L6 18"/><g v-else-if="chatBall.shape==='pill'"><circle cx="12" cy="6.5" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="17.5" r="1.4" fill="currentColor" stroke="none"/></g><g v-else-if="chatBall.shape==='squircle'"><rect x="5" y="5" width="5.5" height="5.5" rx="1.5"/><rect x="13.5" y="5" width="5.5" height="5.5" rx="1.5"/><rect x="5" y="13.5" width="5.5" height="5.5" rx="1.5"/><rect x="13.5" y="13.5" width="5.5" height="5.5" rx="1.5"/></g><g v-else-if="chatBall.shape==='diamond'"><path d="M12 4.5 14 10l5.5 2L14 14l-2 5.5L10 14l-5.5-2L10 10Z"/></g><g v-else-if="chatBall.shape==='cat'"><circle cx="9" cy="11" r="1.1" fill="currentColor" stroke="none"/><circle cx="15" cy="11" r="1.1" fill="currentColor" stroke="none"/><path d="M9.5 14.8c1 .9 2 .9 2.5 0 .5.9 1.5.9 2.5 0M5.5 13h2m9 0h2"/></g><g v-else-if="chatBall.shape==='moon'"><path d="M19.5 14.5A7.5 7.5 0 0 1 9.5 4.5a7.5 7.5 0 1 0 10 10Z"/><path d="M16 5.5v3M14.5 7h3"/></g><g v-else><circle cx="12" cy="12" r="3"/><path d="M3 12a9 9 0 0 1 9-9m9 9a9 9 0 0 1-9 9M5 18h.1M19 6h.1"/></g></svg>
@@ -166,7 +168,7 @@
                     <!-- 实际内容容器 -->
                     <div class="relative h-12 flex items-center justify-between px-4 pointer-events-auto">
                         <div :style="isInputBarHidden ? { visibility: 'hidden' } : null" class="flex items-center min-w-0">
-                            <button v-if="!isChatFullscreen" @click="toggleNavigation" class="app-nav-trigger app-nav-trigger--chat" aria-label="打开导航" aria-haspopup="dialog" aria-controls="app-navigation-panel">
+                            <button v-if="!isChatFullscreen" @click="toggleNavigation" class="app-nav-trigger app-nav-trigger--chat" aria-label="打开导航" aria-haspopup="dialog" aria-controls="app-navigation-panel" :aria-expanded="isNavigationOpen">
                                 <svg class="w-6 h-6" fill="none" stroke="currentColor"><use href="#icon-menu"></use></svg>
                             </button>
                             <div v-if="currentCharacter" class="flex items-center min-w-0 cursor-pointer" @click="showDescriptionPanel = !showDescriptionPanel">
@@ -215,7 +217,7 @@
                         <p class="chat-empty__title">开始与 {{ currentCharacter.name }} 对话吧</p>
                     </div>
 
-                    <template v-if="currentCharacter &amp;&amp; chatHistory.length > 0">
+                    <rphub-chat-messages v-if="currentCharacter &amp;&amp; chatHistory.length > 0">
                     <template v-for="({ msg, index, hasUserBefore, hasSelfAfter, skipReveal, shouldAnimate, keepUi, deferBody }, displayIndex) in displayedChatMessages" :key="msg.id || ('idx-' + index)">
                     <div ref="messageElements" :data-role="msg.role" :data-chat-index="index" v-show="!(msg.role === 'assistant' &amp;&amp; index === chatHistory.length - 1 &amp;&amp; isThinking &amp;&amp; !(msg.reasoning || messageCot(msg).cot || messageCot(msg).main || (msg.toolCalls &amp;&amp; msg.toolCalls.length)))" :class="['flex w-full scroll-reveal-container', settings.immersiveMode ? 'immersive-message-row' : 'standard-message-row', msg.isSelf ? 'justify-end' : 'justify-start', skipReveal ? 'reveal-active' : (settings.immersiveMode ? 'scroll-reveal-center' : (msg.isSelf ? 'scroll-reveal-right' : 'scroll-reveal-left'))]" :style="{ transitionDelay: (displayIndex % 5) * 50 + 'ms' }">
                         <div :class="['flex centered-message-shell max-w-[99%]', settings.immersiveMode ? 'immersive-message-shell' : 'standard-message-shell', messageUsesWideLayout(msg) || msg.isEditing_Message ? 'w-full' : '', msg.isSelf ? 'flex-row-reverse' : 'flex-row']">
@@ -452,7 +454,7 @@
                         </div>
                     </div>
                     </template>
-                    </template>
+                    </rphub-chat-messages>
 
                     <!-- Typing Indicator -->
                     <div v-if="isGenerating &amp;&amp; !isReceiving &amp;&amp; !isThinking &amp;&amp; !hasActiveToolInlineWork" :class="['flex w-full', settings.immersiveMode ? 'immersive-message-row justify-start' : 'standard-message-row']">
@@ -522,12 +524,12 @@
                             </span>
                         </div>
                         <!-- Quick panel anchors to the whole composer so it never covers the text -->
-                        <transition enter-active-class="transition duration-300 ease-spring" enter-from-class="opacity-0 translate-y-2 scale-95" enter-to-class="opacity-100 translate-y-0 scale-100" leave-active-class="transition duration-150 ease-in" leave-from-class="opacity-100 translate-y-0 scale-100" leave-to-class="opacity-0 translate-y-2 scale-95">
-                            <div v-if="showChatModelSelector" class="absolute bottom-[calc(100%+0.75rem)] right-0 z-50 pointer-events-auto w-[min(22rem,calc(100vw-3rem))] max-h-[calc(100dvh-12rem)] transform-gpu origin-bottom-right">
-                                <div id="chat-quick-panel" @click.stop="" @keydown.esc.stop="showChatModelSelector = false" role="dialog" aria-label="快捷面板" class="chat-quick-panel rounded-2xl p-3 flex flex-col gap-3 max-w-full max-h-[inherit] overflow-x-hidden overflow-y-auto overscroll-contain">
+                        <transition name="chat-quick">
+                            <div v-if="showChatModelSelector" class="chat-quick-popover">
+                                <div id="chat-quick-panel" @click.stop="" @keydown.esc.stop.prevent="closeChatQuickPanel" role="dialog" aria-label="快捷面板" class="chat-quick-panel rounded-2xl p-3 flex flex-col gap-3 max-w-full max-h-[inherit] overflow-x-hidden overflow-y-auto overscroll-contain">
                                     <div class="flex items-center justify-between pl-1">
                                         <h3 class="text-sm font-bold text-gray-700">快捷面板</h3>
-                                        <button type="button" @click="showChatModelSelector = false" aria-label="关闭快捷面板" class="w-7 h-7 flex items-center justify-center rounded-full text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors">
+                                        <button type="button" @click="closeChatQuickPanel" aria-label="关闭快捷面板" class="chat-quick-close flex items-center justify-center rounded-full text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors">
                                             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                                                 <path stroke-linecap="round" stroke-width="2" d="m6 6 12 12M18 6 6 18"></path>
                                             </svg>
@@ -557,7 +559,9 @@
                                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m5 12 4 4L19 6"></path>
                                             </svg>
                                         </div>
-                                        <button v-for="(slot, slotIndex) in chatModelSlots" :key="slot.mode" type="button" @click="selectChatModelSlot(slot)" :disabled="!slot.model" :aria-pressed="modelMode === slot.mode &amp;&amp; !!slot.model" :class="['relative z-10 flex min-w-0 items-center gap-2 rounded-lg px-2.5 py-2 text-left transition-colors', modelMode === slot.mode &amp;&amp; slot.model ? 'text-primary-600' : 'text-gray-500', !slot.model ? 'cursor-not-allowed opacity-45' : 'hover:text-primary-600']">
+                                        <button v-for="(slot, slotIndex) in chatModelSlots" :key="slot.mode" type="button" @click="selectChatModelSlot(slot)" :disabled="!slot.model" :aria-pressed="modelMode === slot.mode &amp;&amp; !!slot.model"
+                                            class="relative z-10 flex min-w-0 items-center gap-2 rounded-lg px-2.5 py-2 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-45 enabled:hover:text-primary-600"
+                                            :class="modelMode === slot.mode &amp;&amp; slot.model ? 'text-primary-600' : 'text-gray-500'">
                                             <span class="flex-none text-xs font-semibold">槽位 {{ slotIndex + 1 }}</span>
                                             <span class="min-w-0 flex-1 truncate text-[13px] font-medium" :title="slot.model">{{ slot.model || '未配置' }}</span>
                                             <span class="w-4 flex-none" aria-hidden="true"></span>
@@ -645,7 +649,7 @@
                                 </button>
 <button v-if="id==='enter'" data-tool="enter" type="button" id="sf-enter-toggle" class="island-button" :class="{'is-active':rphubEnterNewline}" :aria-pressed="rphubEnterNewline" :title="rphubEnterNewline?'当前：Enter 换行（点击改为 Enter 发送）':'当前：Enter 发送（点击改为 Enter 换行）'" @click="toggleRphubEnterNewline"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 10l-5 5 5 5M4 15h11a4 4 0 004-4V4"/></svg></button>
 <button v-if="id==='moments'" data-tool="moments" type="button" id="sf-moments-trigger" class="island-button" title="名场面手记" @click="chatTools.moments"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M19 21l-7-5-7 5V5a2 2 0 012-2h10a2 2 0 012 2z"/></svg></button>
-<button v-if="id==='quick'" data-tool="quick" @click.stop="showChatModelSelector = !showChatModelSelector" class="island-button" :class="{ 'is-active': showChatModelSelector }" title="快捷面板" aria-label="快捷面板" aria-controls="chat-quick-panel" :aria-expanded="showChatModelSelector">
+<button v-if="id==='quick'" data-tool="quick" type="button" @click.stop="toggleChatQuickPanel" class="island-button" :class="{ 'is-active': showChatModelSelector }" title="快捷面板" aria-label="快捷面板" aria-controls="chat-quick-panel" :aria-expanded="showChatModelSelector">
                                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h5m4 0h7M9 4v4M4 12h10m4 0h2m-6-2v4M4 18h3m4 0h9m-13-2v4">
                                         </path>
