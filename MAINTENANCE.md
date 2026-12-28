@@ -2,7 +2,10 @@
 
 ## U131 STA1N 内置站点地址迁移
 
-- **U131 认领**（RFLinggg / Codex，分支 feat/sta1n-preset-migration，基线 be72232）。按确认将内置 STA1N API 和获取 API 入口迁至 cdn.sta1n.cn，验证旧版密钥、模型和副通道绑定可继续使用。紫临工坊识别新域名并沿用公益模型规则。
+- ~~**U131 认领**（RFLinggg / Codex，分支 feat/sta1n-preset-migration，基线 be72232）。按确认将内置 STA1N API 和获取 API 入口迁至 cdn.sta1n.cn，验证旧版密钥、模型和副通道绑定可继续使用。紫临工坊识别新域名并沿用公益模型规则。~~
+- ~~**U131 源码**（025f494）。内置 STA1N API 地址切换到 https://cdn.sta1n.cn/v1，沿用 sta1n 站点 ID。早期备份可凭原地址识别内置站点，自定义 ID 优先使用保存的地址。设置页和经典布局三处获取 API 链接改用新域名，紫临工坊对三个 STA1N 域名执行同一公益模型规则。~~
+- ~~**U131 定向回归**。node scripts/test-sta1n-preset-migration.cjs 验证新安装默认值、两套设置入口、原密钥和五个模型栏位、工具与记忆绑定、模拟获取模型和聊天、安卓桥接层接收的地址、早期备份及自定义站点。test-role-card-workshops.cjs、test-active-tool-api.cjs、test-memory-embedding-site.cjs、build-stream.cjs、compile-ui.cjs、check-resources.mjs、语法和差异检查通过。新域名获取 API 入口在匿名浏览器打开 STA1N 登录页。~~
+- **U131 主线、APK 与真机待验**。改动提交至 feat/sta1n-preset-migration。test-android-api-connection.cjs 在 2.9.278 原版网页与本分支均未收到模拟原生请求。安卓覆盖安装后，用已有 STA1N 密钥获取模型并实发一条消息，检查两种连接方式和旧配置回读。
 
 ## R278 2.9.278 正式发布
 
