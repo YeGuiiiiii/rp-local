@@ -2,7 +2,36 @@
 
 ## P279 2.9.279 正式与 S 测试包
 
-- **P279 认领**（RFLinggg / Codex，分支 `codex/package-2.9.279`，基线 `be72232`）。整合菜单与快捷面板交互优化 `351cdfc`、长聊天保存修复 `d3b828a`、STA1N 预设迁移 `025f494`，核对原签名、包体差异和包内网页回放，交付本地测试双包。
+- ~~**P279 认领**（RFLinggg / Codex，分支 `codex/package-2.9.279`，基线 `be72232`）。整合菜单与快捷面板交互优化 `351cdfc`、长聊天保存修复 `d3b828a`、STA1N 预设迁移 `025f494`，核对原签名、包体差异和包内网页回放，交付本地测试双包。~~
+- ~~**P279 打包与原签名校验**~~（源码 `9794308`）。2.9.279 / 649，10,423,263 字节，SHA-256 `de4d8651ab6c9436ab16fe04e379a996c995375236545bec4d1980ff3da5e4b7`。2.9.279-S / 650，11,046,011 字节，SHA-256 `ec71d79f2a7a08616b5d7aa9d23067de2395153c93fefd268e2f7994c7233c81`。沿用两版原签名和对应 278 底包。核对安装序号、v1/v2/v3、对齐、CRC、三份 DEX、正式版 215 项和 S 版 217 项网页资源。每版相对底包变化 14 项。
+- ~~**P279 本地回放与交付**~~。运行 `node scripts/build-stream.cjs`、`node scripts/compile-ui.cjs` 和 `node scripts/check-resources.mjs`。使用 `D:/rpl3/dual279/replay.py` 对初次签名包通过 17 组回放，覆盖菜单、草稿、阅读位置、聊天分块、工具续写、STA1N 迁移和 S 版审核台。原生网页更新门槛核对后采用 649 / 650，最终签名包除安装序号外与初次回放包逐项一致，`D:/rpl3/dual279/verify-final.py` 再通过 9 组回放。双 APK、校验与说明位于 `outputs/RP-local-2.9.279-双版`。
+- **P279 状态**。改动归入测试分支 `codex/package-2.9.279`。GitHub 正式版当前为 2.9.278。本轮交付本地测试 APK，真机覆盖安装、长聊天现场回测和 STA1N 实际账号调用待验证。
+
+## U130 长对话连续保存报错
+
+- ~~**U130 认领**（RFLinggg / Codex，分支 feat/chat-save-order，基线 be72232）。修复同一聊天连续保存时，后续保存仍引用旧分块版本，导致工具续写阶段弹出警告或最后一轮未落库。用 2.9.273 和 2.9.278 的复现用例回归，并验证外部存档改写仍会阻止过期覆盖。~~
+- ~~**U130 源码修复**（d3b828a）。聊天事务完成时先同步当前视图的分块版本，再结束保存。已经排队的保存以本视图已提交的版本重组旧面板引用，并在事务内校验数据库版本。无改动判断在执行时对照已提交快照，覆盖上一笔写入过程中撤回编辑的情况。~~
+- ~~**U130 回归**。隔离 Edge 的 384 条历史回放中，原 2.9.278 的定时保存与普通回复结尾重叠时弹出警告，重载只有 385 条。相同时序下修复后重载为 386 条，最新回复和旧面板均在。主模型及专用 API 掷骰、关键词检索和续写回读通过。同一页面连续保存成功，独立写入介入时仍拦截过期候选并保留独立写入。~~
+- ~~**U130 检查命令**。使用仓库脚本运行 node scripts/test-chat-page-io.cjs、node scripts/test-active-tool-api.cjs、node scripts/test-chat-storage.cjs --file-bridge、node scripts/test-chat-delete.cjs、node scripts/test-chat-import-atomic.cjs、node scripts/test-memory-switch-timeout.cjs、node scripts/test-rolling-backup.cjs。分页测试含跨块面板移动和排队撤回，切卡测试 4 项通过。build-stream.cjs、compile-ui.cjs、check-resources.mjs、JS 语法和差异检查通过。~~
+- **U130 合入、APK 发布与真机待验**。修复在 feat/chat-save-order。需要包含 d3b828a 的安卓测试包和原反馈手机复测，验证工具续写、普通聊天连续保存及重进后的正文与面板。
+- **P279 复验**。源码 e1843f0 已打入两份 279 测试包，连续保存、工具续写和重载回读通过包内回放。原反馈手机待验。
+
+## U131 2.9.278 菜单响应与交互流畅度
+
+- ~~**U131 认领**（RFLinggg / Codex，分支 codex/interaction-278，基线 be72232）。用 2.9.278 正式包核对菜单打开与关闭、设置分区、记忆页、返回聊天和连续操作的耗时与反馈。检查经典和现代布局、长聊天与减少动效模式，针对复现的瓶颈做优化并回归草稿、阅读位置、焦点和系统返回。~~
+- ~~**U131 源码与浏览器回归**~~（`351cdfc`）。隔离聊天消息渲染，避免菜单和快捷面板导致历史正文重复求值。预备快捷面板样式，跳过内容相同的样式表更新。扩大菜单入口及关闭操作的触区，取消重复的管理页动效，修复横屏菜单滚动、快捷面板遮挡、减少动效模式焦点和桌面编辑结束时菜单误关闭。
+- 2.9.278 正式签名包（647）和优化网页在 Edge 触屏模拟对照，共 336 次点按。390×844、80 楼、2 倍 CPU 降速下，首次打开菜单的点按至第二帧回调中位数约 333 → 80 ms，再次打开约 139 → 23 ms，首次打开快捷面板约 267 → 113 ms。7 组场景通过，覆盖 320–1280 px、横屏、昼夜、叠卡和减少动效。设置返回长聊天的时间仍有波动。
+- `node scripts/build-stream.cjs`、`node scripts/compile-ui.cjs`、`node scripts/check-resources.mjs` 和 `git diff --check` 通过。定向浏览器脚本 `test-back-navigation.cjs`、`test-chat-return.cjs`、`test-chat-draft-input.cjs`、`test-chat-ui-panels.cjs`、`test-history-message-editor.cjs`、`test-high-floor-perf.cjs` 和 `test-mobile-editors.cjs` 通过。6 项旧脚本的同一断言在正式包上也复现。S 版隔离网页资源编译、两种布局的菜单、快捷面板、记忆和设置往返通过。
+- **U131 真机待验**。交付源码分支与浏览器实测。待 Android 测试包就绪后，在反馈设备复测长聊首开、连续开关、系统返回和阅读位置。
+- **P279 复验**。源码 ec0fd39 已打入两份 279 测试包，菜单、快捷面板、草稿、阅读位置和返回检查通过。真机点击响应待验。
+
+## U132 STA1N 内置站点地址迁移
+
+- ~~**U132 认领**（RFLinggg / Codex，分支 feat/sta1n-preset-migration，基线 be72232）。按确认将内置 STA1N API 和获取 API 入口迁至 cdn.sta1n.cn，验证旧版密钥、模型和副通道绑定可继续使用。紫临工坊识别新域名并沿用公益模型规则。~~
+- ~~**U132 源码**（025f494）。内置 STA1N API 地址切换到 https://cdn.sta1n.cn/v1，沿用 sta1n 站点 ID。早期备份可凭原地址识别内置站点，自定义 ID 优先使用保存的地址。设置页和经典布局三处获取 API 链接改用新域名，紫临工坊对三个 STA1N 域名执行同一公益模型规则。~~
+- ~~**U132 定向回归**。node scripts/test-sta1n-preset-migration.cjs 验证新安装默认值、两套设置入口、原密钥和五个模型栏位、工具与记忆绑定、模拟获取模型和聊天、安卓桥接层接收的地址、早期备份及自定义站点。test-role-card-workshops.cjs、test-active-tool-api.cjs、test-memory-embedding-site.cjs、build-stream.cjs、compile-ui.cjs、check-resources.mjs、语法和差异检查通过。新域名获取 API 入口在匿名浏览器打开 STA1N 登录页。~~
+- **U132 主线、APK 与真机待验**。改动提交至 feat/sta1n-preset-migration。test-android-api-connection.cjs 在 2.9.278 原版网页与本分支均未收到模拟原生请求。安卓覆盖安装后，用已有 STA1N 密钥获取模型并实发一条消息，检查两种连接方式和旧配置回读。
+- **P279 复验**。预设迁移在原分支登记为 U131，合包清单使用 U132。源码 6847414 已打入两份 279 测试包，旧密钥和模型配置迁移的包内回放通过。实际账号请求待验。
 
 ## R278 2.9.278 正式发布
 
