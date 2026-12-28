@@ -12115,8 +12115,9 @@ const app = createApp({
                 publish(result);
                 try {
                     // A completed request belongs to the original slot even after its DOM was unloaded.
+                    const auth = provider.protocol === 'jobs' && token ? { endpoint, token } : undefined;
                     const saved = await window.RPHubImageVault.saveGenerated(request.href, task.source,
-                        { ...slot.owner, revision: task.revision }, { verify: true, request: job.generation, keepOriginal,
+                        { ...slot.owner, revision: task.revision }, { verify: true, request: job.generation, keepOriginal, auth,
                             onStage: step => { task.saveStep = step; publish(result); } });
                     if (!saved?.url && !saved?.blob) throw Object.assign(new Error('没有可用的本地图片文件'), { imageStage: 'write' });
                     task.saved = true;
@@ -12134,7 +12135,11 @@ const app = createApp({
                     const detail = imageSaveStep[step] || '保存图片';
                     task.saveError = { step, message: error?.imageStage ? error.message : detail + '失败' };
                     task.saveStep = '';
-                    showToast(task.saved ? '图片已存入角色相册，聊天未能关联' : detail + '失败，未重新生图', 'warning');
+                    if (step === 'fetch') {
+                        if (!task.manual) showToast(task.saveError.message, 'warning');
+                    } else {
+                        showToast(task.saved ? '图片已存入角色相册，聊天未能关联' : detail + '失败，未重新生图', 'warning');
+                    }
                 }
                 if (task.saved) window.dispatchEvent(new CustomEvent('rp-gallery-images-changed', { detail: slot.owner.uuid }));
                 publish(result);
@@ -12361,7 +12366,11 @@ const app = createApp({
                 accepted = job.status === 'done' && !!job.saved && !!job.linked;
                 if (!canReplace()) return;
                 if (!accepted) {
-                    if (originalSrc) showToast(job.error || (job.saved ? '新图已存入相册，已保留聊天原图' : '新图未保存，已保留原图'), 'warning');
+                    const downloadError = job.saveError?.step === 'fetch' ? job.saveError.message : '';
+                    if (originalSrc) {
+                        const detail = job.saved ? '新图已存入相册，已保留聊天原图' : (downloadError || '新图未保存') + '，已保留原图';
+                        showToast(job.error || detail, 'warning');
+                    } else if (downloadError) showToast(downloadError, 'warning');
                     return;
                 }
                 showToast('已重新生成图片', 'success');

@@ -163,7 +163,10 @@ fs.mkdirSync(output, { recursive: true });
         });
         await setCustomNegative(customNegative);
         let card = await generate('task-a', a);
-        await page.waitForFunction(() => document.querySelector('.generated-image-card')?.dataset.imageJobState === 'done');
+        await page.waitForFunction(() => {
+            const image = document.querySelector('.generated-image-card');
+            return image?.dataset.imageSaveState === 'saved' && !image.__imageTask;
+        });
         const create = requests.find(item => item.url === 'https://images-a.test/proxy/api/jobs');
         assert.equal(create.body.token, '1323');
         assert.equal(create.body.tag, chatPrompt('task-a'), 'Jobs must receive the entire literal prompt');
@@ -432,7 +435,7 @@ fs.mkdirSync(output, { recursive: true });
         await page.waitForFunction(() => document.querySelector('.generated-image-card img')?.naturalWidth > 0);
         await page.evaluate(() => { window.__denyNativeImage = true; });
         const rejected = await generate('native-rejected', b);
-        await rejected.getByText('fixture image access denied', { exact: true }).waitFor();
+        await rejected.getByText('提交生图失败 · fixture image access denied', { exact: true }).waitFor();
         const nativePosts = await page.evaluate(() => __nativeImageCalls.filter(call => call.body));
         assert.equal(nativePosts.length, 2, 'Success and failure both submit once');
         for (const call of nativePosts) {

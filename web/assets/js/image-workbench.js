@@ -935,17 +935,12 @@
         } else {
             const remote = source && resolveHttpUrl(source, endpoint);
             if (!remote || remote.username || remote.password) throw new Error('站点没有提供有效的图片地址');
-            const sameSite = remote.origin === new URL(endpoint).origin;
+            const auth = provider.protocol === 'jobs' && key ? { endpoint, token: key } : undefined;
             try {
                 blob = await readPreview(signal, async previewSignal => {
                     const options = { signal: previewSignal, credentials: 'omit' };
-                    let response = await fetch(remote.href, options);
-                    if (sameSite && key && provider.protocol === 'jobs' && [401, 403].includes(response.status)) {
-                        void response.body?.cancel().catch(() => {});
-                        response = await fetch(remote.href, { ...options, redirect: 'error',
-                            headers: { 'x-user-token': key, Authorization: 'Bearer ' + key } });
-                    }
-                    return window.RPHubImageVault.readImageResponse(response);
+                    const vault = window.RPHubImageVault;
+                    return vault.readImageResponse(await vault.fetchImageResponse(remote.href, options, auth));
                 }, 60000);
             } catch (error) {
                 // 某些站点返回的 CDN 链接允许图片显示，但浏览器不允许读取原图字节。

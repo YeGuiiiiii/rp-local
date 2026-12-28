@@ -1,14 +1,17 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { setTimeout: delay } = require('node:timers/promises');
 const { chromium } = require('./playwright.cjs');
 const installBridge = require('./mock-files.cjs');
 
 const web = path.resolve(process.argv[2] || path.join(__dirname, '../web'));
 const appUrl = 'https://sta1n156.github.io/RP-Hub/';
 const api = 'https://u124.test';
+const imageCdn = 'https://image-result-cdn.test';
 const owner = 'workbench-chat', bulk = 'bulk-album', other = 'second-album';
-const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET,POST,OPTIONS' };
+const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*',
+    'access-control-allow-methods': 'GET,POST,OPTIONS', 'access-control-expose-headers': 'retry-after' };
 const types = { '.html': 'text/html', '.css': 'text/css', '.js': 'application/javascript', '.png': 'image/png', '.webp': 'image/webp' };
 const gate = () => {
     let release;
@@ -23,20 +26,58 @@ async function exercise(browser, native) {
     const page = await context.newPage();
     page.setDefaultTimeout(12000);
     const errors = [], posts = [], galleryReads = [];
+    const jobsReads = [], cdnReads = [], throttledJobs = new Set();
+    let jobsMode = 'normal', activeJobsReads = 0, maxJobsReads = 0;
     const remoteHold = gate(), thumbnailHold = gate();
     let albumHold = false, original, small;
     page.on('pageerror', error => errors.push(error.message));
     await context.route('**/*', async route => {
         const request = route.request(), url = new URL(request.url());
+        if (url.origin === imageCdn) {
+            if (request.method() === 'OPTIONS') return route.fulfill({ headers: cors });
+            cdnReads.push({ authorized: !!(request.headers().authorization || request.headers()['x-user-token']),
+                redirected: url.pathname === '/redirected.png' });
+            return route.fulfill({ status: 403, headers: cors });
+        }
         if (url.origin === api) {
             if (request.method() === 'OPTIONS') return route.fulfill({ headers: cors });
             if (request.method() === 'POST') {
                 const body = request.postDataJSON();
                 posts.push(body);
+                if (url.pathname === '/api/jobs') {
+                    const position = Number(/^batch-original-([1-6])$/.exec(body.tag)?.[1]);
+                    assert.ok(position, body.tag);
+                    const id = 'batch-' + position + '-' + posts.length;
+                    return route.fulfill({ headers: cors, json: { id, status: 'done',
+                        ...(jobsMode === 'cdn' ? { imageUrl: imageCdn + '/original.png' } : {}) } });
+                }
                 if (url.pathname === '/ai/generate-image') return route.fulfill({ headers: cors, contentType: 'image/png', body: original });
                 if (body.prompt.startsWith('cache pressure')) return route.fulfill({ status: 400, headers: cors, json: { error: 'Fixture failure' } });
                 const target = body.prompt.startsWith('only preview') ? '/preview.png' : '/owned.png';
                 return route.fulfill({ headers: cors, json: { data: [{ url: api + target }] } });
+            }
+            const job = /^\/api\/jobs\/batch-([1-6])-([0-9]+)\/content$/.exec(url.pathname);
+            if (job) {
+                const position = Number(job[1]);
+                const authorized = request.headers().authorization === 'Bearer FIXTURE_ONLY'
+                    && request.headers()['x-user-token'] === 'FIXTURE_ONLY';
+                activeJobsReads++;
+                maxJobsReads = Math.max(maxJobsReads, activeJobsReads);
+                try {
+                    let status = 200;
+                    if (position > 2 && !authorized) status = position === 3 ? 401 : 403;
+                    else if (jobsMode === 'redirect') status = 302;
+                    else if (jobsMode === 'long-limit' || activeJobsReads > 2) status = 429;
+                    else if (position === 5 && !throttledJobs.has(job[2])) {
+                        throttledJobs.add(job[2]);
+                        status = 429;
+                    }
+                    jobsReads.push({ position, status, authorized });
+                    if (status === 302) return await route.fulfill({ status, headers: { ...cors, location: imageCdn + '/redirected.png' } });
+                    if (status !== 200) return await route.fulfill({ status, headers: { ...cors, 'retry-after': jobsMode === 'long-limit' ? '60' : '0' } });
+                    await delay(120);
+                    return await route.fulfill({ headers: cors, contentType: 'image/png', body: small });
+                } finally { activeJobsReads--; }
             }
             if (url.pathname === '/preview.png' && request.resourceType() === 'fetch') return route.abort();
             if (url.pathname === '/owned.png') await remoteHold.promise;
@@ -82,7 +123,8 @@ async function exercise(browser, native) {
             qa.closeAnnouncement(); qa.showUserSetupModal = false; qa.autoBackupConfig.enabled = false;
             RPThemePacks.set(native ? 'classic' : 'journal');
             window.setFixtureProvider = async protocol => {
-                for (const [key, value] of Object.entries({ protocol, url: api + (protocol === 'novelai' ? '/ai/generate-image' : '/v1'),
+                const paths = { novelai: '/ai/generate-image', openai: '/v1', jobs: '/api/jobs' };
+                for (const [key, value] of Object.entries({ protocol, url: api + paths[protocol],
                     key: 'FIXTURE_ONLY', model: 'fixture-model' })) qa.imageApi.update(key, value);
                 await qa.imageApi.flush();
             };
@@ -139,6 +181,70 @@ async function exercise(browser, native) {
         assert.equal(posts.at(-1).input, firstRequest.input);
         assert.equal(await page.evaluate(keptRow => qa.chatHistory[keptRow].content, keptRow), 'image###single token###');
         assert.deepEqual(await cardBytes(keptRow), { type: 'image/png', b64: fixtures.original });
+
+        await page.evaluate(() => setFixtureProvider('jobs'));
+        const batchStart = posts.length;
+        const batchRow = await append(...Array.from({ length: 6 }, (_, index) => 'batch-original-' + (index + 1)));
+        const batchCards = byId(batchRow);
+        const batchSelector = '[data-chat-index="' + batchRow + '"] .generated-image-card';
+        const states = await page.waitForFunction(selector => {
+            const cards = [...document.querySelectorAll(selector)];
+            return cards.length === 6 && cards.every(card => ['saved', 'preview', 'failed'].includes(card.dataset.imageSaveState)
+                && !card.classList.contains('is-generating') && !card.__imageTask)
+                ? cards.map(card => card.dataset.imageSaveState) : false;
+        }, batchSelector);
+        assert.deepEqual(await states.jsonValue(), Array(6).fill('saved'));
+        assert.equal(await page.evaluate(row => Object.keys(qa.chatHistory[row].imageVaultRerolls || {}).length, batchRow), 6);
+        assert.equal(posts.length - batchStart, 6, 'Retrying the original must not submit a new job');
+        assert.ok(maxJobsReads <= 2, 'Concurrent original reads for one provider must stay at two');
+        assert.deepEqual(jobsReads.filter(read => read.status === 200 && read.authorized).map(read => read.position).sort(), [3, 4, 5, 6]);
+        assert.deepEqual(jobsReads.filter(read => read.status === 429).map(read => read.position), [5]);
+        if (native) {
+            const exports = await batchCards.evaluateAll(async cards => {
+                const bridge = window.AndroidBridge;
+                const bytes = [];
+                window.AndroidBridge = { ...bridge, saveImageToGallery: data => bytes.push(atob(data).length) };
+                try {
+                    for (const card of cards) await RPImageDownload.save(card.querySelector('img'));
+                    return bytes;
+                } finally { window.AndroidBridge = bridge; }
+            });
+            assert.deepEqual(exports, Array(6).fill(small.length));
+            assert.equal(posts.length - batchStart, 6, 'Device export must use the completed pictures');
+        }
+        for (let position = 3; position <= 6; position++) {
+            const card = batchCards.nth(position - 1);
+            const src = await card.locator('img').getAttribute('src');
+            await card.getByRole('button', { name: '重新生成图片', exact: true }).dispatchEvent('click');
+            await page.waitForFunction(({ selector, position, src }) => {
+                const card = document.querySelectorAll(selector)[position - 1];
+                return card?.dataset.imageSaveState === 'saved' && !card.classList.contains('is-rerolling')
+                    && card.querySelector('img').getAttribute('src') !== src;
+            }, { selector: batchSelector, position, src });
+            assert.equal(posts.at(-1).tag, 'batch-original-' + position);
+        }
+        assert.equal(posts.length - batchStart, 10);
+
+        const retained = batchCards.nth(2);
+        const retainedUrl = await retained.locator('img').getAttribute('src');
+        for (const mode of ['long-limit', 'cdn', 'redirect']) {
+            jobsMode = mode;
+            const before = posts.length;
+            const beforeReads = jobsReads.length;
+            await retained.getByRole('button', { name: '重新生成图片', exact: true }).dispatchEvent('click');
+            await page.waitForFunction(selector => {
+                const card = document.querySelectorAll(selector)[2];
+                return card && !card.classList.contains('is-rerolling');
+            }, batchSelector);
+            assert.equal(posts.length, before + 1);
+            assert.equal(await retained.locator('img').getAttribute('src'), retainedUrl);
+            if (mode === 'long-limit') {
+                assert.deepEqual(jobsReads.slice(beforeReads).map(read => read.status), [401, 429]);
+                assert.ok(await page.evaluate(() => qa.toasts.some(toast => toast.message === '图片下载失败（HTTP 429），已保留原图')));
+            }
+        }
+        assert.deepEqual(cdnReads, [{ authorized: false, redirected: false }], 'CDN and redirects must never receive credentials');
+        console.log('PASS', native ? 'native' : 'browser', 'six saved originals, one GET retry, rerolls, long limit and credential scope');
 
         await page.evaluate(() => setFixtureProvider('openai'));
         const previewRow = await append('only preview');

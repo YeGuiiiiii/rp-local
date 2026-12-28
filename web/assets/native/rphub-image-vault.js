@@ -6,6 +6,8 @@
     const local = () => window.RPLocalStore;
     const pending = new Map();
     const imageUrls = new WeakMap();
+    const imageDownloadQueues = new Map();
+    const imageDownloadsPerOrigin = 2;
     let database;
     const open = () => database ||= new Promise((resolve, reject) => {
         const request = indexedDB.open('RPHubImageVaultV1', 1);
@@ -125,9 +127,53 @@
         return record?.b ? { key: record.k, blob: record.b, bytes: record.b.size } : null;
     }
     const imageFailure = (imageStage, message) => Object.assign(new Error(message), { imageStage });
+    const isHttpImage = url => url.protocol === 'https:' || url.protocol === 'http:';
+
+    async function fetchImageResponse(source, options, auth) {
+        const response = await fetch(source, options);
+        if (!auth?.token || (response.status !== 401 && response.status !== 403)) return response;
+        const url = new URL(source, location.href);
+        if (!isHttpImage(url) || url.username || url.password || url.origin !== new URL(auth.endpoint).origin) return response;
+        await response.body?.cancel().catch(() => {});
+        // Only the configured provider receives the token, even if the original URL redirects.
+        return fetch(url.href, { ...options, cache: 'no-store', redirect: 'error',
+            headers: { 'x-user-token': auth.token, Authorization: 'Bearer ' + auth.token } });
+    }
+
+    function queueImageDownload(origin, download) {
+        const queue = imageDownloadQueues.get(origin) || { active: 0, waiting: [] };
+        imageDownloadQueues.set(origin, queue);
+        return new Promise((resolve, reject) => {
+            const start = async () => {
+                queue.active++;
+                try { resolve(await download()); }
+                catch (error) { reject(error); }
+                finally {
+                    queue.active--;
+                    const next = queue.waiting.shift();
+                    if (next) void next();
+                    else if (!queue.active) imageDownloadQueues.delete(origin);
+                }
+            };
+            if (queue.active < imageDownloadsPerOrigin) void start();
+            else queue.waiting.push(start);
+        });
+    }
+
+    function imageRetryDelay(response) {
+        const value = response.headers.get('Retry-After')?.trim();
+        if (!value) return 1000;
+        if (/^[0-9]+$/.test(value)) return Number(value) * 1000;
+        const date = Date.parse(value);
+        return Number.isNaN(date) ? 1000 : Math.max(0, date - Date.now());
+    }
+
     async function readImageResponse(response) {
         const cap = 32 * 1024 * 1024;
-        if (!response.ok) throw imageFailure('fetch', '图片下载失败（HTTP ' + response.status + '）');
+        if (!response.ok) {
+            void response.body?.cancel().catch(() => {});
+            throw imageFailure('fetch', '图片下载失败（HTTP ' + response.status + '）');
+        }
         if (Number(response.headers.get('content-length')) > cap) {
             void response.body?.cancel().catch(() => {});
             throw imageFailure('fetch', '图片文件超过 32 MB');
@@ -153,8 +199,33 @@
             reader.releaseLock();
         }
     }
+
+    async function downloadOriginal(source, { generated, auth }) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 30000);
+        try {
+            const options = { cache: generated ? 'no-store' : 'force-cache', signal: controller.signal };
+            let response = await fetchImageResponse(source, options, auth);
+            if (generated && (response.status === 429 || response.status === 503)) {
+                const delay = imageRetryDelay(response);
+                // Short transient limits are retried on the existing result URL, without a new generation.
+                if (delay <= 5000) {
+                    await response.body?.cancel().catch(() => {});
+                    if (delay) await new Promise(resolve => setTimeout(resolve, delay));
+                    response = await fetchImageResponse(source, options, auth);
+                }
+            }
+            return await readImageResponse(response);
+        } catch (error) {
+            if (error?.imageStage) throw error;
+            throw imageFailure('fetch', controller.signal.aborted ? '下载图片超时' : '无法从站点读取图片文件');
+        } finally {
+            clearTimeout(timer);
+        }
+    }
+
     function store(request, source, owner, { verify = false, request: sent = null, generated = false,
-        keepOriginal = false, onStage = () => {} } = {}) {
+        keepOriginal = false, auth, onStage = () => {} } = {}) {
         const key = identity(request, owner);
         if (pending.has(key)) return pending.get(key);
         const task = (async () => {
@@ -163,18 +234,10 @@
             const saved = generated && !owner?.revision ? null : await lookup(request, owner, { exactOnly: generated })
                 .catch(() => { throw imageFailure('index', '相册索引读取失败'); });
             if (saved) return saved;
-            const controller = new AbortController();
-            const timer = setTimeout(() => controller.abort(), 30000);
-            let original;
-            try {
-                onStage('fetch');
-                original = await readImageResponse(await fetch(source, { cache: 'force-cache', signal: controller.signal }));
-            } catch (error) {
-                if (error?.imageStage) throw error;
-                throw imageFailure('fetch', controller.signal.aborted ? '下载图片超时' : '无法从站点读取图片文件');
-            } finally {
-                clearTimeout(timer);
-            }
+            const url = new URL(source, location.href);
+            const download = () => downloadOriginal(url.href, { generated, auth });
+            onStage('fetch');
+            let original = await (generated && isHttpImage(url) ? queueImageDownload(url.origin, download) : download());
             onStage('decode');
             if (!original.size) throw imageFailure('decode', '站点返回了空图片');
             const bytes = new Uint8Array(await original.slice(0, 16).arrayBuffer());
@@ -347,7 +410,7 @@
     }, true);
     window.RPHubImageVault = Object.freeze({
         available: () => !!indexedDB,
-        remember, saveGenerated, restore, display, releaseDetached, readImageResponse, compress, findSaved, removeSaved, removeAlbumPhoto,
+        remember, saveGenerated, restore, display, releaseDetached, fetchImageResponse, readImageResponse, compress, findSaved, removeSaved, removeAlbumPhoto,
         scopedIdentity, albumStem, albumEntries, putAlbumEntry,
         attach: (card, request, owner) => restore(card, request, owner),
         resolve: async (request, owner) => {
