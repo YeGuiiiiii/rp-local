@@ -224,5 +224,113 @@
             </details>
           </section>`
     };
-    window.RPLocalWorkspace = Object.freeze({ FloatingNavigation, WorkspaceSettings, createReaderSession, createResourceBatch, createTapGuard });
+    // Inspect the actual rendered body, after display regexes. UI templates are siblings,
+    // and the wide layout is also used by ordinary text with tools or reasoning.
+    function ownsSurface(element, scoped) {
+        if (element.matches('.html-card-container, iframe.executable-html-frame, .rphub-msg-frame-lazy, .sv-prose')) return true;
+        if (element.hasAttribute('data-rphub-css-scope')) {
+            const root = element.querySelector(':scope > .rphub-inline-css-root');
+            return !!root && ownsSurface(root, true);
+        }
+        if (!element.matches('div, section, article, main, aside, pre, p')) return false;
+        // Consult resolved card styles only for authored blocks. Avoid style reads for plain Markdown.
+        if (scoped || element.hasAttribute('style')) {
+            const style = getComputedStyle(element);
+            const clear = 'rgba(0, 0, 0, 0)';
+            if ((style.backgroundColor !== clear && !style.backgroundColor.endsWith(', 0)'))
+                || style.backgroundImage !== 'none' || style.boxShadow !== 'none'
+                || (style.borderTopWidth !== '0px' && style.borderTopColor !== clear)) return true;
+        }
+        return rootContainsCards(element, scoped);
+    }
+    function rootContainsCards(root, scoped = false) {
+        let found = false;
+        for (const child of root.childNodes) {
+            if (child.nodeType === Node.TEXT_NODE && child.textContent.trim()) return false;
+            if (child.nodeType !== Node.ELEMENT_NODE || child.matches('style, script, br')) continue;
+            if (!ownsSurface(child, scoped)) return false;
+            found = true;
+        }
+        return found;
+    }
+    const changedBodies = new WeakSet();
+    function syncSurface(body, binding) {
+        const bubble = body.closest('.msg-bubble-glass');
+        if (!bubble) return;
+        const row = bubble.closest('[data-chat-index]');
+        if (binding.oldValue !== binding.value) {
+            // A display regex may change the rendered structure without changing msg.content.
+            if (row) {
+                releaseRow(row);
+                changedBodies.add(row);
+            }
+            // Ignore the host's own code block decoration when testing a card's pre element.
+            if (body.querySelector('pre')) body.classList.add('card-prose');
+            body.classList.toggle('card-prose', !!binding.value && rootContainsCards(body));
+        }
+        const custom = body.classList.contains('card-prose');
+        bubble.classList.toggle('has-card-body', custom);
+        row?.toggleAttribute('data-card-body', custom);
+    }
+    const cardSurface = {
+        mounted: syncSurface,
+        updated: syncSurface,
+        beforeUnmount(body) {
+            body.closest('.msg-bubble-glass')?.classList.remove('has-card-body');
+            const row = body.closest('[data-chat-index]');
+            if (row) releaseRow(row);
+            row?.removeAttribute('data-card-body');
+        }
+    };
+
+    // Only measured, static history rows participate. The intrinsic block size is the
+    // content box; a transformed bounding box includes borders and animation scale.
+    const measuredRows = new Set();
+    const sizes = window.ResizeObserver && CSS.supports('content-visibility', 'auto')
+        && CSS.supports('contain-intrinsic-block-size', 'auto 1px')
+        ? new ResizeObserver(entries => {
+            for (const {target, contentRect} of entries) {
+                if (!measuredRows.has(target) || !contentRect.height) continue;
+                target.style.setProperty('--history-height', contentRect.height + 'px');
+                target.setAttribute('data-sized-history', '');
+            }
+        }) : null;
+    function forgetSize(row) {
+        row.removeAttribute('data-sized-history');
+        row.style.removeProperty('--history-height');
+    }
+    function releaseRow(row) {
+        if (!measuredRows.delete(row)) return;
+        sizes.unobserve(row);
+        forgetSize(row);
+    }
+    function measureRow(row, { value, oldValue }) {
+        if (!sizes || (!changedBodies.delete(row) && value === oldValue)) return;
+        releaseRow(row);
+        if (!value || row.hasAttribute('data-card-body')) return;
+        const body = row.querySelector('.message-content-wrapper');
+        if (!body || !body.querySelector('.markdown-body') || body.querySelector('iframe,video,audio,canvas,img,svg,details,style,input,textarea,select,button,.ui-template-message-block,.generated-image-card,.chat-panel-placeholder,.card-prose')) return;
+        measuredRows.add(row);
+        sizes.observe(row);
+    }
+    const historyLayout = { mounted: measureRow, updated: measureRow, beforeUnmount: releaseRow };
+    let measureFrame;
+    function resetMeasurements() {
+        if (!measuredRows.size) return;
+        cancelAnimationFrame(measureFrame);
+        sizes.disconnect();
+        for (const row of measuredRows) forgetSize(row);
+        // Let the browser paint the uncontained rows once before measuring the new font/width.
+        // Observing during that paint can resurrect the previous offscreen intrinsic sizes.
+        measureFrame = requestAnimationFrame(() => {
+            measureFrame = requestAnimationFrame(() => {
+                for (const row of measuredRows) sizes.observe(row);
+            });
+        });
+    }
+    window.addEventListener('resize', resetMeasurements);
+    window.addEventListener('rp-ui-theme-change', resetMeasurements);
+    document.fonts?.addEventListener('loadingdone', resetMeasurements);
+
+    window.RPLocalWorkspace = Object.freeze({ cardSurface, historyLayout, resetMeasurements, FloatingNavigation, WorkspaceSettings, createReaderSession, createResourceBatch, createTapGuard });
 })();

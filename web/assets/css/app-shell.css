@@ -54,6 +54,30 @@
     box-shadow: none; backdrop-filter: none; margin-bottom: 22px;
 }
 .shell-root .management-view[data-rphub-save-skip] { padding: 26px 20px calc(130px + env(safe-area-inset-bottom)); }
+/* Reserve the fixed dock once. Let the real header and the navigation set the remaining stage height. */
+.shell-root .management-view.character-management--deck[data-rphub-save-skip] {
+    display: flex;
+    flex-direction: column;
+    padding: 0 0 calc(120px + max(14px, env(safe-area-inset-bottom)));
+}
+.shell-root .character-management--deck > .character-management-content {
+    width: 100%;
+    flex: 1 0 auto;
+    min-height: 0;
+    padding: calc(12px + env(safe-area-inset-top)) 14px 0;
+}
+.shell-root .character-management--deck .character-management-header { gap: 8px; margin-bottom: 12px; }
+.shell-root .character-management--deck .character-deck { padding: 2px 0 4px; }
+.shell-root .character-management--deck .character-deck__stage {
+    flex: 1 0 auto;
+    height: auto;
+    min-height: 294px;
+    max-height: calc(var(--deck-card-width) * 1.5 + 27px);
+    margin-inline: -14px;
+}
+.shell-root .character-management--deck .character-deck__item { width: auto; height: calc(100% - 27px); aspect-ratio: 2/3; }
+.shell-root .character-management--deck .character-deck__navigation { margin-top: 5px; gap: 12px; padding-inline: 10px; }
+.shell-root .character-management--deck .character-deck__enter { gap: 10px; white-space: nowrap; }
 .shell-root .management-page-heading h2 { color: var(--shell-text); font: 700 1.5rem/1.35 var(--font-sans); letter-spacing: 0; }
 .shell-root .management-page-heading h2 > svg { display: none; }
 .shell-root .character-management-header input {
@@ -68,7 +92,7 @@
 .shell-root .char-grid-item.is-cover-zoomed { transform: none; }
 .shell-root .char-grid-item h3 { font-family: var(--font-sans); font-size: 1rem; line-height: 1.5; letter-spacing: 0; }
 .shell-root .char-grid-item .character-card-actions { top: 8px; right: 8px; gap: 5px; }
-.shell-root .char-grid-item .character-card-actions button { width: 32px; height: 32px; padding: 7px; display: grid; place-items: center; }
+.shell-root .char-grid-item .character-card-actions button { width: 36px; height: 36px; padding: 7px; display: grid; place-items: center; }
 .shell-root .char-grid-item .character-card-actions button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .shell-root .character-management--deck::before, .shell-root .character-management--deck::after { opacity: .14; }
 .shell-root .character-deck__card { border-radius: 8px; }
@@ -261,7 +285,10 @@ body.rphub-character-deck .app-navigation-item {
 .shell-search:focus-within { outline: 2px solid var(--shell-accent); outline-offset: 1px; }
 .shell-album-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 24px 18px; }
 .shell-album { text-align: left; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
-.shell-album-cover { width: 100%; aspect-ratio: var(--album-ratio,2/3); position: relative; flex: none; overflow: hidden; border-radius: 6px; background: var(--shell-line); margin-bottom: 6px; }
+/* The frame reserves a stable row while the actual cover and its ornaments follow the image ratio. */
+.shell-album-frame { width: 100%; aspect-ratio: 4/5; flex: none; display: grid; place-items: center; container-type: size; margin-bottom: 6px; }
+.shell-album-cover { width: 100%; width: min(100%, 100cqh * var(--album-ratio,2/3)); aspect-ratio: var(--album-ratio,2/3); position: relative; overflow: hidden; border-radius: 6px; background: var(--shell-line); }
+.shell-album-more { display: block; margin: 18px auto 0; }
 .shell-album strong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 0.875rem; line-height: 1.55; font-weight: 600; overflow-wrap: anywhere; }
 .shell-album small { font-size: 0.6875rem; color: var(--shell-muted); }
 .shell-album-title { display: flex; gap: 8px; align-items: center; min-width: 0; }
@@ -395,7 +422,7 @@ body.rphub-character-deck .app-navigation-item {
     min-width: 0; min-height: 88px; margin: 0; padding: 0; gap: 8px; justify-content: flex-start;
 }
 .settings-home-heading.has-chat-return .yy-page-heading { flex: 0 1 188px; }
-:root .shell-settings-home .settings-home-heading.has-chat-return .yy-page-heading > h1 {
+:root[data-ui-mascots="true"] .shell-settings-home .settings-home-heading.has-chat-return .yy-page-heading > h1 {
     width: 100%; min-height: 72px; margin: 0; padding: 8px 8px 8px 48px;
     background-size: 100% auto; font-size: 1.25rem;
 }

@@ -321,7 +321,7 @@
             const syncBrand = () => {
                 const pack = document.documentElement.dataset.uiPack;
                 localBrand.value = pack === 'classic' && !window.RPLVisual.original;
-                localWordmark.value = localBrand.value || pack === 'dieqi';
+                localWordmark.value = localBrand.value || pack === 'dieqi' || document.documentElement.dataset.uiStudio === 'true';
             };
             syncBrand();
             window.addEventListener('rpl-visual-change', syncBrand);
@@ -2260,21 +2260,29 @@
         props: { state: { type: Object, required: true } },
         setup(props) {
             const primary = ref(null);
-            watch(() => props.state.show && props.state.dismissOnly, visible => {
-                if (visible) nextTick(() => primary.value?.focus({ preventScroll: true }));
+            const cancel = ref(null);
+            watch(() => props.state.show && (props.state.dismissOnly || props.state.onDiscard), visible => {
+                if (visible) nextTick(() => (props.state.onDiscard ? cancel : primary).value?.focus({ preventScroll: true }));
             });
             const handleKey = event => {
-                if (!props.state.dismissOnly) return;
-                if (event.key === 'Tab') event.preventDefault();
+                if (!props.state.dismissOnly && !props.state.onDiscard) return;
+                if (event.key === 'Tab') {
+                    const buttons = event.currentTarget.querySelectorAll('button');
+                    const first = buttons[0], last = buttons[buttons.length - 1];
+                    if (event.target === (event.shiftKey ? first : last)) {
+                        event.preventDefault();
+                        (event.shiftKey ? last : first).focus();
+                    }
+                }
                 if (event.key === 'Escape') { event.stopPropagation(); props.state.onCancel?.(); }
             };
-            return { primary, handleKey };
+            return { primary, cancel, handleKey };
         },
         template: `
             <modal-shell :show="state.show" overlay-class="z-[200] px-4 pt-4 pb-20 text-center sm:p-0"
                     panel-class="bg-white rounded-2xl shadow-[0_20px_60px_-10px_rgba(0,0,0,0.15)] transform transition-transform w-full max-w-sm overflow-hidden relative z-10 border border-gray-100 p-6 flex flex-col items-center animate-slide-up">
-                    <section class="flex w-full flex-col items-center" :role="state.dismissOnly ? 'alertdialog' : null"
-                        :aria-modal="state.dismissOnly ? 'true' : null" :aria-label="state.dismissOnly ? state.title : null"
+                    <section class="flex w-full flex-col items-center" :role="state.dismissOnly || state.onDiscard ? 'alertdialog' : null"
+                        :aria-modal="state.dismissOnly || state.onDiscard ? 'true' : null" :aria-label="state.dismissOnly || state.onDiscard ? state.title : null"
                         :aria-describedby="state.dismissOnly ? 'backup-failure-summary' : null" @keydown="handleKey">
                         <div class="w-12 h-12 rounded-full bg-yellow-50 flex items-center justify-center mb-4 border border-yellow-100 shadow-sm">
                             <svg class="w-6 h-6 text-yellow-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -2283,10 +2291,11 @@
                         </div>
                         <h3 class="text-lg font-bold text-gray-900 mb-2 tracking-tight">{{ state.title }}</h3>
                         <p :id="state.dismissOnly ? 'backup-failure-summary' : null" class="text-[13px] text-gray-500 mb-6 whitespace-pre-wrap leading-relaxed px-2">{{ state.message }}</p>
-                        <div class="flex space-x-3 w-full">
-                            <button v-if="!state.dismissOnly" type="button" @click="state.onCancel" class="modal-secondary-button flex-1">{{ state.cancelText || '取消' }}</button>
+                        <div class="flex w-full" :class="state.onDiscard ? 'flex-col gap-2' : 'space-x-3'">
+                            <button ref="cancel" v-if="!state.dismissOnly" type="button" @click="state.onCancel" class="modal-secondary-button flex-1">{{ state.cancelText || '取消' }}</button>
                             <button ref="primary" type="button" @click="state.onConfirm" class="modal-primary-button flex-1 justify-center">{{ state.confirmText || '确认' }}</button>
                         </div>
+                        <button v-if="state.onDiscard" type="button" class="mt-3 py-3 w-full text-sm text-red-600" @click="state.onDiscard">放弃修改</button>
                     </section>
             </modal-shell>`
     };
@@ -3038,6 +3047,9 @@
                 @pointerenter="!deck && beginCoverZoom($event)" @pointerdown="!deck && beginPress($event)" @pointerup="endPress"
                 @pointercancel="endPress" @pointerleave="endPress($event); endCoverZoom($event)"
                 @click="!deck && !loading && $emit('select')">
+                <button v-if="!deck" type="button" class="character-card-primary" :disabled="loading"
+                    :aria-label="(batchMode ? '选择角色卡：' : '进入对话：') + char.name"
+                    :aria-pressed="batchMode ? selected : undefined"></button>
                 <div v-if="loading && !batchMode" @click.stop role="status" aria-live="polite"
                     class="absolute inset-0 z-40 flex items-center justify-center bg-gray-950/45 backdrop-blur-[2px]">
                     <div class="flex flex-col items-center gap-3 text-white drop-shadow-md">
@@ -3284,6 +3296,8 @@
                 move(event.key === 'ArrowLeft' ? -1 : 1);
             };
             const beginDrag = event => {
+                // Suppress only the synthetic click from the previous swipe. A new press owns its tap immediately.
+                if (!gesture && event.isPrimary) suppressClickUntil = 0;
                 if (gesture || busy.value || props.items.length < 2 || !event.isPrimary
                     || (event.pointerType === 'mouse' && event.button !== 0)
                     || event.target.closest('button:not(.character-deck__peek)')) return;
@@ -3369,7 +3383,7 @@
             }, { immediate: true });
             onBeforeUnmount(() => { resetDrag(); cancelImportAnimation(); });
             const guardClick = event => {
-                if (performance.now() < suppressClickUntil) { event.preventDefault(); event.stopPropagation(); }
+                if (event.detail && performance.now() < suppressClickUntil) { event.preventDefault(); event.stopPropagation(); }
             };
             return { focused, visibleItems, busy, opening, importing, stageRef, dragging, buttonColors, syncButtonColors, move, focusCard, onKeydown, beginDrag, updateDrag, endDrag, guardClick };
         },

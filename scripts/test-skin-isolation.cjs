@@ -1,6 +1,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
+// The startup probe intentionally holds app.js until after the screenshot.
+process.env.PW_TEST_SCREENSHOT_NO_FONTS_READY = '1';
 const { chromium } = require('./playwright.cjs');
 const bridge = require('./mock-files.cjs');
 const root = path.resolve(__dirname, '..'), web = path.join(root, 'web');
@@ -49,7 +51,8 @@ fs.mkdirSync(output, { recursive: true });
                 assert.equal(await page.evaluate(() => RPThemePacks.current), skin);
                 if (skin === 'classic') {
                     assert.equal(await page.locator('.startup-mascot:visible').count(), 0, 'Classic startup must not expose Yueyue');
-                    await page.locator('.entry-transition-book').waitFor();
+                    await page.locator('.entry-transition-logo .rpl-name').waitFor();
+                    assert.equal(await page.locator('.entry-transition-brand .rpl-credit').textContent(), 'Based on RP-Hub by STA1N156');
                     assert.equal(await page.locator('.entry-transition img').count(), 0);
                 } else {
                     await page.locator('.startup-mascot').waitFor();
@@ -67,6 +70,7 @@ fs.mkdirSync(output, { recursive: true });
                 await page.evaluate(() => {
                     window.__qa = document.getElementById('app').__vue_app__._container._vnode.component.setupState;
                     __qa.showUserSetupModal = false; __qa.showAnnouncement = false;
+                    __qa.backupUi.config.enabled = false;
                 });
             }
             let navigation = page.goto('https://sta1n156.github.io/RP-Hub/', { waitUntil: 'commit' });
@@ -86,6 +90,38 @@ fs.mkdirSync(output, { recursive: true });
                     await RPLocalStore.flush();
                 });
                 await page.locator('.island-input').fill('Draft survives skin changes');
+                await page.evaluate(() => __qa.openSettingsSection('appearance'));
+                const pickLayout = id => page.locator('label:has(input[name=ui-layout][value=' + id + '])').click();
+                const pickSkin = id => page.locator('input[name=ui-pack][value=' + id + ']').check();
+                const layout = page.locator('input[name=ui-layout]:checked');
+                assert.equal(await layout.inputValue(), 'classic');
+                for (const choice of ['modern', 'reader']) {
+                    await pickLayout(choice);
+                    for (const id of ['ink', 'space', 'stage', 'summer', 'dieqi', 'classic']) {
+                        await pickSkin(id);
+                        assert.equal(await layout.inputValue(), choice);
+                        assert.equal(await layout.isDisabled(), false);
+                        assert.equal(await page.evaluate(() => __qa.uiLayout), choice);
+                    }
+                }
+                for (const id of ['chenyue', 'winter']) {
+                    await pickSkin(id);
+                    assert.equal(await layout.inputValue(), 'modern');
+                    assert.equal(await layout.isDisabled(), true);
+                    assert.equal(await page.evaluate(() => RPThemePacks.preferredLayout), 'reader');
+                }
+                await pickSkin('ink');
+                assert.equal(await layout.inputValue(), 'reader');
+                await page.getByRole('button', { name: '返回聊天', exact: true }).click();
+                const tools = page.getByRole('button', { name: '展开聊天工具' });
+                await tools.click();
+                await page.locator('[data-tool="quick"]:visible').waitFor();
+                await page.evaluate(() => window.rphubHandleBack());
+                await tools.waitFor();
+                assert.equal(await page.locator('.island-input').inputValue(), 'Draft survives skin changes');
+                await page.evaluate(() => __qa.openSettingsSection('appearance'));
+                await pickLayout('classic');
+                await page.evaluate(() => __qa.navigateWorkspace('chat'));
                 for (const skin of ['chenyue', 'winter', 'classic']) {
                     await page.evaluate(() => __qa.openSettingsSection('appearance'));
                     await page.getByRole('radio', {

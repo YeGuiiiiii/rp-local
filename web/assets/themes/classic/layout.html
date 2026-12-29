@@ -5,7 +5,7 @@
             <span class="rolling-backup-label">自动备份中</span>
         </div>
         <component is="style" v-if="settings.fontSize">
-            .markdown-body :not(h1):not(h2):not(h3):not(h4):not(h5):not(h6):not(small):not(sub):not(sup):not(code):not(.memory-cite) {
+            .markdown-body:not(.card-prose) :not(h1):not(h2):not(h3):not(h4):not(h5):not(h6):not(small):not(sub):not(sup):not(code):not(.memory-cite) {
             font-size: inherit !important;
             }
         </component>
@@ -218,8 +218,8 @@
                     </div>
 
                     <rphub-chat-messages v-if="currentCharacter &amp;&amp; chatHistory.length > 0">
-                    <template v-for="({ msg, index, hasUserBefore, hasSelfAfter, skipReveal, shouldAnimate, keepUi, deferBody }, displayIndex) in displayedChatMessages" :key="msg.id || ('idx-' + index)">
-                    <div ref="messageElements" :data-role="msg.role" :data-chat-index="index" v-show="!(msg.role === 'assistant' &amp;&amp; index === chatHistory.length - 1 &amp;&amp; isThinking &amp;&amp; !(msg.reasoning || messageCot(msg).cot || messageCot(msg).main || (msg.toolCalls &amp;&amp; msg.toolCalls.length)))" :class="['flex w-full scroll-reveal-container', settings.immersiveMode ? 'immersive-message-row' : 'standard-message-row', msg.isSelf ? 'justify-end' : 'justify-start', skipReveal ? 'reveal-active' : (settings.immersiveMode ? 'scroll-reveal-center' : (msg.isSelf ? 'scroll-reveal-right' : 'scroll-reveal-left'))]" :style="{ transitionDelay: (displayIndex % 5) * 50 + 'ms' }">
+                    <template v-for="({ msg, index, hasUserBefore, hasSelfAfter, skipReveal, shouldAnimate, keepUi, deferBody, staticHistory }, displayIndex) in displayedChatMessages" :key="msg.id || ('idx-' + index)">
+                    <div ref="messageElements" v-history-layout="staticHistory ? msg.content : null" :data-role="msg.role" :data-chat-index="index" v-show="!(msg.role === 'assistant' &amp;&amp; index === chatHistory.length - 1 &amp;&amp; isThinking &amp;&amp; !(msg.reasoning || messageCot(msg).cot || messageCot(msg).main || (msg.toolCalls &amp;&amp; msg.toolCalls.length)))" :class="['flex w-full scroll-reveal-container', settings.immersiveMode ? 'immersive-message-row' : 'standard-message-row', msg.isSelf ? 'justify-end' : 'justify-start', skipReveal ? 'reveal-active' : (settings.immersiveMode ? 'scroll-reveal-center' : (msg.isSelf ? 'scroll-reveal-right' : 'scroll-reveal-left'))]" :style="{ transitionDelay: (displayIndex % 5) * 50 + 'ms' }">
                         <div :class="['flex centered-message-shell max-w-[99%]', settings.immersiveMode ? 'immersive-message-shell' : 'standard-message-shell', messageUsesWideLayout(msg) || msg.isEditing_Message ? 'w-full' : '', msg.isSelf ? 'flex-row-reverse' : 'flex-row']">
                             <!-- Avatar -->
                             <div v-show="!settings.immersiveMode" :class="['flex-shrink-0 select-none', shouldAnimate &amp;&amp; msg.role !== 'system' ? 'animate-message-fade-in' : '']">
@@ -361,7 +361,7 @@
                                             <!-- Main Part -->
                                             <template v-if="messageBody(msg, false, deferBody).hasMain">
                                                 <template v-if="index === chatHistory.length - 1 &amp;&amp; isGenerating">
-                                                    <div v-if="messageBody(msg, true).text" class="markdown-body" :style="settings.fontSize ? { fontSize: settings.fontSize + 'px' } : {}" v-html="messageBody(msg, true).html">
+                                                    <div v-if="messageBody(msg, true).text" class="markdown-body" :style="settings.fontSize ? { fontSize: settings.fontSize + 'px' } : {}" v-card-surface="messageBody(msg, true).html" v-html="messageBody(msg, true).html">
                                                     </div>
                                                     <div v-if="messageBody(msg, true).showSpinner" class="flex flex-col items-center justify-center p-8 w-full mt-2 gap-4 opacity-90">
                                                         <div class="ui-build-dots" aria-hidden="true"><i></i><i></i><i></i></div>
@@ -370,7 +370,7 @@
                                                     </div>
                                                 </template>
                                                 <template v-else="">
-                                                    <div class="markdown-body" :style="settings.fontSize ? { fontSize: settings.fontSize + 'px' } : {}" v-html="messageBody(msg, false, deferBody).html">
+                                                    <div class="markdown-body" :style="settings.fontSize ? { fontSize: settings.fontSize + 'px' } : {}" v-card-surface="messageBody(msg, false, deferBody).html" v-html="messageBody(msg, false, deferBody).html">
                                                     </div>
                                                 </template>
                                             </template>
@@ -912,7 +912,7 @@
                         <li>导入还原记忆：导入带记忆的聊天文件时，按分支写回逐轮总结，导入完成后即时生效。</li>
                         <li>万相广场下载：广场里的角色卡可直接下载保存到手机本地。</li>
                         <li>深色适配：跟随系统深色模式压暗网页背景，同时保留自己设定的深色正文容器与封面背景。</li>
-                        <li>更新公告：使用本地版公告，首次安装或更新后展示一次。设置 → 外观 → 皮肤可选择经典皮肤或玥玥经典皮肤，日夜可在倾斜反光下方或聊天菜单切换。</li>
+                        <li>更新公告：使用本地版公告，首次安装或更新后展示一次。在外观页可以分别选择布局和皮肤，也可以切换日夜。玥玥经典与冬至固定使用玥玥布局。</li>
                     </ol>
                 </div>
             </div>
@@ -1865,7 +1865,7 @@
                                 </label>
                                 <button v-if="showSection('appearance')" type="button" class="settings-toggle-row group md:col-span-2 text-left" aria-label="外观与皮肤" @click="openSettingsSection('appearance')">
                                     <span class="dieqi-setting-label text-sm font-medium text-gray-600 group-hover:text-gray-900 transition-colors"><shell-icon v-if="uiPack==='dieqi'" name="Palette"/>外观</span>
-                                    <span class="inline-flex items-center gap-2 text-sm text-gray-500">皮肤<shell-icon name="ChevronRight" class="w-4 h-4"></shell-icon></span>
+                                    <span class="inline-flex items-center gap-2 text-sm text-gray-500">布局与皮肤<shell-icon name="ChevronRight" class="w-4 h-4"></shell-icon></span>
                                 </button>
                             </div>
 
@@ -2784,7 +2784,7 @@
             </div>
 
         <div v-if="currentView === 'settings-detail'" class="management-view settings-view shell-settings-detail" :data-section="settingsSection">
-                <settings-page-header :title="settingTitles[settingsSection] || '设置'" @menu="shellGoBack">
+                <settings-page-header :title="settingsSection === 'appearance' ? '外观' : settingTitles[settingsSection] || '设置'" @menu="shellGoBack">
                     <template #icon="">
                         <svg class="w-6 h-6 md:w-7 md:h-7 mr-2 text-primary-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#icon-settings"></use></svg>
                     </template>

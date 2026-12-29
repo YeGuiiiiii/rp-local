@@ -1,0 +1,662 @@
+/* Studio skins share the app's existing RGB scales. Keep the contrast of filled
+   controls separate from the accent used for text and small icons at night. */
+
+:root[data-ui-skin="ink"] {
+    --studio-name: "云岫";
+    --studio-radius: 6px;
+    --studio-art: url("ink-day.webp");
+    --studio-action: #a94330;
+    --studio-on-action: #fffae7;
+    --studio-reply: 228 233 220;
+    --surface: 255 253 244;
+    --gray-50: 247 243 231;
+    --gray-100: 238 234 221;
+    --gray-200: 207 209 198;
+    --gray-300: 185 190 179;
+    --gray-400: 115 127 115;
+    --gray-500: 86 101 89;
+    --gray-600: 74 91 80;
+    --gray-700: 57 78 69;
+    --gray-800: 38 64 56;
+    --gray-900: 24 53 46;
+    --primary-50: 232 232 220;
+    --primary-100: 217 220 209;
+    --primary-200: 201 208 197;
+    --primary-300: 181 193 182;
+    --primary-400: 140 161 152;
+    --primary-500: 48 92 84;
+    --primary-600: 48 92 84;
+    --primary-700: 45 87 79;
+    --primary-800: 40 78 71;
+    --primary-900: 34 69 62;
+    --primary-text-600: 48 92 84;
+}
+
+:root[data-ui-skin="ink"][data-app-theme="dark"] {
+    --studio-art: url("ink-night.webp");
+    --studio-action: #de8b69;
+    --studio-on-action: #172024;
+    --studio-reply: 41 68 64;
+    --surface: 35 54 54;
+    --gray-50: 25 39 40;
+    --gray-100: 41 61 59;
+    --gray-200: 64 75 72;
+    --gray-300: 85 94 90;
+    --gray-400: 150 162 150;
+    --gray-500: 178 189 174;
+    --gray-600: 190 199 183;
+    --gray-700: 207 212 195;
+    --gray-800: 226 226 208;
+    --gray-900: 240 237 218;
+    --primary-50: 37 53 52;
+    --primary-100: 50 66 64;
+    --primary-200: 63 81 77;
+    --primary-300: 79 99 93;
+    --primary-400: 114 137 127;
+    --primary-500: 75 125 109;
+    --primary-600: 50 104 88;
+    --primary-700: 197 222 204;
+    --primary-800: 208 226 208;
+    --primary-900: 219 230 211;
+    --primary-text-600: 190 220 202;
+}
+
+:root[data-ui-skin="space"] {
+    --studio-name: "深空电台";
+    --studio-radius: 15px;
+    --studio-art: url("space-day.webp");
+    --studio-action: #1a5396;
+    --studio-on-action: #f3faff;
+    --studio-reply: 209 226 248;
+    --surface: 247 251 255;
+    --gray-50: 233 241 250;
+    --gray-100: 219 234 249;
+    --gray-200: 194 206 219;
+    --gray-300: 173 186 201;
+    --gray-400: 99 119 144;
+    --gray-500: 69 92 121;
+    --gray-600: 59 83 112;
+    --gray-700: 45 70 100;
+    --gray-800: 29 57 86;
+    --gray-900: 17 46 76;
+    --primary-50: 218 229 243;
+    --primary-100: 203 218 235;
+    --primary-200: 187 206 227;
+    --primary-300: 166 190 217;
+    --primary-400: 124 158 197;
+    --primary-500: 27 84 150;
+    --primary-600: 26 83 150;
+    --primary-700: 29 81 140;
+    --primary-800: 26 73 125;
+    --primary-900: 23 63 108;
+    --primary-text-600: 31 87 151;
+}
+
+:root[data-ui-skin="space"][data-app-theme="dark"] {
+    --studio-art: url("space-night.webp");
+    --studio-action: #98e7f1;
+    --studio-on-action: #102643;
+    --studio-reply: 28 52 84;
+    --surface: 19 35 64;
+    --gray-50: 10 20 41;
+    --gray-100: 28 51 82;
+    --gray-200: 49 59 79;
+    --gray-300: 71 81 100;
+    --gray-400: 135 155 181;
+    --gray-500: 163 185 212;
+    --gray-600: 176 195 220;
+    --gray-700: 194 209 231;
+    --gray-800: 213 225 244;
+    --gray-900: 228 237 253;
+    --primary-50: 19 35 56;
+    --primary-100: 27 50 70;
+    --primary-200: 36 66 86;
+    --primary-300: 48 86 105;
+    --primary-400: 72 128 146;
+    --primary-500: 51 116 147;
+    --primary-600: 35 93 128;
+    --primary-700: 139 222 238;
+    --primary-800: 160 226 242;
+    --primary-900: 184 230 246;
+    --primary-text-600: 124 220 236;
+}
+
+:root[data-ui-skin="stage"] {
+    --studio-name: "绯幕";
+    --studio-radius: 5px;
+    --studio-art: url("stage-day.webp");
+    --studio-action: #8e2937;
+    --studio-on-action: #fff3e4;
+    --studio-reply: 237 214 191;
+    --surface: 255 248 237;
+    --gray-50: 251 240 223;
+    --gray-100: 243 225 199;
+    --gray-200: 218 204 189;
+    --gray-300: 200 184 170;
+    --gray-400: 150 115 96;
+    --gray-500: 128 88 68;
+    --gray-600: 116 79 61;
+    --gray-700: 101 66 52;
+    --gray-800: 83 52 42;
+    --gray-900: 70 41 34;
+    --primary-50: 242 226 210;
+    --primary-100: 233 212 196;
+    --primary-200: 224 197 182;
+    --primary-300: 212 178 164;
+    --primary-400: 188 138 126;
+    --primary-500: 141 43 53;
+    --primary-600: 142 41 55;
+    --primary-700: 125 50 42;
+    --primary-800: 112 48 40;
+    --primary-900: 97 45 38;
+    --primary-text-600: 134 51 43;
+}
+
+:root[data-ui-skin="stage"][data-app-theme="dark"] {
+    --studio-art: url("stage-night.webp");
+    --studio-action: #eac789;
+    --studio-on-action: #521920;
+    --studio-reply: 83 27 43;
+    --surface: 51 29 34;
+    --gray-50: 36 19 25;
+    --gray-100: 67 33 42;
+    --gray-200: 74 58 60;
+    --gray-300: 95 80 80;
+    --gray-400: 180 153 131;
+    --gray-500: 212 183 154;
+    --gray-600: 219 194 167;
+    --gray-700: 229 208 185;
+    --gray-800: 240 225 206;
+    --gray-900: 248 237 221;
+    --primary-50: 51 32 33;
+    --primary-100: 66 45 41;
+    --primary-200: 81 59 50;
+    --primary-300: 101 76 61;
+    --primary-400: 142 113 83;
+    --primary-500: 159 76 80;
+    --primary-600: 143 50 68;
+    --primary-700: 235 199 145;
+    --primary-800: 238 208 164;
+    --primary-900: 242 219 184;
+    --primary-text-600: 233 193 133;
+}
+
+:root[data-ui-skin="summer"] {
+    --studio-name: "晴岛日记";
+    --studio-radius: 12px;
+    --studio-art: url("summer-day.webp");
+    --studio-action: #f87342;
+    --studio-on-action: #202d39;
+    --studio-reply: 255 222 145;
+    --surface: 255 254 248;
+    --gray-50: 255 248 229;
+    --gray-100: 255 241 200;
+    --gray-200: 214 213 201;
+    --gray-300: 191 194 186;
+    --gray-400: 105 122 130;
+    --gray-500: 72 94 108;
+    --gray-600: 63 86 101;
+    --gray-700: 51 75 92;
+    --gray-800: 37 63 82;
+    --gray-900: 27 54 74;
+    --primary-50: 237 236 221;
+    --primary-100: 220 224 212;
+    --primary-200: 201 211 203;
+    --primary-300: 178 196 192;
+    --primary-400: 129 162 169;
+    --primary-500: 21 89 118;
+    --primary-600: 21 89 118;
+    --primary-700: 22 84 112;
+    --primary-800: 23 77 103;
+    --primary-900: 24 69 92;
+    --primary-text-600: 21 89 118;
+}
+
+:root[data-ui-skin="summer"][data-app-theme="dark"] {
+    --studio-art: url("summer-night.webp");
+    --studio-action: #ff925f;
+    --studio-on-action: #112442;
+    --studio-reply: 89 64 54;
+    --surface: 33 54 87;
+    --gray-50: 23 38 65;
+    --gray-100: 44 66 100;
+    --gray-200: 64 75 93;
+    --gray-300: 87 96 108;
+    --gray-400: 151 168 192;
+    --gray-500: 179 196 220;
+    --gray-600: 193 206 220;
+    --gray-700: 213 219 220;
+    --gray-800: 234 233 219;
+    --gray-900: 251 244 219;
+    --primary-50: 35 53 78;
+    --primary-100: 47 68 90;
+    --primary-200: 60 83 104;
+    --primary-300: 75 103 121;
+    --primary-400: 109 144 156;
+    --primary-500: 61 120 136;
+    --primary-600: 34 95 114;
+    --primary-700: 192 236 232;
+    --primary-800: 206 238 229;
+    --primary-900: 222 240 225;
+    --primary-text-600: 182 235 234;
+}
+
+/* The shell and generic dialogs use the same semantic colors across layouts. */
+:root[data-ui-studio="true"] {
+    --studio-title: var(--font-sans);
+    --studio-serif: "Noto Serif CJK SC", "Source Han Serif SC", "Songti SC", STSong, SimSun, serif;
+    --studio-logo: Georgia, "Times New Roman", serif;
+    --studio-border: rgb(var(--gray-300));
+    --studio-depth: 0 3px 12px rgb(12 20 30 / .1);
+    --studio-inset: inset 0 0 0 1px transparent;
+    --studio-frame: var(--studio-border);
+    --primary-text-400: var(--primary-text-600);
+    --primary-text-500: var(--primary-text-600);
+    --primary-text-700: var(--primary-700);
+    --primary-text-800: var(--primary-800);
+    --primary-text-900: var(--primary-900);
+    --shell-bg: rgb(var(--gray-50));
+    --shell-surface: rgb(var(--surface));
+    --shell-text: rgb(var(--gray-900));
+    --shell-muted: rgb(var(--gray-500));
+    --shell-line: rgb(var(--gray-200));
+    --shell-accent: rgb(var(--primary-text-600));
+    --shell-tint: rgb(var(--primary-100));
+    --shell-online: var(--studio-action);
+    --c-field: var(--shell-surface);
+    --c-elevated: var(--shell-surface);
+    --c-accent-text: var(--shell-accent);
+    --c-text-4: var(--shell-muted);
+    --glass-bg: rgb(var(--surface) / .93);
+    --glass-bg-strong: rgb(var(--surface) / .98);
+    --glass-edge: var(--shell-line);
+    --glass-highlight: inset 0 0 0 1px transparent;
+    --glass-sheen: transparent;
+}
+
+:root:is([data-ui-skin="ink"], [data-ui-skin="stage"]) {
+    --studio-title: var(--studio-serif);
+    --studio-inset: inset 0 0 0 3px var(--shell-surface), inset 0 0 0 4px var(--shell-line);
+}
+:root:is([data-ui-skin="space"], [data-ui-skin="summer"]) {
+    --studio-logo: var(--font-sans);
+}
+:root[data-ui-skin="stage"] { --studio-frame: #b98a50; }
+:root[data-ui-skin="summer"] {
+    --studio-frame: #234259;
+    --studio-depth: 0 3px 0 #92b7ba;
+    --studio-tile: #b9eee6;
+}
+:root[data-ui-skin="summer"][data-app-theme="dark"] {
+    --studio-frame: #97b4d5;
+    --studio-depth: 0 3px 0 #091633;
+    --studio-tile: #324f66;
+}
+
+/* Use the existing startup, including its retry, accessibility and export states. */
+:root[data-ui-studio="true"] .entry-transition-brand {
+    justify-content: flex-start;
+    padding: 0;
+    text-align: center;
+    color: var(--shell-text);
+}
+:root[data-ui-studio="true"] .entry-transition-brand::before {
+    content: "";
+    flex: none;
+    width: min(100%, 88vh, 1024px);
+    height: 47%;
+    margin-bottom: clamp(16px, 4vh, 42px);
+    background: var(--studio-art) center bottom / cover no-repeat;
+}
+:root[data-ui-studio="true"] :is(.entry-transition-book, .entry-logo-hub) { display: none; }
+:root[data-ui-studio="true"] .entry-transition-logo {
+    position: relative;
+    gap: 0;
+    font: 500 clamp(2rem, 6vh, 3.4rem)/1.12 var(--studio-logo);
+    letter-spacing: -.03em;
+}
+:root[data-ui-studio="true"] .entry-transition-logo :is(.entry-logo-rp, .rpl-name) {
+    display: inline;
+    font: inherit;
+    letter-spacing: inherit;
+}
+:root[data-ui-studio="true"] .entry-transition-logo .rpl-name::before { content: "-"; }
+:root[data-ui-studio="true"] .entry-transition-brand::after {
+    content: var(--studio-name);
+    color: var(--shell-accent);
+    font: 600 1rem/1.5 var(--studio-title);
+    letter-spacing: .32em;
+    padding-inline-start: .32em;
+    margin-top: .8rem;
+}
+:root[data-ui-studio="true"] .entry-transition-brand .rpl-credit {
+    display: block;
+    position: absolute;
+    inset: auto 0 max(18px, env(safe-area-inset-bottom));
+    font: 400 .8rem/1.4 Georgia, serif;
+    letter-spacing: .025em;
+    color: var(--shell-muted);
+    opacity: 1;
+}
+:root[data-ui-studio="true"] .entry-transition:not(.rphub-splash-rescue) .rphub-splash-status {
+    bottom: max(76px, 19%);
+    color: var(--shell-muted);
+}
+@media (min-height: 572px) {
+    :root[data-ui-studio="true"] .entry-transition:not(.rphub-splash-rescue) .rphub-splash-status::before {
+        content: "";
+        width: 128px;
+        height: 2px;
+        background: linear-gradient(90deg, var(--shell-line) 40%, var(--studio-action) 40% 60%, var(--shell-line) 60%);
+    }
+    :root[data-ui-skin="summer"] .entry-transition:not(.rphub-splash-rescue) .rphub-splash-status::before {
+        height: 4px;
+        background: repeating-linear-gradient(90deg, var(--studio-action) 0 6px, transparent 6px 11px);
+    }
+}
+:root[data-ui-skin="ink"] .entry-transition-brand::after { display: none; }
+:root[data-ui-skin="ink"] .entry-transition-logo::after {
+    content: var(--studio-name);
+    align-self: center;
+    margin-inline-start: 10px;
+    font-family: var(--studio-title);
+    writing-mode: vertical-rl;
+    padding: 5px 4px;
+    border-radius: 4px 3px 5px 3px;
+    background: var(--studio-action);
+    color: var(--studio-on-action);
+    box-shadow: inset 0 0 0 1px var(--studio-action), inset 0 0 0 2px currentColor;
+    font-size: .76rem;
+    line-height: 1.15;
+    letter-spacing: .08em;
+    transform: rotate(3deg);
+}
+:root[data-ui-skin="space"] .entry-transition-logo { font-weight: 650; }
+:root[data-ui-skin="stage"] .entry-transition-logo { color: var(--shell-accent); letter-spacing: .01em; }
+:root[data-ui-skin="summer"] .entry-transition-logo { font-weight: 800; text-shadow: 0 3px var(--studio-tile); }
+:root[data-ui-skin="summer"] .entry-transition-brand::before { image-rendering: pixelated; background-position: 78% bottom; }
+@media (max-height: 520px) {
+    :root[data-ui-studio="true"] .entry-transition-brand::before { height: 33%; }
+    :root[data-ui-studio="true"] .entry-transition-brand::after { display: none; }
+    :root[data-ui-studio="true"] .entry-transition:not(.rphub-splash-rescue) .rphub-splash-status { bottom: 48px; }
+}
+
+/* Keep the chat artwork entirely on the fallback layer. A card cover never competes with it. */
+:root[data-ui-studio="true"] .chat-view-root .chat-ambient {
+    background: var(--shell-bg) var(--studio-art) center top / min(100%, 900px) auto no-repeat;
+}
+:root[data-ui-studio="true"] .chat-view-root .msg-bubble-glass:not(.msg-bubble--system, .has-card-body) {
+    background-color: rgb(var(--gray-50) / .93);
+    color: var(--shell-text);
+    border-color: var(--studio-frame);
+    border-radius: var(--studio-radius);
+    box-shadow: var(--studio-depth);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+}
+:root[data-ui-studio="true"] .chat-view-root .msg-bubble-glass.msg-bubble--self:not(.has-card-body) {
+    background-color: rgb(var(--studio-reply) / .96);
+}
+:root[data-ui-skin="stage"] .chat-view-root .msg-bubble-glass:not(.msg-bubble--system, .has-card-body) {
+    box-shadow: inset 0 0 0 3px transparent, inset 0 0 0 4px rgb(197 146 87 / .28), var(--studio-depth);
+}
+:root[data-ui-studio="true"] .chat-view-root :is(.msg-name-tag, .message-action-bar) {
+    color: var(--shell-accent);
+    border-color: var(--shell-line);
+    border-radius: min(10px, var(--studio-radius));
+    background: rgb(var(--surface) / .96);
+    box-shadow: 0 1px 4px rgb(8 14 25 / .1);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+}
+:root[data-ui-studio="true"] .chat-view-root .msg-name-tag {
+    font: 650 .8rem/1.5 var(--studio-title);
+    padding: 2px 8px;
+}
+:root[data-ui-studio="true"] .message-action-button:not(.message-action-button--danger):not(:disabled) {
+    color: var(--shell-accent);
+}
+:root[data-ui-studio="true"] .msg-name-tag::before,
+:root[data-ui-studio="true"] .shell-section-heading h2::before {
+    content: "";
+    display: inline-block;
+    width: .56em;
+    height: .9em;
+    margin-inline-end: .56em;
+    vertical-align: -.04em;
+    background: var(--studio-action);
+}
+:root[data-ui-skin="ink"] :is(.msg-name-tag, .shell-section-heading h2)::before {
+    border-radius: 1px 3px 1px 1px;
+    box-shadow: inset 0 0 0 1px var(--studio-action), inset 0 0 0 2px var(--shell-surface);
+    transform: rotate(4deg);
+}
+:root[data-ui-skin="space"] :is(.msg-name-tag, .shell-section-heading h2)::before {
+    width: 1.55em;
+    height: 1em;
+    vertical-align: -.13em;
+    --bar: linear-gradient(currentColor 0 0);
+    background:
+        var(--bar) 0% center / 9% 24%, var(--bar) 20% center / 9% 60%,
+        var(--bar) 40% center / 9% 100%, var(--bar) 60% center / 9% 42%,
+        var(--bar) 80% center / 9% 74%, var(--bar) 100% center / 9% 24%;
+    background-repeat: no-repeat;
+}
+:root[data-ui-skin="space"] .flex-row-reverse .msg-name-tag { color: #924409; }
+:root[data-ui-skin="space"][data-app-theme="dark"] .flex-row-reverse .msg-name-tag { color: #ffba79; }
+:root[data-ui-skin="stage"] :is(.msg-name-tag, .shell-section-heading h2)::before {
+    width: .46em;
+    height: .46em;
+    margin-inline: .25em .8em;
+    vertical-align: .12em;
+    transform: rotate(45deg);
+    background: currentColor;
+    outline: 1px solid currentColor;
+    outline-offset: 2px;
+}
+:root[data-ui-skin="summer"] :is(.msg-name-tag, .shell-section-heading h2)::before {
+    width: .95em;
+    height: 1.02em;
+    background: currentColor;
+    clip-path: polygon(50% 0,80% 24%,71% 24%,71% 42%,80% 42%,80% 54%,71% 54%,80% 88%,100% 88%,100% 100%,0 100%,0 88%,20% 88%,29% 54%,20% 54%,20% 42%,29% 42%,29% 24%,20% 24%,50% 0,50% 24%,42% 24%,42% 42%,58% 42%,58% 24%,50% 24%);
+}
+
+/* Composer and controls inherit the layout's size, keyboard behavior and hit areas. */
+:root[data-ui-studio="true"] .chat-view-root .input-island {
+    border-color: var(--studio-frame);
+    border-radius: calc(var(--studio-radius) + 1px);
+    background: var(--shell-surface);
+    box-shadow: var(--studio-inset), var(--studio-depth);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+}
+:root[data-ui-studio="true"] .chat-view-root .input-island:focus-within { border-color: var(--shell-accent); }
+:root[data-ui-studio="true"] .island-input::placeholder { color: var(--shell-muted); }
+:root[data-ui-studio="true"] .island-button:not(:disabled) { color: var(--shell-accent); }
+:root[data-ui-studio="true"] .island-button.is-active { background: var(--shell-tint); }
+:root[data-ui-studio="true"] .island-send:not(.island-send--stop) {
+    background: var(--studio-action);
+    color: var(--studio-on-action);
+    border-radius: var(--studio-radius);
+}
+:root[data-ui-studio="true"] .island-send:disabled { opacity: .55; }
+:root[data-ui-skin="ink"] .island-send:not(.island-send--stop) {
+    border-radius: 6px 3px 5px 4px;
+    box-shadow: inset 0 0 0 2px var(--studio-action), inset 0 0 0 3px var(--studio-on-action);
+}
+:root[data-ui-skin="stage"] .island-send:not(.island-send--stop) {
+    border-radius: 50%;
+    box-shadow: 0 0 0 2px var(--shell-surface), 0 0 0 3px var(--studio-frame);
+}
+:root[data-ui-skin="summer"] .island-send:not(.island-send--stop) {
+    border: 1.5px solid var(--studio-frame);
+    border-radius: 8px;
+}
+
+/* Menu and page chrome. Keep artwork in the existing headers so that the
+   deck, the safe area and the sticky return controls retain their geometry. */
+:root[data-ui-studio="true"] :is(.app-navigation-panel, .shell-chat-menu) {
+    background: var(--shell-bg);
+    border: 1px solid var(--studio-frame);
+    border-radius: calc(var(--studio-radius) + 4px);
+    color: var(--shell-text);
+    box-shadow: 0 14px 40px rgb(10 15 24 / .22);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+}
+:root[data-ui-studio="true"] :is(.app-navigation-item, .yy-menu-grid button, .shell-action-grid > button) {
+    background: var(--shell-surface);
+    border: 1px solid var(--shell-line);
+    border-radius: var(--studio-radius);
+    color: var(--shell-text);
+    box-shadow: none;
+}
+:root[data-ui-studio="true"] .app-navigation-item .app-navigation-icon { color: var(--shell-accent); }
+:root[data-ui-studio="true"] #app-navigation-panel .app-navigation-item.is-current,
+:root[data-ui-studio="true"] :is(.shell-chat-menu .yy-menu-return, .shell-online-trigger, .character-management-header .settings-create-button) {
+    color: var(--studio-on-action);
+    background: var(--studio-action);
+    border-color: transparent;
+    box-shadow: none;
+}
+:root[data-ui-studio="true"] #app-navigation-panel .app-navigation-item.is-current .app-navigation-icon { color: inherit; }
+:root[data-ui-studio="true"] .app-navigation-brand::after { display: none; }
+:root[data-ui-studio="true"] .app-navigation-brand .rpl-wordmark {
+    font-size: 1.42rem;
+    letter-spacing: -.025em;
+    font-weight: 650;
+    color: var(--shell-accent);
+}
+:root[data-ui-studio="true"] .app-navigation-brand .rpl-wordmark em {
+    font-size: inherit;
+    color: inherit;
+    letter-spacing: inherit;
+}
+:root[data-ui-studio="true"] .rpl-wordmark .rpl-signature {
+    display: inline-block;
+    margin-inline-start: 8px;
+    font-size: .68rem;
+    letter-spacing: .01em;
+    font-weight: 500;
+    white-space: nowrap;
+}
+:root[data-ui-studio="true"] .app-navigation-header,
+:root[data-ui-studio="true"] .shell-settings-home .shell-profile,
+:root[data-ui-studio="true"] .character-management-header {
+    background:
+        linear-gradient(90deg, var(--shell-bg) 12%, rgb(var(--gray-50) / .94) 38%, rgb(var(--gray-50) / .14) 78%),
+        var(--studio-art) right 54% / auto 150% no-repeat,
+        var(--shell-bg);
+}
+:root[data-ui-studio="true"] .app-navigation-header {
+    margin-bottom: 10px;
+    border-bottom: 1px solid var(--shell-line);
+}
+:root[data-ui-studio="true"] .app-navigation-close,
+:root[data-ui-studio="true"] .yy-menu-header .yy-menu-close {
+    color: var(--shell-text);
+    background: var(--glass-bg-strong);
+    border-radius: var(--studio-radius);
+}
+:root[data-ui-studio="true"] .shell-chat-menu .yy-menu-header {
+    background:
+        linear-gradient(90deg, rgb(var(--gray-50) / .96), rgb(var(--gray-50) / .76) 32%, transparent 69%),
+        var(--studio-art) center / cover no-repeat;
+    color: var(--shell-text);
+    border: 0;
+    border-radius: var(--studio-radius);
+    padding: 8px 10px 8px 16px;
+    margin-bottom: 12px;
+}
+:root[data-ui-studio="true"][data-ui-layout="modern"] .shell-chat-menu .yy-menu-header {
+    min-height: clamp(84px, 16vh, 146px);
+}
+:root[data-ui-studio="true"] .shell-chat-menu .yy-menu-header small {
+    font-size: .75rem;
+    font-weight: 600;
+    color: var(--shell-accent);
+}
+:root[data-ui-studio="true"] .shell-chat-menu .yy-menu-header strong {
+    font-family: var(--studio-title);
+    text-shadow: 0 1px 2px var(--shell-bg), 0 0 7px var(--shell-bg);
+}
+:root[data-ui-studio="true"] :is(.shell-dock, .shell-action-icon, .shell-dock-fold, .shell-dock-indicator, .classic-settings-tab, .settings-icon-button, .settings-create-button, .shell-chat-menu .yy-menu-return) {
+    border-radius: var(--studio-radius);
+}
+:root[data-ui-studio="true"] .shell-dock-indicator { background: var(--studio-action); }
+:root[data-ui-studio="true"] .shell-dock > button.is-active { color: var(--studio-on-action); }
+:root[data-ui-studio="true"] :is(.management-page-heading h2, .settings-card__title, .shell-page-header h1, .shell-section-heading h2, .yy-page-heading h1, .char-grid-item h3) {
+    font-family: var(--studio-title);
+    letter-spacing: .035em;
+}
+:root[data-ui-studio="true"] .character-management-header {
+    border-radius: var(--studio-radius);
+    background-size: auto, auto 129%;
+}
+:root[data-ui-studio="true"] .character-management-header :is(.settings-icon-button, input) {
+    background-color: var(--shell-surface);
+    border-color: var(--shell-line);
+}
+:root[data-ui-studio="true"] :is(.char-grid-item, .character-deck__card) {
+    border-radius: var(--studio-radius);
+    border-color: var(--studio-frame);
+}
+:root[data-ui-studio="true"] .settings-view:not(.shell-settings-detail) > .settings-stack::before {
+    content: "";
+    display: block;
+    height: clamp(84px, 15vh, 166px);
+    border-radius: var(--studio-radius);
+    background: var(--studio-art) center 51% / cover no-repeat;
+}
+:root[data-ui-studio="true"] :is(.settings-card, .shell-profile, .shell-row-list) {
+    border: 1px solid var(--shell-line);
+    border-radius: var(--studio-radius);
+    box-shadow: var(--studio-depth);
+}
+:root[data-ui-studio="true"] .settings-card__header {
+    border-bottom-color: var(--shell-line);
+    background-color: rgb(var(--gray-100));
+}
+:root[data-ui-studio="true"] .shell-settings-home .shell-profile {
+    background-size: auto, auto 135%;
+}
+:root[data-ui-studio="true"] .shell-profile > .shell-icon {
+    color: var(--shell-text);
+    background: var(--glass-bg-strong);
+    border-radius: 50%;
+}
+:root[data-ui-studio="true"] .shell-profile strong {
+    text-shadow: 0 1px 2px var(--shell-bg), 0 0 6px var(--shell-bg);
+}
+:root[data-ui-studio="true"] .shell-row-list .shell-row-icon {
+    border: 1px solid var(--shell-line);
+    border-radius: var(--studio-radius);
+    color: var(--shell-accent);
+}
+:root[data-ui-studio="true"] .shell-section-heading h2 { color: var(--shell-accent); }
+:root[data-ui-skin="ink"] .shell-section-heading::after {
+    content: "";
+    flex: 1;
+    height: 4px;
+    border-block: 1px solid var(--studio-border);
+}
+:root[data-ui-skin="space"] .shell-row-list .shell-row-icon {
+    border: 0;
+    background: var(--shell-tint);
+    border-radius: 9px;
+}
+:root[data-ui-skin="stage"] .shell-row-list .shell-row-icon {
+    border-color: var(--studio-frame);
+    border-radius: 50%;
+}
+:root[data-ui-skin="summer"] .shell-row-list .shell-row-icon {
+    background: var(--studio-tile);
+    border-radius: 7px;
+    color: var(--shell-text);
+}
+:root[data-ui-skin="summer"] .shell-row-list button:nth-child(even) > .shell-row-icon {
+    background: rgb(var(--gray-100));
+}
+@media (max-height: 520px) {
+    :root[data-ui-studio="true"] .settings-view:not(.shell-settings-detail) > .settings-stack::before { display: none; }
+}

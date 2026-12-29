@@ -69,6 +69,8 @@
     <link rel="stylesheet" href="assets/css/rpl-visual.css">
     <link rel="stylesheet" href="assets/css/chat-controls.css">
     <link id="ui-skin-dieqi" rel="stylesheet" href="assets/themes/dieqi/theme.css">
+    <link rel="stylesheet" href="assets/themes/studio/theme.css">
+    <link rel="stylesheet" href="assets/css/layout-options.css">
     <script src="assets/themes/dieqi/icons.js"></script>
     <script>
     (() => {
@@ -662,7 +664,7 @@
             <span class="rolling-backup-label">自动备份中</span>
         </div>
         <component is="style" v-if="settings.fontSize">
-            .markdown-body :not(h1):not(h2):not(h3):not(h4):not(h5):not(h6):not(small):not(sub):not(sup):not(code):not(.memory-cite) {
+            .markdown-body:not(.card-prose) :not(h1):not(h2):not(h3):not(h4):not(h5):not(h6):not(small):not(sub):not(sup):not(code):not(.memory-cite) {
             font-size: inherit !important;
             }
         </component>
@@ -680,7 +682,7 @@
 
 
         <shell-chat-menu :show="isNavigationOpen" :in-chat="currentView === 'chat'" :name="currentCharacter?.name || ''" @close="closeNavigation"
-            @navigate="navigateWorkspace"></shell-chat-menu>
+            @navigate="navigateWorkspace" :editing="isAnyMessageEditing" @search="chatFind.open()" @read="chatAutoRead.start()" @clear="clearChat"></shell-chat-menu>
         <shell-dock v-if="shellRoot" :active="currentView" :folded="dockFolded" :online="onlineOpen"
             @navigate="navigateWorkspace" @fold="foldDock" @online="onlineOpen=!onlineOpen"
             @close-online="onlineOpen=false"></shell-dock>
@@ -859,12 +861,13 @@
                                 <div class="absolute top-0 left-0 right-0 z-10 pointer-events-none">
                     <div v-show="!isInputBarHidden" class="chat-header-scrim"></div>
                     <!-- 实际内容容器 -->
-                    <div class="relative h-12 flex items-center justify-between px-4 pointer-events-auto">
+                    <div class="chat-titlebar relative h-12 flex items-center justify-between px-4 pointer-events-auto">
                         <div :style="isInputBarHidden ? { visibility: 'hidden' } : null" class="flex items-center min-w-0">
                             <button v-if="!isChatFullscreen" @click="toggleNavigation"
                                 class="app-nav-trigger app-nav-trigger--chat" aria-label="聊天菜单" aria-haspopup="dialog"
                                 aria-controls="shell-chat-menu" :aria-expanded="isNavigationOpen">
-                                <svg class="w-6 h-6" fill="none" stroke="currentColor"><use href="#icon-menu"></use></svg>
+                                <shell-icon v-if="uiLayout==='reader'" name="Ellipsis"></shell-icon>
+                                <svg v-else class="w-6 h-6" fill="none" stroke="currentColor"><use href="#icon-menu"></use></svg>
                             </button>
                             <div v-if="currentCharacter" class="flex items-center min-w-0 cursor-pointer"
                                 @click="showDescriptionPanel = !showDescriptionPanel">
@@ -899,7 +902,7 @@
                                         d="M3 3l15.6 15.6M10.6 10.6a2 2 0 002.8 2.8M9.4 5.4A9.5 9.5 0 0112 5c4.478 0 8.268 2.943 9.542 7a9.8 9.8 0 01-2.1 3.4M6.2 6.2A9.7 9.7 0 002.5 12c1.274 4.057 5.064 7 9.5 7 1 0 1.95-.14 2.85-.4"></path>
                                 </svg>
                             </button>
-                            <button @click="clearChat" class="chat-header-button chat-header-button--danger"
+                            <button v-if="uiLayout!=='reader' || isChatFullscreen" @click="clearChat" class="chat-header-button chat-header-button--danger"
                                 :style="isInputBarHidden ? { visibility: 'hidden' } : null"
                                 title="清空聊天">
                                 <svg class="w-5 h-5" fill="none" stroke="currentColor"><use href="#icon-delete"></use></svg>
@@ -932,17 +935,17 @@
                     </div>
 
                     <rphub-chat-messages v-if="currentCharacter && chatHistory.length > 0">
-                    <template v-for="({ msg, index, hasUserBefore, hasSelfAfter, skipReveal, shouldAnimate, keepUi, deferBody }, displayIndex) in displayedChatMessages" :key="msg.id || ('idx-' + index)">
-                    <div ref="messageElements"
+                    <template v-for="({ msg, index, hasUserBefore, hasSelfAfter, skipReveal, shouldAnimate, keepUi, deferBody, staticHistory }, displayIndex) in displayedChatMessages" :key="msg.id || ('idx-' + index)">
+                    <div ref="messageElements" v-history-layout="staticHistory ? msg.content : null"
                         :data-role="msg.role"
                         :data-chat-index="index"
                         v-show="!(msg.role === 'assistant' && index === chatHistory.length - 1 && isThinking && !(msg.reasoning || messageCot(msg).cot || messageCot(msg).main || (msg.toolCalls && msg.toolCalls.length)))"
-                        :class="['flex w-full scroll-reveal-container', settings.immersiveMode ? 'immersive-message-row' : 'standard-message-row', msg.isSelf ? 'justify-end' : 'justify-start', skipReveal ? 'reveal-active' : (settings.immersiveMode ? 'scroll-reveal-center' : (msg.isSelf ? 'scroll-reveal-right' : 'scroll-reveal-left'))]"
+                        :class="['flex w-full scroll-reveal-container', (settings.immersiveMode || uiLayout === 'reader') ? 'immersive-message-row' : 'standard-message-row', msg.isSelf ? 'justify-end' : 'justify-start', skipReveal ? 'reveal-active' : ((settings.immersiveMode || uiLayout === 'reader') ? 'scroll-reveal-center' : (msg.isSelf ? 'scroll-reveal-right' : 'scroll-reveal-left'))]"
                         :style="{ transitionDelay: (displayIndex % 5) * 50 + 'ms' }">
                         <div
-                            :class="['flex centered-message-shell max-w-[99%]', settings.immersiveMode ? 'immersive-message-shell' : 'standard-message-shell', messageUsesWideLayout(msg) || msg.isEditing_Message ? 'w-full' : '', msg.isSelf ? 'flex-row-reverse' : 'flex-row']">
+                            :class="['flex centered-message-shell max-w-[99%]', (settings.immersiveMode || uiLayout === 'reader') ? 'immersive-message-shell' : 'standard-message-shell', messageUsesWideLayout(msg) || msg.isEditing_Message ? 'w-full' : '', msg.isSelf ? 'flex-row-reverse' : 'flex-row']">
                             <!-- Avatar -->
-                            <div v-show="!settings.immersiveMode"
+                            <div v-show="!settings.immersiveMode && uiLayout !== 'reader'"
                                 :class="['flex-shrink-0 select-none', shouldAnimate && msg.role !== 'system' ? 'animate-message-fade-in' : '']">
                                 <div v-if="msg.role === 'user'"
                                     :class="['msg-avatar w-9 h-9 rounded-full overflow-hidden', msg.isSelf ? 'ml-2' : 'mr-2']">
@@ -960,9 +963,9 @@
                             </div>
 
                             <div
-                                :class="['flex flex-col min-w-0', settings.immersiveMode ? 'immersive-message-column' : '', messageUsesWideLayout(msg) || msg.isEditing_Message ? 'flex-1 w-full' : '', msg.isSelf ? 'items-end' : 'items-start']">
+                                :class="['flex flex-col min-w-0', (settings.immersiveMode || uiLayout === 'reader') ? 'immersive-message-column' : '', messageUsesWideLayout(msg) || msg.isEditing_Message ? 'flex-1 w-full' : '', msg.isSelf ? 'items-end' : 'items-start']">
                                 <!-- Name (Outside Bubble) -->
-                                <div v-show="!settings.immersiveMode"
+                                <div v-show="!settings.immersiveMode && uiLayout !== 'reader'"
                                     :class="['msg-name-tag truncate max-w-[210px] md:max-w-[250px]', msg.isSelf ? 'ml-auto mr-1' : 'mr-auto ml-1', shouldAnimate && msg.role !== 'system' ? 'animate-message-fade-in' : '']">
                                     {{ msg.name || (msg.role === 'user' ? user.name : (currentCharacter.name || 'Unknown')) }}
                                 </div>
@@ -1125,7 +1128,7 @@
                                                     <div v-if="messageBody(msg, true).text"
                                                         class="markdown-body"
                                                         :style="settings.fontSize ? { fontSize: settings.fontSize + 'px' } : {}"
-                                                        v-html="messageBody(msg, true).html">
+                                                        v-card-surface="messageBody(msg, true).html" v-html="messageBody(msg, true).html">
                                                     </div>
                                                     <div v-if="messageBody(msg, true).showSpinner"
                                                         class="flex flex-col items-center justify-center p-8 w-full mt-2 gap-4 opacity-90">
@@ -1138,7 +1141,7 @@
                                                 <template v-else>
                                                     <div class="markdown-body"
                                                         :style="settings.fontSize ? { fontSize: settings.fontSize + 'px' } : {}"
-                                                        v-html="messageBody(msg, false, deferBody).html">
+                                                        v-card-surface="messageBody(msg, false, deferBody).html" v-html="messageBody(msg, false, deferBody).html">
                                                     </div>
                                                 </template>
                                             </template>
@@ -1267,15 +1270,15 @@
 
                     <!-- Typing Indicator -->
                     <div v-if="isGenerating && !isReceiving && !isThinking && !hasActiveToolInlineWork"
-                        :class="['flex w-full', settings.immersiveMode ? 'immersive-message-row justify-start' : 'standard-message-row']">
+                        :class="['flex w-full', (settings.immersiveMode || uiLayout === 'reader') ? 'immersive-message-row justify-start' : 'standard-message-row']">
                         <div
-                            :class="['flex flex-row centered-message-shell max-w-[99%]', settings.immersiveMode ? 'immersive-message-shell' : 'standard-message-shell']">
-                            <div v-show="!settings.immersiveMode" class="flex-shrink-0 animate-message-in"
+                            :class="['flex flex-row centered-message-shell max-w-[99%]', (settings.immersiveMode || uiLayout === 'reader') ? 'immersive-message-shell' : 'standard-message-shell']">
+                            <div v-show="!settings.immersiveMode && uiLayout !== 'reader'" class="flex-shrink-0 animate-message-in"
                                 style="animation-delay: 100ms;">
                                 <img :src="currentCharacterAvatar" class="msg-avatar w-9 h-9 rounded-full object-cover mr-2">
                             </div>
-                            <div :class="['flex flex-col min-w-0 items-start', settings.immersiveMode ? 'immersive-message-column' : '']">
-                                <div v-show="!settings.immersiveMode"
+                            <div :class="['flex flex-col min-w-0 items-start', (settings.immersiveMode || uiLayout === 'reader') ? 'immersive-message-column' : '']">
+                                <div v-show="!settings.immersiveMode && uiLayout !== 'reader'"
                                     class="msg-name-tag mr-auto ml-1 truncate max-w-[210px] md:max-w-[250px] animate-message-in"
                                     style="animation-delay: 100ms;">
                                     {{ currentCharacter.name }}
@@ -1304,7 +1307,8 @@
                                 d="M19 14l-7 7m0 0l-7-7m7 7V3"></path>
                         </svg>
                     </button>
-                    <div class="input-island relative w-full max-w-lg md:max-w-[32rem] pointer-events-auto flex flex-col">
+                    <div class="input-island relative w-full max-w-lg md:max-w-[32rem] pointer-events-auto flex flex-col"
+                        :class="{'reader-tools-open':readerToolsOpen}">
                         <transition enter-active-class="transition duration-300 ease-spring"
                             enter-from-class="opacity-0 translate-y-2 scale-95"
                             enter-to-class="opacity-100 translate-y-0 scale-100"
@@ -1465,13 +1469,16 @@
                             </div>
                         </transition>
                         <p v-if="backupCapturingData" class="backup-chat-hint" role="status">{{ backupChatHint }}</p>
+                        <button v-if="uiLayout==='reader'" type="button" class="reader-tools-toggle" aria-controls="chat-tool-strip"
+                            :aria-label="readerToolsOpen?'收起聊天工具':'展开聊天工具'" :aria-expanded="readerToolsOpen"
+                            @click="readerToolsOpen = !readerToolsOpen"><shell-icon :name="readerToolsOpen?'ChevronDown':'Plus'"></shell-icon></button>
                         <rphub-chat-draft :field="chatDraftField" @input="autoResizeInput" @focus="handleChatInputFocus"
                             @blur="handleChatInputBlur" enterkeyhint="enter" @keydown="handleChatInputEnter"
                             :placeholder="'输入消息...'"
                             class="island-input chat-input-scrollbar"
                             rows="1"></rphub-chat-draft>
                         <div class="island-toolbar" @pointerdown="chatTools.sortDown" @pointermove="chatTools.sortSlide" @pointerup="chatTools.sortEnd" @pointercancel="chatTools.sortEnd" @lostpointercapture="chatTools.sortEnd" @click.capture="chatTools.sortClick">
-<div class="ct-actions"><input ref="chatImageInput" type="file" accept="image/*" multiple class="hidden"
+<div class="ct-actions" id="chat-tool-strip"><input ref="chatImageInput" type="file" accept="image/*" multiple class="hidden"
                                     @change="handleChatImageSelection">
 <template v-for="id in chatTools.order" :key="id">
 <button v-if="id==='image'" data-tool="image" type="button" @click="requestChatImageSelection($refs.chatImageInput)"
@@ -1840,7 +1847,7 @@
                         <li>用量记录保留上限可设置，新记录写入时自动裁剪。</li>
                         <li>长聊天渲染上限与 UI 模板滚动懒加载。</li>
                         <li>角色卡导入无损去重，自动清理完全重复的 UI 模板。</li>
-                        <li>更新公告：使用本地版公告，每次安装更新后展示一次。设置 → 外观 → 皮肤可选择经典皮肤或玥玥经典皮肤，日夜可在倾斜反光下方或聊天菜单切换。</li>
+                        <li>更新公告：使用本地版公告，每次安装更新后展示一次。在外观页可以分别选择布局和皮肤，也可以切换日夜。玥玥经典与冬至固定使用玥玥布局。</li>
                         <li>聊天记录导出可选：导出时自行勾选是否附带 UI 变量记录与记忆系统（逐轮总结），聊天记录本体始终导出；文件名框默认填入角色名与日期时间（精确到毫秒），可直接点进框内修改，留空仍沿用该默认名称，并自动清理非法路径字符、补齐 .jsonl。</li>
                         <li>叠卡目录稳定性：导航抽屉改为启动时预渲染，打开只切换显示；叠卡模式下使用不透明底、无模糊，水印直接完整显示，避免打开目录时面板掉层或轻微闪动。展开位移/缩放和菜单项起落保留。</li>
                         <li>导入还原记忆：导入带记忆的聊天文件时，按分支写回逐轮总结，导入完成后即时生效。</li>
@@ -2056,7 +2063,7 @@
 
         <!-- Settings View -->
             <div v-if="currentView === 'settings-detail'" class="management-view settings-view shell-settings-detail" :data-section="settingsSection">
-                <settings-page-header :title="settingTitles[settingsSection] || '设置'" @menu="shellGoBack">
+                <settings-page-header :title="settingsSection === 'appearance' ? '外观' : settingTitles[settingsSection] || '设置'" @menu="shellGoBack">
                     <template #icon>
                         <svg class="w-6 h-6 md:w-7 md:h-7 mr-2 text-primary-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#icon-settings"></use></svg>
                     </template>

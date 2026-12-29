@@ -285,6 +285,8 @@ const app = createApp({
         });
 
         const showVueConfirmModal = (title, message, options = {}) => {
+            // 后台任务的重试询问不能替换尚未处理的楼层编辑保护。
+            if (globalConfirmModal.value.show && globalConfirmModal.value.onDiscard) return Promise.resolve(false);
             const resolvedTitle = String(title || '');
             const confirmText = String(options && options.confirmText ? options.confirmText : (resolvedTitle.includes('遇到错误') ? '立即重试' : '确认'));
             const cancelText = String(options && options.cancelText ? options.cancelText : '取消');
@@ -295,6 +297,10 @@ const app = createApp({
                     message,
                     confirmText,
                     cancelText,
+                    onDiscard: options?.allowDiscard ? () => {
+                        globalConfirmModal.value.show = false;
+                        resolve('discard');
+                    } : null,
                     onConfirm: () => {
                         globalConfirmModal.value.show = false;
                         resolve(true);
@@ -324,8 +330,14 @@ const app = createApp({
             catch (_) { return false; }
         };
         const uiPack = ref(window.RPThemePacks.current);
-        const classicUi = computed(() => window.RPThemePacks.catalog.find(pack => pack.id === uiPack.value)?.layout === 'classic');
-        const syncUiPack = () => { uiPack.value = window.RPThemePacks.current; };
+        const uiLayout = ref(window.RPThemePacks.layout);
+        const classicUi = computed(() => uiLayout.value === 'classic');
+        const readerToolsOpen = ref(false);
+        const syncUiPack = () => {
+            uiPack.value = window.RPThemePacks.current;
+            uiLayout.value = window.RPThemePacks.layout;
+        };
+        watch([uiLayout, currentView], () => { readerToolsOpen.value = false; });
         window.addEventListener('rp-ui-theme-change', syncUiPack);
         onBeforeUnmount(() => window.removeEventListener('rp-ui-theme-change', syncUiPack));
         const shellRoots = ['characters', 'advanced', 'settings'];
@@ -518,6 +530,12 @@ const app = createApp({
             if (streamImportPanel.value?.isOpen) return;
             const requestedView = typeof target === 'string' ? target : target.view;
             const view = requestedView === 'album' || requestedView === 'native-gallery' ? 'image-management' : requestedView;
+            if (currentView.value === 'chat' && view !== 'chat' && isAnyMessageEditing.value) {
+                closeNavigation();
+                return finishMessageEditBeforeLeaving().then(leave => {
+                    if (leave) navigateWorkspace(target);
+                });
+            }
             if (view === 'appearance') { openSettingsSection('appearance'); return; }
             onlineOpen.value = false;
             isNavigationOpen.value = false;
@@ -592,9 +610,17 @@ const app = createApp({
             if (currentView.value === 'chat' && chatBall.artistPickerOpen) { chatBall.closeArtistPicker(); return true; }
             if (currentView.value === 'chat' && chatFloor.open) { chatFloor.closePanel(); return true; }
             if (currentView.value === 'chat' && chatAutoRead.active) { chatAutoRead.stop(true); return true; }
-            if (currentView.value === 'chat' && chatFind.mode) { chatFind.close(); return true; }
-            if (currentView.value === 'chat' && chatFloor.windowed) { chatFloor.exitWindow(); return true; }
             if (currentView.value === 'chat' && chatBall.expanded) { chatBall.close(); return true; }
+            if (currentView.value === 'chat' && showDescriptionPanel.value) { showDescriptionPanel.value = false; return true; }
+            if (currentView.value === 'chat' && isAnyMessageEditing.value) {
+                finishMessageEditBeforeLeaving(true).then(leave => {
+                    if (leave) shellGoBack(destination);
+                });
+                return true;
+            }
+            if (currentView.value === 'chat' && chatFind.mode) { chatFind.close(); return true; }
+            if (currentView.value === 'chat' && readerToolsOpen.value) { readerToolsOpen.value = false; return true; }
+            if (currentView.value === 'chat' && chatFloor.windowed) { chatFloor.exitWindow(); return true; }
             if (currentView.value === 'image-management' && imageManagement.value?.back?.()) return true;
             if (currentView.value === 'zilin' && getZilinFrame()?.contentWindow?.RPZilinLibraryImport?.back?.()) return true;
             if (resourceBatch.active) { resourceBatch.reset(); return true; }
@@ -770,6 +796,7 @@ const app = createApp({
         let activeToolQueueAbortController = null;
         const abortController = ref(null);
         const userInput = ref('');
+        const chatDrafts = new Map();
         const hasChatDraft = computed(() => userInput.value.trim().length > 0);
         const pendingCardInteraction = ref('');
         const pendingChatImages = ref([]);
@@ -12609,6 +12636,19 @@ const app = createApp({
         const currentCharacter = computed(() => {
             return currentCharacterIndex.value >= 0 ? characters.value[currentCharacterIndex.value] : null;
         });
+        // 一次切卡会依次更换角色和分支，等同步赋值合并后再交接文字，避免写到中间组合。
+        watch(getCurrentStoryBranchScopeId, (scope, previous) => {
+            const field = inputBox.value;
+            if (isChatInputComposing && field) {
+                field.blur();
+                // 失焦时部分输入法只触发 change，让 v-model 在切换前完成组词。
+                field.dispatchEvent(new Event('change'));
+                isChatInputComposing = false;
+            }
+            if (previous && userInput.value) chatDrafts.set(previous, userInput.value);
+            userInput.value = chatDrafts.get(scope) || '';
+            chatDrafts.delete(scope);
+        });
         const profileBoundToCard = cardId => {
             const bindings = settings.characterProfileBindings;
             if (!cardId || !bindings || !Object.prototype.hasOwnProperty.call(bindings, cardId)) return;
@@ -13852,6 +13892,8 @@ const app = createApp({
             }
             return -1;
         });
+        watch([() => settings.fontSize, () => settings.uiFontSize, () => settings.fontFamily, () => settings.immersiveMode],
+            window.RPLocalWorkspace.resetMeasurements);
         const displayedChatMessages = computed(() => {
             const history = chatHistory.value;
             const target = findIndex.value;
@@ -13869,6 +13911,10 @@ const app = createApp({
                 items[offset] = {
                     msg,
                     index,
+                    staticHistory: items.length >= 32 && target < 0 && index < history.length - 2
+                        && index !== lastAssistant && !msg.isEditing_Message && !msg.isTriggered
+                        && !msg.reasoning && !msg.toolCalls?.length && !msg.imageAttachments?.length
+                        && !messageHasUiTemplateBlocks(msg) && !messageHasPendingUiTemplate(msg),
                     deferBody: msg?.role === 'assistant' && !msg.isEditing_Message
                         && index !== lastAssistant && index !== history.length - 1 && index !== target,
                     keepUi: keptIndexes.has(index),
@@ -15240,6 +15286,8 @@ const app = createApp({
 
         const sendMessage = async () => {
             if (chatSendStarting || !canStartChatGeneration()) return;
+            if (isChatInputComposing || switchingCharacterIndex.value !== -1 || storyBranchSwitching.value) return;
+            const sendScope = getCurrentStoryBranchScopeId();
             if (_chatDeletionPending) { showToast('请等待删除完成', 'warning'); return; }
             flushChatInput();
             if ((!userInput.value.trim() && pendingChatImages.value.length === 0 && !pendingCardInteraction.value) || isConversationBusy.value || pendingChatImageReadCount.value > 0) return;
@@ -15250,6 +15298,7 @@ const app = createApp({
             // 刚开启记忆时，先等到正文可用再清空输入。等待期间改过的草稿留给用户再次确认发送。
             if (memorySettings.enabled && hasDeferredMemories()) {
                 if (!await prepareGenerationMemories() || chatSendStarting || _chatDeletionPending || isConversationBusy.value
+                    || isChatInputComposing || switchingCharacterIndex.value !== -1 || storyBranchSwitching.value || sendScope !== getCurrentStoryBranchScopeId()
                     || pendingChatImageReadCount.value || userInput.value.trim() !== content || cardInteraction !== pendingCardInteraction.value
                     || imageAttachments.length !== pendingChatImages.value.length
                     || imageAttachments.some((image, i) => image.dataUrl !== pendingChatImages.value[i]?.dataUrl)) return;
@@ -15543,7 +15592,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 clockText.value = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
                 clockTimer = setTimeout(syncClock, 60000 - now.getSeconds() * 1000 - now.getMilliseconds() + 20);
             };
-            watch([currentView, uiPack, chatContainer, () => settings.chatBallEnabled, () => settings.chatBallSide, isInputBarHidden, isAnyMessageEditing, shape], attach, { flush: 'post' });
+            watch([currentView, uiPack, uiLayout, chatContainer, () => settings.chatBallEnabled, () => settings.chatBallSide, isInputBarHidden, isAnyMessageEditing, shape], attach, { flush: 'post' });
             watch([() => settings.chatBallEnabled, clockShape], syncClock, { flush: 'post' });
             Vue.onMounted(() => {
                 attach();
@@ -16204,6 +16253,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
         };
 
         const editMessage = (index, event) => {
+            if (switchingCharacterIndex.value !== -1 || storyBranchSwitching.value || _chatDeletionPending) return;
             const history = chatHistory.value;
             const msg = history[index];
             if (msg?.isEditing_Message) return;
@@ -16242,17 +16292,21 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             }
         };
 
-        const clearMessageEditState = (message) => {
-            cancelChatEditEntryWatch?.();
-            const key = Vue.toRaw(message);
-            const location = messageEditLocations.get(key);
-            messageEditLocations.delete(key);
+        const resetMessageEditFields = (message) => {
             message.isEditing_Message = false;
             delete message.editMessageContent;
             delete message.editMessageHeight;
             delete message.originalCot;
             delete message.originalUiTemplateUpdate;
             delete message.originalEditMessageContent;
+        };
+
+        const clearMessageEditState = (message) => {
+            cancelChatEditEntryWatch?.();
+            const key = Vue.toRaw(message);
+            const location = messageEditLocations.get(key);
+            messageEditLocations.delete(key);
+            resetMessageEditFields(message);
             nextTick(() => {
                 if (location && !message.isEditing_Message) {
                     const trigger = getCurrentEditRow(location)?.querySelector('button.message-action-button[title="编辑"]');
@@ -16269,60 +16323,118 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             });
         };
 
-        const saveEditMessage = async (index) => {
-            if (_chatDeletionPending) { showToast('请等待删除完成', 'warning'); return; }
+        let savingMessageEdit = false;
+        const editedMessageChanged = msg => msg.editMessageContent !== msg.originalEditMessageContent;
+        const focusMessageEdit = () => nextTick(() => {
+            const input = chatContainer.value?.querySelector('.message-edit-group textarea');
+            if (input) {
+                input.focus({ preventScroll: true });
+                revealChatMessageEditor(input);
+            }
+        });
+
+        const finishMessageEditBeforeLeaving = async (back = false) => {
+            if (savingMessageEdit || globalConfirmModal.value.show) return false;
+            const index = chatHistory.value.findIndex(row => row?.isEditing_Message);
+            if (index < 0) return true;
             const msg = chatHistory.value[index];
-            if (msg) {
-                const contentChanged = String(msg.editMessageContent || '') !== String(msg.originalEditMessageContent || '');
-                if (!contentChanged) {
-                    clearMessageEditState(msg);
-                    await saveChatHistoryNow();
-                    showToast('消息未改动', 'success');
-                    return;
-                }
-                let finalContent = msg.editMessageContent;
+            const input = chatContainer.value?.querySelector('.message-edit-group textarea');
+            if (input && document.activeElement === input) {
+                const keyboard = isMobileKeyboardOpen.value || input.composing;
+                input.blur();
+                if (input.composing) input.dispatchEvent(new Event('change'));
+                if (back && keyboard) return false;
+            }
+            if (!editedMessageChanged(msg)) {
+                clearMessageEditState(msg);
+                return !back;
+            }
+            const choice = await showVueConfirmModal('离开编辑？', '这一楼还有未保存的修改。', {
+                confirmText: '保存后离开', cancelText: '继续编辑', allowDiscard: true
+            });
+            if (chatHistory.value[index] !== msg || !msg.isEditing_Message) return false;
+            if (choice === 'discard') {
+                clearMessageEditState(msg);
+                return true;
+            }
+            if (choice) return saveEditMessage(index);
+            focusMessageEdit();
+            return false;
+        };
+
+        const saveEditMessage = async (index) => {
+            if (_chatDeletionPending) { showToast('请等待删除完成', 'warning'); return false; }
+            const msg = chatHistory.value[index];
+            if (!msg?.isEditing_Message || savingMessageEdit) return false;
+            if (!editedMessageChanged(msg)) {
+                clearMessageEditState(msg);
+                showToast('消息未改动', 'success');
+                return true;
+            }
+            const scope = getCurrentStoryBranchScopeId();
+            const current = () => getCurrentStoryBranchScopeId() === scope && chatHistory.value[index] === msg && msg.isEditing_Message;
+            const draft = msg.editMessageContent;
+            savingMessageEdit = true;
+            try {
+                let finalContent = draft;
                 if (msg.originalUiTemplateUpdate) {
                     finalContent = finalContent.trimEnd() + '\n\n' + msg.originalUiTemplateUpdate;
                 }
                 if (msg.originalCot) {
                     finalContent = msg.originalCot + '\n\n' + finalContent;
                 }
-                msg.content = finalContent;
-                delete msg.styleFilterHits;
-                openStyleFilterMessageKey.value = '';
-                clearMessageEditState(msg);
                 abortConversationBackgroundWork();
-                const snapshot = await ensureConversationMessageIds();
+                const snapshot = await ensureConversationMessageIds({ persist: false });
+                if (!current()) return false;
                 const affectedTurn = snapshot.turns.find(turnInfo =>
                     turnInfo.sourceIndexes.includes(index)
                 )?.turn || null;
-                let committed;
-                try {
-                    const intent = await tryBeginMemoryIntent('编辑消息');
-                    let nextMemories = intent ? syncMemoryConversationBindings(snapshot, { backfill: true }, intent.source) : [];
-                    if (intent && affectedTurn) {
-                        nextMemories = await removeClassicMemoriesForConversationTurn(snapshot, affectedTurn, nextMemories);
-                    }
-                    committed = await commitConversationState({
-                        storyScopeId: intent ? intent.scopeId : getCurrentStoryBranchScopeId(),
-                        history: chatHistory.value,
-                        intent,
-                        memories: nextMemories
-                    });
-                } catch (error) {
-                    console.error('Save edited message failed:', error);
-                    committed = { ok: false, error };
+                const intent = await tryBeginMemoryIntent('编辑消息');
+                let nextMemories = intent ? syncMemoryConversationBindings(snapshot, { backfill: true }, intent.source) : [];
+                if (intent && affectedTurn) {
+                    nextMemories = await removeClassicMemoriesForConversationTurn(snapshot, affectedTurn, nextMemories);
                 }
-                if (!committed.ok) { showToast('消息尚未完整保存，请保留当前内容并重试', 'error'); return; }
+                if (!current()) return false;
+                // 只替换待提交快照中的这条消息。写入失败时原文与编辑框都还在。
+                const history = Vue.toRaw(chatHistory.value).slice();
+                const updated = { ...Vue.toRaw(msg), content: finalContent };
+                resetMessageEditFields(updated);
+                delete updated.styleFilterHits;
+                history[index] = updated;
+                const committed = await commitConversationState({ storyScopeId: scope, history, intent, memories: nextMemories });
+                if (!current()) return false;
+                if (!committed.ok) throw committed.error || new Error('编辑未提交');
+                msg.content = finalContent;
+                msg.originalEditMessageContent = draft;
+                delete msg.styleFilterHits;
+                openStyleFilterMessageKey.value = '';
                 await saveMemorySettingsNow();
+                if (!current()) return false;
                 if (affectedTurn && memorySettings.enabled) {
                     nextTick(startAutomaticMemoryPatrol);
                 }
+                if (editedMessageChanged(msg)) {
+                    showToast('保存期间又有修改，请确认后再次保存', 'info');
+                    focusMessageEdit();
+                    return false;
+                }
+                clearMessageEditState(msg);
                 showToast('消息已保存', 'success');
+                return true;
+            } catch (error) {
+                console.error('Save edited message failed:', error);
+                if (current()) {
+                    showToast(msg.originalEditMessageContent === draft ? '消息已保存，记忆设置保存失败' : '消息保存失败，已保留修改，请重试', 'error');
+                    focusMessageEdit();
+                }
+                return false;
+            } finally {
+                savingMessageEdit = false;
             }
         };
 
         const cancelEditMessage = (index) => {
+            if (savingMessageEdit) return;
             const msg = chatHistory.value[index];
             if (msg) {
                 clearMessageEditState(msg);
@@ -17846,7 +17958,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 .map(message => message.id);
         };
 
-        const ensureConversationMessageIds = async () => {
+        const ensureConversationMessageIds = async ({ persist = true } = {}) => {
             // [rphub 2.9.055] 只需要轮次与各轮的消息下标，不必把整份聊天后处理成消息对象。
             const snapshot = chatTurnIndex();
             let changed = false;
@@ -17858,7 +17970,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                     changed = true;
                 });
             });
-            if (changed) await saveChatHistoryNow();
+            if (changed && persist) await saveChatHistoryNow();
             return changed ? chatTurnIndex() : snapshot;
         };
 
@@ -20004,6 +20116,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             if (!char.uuid) return;
             const cleanupScopes = [char.uuid, ...allBranchScopeIds];
             cleanupScopes.forEach(scopeId => {
+                chatDrafts.delete(scopeId);
                 try { localStorage.removeItem(IMAGE_FREEZE_LS_PREFIX + scopeId); } catch (_) {}
                 try { localStorage.removeItem('rp-reading::' + scopeId); } catch (_) {}
             });
@@ -20058,6 +20171,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
 
         const clearCurrentCharacterData = () => {
             _characterSwitchEpoch++;
+            userInput.value = '';
             currentCharacterIndex.value = -1;
             activateCardProfile();
             chatHistory.value = [];
@@ -20404,7 +20518,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
         // [rphub 2.8.106] 当前分支读出来是空的，就看看别的分支还有没有记录。
         //   存在的理由：樱见学园那次 183 条一直躺在分支 1，界面打开却是空的，
         //   全应用没有任何一处告诉用户「东西还在，只是不在当前分支」。
-        //   只读分支摘要（messageCount / floorCount，由 updateCurrentStoryBranchSummary 写入），
+        //   只读分支摘要（messageCount / floorCount，由 updateStoryBranchSummary 写入），
         //   不去读聊天本体 —— getScopedStoredValue('chat', ...) 会把整份聊天反序列化进内存，
         //   而这里只需要一个「有没有内容」。摘要滞后只会让条数偏小，不会把有读成无，
         //   最坏情况是少一次提示，等于现状。
@@ -20429,13 +20543,12 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             activeStoryBranchId.value = branchState.activeBranchId;
         };
 
-        const updateCurrentStoryBranchSummary = () => {
-            const branch = storyBranches.value.find(item => item.id === activeStoryBranchId.value);
+        const updateStoryBranchSummary = (branch = currentStoryBranch.value, history = chatHistory.value) => {
             if (!branch) return;
             branch.updatedAt = Date.now();
-            branch.floorCount = countChatFloors(chatHistory.value);
-            branch.messageCount = chatHistory.value.filter(message => ['user', 'assistant'].includes(message?.role)).length;
-            branch.wordCount = getConversationBodyLength(chatHistory.value);
+            branch.floorCount = countChatFloors(history);
+            branch.messageCount = history.filter(message => ['user', 'assistant'].includes(message?.role)).length;
+            branch.wordCount = getConversationBodyLength(history);
         };
 
         const clearStoryBranchTransientContext = () => {
@@ -20469,7 +20582,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             abortConversationBackgroundWork();
             await flushPendingChatHistorySave();
             if (!isCurrentRequest()) return false;
-            updateCurrentStoryBranchSummary();
+            updateStoryBranchSummary();
             const historySource = chatHistory.value;
             const branchState = {
                 activeBranchId: activeStoryBranchId.value,
@@ -20607,6 +20720,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                         ]);
                         try { localStorage.removeItem(IMAGE_FREEZE_LS_PREFIX + scopeId); } catch (_) {}
                         try { localStorage.removeItem('rp-reading::' + scopeId); } catch (_) {}
+                        chatDrafts.delete(scopeId);
                         getUiTemplatesForRuntime(char).forEach(template => {
                             if (!template.runtimeByCharacter) return;
                             delete template.runtimeByCharacter[scopeId];
@@ -20629,6 +20743,8 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
         };
 
         const createStoryBranch = async (forkMessageIndex = null) => {
+            if (switchingCharacterIndex.value !== -1) return;
+            if (isAnyMessageEditing.value && !await finishMessageEditBeforeLeaving()) return;
             const char = currentCharacter.value;
             if (!char?.uuid || storyBranchSwitching.value) return;
             const forkFromMessage = Number.isInteger(forkMessageIndex);
@@ -20722,8 +20838,8 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                     messageCount: sourceChatHistory.filter(message => ['user', 'assistant'].includes(message?.role)).length,
                     wordCount
                 });
+                await saveStoryBranchesAndRuntime(char, { activeBranchId: branchId });
                 activeStoryBranchId.value = branchId;
-                await saveStoryBranchesAndRuntime(char);
                 loadGlobalUiTemplateRuntimeForCharacter(char);
                 _isApplyingCharacterScopedData = true;
                 resetChatRenderWindow();
@@ -20766,6 +20882,8 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             const char = currentCharacter.value;
             const target = storyBranches.value.find(branch => branch.id === branchId);
             if (!char?.uuid || !target || branchId === activeStoryBranchId.value || storyBranchSwitching.value) return;
+            if (switchingCharacterIndex.value !== -1) return;
+            if (isAnyMessageEditing.value && !await finishMessageEditBeforeLeaving()) return;
             clearPendingChatImages();
             clearPendingCardInteraction();
             storyBranchSwitching.value = true;
@@ -20777,6 +20895,9 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                     readCharacterMemories(targetScopeId, '', { allowDeferred: true })
                 ]);
 
+                // 先持久化切换，失败时保留原分支的聊天、记忆和输入。
+                updateStoryBranchSummary(target, loadedChatHistory);
+                await saveStoryBranchesForCharacter(char, { activeBranchId: branchId });
                 _isApplyingCharacterScopedData = true;
                 activeStoryBranchId.value = branchId;
                 resetChatRenderWindow();
@@ -20784,9 +20905,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 adoptCharacterMemories(savedClassicMemories);
                 loadGlobalUiTemplateRuntimeForCharacter(char);
                 clearStoryBranchTransientContext();
-                updateCurrentStoryBranchSummary();
                 finishApplyingCharacterScopedData();
-                await saveStoryBranchesForCharacter(char);
                 currentView.value = 'chat';
                 if (!await readerSession.restore()) await scrollChatToBottom();
                 selectedStoryBranchId.value = branchId;
@@ -20966,12 +21085,18 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
 
         const selectCharacter = async (index, isNewImport = false, { silent = false, recordOpen = true } = {}) => {
             if (_chatDeletionPending) { showToast('请等待删除完成', 'warning'); return; }
+            if (storyBranchSwitching.value) { showToast('请等待分支切换完成', 'warning'); return; }
             let char = characters.value[index];
             if (!char) {
                 showToast('角色不存在，无法读取聊天记录', 'error');
                 return;
             }
             if (!isNewImport && currentCharacterIndex.value === index) {
+                if (switchingCharacterIndex.value !== -1 && switchingCharacterIndex.value !== index) {
+                    // A → B 的读取尚未结束就点回 A，迟到的 B 不能再接管聊天。
+                    _characterSwitchEpoch++;
+                    switchingCharacterIndex.value = -1;
+                }
                 if (!silent) {
                     activateCardProfile(char.uuid);
                     if (recordOpen) recordCharacterOpen(char);
@@ -20980,6 +21105,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 }
                 return true;
             }
+            if (isAnyMessageEditing.value && !await finishMessageEditBeforeLeaving()) return;
             clearPendingChatImages();
             clearPendingCardInteraction();
             const switchEpoch = ++_characterSwitchEpoch;
@@ -21064,6 +21190,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                     const recoverable = await findRecoverableBranchHistory(char, branchState, loadedChatHistory);
                     if (recoverable && isLatestSwitch()) {
                         setTimeout(() => {
+                            if (!isLatestSwitch() || currentCharacter.value?.uuid !== char.uuid) return;
                             confirmAction(
                                 '当前分支没有记录，但「' + recoverable.name + '」里有 ' + recoverable.count + ' 条，要切过去吗？',
                                 () => switchStoryBranch(recoverable.branchId, { closeModal: true })
@@ -21078,6 +21205,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 return;
             }
 
+            if (!isLatestSwitch()) return;
             _isApplyingCharacterScopedData = true;
             if (previousStub) characters.value[previousCharacterIndex] = previousStub;
             characters.value[index] = char;
@@ -21099,6 +21227,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             clearStoryBranchTransientContext();
             finishApplyingCharacterScopedData();
             await releaseCharacterRuntime();
+            if (!isLatestSwitch()) return;
 
             if (char.recentGenerationTimes) {
                 recentGenerationTimes.value = JSON.parse(JSON.stringify(char.recentGenerationTimes));
@@ -21472,7 +21601,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                         await setScopedStoredValue('chat', scope, importedChat, { clone: false });
                         saved=true;if(!valid())throw Error('角色或分支已切换');
                         chatHistory.value = prepareLoadedChatHistoryForDisplay(importedChat);
-                        updateCurrentStoryBranchSummary();
+                        updateStoryBranchSummary();
                         await saveStoryBranchesForCharacter(char);
                         finishApplyingCharacterScopedData();
                         showToast(`成功为 ${char.name} 导入 ${importedChat.length} 条聊天记录`, 'success');
@@ -22025,7 +22154,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                     || backupUiBusy.value || albumBackup.busy || migrateBusy.value || isAutoBackingUp.value || isRestoringAutoBackup.value
                     || isExportingAllData.value || backupCleanupRunning.value || cloudBackup.busy || streamImportPanel.value?.isOpen)
                     throw new Error('有回复、生图或数据处理还在进行，请完成后再更新。');
-                if (isChatInputComposing || isAnyMessageEditing.value || userInput.value || inputBox.value?.value
+                if (isChatInputComposing || isAnyMessageEditing.value || userInput.value || inputBox.value?.value || chatDrafts.size
                     || pendingChatImages.value.length || pendingChatImageReadCount.value || pendingCardInteraction.value)
                     throw new Error('还有草稿或正在编辑的内容，请先保存或取消后再更新。');
             };
@@ -22812,7 +22941,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                     showToast('记忆已清空', 'success');
                 });
             },
-            toggleNavigation, closeNavigation, navigateWorkspace, shellRoot, shellParent, selectedCompetition, openCompetition, classicUi, uiPack,
+            toggleNavigation, closeNavigation, navigateWorkspace, shellRoot, shellParent, selectedCompetition, openCompetition, classicUi, uiPack, uiLayout, readerToolsOpen,
             onlineOpen, showWorkshopPicker, dockFolded, foldDock, imageManagement, shellGoBack, streamImportPanel,
             backupTask, backupExportVisible, backupUiBusy, backupCapturingData, backupChatHint, dismissBackupExport, backupProfiles, backupProfile,
             showAnnouncement, openAnnouncement, closeAnnouncement,
@@ -23214,6 +23343,8 @@ app.component('ShellUtilities', window.RPAppShell.Utilities);
 app.component('CompetitionDetail', window.RPAppShell.CompetitionDetail);
 app.component('GalleryPage', window.RPGalleryPage);
 app.component('ReleaseAnnouncement', window.RPAppShell.ReleaseAnnouncement);
+app.directive('card-surface', window.RPLocalWorkspace.cardSurface);
+app.directive('history-layout', window.RPLocalWorkspace.historyLayout);
 app.directive('chat-ui-panel', {
     mounted: (node, { instance, value }) => instance.syncChatUiPanel(node, value),
     updated: (node, { instance, value }) => instance.syncChatUiPanel(node, value),

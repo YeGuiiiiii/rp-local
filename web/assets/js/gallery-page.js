@@ -119,8 +119,29 @@
             let nextKey = null;
             const local = window.RPLocalStore;
             const selected = computed(() => props.characters.find(card => card.uuid === selectedId.value));
-            const albums = computed(() => props.characters.filter(card =>
-                String(card.name || '').toLocaleLowerCase().includes(search.value.trim().toLocaleLowerCase())));
+            // Filter the entire catalogue before limiting the number of mounted covers.
+            const albumBatch = 12;
+            const albumLimit = ref(albumBatch), albumTail = ref(null);
+            const filteredAlbums = computed(() => {
+                const term = search.value.trim().toLocaleLowerCase();
+                return term ? props.characters.filter(card => String(card.name || '').toLocaleLowerCase().includes(term)) : props.characters;
+            });
+            const albums = computed(() => filteredAlbums.value.slice(0, albumLimit.value));
+            const moreAlbums = computed(() => albumLimit.value < filteredAlbums.value.length);
+            const appendAlbums = () => { if (moreAlbums.value) albumLimit.value += albumBatch; };
+            watch(search, () => {
+                albumLimit.value = albumBatch;
+                if (gallerySurface.value) gallerySurface.value.scrollTop = 0;
+            });
+            watch([albumTail, () => props.active, albumLimit], ([tail, active], _, onCleanup) => {
+                if (!active || !tail || typeof IntersectionObserver !== 'function') return;
+                const root = gallerySurface.value;
+                const observer = new IntersectionObserver(entries => {
+                    if (tail === albumTail.value && props.active && entries.some(entry => entry.isIntersecting)) appendAlbums();
+                }, { root, rootMargin: '0px 0px ' + root.clientHeight + 'px' });
+                observer.observe(tail);
+                onCleanup(() => observer.disconnect());
+            }, { flush: 'post' });
             const preview = computed(() => photos.value[previewIndex.value] || null);
             const originalBlob = async (photo, owner, signal) => {
                 if (!photo.url) {
@@ -284,19 +305,48 @@
                     if (token === sequence) readError.value = failure.message || '图片读取失败';
                 } finally { if (token === sequence) loading.value = false; }
             };
-            const open = card => {
+            let directoryPosition;
+            const open = (card, event) => {
                 if (!card) return;
+                const surface = gallerySurface.value;
+                if (!selectedId.value && surface) {
+                    const button = event?.currentTarget;
+                    directoryPosition = {
+                        id: card.uuid, scroll: surface.scrollTop,
+                        offset: button ? button.getBoundingClientRect().top - surface.getBoundingClientRect().top : null
+                    };
+                }
                 resetPhotos();
                 selectedId.value = card.uuid;
                 if (gallerySurface.value) gallerySurface.value.scrollTop = 0;
                 if (galleryScroll.value) galleryScroll.value.scrollTop = 0;
                 return loadMore();
             };
+            const returnToDirectory = () => {
+                selectedId.value = '';
+                resetPhotos();
+                const position = directoryPosition;
+                directoryPosition = null;
+                if (!position) return;
+                const index = filteredAlbums.value.findIndex(card => card.uuid === position.id);
+                albumLimit.value = Math.max(albumLimit.value, index + 1);
+                nextTick(() => {
+                    const surface = gallerySurface.value;
+                    if (!surface || selectedId.value || !props.active) return;
+                    const button = surface.querySelector('.shell-album-grid')?.children[index];
+                    if (!button || position.offset === null) {
+                        surface.scrollTop = position.scroll;
+                        return;
+                    }
+                    surface.scrollTop += button.getBoundingClientRect().top - surface.getBoundingClientRect().top - position.offset;
+                    button.focus({ preventScroll: true });
+                });
+            };
             const back = () => {
                 if (detailsOpen.value) { closeDetails(); return true; }
                 if (preview.value) { previewIndex.value = -1; zoomed.value = false; error.value = ''; return true; }
                 if (selectMode.value) { exitSelect(); return true; }
-                if (selectedId.value) { selectedId.value = ''; resetPhotos(); return true; }
+                if (selectedId.value) { returnToDirectory(); return true; }
                 return false;
             };
             const move = async delta => {
@@ -538,7 +588,7 @@
                 if (!value) resetPhotos();
                 else if (selected.value) open(selected.value);
             });
-            watch(selected, card => { if (!card && selectedId.value) { selectedId.value = ''; resetPhotos(); } });
+            watch(selected, card => { if (!card && selectedId.value) returnToDirectory(); });
             onBeforeUnmount(() => {
                 closeDetails(false);
                 sequence++; endPress(); resetThumbs();
@@ -546,7 +596,7 @@
                 window.removeEventListener('rp-gallery-images-changed', onImagesChanged);
             });
             expose({ back, open, selectedId });
-            return { search, selected, albums, photos, counts, loading, error, readError, hasMore, loadMore, preview, previewIndex, zoomed, saving, open, back, move, save, coverLoaded,
+            return { search, selected, albums, moreAlbums, albumTail, appendAlbums, photos, counts, loading, error, readError, hasMore, loadMore, preview, previewIndex, zoomed, saving, open, back, move, save, coverLoaded,
                 previewImage, previewUrl, previewLoading, previewFailure, trackThumb,
                 detailsTrigger, detailsPanel, detailsClose, detailsOpen, detailsLoading, detailsError, copyNotice,
                 detailsTab, detailsScroll, chooseDetailsTab, parameterSections, openDetails, closeDetails, copyDetails, copyParameters,
@@ -566,11 +616,12 @@
             <p v-if="error" role="alert" class="shell-error">{{error}}</p>
             <template v-if="!selected">
               <div class="shell-album-grid">
-                <button v-for="card in albums" :key="card.uuid" type="button" class="shell-album" @click="open(card)" :aria-label="'打开相簿：'+card.name">
-                  <div class="shell-album-cover"><div class="shell-album-aperture image-glass"><icon name="Images"/><character-cover v-if="card.avatar" :src="card.avatar" :uuid="card.uuid" :alt="card.name" loading="lazy" decoding="async" @error="$event.target.classList.add('is-missing');$event.target.closest('.shell-album-cover').style.removeProperty('--album-ratio')" @load="coverLoaded"></character-cover></div></div>
+                <button v-for="card in albums" :key="card.uuid" type="button" class="shell-album" @click="open(card, $event)" :aria-label="'打开相簿：'+card.name">
+                  <div class="shell-album-frame"><div class="shell-album-cover"><div class="shell-album-aperture image-glass"><icon name="Images"/><character-cover v-if="card.avatar" :src="card.avatar" :uuid="card.uuid" :alt="card.name" loading="lazy" decoding="async" @error="$event.target.classList.add('is-missing');$event.target.closest('.shell-album-cover').style.removeProperty('--album-ratio')" @load="coverLoaded"></character-cover></div></div></div>
                   <strong>{{card.name}}</strong><small>{{counts[card.uuid] === null?'读取失败':counts[card.uuid] === undefined?'本地相簿':counts[card.uuid]+' 张图片'}}</small>
                 </button>
               </div>
+              <button v-if="moreAlbums" ref="albumTail" type="button" class="shell-button shell-album-more" @click="appendAlbums">加载更多相簿</button>
               <div v-if="!albums.length" class="shell-empty"><theme-mascot class="yy-empty-mascot" pose="confused" alt="困惑的陈玥"></theme-mascot><h2>{{search?'没有匹配的相簿':'还没有角色相簿'}}</h2><p>{{search?'试试其他角色名':'导入角色卡后，相簿会显示在这里。'}}</p></div>
             </template>
             <template v-else>

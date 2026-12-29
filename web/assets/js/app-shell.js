@@ -387,14 +387,20 @@
         const selected = ref(window.RPThemePacks.current);
         const night = ref(window.RPThemePacks.mode === 'night');
         const ink = ref(window.RPThemePacks.ink);
+        const layout = ref(window.RPThemePacks.layout);
+        const preferredLayout = ref(window.RPThemePacks.preferredLayout);
         const sync = () => {
             selected.value = window.RPThemePacks.current;
             night.value = window.RPThemePacks.mode === 'night';
             ink.value = window.RPThemePacks.ink;
+            layout.value = window.RPThemePacks.layout;
+            preferredLayout.value = window.RPThemePacks.preferredLayout;
         };
         window.addEventListener('rp-ui-theme-change', sync);
         onBeforeUnmount(() => window.removeEventListener('rp-ui-theme-change', sync));
-        return { selected, night, ink, packs: window.RPThemePacks.catalog,
+        return { selected, night, ink, layout, preferredLayout, packs: window.RPThemePacks.catalog,
+            layouts: window.RPThemePacks.layouts,
+            layoutLocked: computed(() => { selected.value; return window.RPThemePacks.layoutLocked; }),
             mascots: computed(() => { selected.value; return window.RPThemePacks.mascots; }),
             variant: computed(() => { selected.value; night.value; return window.RPThemePacks.variant(); }),
             announcementArt: computed(() => { selected.value; night.value;
@@ -626,6 +632,7 @@
             });
             const dockActive = computed(() => props.active === 'image-management' ? 'advanced' : props.active);
             return { trigger, highlighted, origin, choices, press, move, release, cancel, click, close, dockActive,
+                hasNavigationArt: computed(() => !!theme.variant.value.navigation),
                 nightNavigation: computed(() => theme.variant.value.navigationNightArt),
                 navigation: view => theme.variant.value.navigation + view + '.webp',
                 trapFocus: useDialogFocus(() => props.online, '#shell-online-wheel'), tabs: [
@@ -648,7 +655,7 @@
                   :class="{'is-active':dockActive===tab.view}" :aria-current="active===tab.view?'page':dockActive===tab.view?'location':null"
                   :aria-label="tab.name" :title="tab.name" @click="$emit('navigate',tab.view)">
                   <img v-if="nightNavigation" :src="navigation(tab.view)" alt="" class="shell-dock-night-art" data-rphub-no-save>
-                  <img v-else :src="navigation(tab.view)" alt="" class="shell-dock-art" data-rphub-no-save>
+                  <img v-else-if="hasNavigationArt" :src="navigation(tab.view)" alt="" class="shell-dock-art" data-rphub-no-save>
                   <icon :name="tab.icon" class="shell-dock-symbol"/><span>{{tab.name}}</span>
                 </button>
               </nav>
@@ -723,14 +730,14 @@
     };
     const ChatMenu = {
         components: { Icon, PokeMascot },
-        props: { show: Boolean, inChat: Boolean, name: String },
-        emits: ['close', 'navigate'],
+        props: { show: Boolean, inChat: Boolean, name: String, editing: Boolean },
+        emits: ['close', 'navigate', 'search', 'read', 'clear'],
         setup(props) {
             const theme = useThemePack();
             const panel = ref(null);
             watch(() => props.show, show => { if (!show && panel.value) panel.value.scrollTop = 0; });
             return {
-                panel, night: theme.night, toggleDayNight: theme.toggleDayNight,
+                panel, mascots: theme.mascots, layout: theme.layout, night: theme.night, toggleDayNight: theme.toggleDayNight,
                 version: window.RP_LOCAL_VERSION,
                 trapFocus: useDialogFocus(() => props.show, '.shell-chat-menu', '.yy-menu-close'),
                 items: [
@@ -746,10 +753,16 @@
             <div v-if="inChat || show" v-show="show" class="shell-menu-mask" @click.self="$emit('close')" @keydown.esc.stop.prevent="$emit('close')" @keydown="trapFocus">
               <section ref="panel" id="shell-chat-menu" class="shell-chat-menu" role="dialog" aria-modal="true" aria-label="聊天菜单">
                 <header class="yy-menu-header">
-                  <div><small>玥玥的快捷手账</small><strong>{{name || '聊天'}}</strong></div>
+                  <div><small>{{mascots?'玥玥的快捷手账':'当前对话'}}</small><strong>{{name || '聊天'}}</strong></div>
                   <poke-mascot pose="welcome" context="menu" :active="show"></poke-mascot>
                   <button type="button" class="shell-icon-button yy-menu-close" aria-label="关闭聊天菜单" @click="$emit('close')"><icon name="X"/></button>
                 </header>
+                <div v-if="layout==='reader'" class="reader-shortcuts">
+                  <button type="button" @click="$emit('navigate','image-workbench')"><icon name="Image"/>生图台</button>
+                  <button type="button" :disabled="editing" @click="$emit('close'); $emit('search')"><icon name="Search"/>搜索</button>
+                  <button type="button" :disabled="editing" @click="$emit('close'); $emit('read')"><icon name="BookOpen"/>自动阅读</button>
+                  <button type="button" @click="toggleDayNight"><icon :name="night?'Sun':'Moon'"/>{{night?'日间':'夜间'}}</button>
+                </div>
                 <button type="button" class="yy-menu-return" @click="$emit('navigate','characters')"><icon name="ArrowLeft"/><span>返回角色卡目录</span><icon name="FolderOpen"/></button>
                 <p class="yy-menu-section">{{name?'当前角色':'尚未选择角色卡'}}</p>
                 <div class="yy-menu-grid">
@@ -759,10 +772,12 @@
                   </button>
                 </div>
                 <div class="yy-menu-bottom">
+                  <button v-if="layout==='reader'" type="button" @click="$emit('navigate','appearance')"><icon name="Palette"/><span>外观</span></button>
                   <button type="button" @click="$emit('navigate','advanced')"><icon name="SlidersHorizontal"/><span>高级功能</span></button>
-                  <button type="button" @click="toggleDayNight" :aria-label="night?'切换到日间模式':'切换到夜间模式'"
+                  <button v-if="layout!=='reader'" type="button" @click="toggleDayNight" :aria-label="night?'切换到日间模式':'切换到夜间模式'"
                     :title="night?'切换到日间模式':'切换到夜间模式'"><icon :name="night?'Sun':'Moon'"/><span>{{night?'日间':'夜间'}}</span></button>
                   <button type="button" @click="$emit('navigate','settings')"><icon name="Settings2"/><span>设置</span></button>
+                  <button v-if="layout==='reader'" type="button" :disabled="editing" @click="$emit('close'); $emit('clear')"><icon name="Trash2"/><span>清空聊天</span></button>
                 </div>
                 <p class="yy-menu-signature">RP-Local {{version}}</p>
               </section>
@@ -988,7 +1003,7 @@
           <span class="persona-avatar" :class="{'persona-avatar--default':!src}" data-rphub-no-save>
             <img v-if="src" :src="src" alt="">
             <theme-mascot v-else-if="mascots" pose="poke-happy" alt=""></theme-mascot>
-            <icon v-else name="User"/>
+            <icon v-else name="UserRound"/>
           </span>`
     };
     const BackupPage = {
@@ -1452,6 +1467,14 @@
                 ...themePack, ...useCardNight(),
                 setTilt: event => window.RPGalleryMotion.set(event.target.checked),
                 selectPack: id => window.RPThemePacks.set(id),
+                selectLayout: id => window.RPThemePacks.setLayout(id),
+                layoutHint: computed(() => {
+                    const layouts = window.RPThemePacks.layouts;
+                    const preferred = layouts.find(item => item.id === themePack.preferredLayout.value);
+                    return themePack.layoutLocked.value
+                        ? '当前皮肤固定使用玥玥布局，换回通用皮肤后恢复「' + preferred.name + '」。'
+                        : preferred.hint;
+                }),
                 dieqiInks: window.RPThemePacks.catalog.find(pack => pack.id === 'dieqi').inks,
                 setInk: id => window.RPThemePacks.setInk(id),
                 version: window.RP_LOCAL_VERSION
@@ -1476,16 +1499,26 @@
               <p v-if="error" role="alert" class="shell-error">{{error}}</p>
             </template>
             <template v-if="section==='appearance'">
+              <fieldset class="layout-picker" :disabled="layoutLocked" aria-describedby="layout-hint">
+                <legend>布局</legend>
+                <div class="layout-choices">
+                  <label v-for="item in layouts" :key="item.id" :class="{'is-current':layout===item.id}">
+                    <input class="sr-only" type="radio" name="ui-layout" :value="item.id" :checked="layout===item.id" @change="selectLayout(item.id)">
+                    <icon :name="item.icon"/><span>{{item.name}}</span>
+                  </label>
+                </div>
+                <p id="layout-hint" aria-live="polite">{{layoutHint}}</p>
+              </fieldset>
               <section class="theme-library" aria-labelledby="theme-library-title">
                 <h3 id="theme-library-title">皮肤</h3>
                 <div class="theme-pack-grid">
-                  <label v-for="pack in packs" :key="pack.id" class="theme-pack" :class="{'is-selected':selected===pack.id}">
+                  <label v-for="pack in packs" :key="pack.id" class="theme-pack" :class="{'is-selected':selected===pack.id,'studio-pack':pack.studio}">
                     <div class="theme-pack-preview" :style="{'--preview-bg':preview(pack).background,'--preview-accent':preview(pack).accent}">
                       <span v-if="pack.id==='dieqi'" class="dieqi-theme-preview" aria-hidden="true"></span>
                       <img v-else-if="preview(pack).image" :src="preview(pack).image" alt="" data-rphub-no-save>
                       <span v-else class="theme-classic-preview" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
                       <span class="theme-preview-lines" aria-hidden="true"><i></i><i></i><i></i></span>
-                      <span class="theme-mode-badge">{{night?'夜间':'日间'}}</span>
+                      <span class="theme-mode-badge">{{pack.fixedLayout?'固定布局':(night?'夜间':'日间')}}</span>
                     </div>
                     <span class="theme-pack-name"><input type="radio" name="ui-pack" :value="pack.id" :aria-label="pack.name" :checked="selected===pack.id" @change="selectPack(pack.id)">{{pack.name}}</span>
                     <span class="theme-pack-subtitle">{{pack.subtitle}}</span>

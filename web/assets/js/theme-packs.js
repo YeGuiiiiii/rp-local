@@ -1,6 +1,10 @@
 (function () {
     'use strict';
     const key = 'rphub-ui-pack';
+    const layoutKey = 'rpl-preferred-layout';
+    const layouts = window.RPLayoutCatalog;
+    const validLayout = value => layouts.some(layout => layout.id === value);
+    let preferredLayout = 'classic';
     const inkKey = 'rphub-dieqi-ink';
     const root = document.documentElement;
     const catalog = window.RPThemeCatalog;
@@ -12,6 +16,8 @@
     const skinId = id => legacyMode(id) ? 'chenyue' : id;
     try {
         selected = localStorage.getItem(key) || 'classic';
+        const savedLayout = localStorage.getItem(layoutKey);
+        if (validLayout(savedLayout)) preferredLayout = savedLayout;
         const previousMode = legacyMode(selected);
         if (previousMode) {
             localStorage.setItem('rphub-theme-scheme', previousMode);
@@ -51,10 +57,11 @@
         }
         root.dataset.uiPack = current.id;
         root.dataset.uiSkin = appearance.skin;
-        root.dataset.uiLayout = current.layout;
+        root.dataset.uiLayout = current.fixedLayout || preferredLayout;
+        root.dataset.uiStudio = String(!!current.studio);
         root.dataset.uiMascots = current.mascots ? 'true' : 'false';
         syncInk();
-        document.body?.classList.toggle('chenyue-theme', current.layout !== 'classic');
+        document.body?.classList.toggle('chenyue-theme', !!current.mascots);
         syncStandalone();
         window.dispatchEvent(new Event('rp-ui-theme-change'));
     }
@@ -69,6 +76,16 @@
     window.RPThemePacks = Object.freeze({
         catalog, asset, variant, setMode, get mascots() { return !!getPack().mascots; },
         get mode() { return mode(); }, get current() { return getPack().id; },
+        layouts,
+        get layout() { return getPack().fixedLayout || preferredLayout; },
+        get layoutLocked() { return !!getPack().fixedLayout; },
+        get preferredLayout() { return preferredLayout; },
+        setLayout(id) {
+            if (getPack().fixedLayout || !validLayout(id) || preferredLayout === id) return;
+            preferredLayout = id;
+            try { localStorage.setItem(layoutKey, id); } catch (_) {}
+            apply();
+        },
         get ink() { return ink; },
         setInk(value) {
             if (!inks.some(option => option.id === value) || value === ink) return;
@@ -92,6 +109,10 @@
     window.addEventListener('rphub-theme-change', apply);
     window.addEventListener('storage', event => {
         if (event.key === key) { selected = skinId(event.newValue); apply(); }
+        if (event.key === layoutKey) {
+            preferredLayout = validLayout(event.newValue) ? event.newValue : 'classic';
+            apply();
+        }
         if (event.key === inkKey) {
             ink = normalizeInk(event.newValue);
             syncInk();
