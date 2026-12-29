@@ -2,7 +2,12 @@
 
 ## U134 流式配图重复提交与内嵌面板滚动
 
-- **U134 认领**（RFLinggg / Codex，分支 feat/chat-stream-image-scroll，基线 edc6fa7）。修复同一自定义配图在回复继续输出时重复提交，以及从聊天内嵌页面起滑后被自动拉回底部。对照 2.9.280 双包网页，核对内置配图、历史只读、手动补图和安卓待验范围。
+- ~~**U134 认领**（RFLinggg / Codex，分支 feat/chat-stream-image-scroll，基线 edc6fa7）。修复同一自定义配图在回复继续输出时重复提交，以及从聊天内嵌页面起滑后被自动拉回底部。对照 2.9.280 双包网页，核对内置配图、历史只读、手动补图和安卓待验范围。~~
+- ~~**U134 源码**~~（6494ebf、ecd6cc1）。自定义配图等整轮输出完成后提交，内置完整标签保留流式生成。续写按原消息渲染出的配图位置识别历史图片。监听同源内嵌面板的滚动手势，用户向上翻阅后停止跟随对话尾部。
+- ~~**U134 回放**~~。对照 2.9.280，单个自定义配图随四批增量的提交次数从 5 降为 1。历史配图自动提交 0 次，手动补图 1 次。原图短期限流只重试下载。签名后的两版 APK 内置网页各通过 9 组滚动和 10 组生图回放，经典、蝶栖、玥玥从面板起滑后的位置保持不变。
+- ~~**U134 验证命令**~~。`node scripts/test-chat-return.cjs`、`node scripts/test-image-task-persistence.cjs`、`node scripts/test-active-tool-api.cjs`、`node scripts/test-chat-page-io.cjs`、`node scripts/test-image-workflow-finish.cjs` 通过。对双包运行 `node scripts/test-image-history.cjs`，含 `--freeze-off`，均通过。`build-stream.cjs`、`compile-ui.cjs`、`check-resources.mjs`、语法与差异检查通过。
+- ~~**U134 本地测试包**~~。2.9.281 / 653 与 2.9.281-S / 654 以各自 2.9.280 为底包。原签名 v1/v2/v3、包名、CRC、对齐及网页版本核对通过。安装包和 SHA-256 在本地 `outputs/RP-local-2.9.281-聊天修复测试`。修复推到 `feat/chat-stream-image-scroll`，正式更新仍对应 2.9.280。
+- **U134 Android 真机待验**。在反馈设备覆盖安装对应测试包，使用原角色卡和站点确认整轮配图提交次数。流式期间从原反馈的内嵌面板起滑，记录后续正文到达时的阅读位置。
 
 ## R280 2.9.280 双包与正式更新
 
