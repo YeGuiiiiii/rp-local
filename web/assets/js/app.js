@@ -12237,6 +12237,16 @@ const app = createApp({
                 }
             }
             if (!isCurrent()) return { status: 'failed', cancelled: true };
+            // Custom display rules can change the rendered slot as the reply grows. Wait for its final text.
+            if (!task && !fresh && isConversationBusy.value && message.role === 'assistant'
+                && (index === chatHistory.value.length - 1 || message.id && message.id === activeToolContinuationMessageId.value)
+                && (card.dataset.rplAutoImage !== '1' || slot.source !== undefined)) {
+                ensureGeneratedImageProgressUi(card);
+                card.dataset.imageJobState = 'waiting-reply';
+                card.classList.add('is-generating');
+                card.querySelector('.generated-image-progress-label').textContent = '回复结束后开始配图';
+                return { status: 'waiting-reply' };
+            }
             if (!task && !fresh && imageOpeningNeedsAnchor(slot, message)) {
                 const anchored = await anchorImageOpening(slot, message);
                 if (!isCurrent()) return { status: 'failed', cancelled: true };
@@ -12276,12 +12286,19 @@ const app = createApp({
                 ? [root]
                 : [...root.querySelectorAll('.generated-image-card[data-image-request]')];
             cards.forEach(card => {
-                if (!card.dataset.imageJobState) loadGeneratedImageCard(card);
+                const state = card.dataset.imageJobState;
+                if (!state || state === 'waiting-reply' && !isConversationBusy.value) loadGeneratedImageCard(card);
             });
         };
         watch(currentView, view => {
             if (view === 'chat') nextTick(() => hydrateGeneratedImages(chatContainer.value));
         });
+        watch(isConversationBusy, busy => {
+            if (!busy && currentView.value === 'chat') {
+                chatContainer.value?.querySelectorAll('.generated-image-card[data-image-job-state="waiting-reply"]')
+                    .forEach(card => loadGeneratedImageCard(card));
+            }
+        }, { flush: 'post' });
 
         watch(chatContainer, (container, previous) => {
             generatedImageObserver?.disconnect();
@@ -15153,19 +15170,36 @@ const app = createApp({
         const followSentChatTail = container => {
             cancelSentChatFollow?.();
             let frame = 0;
+            let pinnedTop, pinnedMax;
+            const listenerScope = new AbortController();
+            const inputOptions = { capture: true, passive: true, signal: listenerScope.signal };
             const pin = () => {
                 if (cancelSentChatFollow !== stop || document.hidden || chatContainer.value !== container || !container.clientHeight) return;
                 const bottom = container.scrollHeight;
-                if (bottom - container.scrollTop - container.clientHeight > 1) container.scrollTop = bottom;
+                pinnedMax = bottom - container.clientHeight;
+                if (pinnedMax - container.scrollTop > 1) container.scrollTop = bottom;
+                pinnedTop = container.scrollTop;
                 chatAtBottom.value = true;
             };
             const schedule = () => {
                 if (frame || document.hidden) return;
                 frame = requestAnimationFrame(() => { frame = 0; pin(); });
             };
-            const gestures = ['pointerdown', 'touchmove', 'wheel', 'keydown'];
+            const gestures = ['pointerdown', 'touchstart', 'touchmove', 'wheel', 'keydown'];
             const leaveTail = event => {
                 if (event.type !== 'keydown' || ['ArrowUp', 'PageUp', 'Home'].includes(event.key)) stop();
+            };
+            const listenForGestures = target => {
+                gestures.forEach(type => target.addEventListener(type, leaveTail, inputOptions));
+            };
+            // A gesture inside a same-origin panel stays in the panel's document.
+            const listenToPanel = panel => {
+                const doc = panel.contentDocument;
+                if (doc) listenForGestures(doc);
+            };
+            const stopOnScrollAway = () => {
+                // An embedded page can scroll the chat even when its own document is inaccessible.
+                if (container.scrollTop + 2 < pinnedTop && container.scrollHeight - container.clientHeight === pinnedMax) stop();
             };
             const stop = () => {
                 if (cancelSentChatFollow !== stop) return;
@@ -15174,16 +15208,21 @@ const app = createApp({
                 stopScope();
                 stopTail();
                 viewport?.disconnect();
-                gestures.forEach(type => container.removeEventListener(type, leaveTail, true));
+                listenerScope.abort();
             };
-            const stopScope = watch([currentView, getCurrentStoryBranchScopeId, chatHistory, findIndex], stop, { flush: 'sync' });
+            const stopScope = watch([currentView, getCurrentStoryBranchScopeId, chatHistory, findIndex, chatContainer], stop, { flush: 'sync' });
             const stopTail = watch(() => {
                 const last = chatHistory.value.at(-1);
                 return [last, last?.content, last?.reasoning, isThinking.value, isReceiving.value, isGenerating.value];
             }, schedule, { flush: 'post' });
             const viewport = window.ResizeObserver ? new ResizeObserver(schedule) : null;
             cancelSentChatFollow = stop;
-            gestures.forEach(type => container.addEventListener(type, leaveTail, { capture: true, passive: true }));
+            listenForGestures(container);
+            container.querySelectorAll('iframe').forEach(listenToPanel);
+            container.addEventListener('load', event => {
+                if (event.target.localName === 'iframe') listenToPanel(event.target);
+            }, inputOptions);
+            container.addEventListener('scroll', stopOnScrollAway, { passive: true, signal: listenerScope.signal });
             viewport?.observe(container);
             schedule();
             return async () => {

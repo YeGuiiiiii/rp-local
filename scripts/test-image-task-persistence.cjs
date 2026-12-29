@@ -89,6 +89,11 @@ async function check(browser, mode, scenario) {
             qa.settings.freezeGeneratedImages = freeze;
             await RPHubStorage.setStoredValue('settings', qa.settings);
             qa.characters = [owner, 'other-card'].map(uuid => ({ uuid, name: uuid, first_mes: '', worldInfo: [], regexScripts: [], uiTemplates: [] }));
+            if (scenario === 'custom-stream') {
+                qa.characters[0].regexScripts.push({ name: 'Custom image fixture', placement: [2], markdownOnly: true,
+                    regex: 'PICTURE:(orchard)', replacement: '<div class="generated-image-card" data-image-request="https://' + host
+                        + '/generate?tag=$1"><img alt=""></div>' });
+            }
             await RPHubStorage.saveCharacterLibrary(qa.characters);
             if (scenario === 'switch-branch') {
                 await RPHubStorage.setScopedStoredValue('chat', owner, Array.from({ length: 258 }, (_, i) => ({
@@ -148,6 +153,27 @@ async function check(browser, mode, scenario) {
             return true;
         }, at(index));
         const waitForSave = () => page.evaluate(async () => (await originTask.promise).status);
+
+        if (scenario === 'custom-stream') {
+            const index = await page.evaluate(() => {
+                qa.isGenerating = true;
+                qa.chatHistory.push({ id: 'custom-picture', role: 'assistant', content: 'PICTURE:orchard', shouldAnimate: false });
+                return qa.chatHistory.length - 1;
+            });
+            await state(index, 'waiting-reply');
+            for (const text of [' The sky changed.', ' Birds flew past.', ' The sun went down.']) {
+                await page.evaluate(({ index, text }) => { qa.chatHistory[index].content += text; }, { index, text });
+                await state(index, 'waiting-reply');
+                assert.equal(posts, 0, 'Text fragments must not submit the same custom slot');
+            }
+            await page.evaluate(() => { qa.isGenerating = false; });
+            await decoded(index);
+            assert.equal(posts, 1, 'The completed custom slot is submitted once');
+            assert.equal((await originals()).length, 1);
+            assert.deepEqual(faults, []);
+            console.log('PASS', mode, scenario, { posts, originalReads });
+            return;
+        }
 
         const posted = page.waitForRequest(request => request.method() === 'POST' && new URL(request.url()).hostname === host);
         const index = scenario === 'opening-switch' ? await page.evaluate(reply => {
@@ -280,7 +306,7 @@ async function check(browser, mode, scenario) {
 (async () => {
     const browser = await chromium.launch({ channel: 'msedge', headless: true });
     const cases = [['native', 'switch-back'], ['browser', 'switch-back'], ['native', 'opening-switch'], ['native', 'switch-branch'], ['native', 'edited-away'],
-        ['native', 'same-prompt'], ['browser', 'same-prompt-novelai'], ['native', 'failed-first'],
+        ['native', 'same-prompt'], ['browser', 'same-prompt-novelai'], ['native', 'failed-first'], ['native', 'custom-stream'],
         ['native', 'false-delete'], ['native', 'delete-and-reopen'], ['browser', 'delete-and-reopen']];
     try {
         for (const [mode, scenario] of cases) {

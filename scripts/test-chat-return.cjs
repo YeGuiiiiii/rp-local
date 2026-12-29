@@ -3,7 +3,7 @@ const path = require('node:path');
 const assert = require('node:assert/strict');
 const { chromium } = require('./playwright.cjs');
 const bridge = require('./mock-files.cjs');
-const web = path.resolve(__dirname, '../web');
+const web = path.resolve(process.env.RPHUB_TEST_WEB_DIR || path.join(__dirname, '../web'));
 const output = process.env.RPHUB_TEST_OUTPUT_DIR || path.resolve(__dirname, '../verification/chat-return');
 fs.mkdirSync(output, { recursive: true });
 
@@ -206,6 +206,49 @@ fs.mkdirSync(output, { recursive: true });
         await sending;
         assert.equal(generationRequests, 1, 'Navigation must not send a second request');
         assert.equal(await page.evaluate(() => qa.chatHistory.at(-1).content), '回来时这轮回复已经完成。');
+
+        await page.evaluate(() => {
+            qa.settings.uiTemplateEnabled = true;
+            qa.settings.uiTemplateMainModelAnalysis = false;
+            const panel = RPHubUiTemplateUtils.renderUiTemplateHtml({ htmlTemplate: '<section style="height:520px">Test panel</section>' });
+            qa.chatHistory = Array.from({ length: 36 }, (_, index) => ({ id: 'frame-history-' + index,
+                role: 'assistant', content: '较早的消息。'.repeat(30), shouldAnimate: false,
+                ...(index === 35 ? { uiTemplateBlocks: { top: [], bottom: [panel] } } : {}) }));
+            qa.userInput = '从面板翻回上一页';
+        });
+        await page.waitForFunction(() => qa.chatContainer?.querySelector('[data-chat-index="35"]'));
+        await page.evaluate(() => { qa.chatContainer.scrollTop = qa.chatContainer.scrollHeight; });
+        const panel = page.locator('.chat-view-root iframe.ui-template-iframe');
+        await panel.waitFor({ timeout: 8500 });
+        await page.waitForFunction(() => qa.chatContainer.querySelector('iframe.ui-template-iframe')?.contentDocument?.readyState === 'complete'
+            && qa.chatContainer.querySelector('iframe.ui-template-iframe').getBoundingClientRect().height >= 500);
+        await page.evaluate(() => { qa.chatContainer.scrollTop = qa.chatContainer.scrollHeight; });
+        const panelRequest = page.waitForRequest('https://chat.test/v1/chat/completions');
+        const panelSending = page.evaluate(() => qa.sendMessage());
+        await panelRequest;
+        const hit = await panel.evaluate(frame => {
+            const box = frame.getBoundingClientRect();
+            for (let y = Math.max(85, Math.ceil(box.top + 12)); y < Math.min(innerHeight - 100, box.bottom - 12); y += 12) {
+                const x = Math.round(box.left + box.width / 2);
+                if (document.elementFromPoint(x, y) === frame) return { x, y };
+            }
+            return null;
+        });
+        assert.ok(hit, 'Fixture panel is visible in the scrolling chat');
+        const distanceFromTail = () => page.evaluate(() => {
+            const scroller = qa.chatContainer;
+            return scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop;
+        });
+        await page.mouse.move(hit.x, hit.y);
+        await page.mouse.wheel(0, -230);
+        for (let i = 0; i < 20 && await distanceFromTail() < 130; i++) {
+            await page.evaluate(() => new Promise(requestAnimationFrame));
+        }
+        assert.ok(await distanceFromTail() >= 130, 'Scrolling from an iframe reaches the preceding messages');
+        heldResponse();
+        await panelSending;
+        assert.ok(await distanceFromTail() >= 100, 'Completion must keep the reading position after an iframe gesture');
+        assert.equal(generationRequests, 2);
         assert.deepEqual(errors, [], 'No browser runtime errors');
         fs.writeFileSync(path.join(output, 'report.json'), JSON.stringify({ passed: true, errors }, null, 2));
         console.log('PASS: settings return, direct shortcuts, all skins, state, guards, invalid origins and responsive UI');
