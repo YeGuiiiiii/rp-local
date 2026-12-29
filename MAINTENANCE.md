@@ -2,7 +2,12 @@
 
 ## R281 2.9.281 正式发布与软件内更新
 
-- **R281 认领**（RFLinggg / Codex，分支 codex/release-2.9.281，主线基线 edc6fa7，U134 修复 6494ebf、ecd6cc1）。用 2.9.281 / 653 发布流式滚动和聊天配图修复，核对正式包、GitHub 附件及软件内更新源。
+- ~~**R281 认领**（RFLinggg / Codex，分支 codex/release-2.9.281，主线基线 edc6fa7，U134 修复 6494ebf、ecd6cc1）。用 2.9.281 / 653 发布流式滚动和聊天配图修复，核对正式包、GitHub 附件及软件内更新源。~~
+- ~~**R281 正式包**~~。构建源码 `32246fb`。正式包沿用原签名，包名 `com.rphub.local2`，通过 v1/v2/v3、ZIP 对齐、CRC 和安装序号校验。正式包与上轮正式版测试包相比仅更新版本公告。APK 为 10,427,359 字节，SHA-256 `d376b9bab5c91a67063f5049ba23ece6ac68defeb899d0bcd60cf3c9b7182c85`。
+- ~~**R281 发布预检**~~。正式 APK 内置网页通过滚动 9 组、生图 10 组、历史图片固定开启与关闭和新版更新公告回放。`build-stream.cjs`、`compile-ui.cjs`、`check-resources.mjs` 通过，`test_release_preflight.py` 6 项、`test_sync.py` 7 项通过。`python -B scripts/check-release.py 2.9.281 --latest v2.9.280` 通过。
+- ~~**R281 主线与 GitHub 正式发布**~~。U134 已合入 `main`，标签 `v2.9.281` 指向 `501d209`。草稿和公开 Release 502169924 的正式 APK 与校验文件均已完整回读，摘要和 APK 原签名通过。公开版与校验文件保存在本地 `outputs/RP-local-2.9.281-正式发布`。
+- ~~**R281 软件内更新源**~~。启动既有 `rp-update-sync.service` 后，服务从 GitHub 完整下载 2.9.281 / 653 并切换稳定源，服务成功，定时器 active。公网清单、完整 APK、原签名及 SHA-256 与 GitHub 一致。实际包内更新控制器验证 276 / 641、278 / 647、279 / 649、280 / 651 均能发现 653，下载桥参数正确，653 显示当前版本。证据见 `D:/rpl3/release281/stable-readback/live-proof.json`。
+- **R281 Android 真机待验**。在反馈设备覆盖安装 2.9.281，用原角色卡、内嵌面板和生图站复测 U134。
 
 ## U134 流式配图重复提交与内嵌面板滚动
 
