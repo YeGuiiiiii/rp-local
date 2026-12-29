@@ -1,4 +1,5 @@
 /* Layout changes navigation and reading geometry, independently of the skin. */
+.shell-settings-detail[data-section="appearance"] { scroll-padding-top: 72px; }
 .layout-picker { min-width: 0; margin: 0 0 18px; padding: 0; border: 0; color: var(--shell-text); }
 .layout-picker legend { font-size: 1rem; font-weight: 700; margin-bottom: 10px; }
 .layout-choices { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 6px; }
@@ -25,6 +26,7 @@
 .theme-library .studio-pack .theme-pack-preview img { width: 100%; object-fit: cover; }
 .theme-library .studio-pack .theme-preview-lines { display: none; }
 .theme-library .theme-pack-name { padding: 9px 8px 4px; font-size: .8125rem; line-height: 1.4; gap: 5px; }
+.theme-library .theme-pack-name input { order: 1; margin-inline-start: auto; }
 .theme-library .theme-pack-subtitle { min-height: 0; padding: 0 8px; font-size: .72rem; line-height: 1.4; }
 .theme-library .theme-mode-badge { position: absolute; right: 4px; top: 4px; padding: 2px 5px; border-radius: 5px; font-size: .625rem; line-height: 1.4; background: #10161bd1; color: #fff; }
 .theme-library .theme-pack-palette { display: none; }

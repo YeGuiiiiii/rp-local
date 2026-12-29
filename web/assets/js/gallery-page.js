@@ -334,12 +334,17 @@
                     const surface = gallerySurface.value;
                     if (!surface || selectedId.value || !props.active) return;
                     const button = surface.querySelector('.shell-album-grid')?.children[index];
-                    if (!button || position.offset === null) {
-                        surface.scrollTop = position.scroll;
-                        return;
-                    }
-                    surface.scrollTop += button.getBoundingClientRect().top - surface.getBoundingClientRect().top - position.offset;
+                    surface.scrollTop = position.scroll;
+                    if (!button || position.offset === null) return;
                     button.focus({ preventScroll: true });
+                    const restored = surface.scrollTop;
+                    // Wait for the grid to replace the photo pane before compensating for a changed row height.
+                    // A new gesture or album selection takes precedence over this one-time correction.
+                    requestAnimationFrame(() => {
+                        if (!button.isConnected || !props.active || selectedId.value || surface.scrollTop !== restored) return;
+                        const offset = button.getBoundingClientRect().top - surface.getBoundingClientRect().top;
+                        if (Math.abs(offset - position.offset) > 1) surface.scrollTop += offset - position.offset;
+                    });
                 });
             };
             const back = () => {
