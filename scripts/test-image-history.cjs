@@ -31,6 +31,7 @@ const freezeOff = process.argv.includes('--freeze-off');
                 let binary;
                 try { binary = await page.evaluate(file => window.__qaNativeFiles[file]?.binary, relative); }
                 catch (error) {
+                    if (page.isClosed()) return;
                     if (!String(error.message).includes('Execution context was destroyed')) throw error;
                     return route.abort(); // Reload cancelled the old page's local image request.
                 }
@@ -77,15 +78,19 @@ const freezeOff = process.argv.includes('--freeze-off');
             await __qa.imageApi.flush();
             __qa.settings.freezeGeneratedImagesExplicit = true;
             __qa.settings.freezeGeneratedImages = !freezeOff;
+            const customRule = { name: 'Fixture image marker', enabled: true, placement: [2], markdownOnly: true,
+                regex: /\[PIC:([^\]]+)\]/.source, flags: 'g',
+                replacement: '<div class="generated-image-card" data-image-request="https://history-images.test/generate?tag=$1"><img alt=""><button type="button" class="generated-image-reroll">重新生成图片</button></div>' };
             __qa.characters = [{ uuid: 'history-scroll-test', name: 'History fixture', first_mes: '',
-                worldInfo: [], regexScripts: [], uiTemplates: [], avatar: 'assets/images/chenyue/welcome.webp' }];
+                worldInfo: [], regexScripts: [customRule], uiTemplates: [], avatar: 'assets/images/chenyue/welcome.webp' }];
             await RPHubStorage.saveCharacterLibrary(__qa.characters);
             const tags = ['silver tree, historical illustration', 'complete index', 'missing index',
                 'invalid index', 'ambiguous image files', 'other branch only', 'stale index'];
             await RPHubStorage.setScopedStoredValue('chat', 'history-scroll-test', Array.from({ length: 40 }, (_, i) => ({
                 id: 'history-' + i, role: 'assistant', shouldAnimate: false,
                 content: tags[i] ? 'Old illustration: image###' + tags[i] + '###'
-                    : 'Stored message ' + i + '. ' + 'Existing text. '.repeat(30)
+                    : i === 7 ? 'Missing custom picture.\n\n[PIC:silver grove, custom historical illustration]'
+                        : 'Stored message ' + i + '. ' + 'Existing text. '.repeat(30)
             })));
             const owner = __qa.characters[0];
             RPLocalStore.assignFolders(__qa.characters);
@@ -149,12 +154,22 @@ const freezeOff = process.argv.includes('--freeze-off');
         assert.match(posts[0].prompt, /continuation illustration/);
         await page.waitForFunction(() => document.querySelector('[data-chat-index="0"] .generated-image-card')?.dataset.imageJobState === 'history');
         assert.equal(await oldImage().getAttribute('data-image-job-state'), 'history');
+        // Character regex cards also occupy historical slots when a saved reply is extended.
+        await page.waitForFunction(() => document.querySelector('[data-chat-index="7"] .generated-image-card')?.dataset.imageJobState === 'history');
+        await page.evaluate(() => {
+            __qa.chatHistory[7].content += '\n\n[PIC:new grove, custom continuation illustration]';
+        });
+        await page.waitForFunction(() =>
+            document.querySelectorAll('[data-chat-index="7"] .generated-image-card')[1]?.dataset.imageJobState === 'done');
+        assert.equal(posts.length, 2, 'Extending a stored reply must only submit its new custom picture');
+        assert.match(posts[1].prompt, /custom continuation illustration/);
+        assert.equal(await page.locator('[data-chat-index="7"] .generated-image-card').first().getAttribute('data-image-job-state'), 'history');
         // The user can explicitly generate the missing historical image.
         await oldImage().getByRole('button', { name: '重新生成图片', exact: true }).click();
         await page.waitForFunction(() =>
             document.querySelector('[data-chat-index="0"] .generated-image-card')?.dataset.imageSaveState === 'saved');
-        assert.equal(posts.length, 2, 'One explicit historical reroll must submit once');
-        assert.match(posts[1].prompt, /historical illustration/);
+        assert.equal(posts.length, 3, 'One explicit historical reroll must submit once');
+        assert.match(posts[2].prompt, /historical illustration/);
         await page.waitForFunction(() =>
             document.querySelector('[data-chat-index="0"] .generated-image-card img')?.naturalWidth > 0);
         await page.evaluate(async () => {
@@ -164,7 +179,7 @@ const freezeOff = process.argv.includes('--freeze-off');
         });
         await page.waitForFunction(() =>
             document.querySelector('[data-chat-index="40"] .generated-image-card')?.dataset.imageJobState === 'done');
-        assert.equal(posts.length, 3, 'New replies must retain automatic generation');
+        assert.equal(posts.length, 4, 'New replies must retain automatic generation');
         await page.waitForFunction(() => {
             const lastImage = document.querySelector('[data-chat-index="40"] .generated-image-card img');
             return lastImage?.src.includes('/_files/') && lastImage.naturalWidth > 0;
@@ -178,7 +193,7 @@ const freezeOff = process.argv.includes('--freeze-off');
         await page.reload(); await ready();
         await page.evaluate(async () => { await __qa.selectCharacter(0); __qa.navigateWorkspace('chat'); });
         await revealHistory();
-        assert.equal(posts.length, 3, 'Reopening stored history must reuse existing images');
+        assert.equal(posts.length, 4, 'Reopening stored history must reuse existing images');
         assert.equal(await oldImage().getAttribute('data-image-job-state'), 'frozen');
         const restoredSrc = await oldImage().locator('img').evaluate(async image => { await image.decode(); return image.getAttribute('src'); });
         assert.match(restoredSrc, /^\/RP-Hub\/_files\//);

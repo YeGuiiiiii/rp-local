@@ -11579,7 +11579,13 @@ const app = createApp({
             const saved = message && historicalImageSources.get(Vue.toRaw(message));
             if (!saved || position < 0) return false;
             if (message.content === saved.source) return true;
-            saved.count ??= cardUtils.findUnprotectedMatches(saved.source, getImageTagRegex()).length;
+            if (saved.count === undefined) {
+                // Use the same rendered positions as the live row, including character-defined image cards.
+                const original = document.createElement('template');
+                original.innerHTML = message.isTriggered ? renderMarkdown(saved.source, message.role)
+                    : messageBody({ content: saved.source, role: message.role }).html;
+                saved.count = original.content.querySelectorAll('.generated-image-card').length;
+            }
             return position < saved.count;
         };
         const applyFrozenImage = async (card, requestUrl, context, isCurrent, { freeze, historical, deletedOnly }) => {
