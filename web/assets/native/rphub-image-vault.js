@@ -200,11 +200,11 @@
         }
     }
 
-    async function downloadOriginal(source, { generated, auth }) {
+    async function downloadOriginal(source, { generated, auth, reusePreview }) {
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), 30000);
         try {
-            const options = { cache: generated ? 'no-store' : 'force-cache', signal: controller.signal };
+            const options = { cache: generated && !reusePreview ? 'no-store' : 'force-cache', signal: controller.signal };
             let response = await fetchImageResponse(source, options, auth);
             if (generated && (response.status === 429 || response.status === 503)) {
                 const delay = imageRetryDelay(response);
@@ -225,7 +225,7 @@
     }
 
     function store(request, source, owner, { verify = false, request: sent = null, generated = false,
-        keepOriginal = false, auth, onStage = () => {} } = {}) {
+        keepOriginal = false, auth, reusePreview = false, onStage = () => {} } = {}) {
         const key = identity(request, owner);
         if (pending.has(key)) return pending.get(key);
         const task = (async () => {
@@ -234,10 +234,15 @@
             const saved = generated && !owner?.revision ? null : await lookup(request, owner, { exactOnly: generated })
                 .catch(() => { throw imageFailure('index', '相册索引读取失败'); });
             if (saved) return saved;
-            const url = new URL(source, location.href);
-            const download = () => downloadOriginal(url.href, { generated, auth });
-            onStage('fetch');
-            let original = await (generated && isHttpImage(url) ? queueImageDownload(url.origin, download) : download());
+            let original = source;
+            if (!(source instanceof Blob)) {
+                if (!source) throw imageFailure('fetch', '原图暂不可用');
+                const url = new URL(source, location.href);
+                const download = () => downloadOriginal(url.href, { generated, auth, reusePreview });
+                onStage('fetch');
+                original = await (generated && isHttpImage(url) ? queueImageDownload(url.origin, download) : download());
+            }
+            if (original.size > 32 * 1024 * 1024) throw imageFailure('fetch', '图片文件超过 32 MB');
             onStage('decode');
             if (!original.size) throw imageFailure('decode', '站点返回了空图片');
             const bytes = new Uint8Array(await original.slice(0, 16).arrayBuffer());

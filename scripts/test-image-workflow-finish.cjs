@@ -22,7 +22,16 @@ const gate = () => {
 async function exercise(browser, native) {
     const context = await browser.newContext({ viewport: { width: 390, height: 740 }, reducedMotion: 'reduce', serviceWorkers: 'block' });
     if (native) await context.addInitScript(installBridge, { skin: 'classic', persistFiles: false });
-    await context.addInitScript(() => localStorage.setItem('rp-local-release-shown', '999999'));
+    await context.addInitScript(() => {
+        localStorage.setItem('rp-local-release-shown', '999999');
+        const raw = window.fetch;
+        window.originalPreviewReads = 0;
+        window.fetch = function (source, options) {
+            // Ignore the separate browsing thumbnail reader; count original-file reads only.
+            if (String(source).includes('/preview.png') && options?.cache) window.originalPreviewReads++;
+            return raw.call(this, source, options);
+        };
+    });
     const page = await context.newPage();
     page.setDefaultTimeout(12000);
     const errors = [], posts = [], galleryReads = [];
@@ -30,6 +39,7 @@ async function exercise(browser, native) {
     let jobsMode = 'normal', activeJobsReads = 0, maxJobsReads = 0;
     const remoteHold = gate(), thumbnailHold = gate();
     let albumHold = false, original, small;
+    const readablePreviews = new Set();
     page.on('pageerror', error => errors.push(error.message));
     await context.route('**/*', async route => {
         const request = route.request(), url = new URL(request.url());
@@ -53,7 +63,8 @@ async function exercise(browser, native) {
                 }
                 if (url.pathname === '/ai/generate-image') return route.fulfill({ headers: cors, contentType: 'image/png', body: original });
                 if (body.prompt.startsWith('cache pressure')) return route.fulfill({ status: 400, headers: cors, json: { error: 'Fixture failure' } });
-                const target = body.prompt.startsWith('only preview') ? '/preview.png' : '/owned.png';
+                const target = body.prompt.startsWith('only preview')
+                    ? (body.prompt.includes('button') ? '/preview-button.png' : '/preview.png') : '/owned.png';
                 return route.fulfill({ headers: cors, json: { data: [{ url: api + target }] } });
             }
             const job = /^\/api\/jobs\/batch-([1-6])-([0-9]+)\/content$/.exec(url.pathname);
@@ -79,9 +90,12 @@ async function exercise(browser, native) {
                     return await route.fulfill({ headers: cors, contentType: 'image/png', body: small });
                 } finally { activeJobsReads--; }
             }
-            if (url.pathname === '/preview.png' && request.resourceType() === 'fetch') return route.abort();
+            const preview = ['/preview.png', '/preview-button.png'].includes(url.pathname);
+            if (preview && request.resourceType() === 'fetch') {
+                if (!readablePreviews.has(url.pathname)) return route.abort();
+            }
             if (url.pathname === '/owned.png') await remoteHold.promise;
-            return route.fulfill({ headers: cors, contentType: 'image/png', body: url.pathname === '/preview.png' ? small : original });
+            return route.fulfill({ headers: cors, contentType: 'image/png', body: preview ? small : original });
         }
         if (!url.href.startsWith(appUrl)) return route.abort();
         const relative = decodeURIComponent(url.pathname.slice('/RP-Hub/'.length));
@@ -153,7 +167,7 @@ async function exercise(browser, native) {
 
         const compressedRow = await append('compressed original');
         await byId(compressedRow, '[data-image-save-state="saving"]').waitFor();
-        assert.match(await byId(compressedRow).innerText(), /下载图片/);
+        assert.match(await byId(compressedRow).innerText(), /正在存入角色相册/);
         remoteHold.release();
         await saved(compressedRow);
         const compressed = await cardBytes(compressedRow);
@@ -260,9 +274,40 @@ async function exercise(browser, native) {
             newCard.querySelector('img').removeAttribute('src');
             card.replaceWith(newCard);
         });
-        await byId(previewRow, '[data-image-job-state="history"]').waitFor();
+        await byId(previewRow, '[data-image-job-state="frozen"][data-image-save-state="preview"]').waitFor();
         assert.equal(posts.length, count, 'Eviction and remount must not submit the same paid request again');
-        console.log('PASS', native ? 'native' : 'browser', 'save phases, preview-only, exact original, fixed seed and task eviction');
+        await byId(previewRow).locator('img').evaluate(img => img.decode());
+        await page.evaluate(() => {
+            window.qaRecoveredExport = null;
+            if (!window.AndroidBridge) window.AndroidBridge = {};
+            window.AndroidBridge.saveImageToGallery = (bytes, name, mime) => { window.qaRecoveredExport = { bytes, name, mime }; };
+        });
+        assert.equal(await page.evaluate(() => qaRecoveredExport), null, 'Automatic role album saves never write to the device album');
+        readablePreviews.add('/preview.png');
+        const beforeExport = await page.evaluate(() => originalPreviewReads);
+        await byId(previewRow).locator('img').evaluate(img => RPImageDownload.request(img));
+        await page.getByRole('button', { name: '下载图片', exact: true }).click();
+        await saved(previewRow);
+        assert.equal(await page.evaluate(() => qaRecoveredExport.bytes), fixtures.small);
+        assert.equal(await page.evaluate(() => originalPreviewReads) - beforeExport, 1, 'System export and repair reuse one source read');
+        assert.equal(posts.length, count);
+        const revision = await page.evaluate(i => qa.chatHistory[i].imageVaultRerolls[0].revision, previewRow);
+        await page.evaluate(async ({ previewRow, revision }) => {
+            const savedRow = await RPHubStorage.readChatPage(qa.currentCharacter.uuid, { start: previewRow, limit: 1 });
+            if (savedRow.value?.[0]?.imageVaultRerolls?.[0]?.revision !== revision) throw Error('Preview repair was not persisted to the original row');
+            await qa.selectCharacter(2);
+            await qa.selectCharacter(0);
+        }, { previewRow, revision });
+        await saved(previewRow);
+        assert.equal((await cardBytes(previewRow)).b64, fixtures.small);
+        assert.equal(posts.length, count);
+        const buttonRow = await append('only preview button');
+        await byId(buttonRow, '[data-image-save-state="preview"]').waitFor();
+        readablePreviews.add('/preview-button.png');
+        await byId(buttonRow).getByRole('button', { name: '重试入册', exact: true }).click();
+        await saved(buttonRow);
+        assert.equal(posts.length, count + 1, 'Retry must fetch only existing results');
+        console.log('PASS', native ? 'native' : 'browser', 'saved preview through long press and retry, original row reload, one original read');
 
         const currentChatUrl = await byId(keptRow).locator('img').getAttribute('src');
         await page.evaluate(async ({ native, bulk, other, b64 }) => {

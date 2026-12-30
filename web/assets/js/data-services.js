@@ -4316,12 +4316,113 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
 
     const htmlIframeSandbox = 'allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-same-origin allow-downloads allow-pointer-lock allow-presentation allow-top-navigation-by-user-activation';
 
+    // Keep the legacy root resets, except for author-sized vertical reading areas.
+    // A viewport-height root feeds back into the auto-sizing iframe; keep the reset there.
+    const installFrameReading = frameWindow => {
+        const { document } = frameWindow;
+        const computedStyle = node => frameWindow.getComputedStyle(node);
+        const roots = '.container,.reality-panel,.app-container,body>div:first-child,#app';
+        const marker = 'data-rphub-frame-reading-height';
+        const scrolling = value => /^(auto|scroll)$/.test(value);
+        const heightOf = style => style?.getPropertyValue('height') || style?.getPropertyValue('block-size') || '';
+        const fixed = value => /^(?:0|[0-9]*\.?[0-9]+(?:px|em|rem|ch|ex|lh|vw|pt))$/i.test(value.trim());
+        const retainHeight = () => {
+            const candidates = [...document.querySelectorAll(roots)].filter(el => scrolling(computedStyle(el).overflowY));
+            if (!candidates.length) return;
+            const declarations = new Map(candidates.map(el => [el, [heightOf(el.style)]]));
+            const sheetWalk = (sheet, depth = 0) => {
+                if (depth > 12) return;
+                let rules;
+                try { rules = sheet.cssRules; } catch (_) { return; }
+                for (const rule of rules || []) {
+                    if (rule.selectorText && rule.style) {
+                        const height = heightOf(rule.style);
+                        if (height) for (const el of candidates) {
+                            try { if (el.matches(rule.selectorText)) declarations.get(el).push(height); } catch (_) {}
+                        }
+                    } else if (rule.styleSheet) sheetWalk(rule.styleSheet, depth + 1);
+                    else if (rule.type !== 4 || frameWindow.matchMedia(rule.conditionText).matches) sheetWalk(rule, depth + 1);
+                }
+            };
+            for (const sheet of document.styleSheets) {
+                if (sheet.ownerNode?.id !== 'rphub-frame-reset') sheetWalk(sheet);
+            }
+            for (const [el, values] of declarations) {
+                const readable = values.filter(value => value && value !== 'auto');
+                el.toggleAttribute(marker, readable.length > 0 && readable.every(fixed));
+            }
+        };
+        const chat = () => frameWindow.frameElement?.closest('.chat-message-scroll');
+        frameWindow.addEventListener('DOMContentLoaded', () => { if (chat()) retainHeight(); });
+        frameWindow.addEventListener('load', () => { if (chat()) retainHeight(); });
+
+        // The browser often waits for the next stroke to chain across an iframe boundary.
+        // Hand off only a vertical stroke that starts close to a real scroll edge.
+        const edgeRoom = 40;
+        let drag = null, chatGesture = null;
+        const removeMove = () => {
+            drag?.scroller.removeEventListener('touchmove', move);
+            drag = null;
+        };
+        const end = () => {
+            removeMove();
+            if (chatGesture) chatGesture.dispatchEvent(new Event('rphub:frame-gesture-end'));
+            chatGesture = null;
+        };
+        function move(event) {
+            const state = drag;
+            if (!state || event.touches.length !== 1 || event.defaultPrevented || !event.cancelable) return removeMove();
+            const touch = event.touches[0];
+            const dy = state.y - touch.screenY;
+            if (!state.active) {
+                const dx = Math.abs(state.x - touch.screenX);
+                if (dx >= 8 && dx >= Math.abs(dy)) return removeMove();
+                if (Math.abs(dy) < 8) return;
+                const innerRoom = dy > 0 ? state.bottom : state.top;
+                const outerRoom = dy > 0 ? state.outer.scrollHeight - state.outer.clientHeight - state.outer.scrollTop : state.outer.scrollTop;
+                if (innerRoom > edgeRoom || outerRoom <= 1) return removeMove();
+                state.active = true;
+            }
+            const delta = state.lastY - touch.screenY;
+            state.lastY = touch.screenY;
+            event.preventDefault();
+            const before = state.scroller.scrollTop;
+            state.scroller.scrollTop += delta;
+            const left = delta - (state.scroller.scrollTop - before);
+            if (Math.abs(left) >= 1) state.outer.scrollTop += left;
+        }
+        document.addEventListener('touchstart', event => {
+            end();
+            const outer = chat();
+            if (!outer || event.touches.length !== 1) return;
+            chatGesture = outer;
+            outer.dispatchEvent(new Event('rphub:frame-gesture-start'));
+            const target = event.target;
+            if (!target?.closest || target.closest('input,select,textarea,button,[contenteditable],canvas,video')) return;
+            const touch = event.touches[0];
+            for (let el = target; el && el !== document.body; el = el.parentElement) {
+                const style = computedStyle(el);
+                if (/^(none|pan-x|pan-left|pan-right)(?: pinch-zoom)?$/.test(style.touchAction)) return;
+                const bottom = el.scrollHeight - el.clientHeight - el.scrollTop;
+                if (!scrolling(style.overflowY) || el.scrollHeight - el.clientHeight <= 1) continue;
+                if ((style.overscrollBehaviorY && style.overscrollBehaviorY !== 'auto') || Math.min(el.scrollTop, bottom) > edgeRoom) return;
+                drag = { scroller: el, outer, x: touch.screenX, y: touch.screenY, lastY: touch.screenY, top: el.scrollTop, bottom };
+                el.addEventListener('touchmove', move, { passive: false });
+                return;
+            }
+        }, { passive: true });
+        document.addEventListener('touchend', end, { passive: true });
+        document.addEventListener('touchcancel', end, { passive: true });
+        frameWindow.addEventListener('pagehide', end);
+    };
+
     const buildExecutableHtmlDocument = (rawHtml) => {
         const metaViewport = '<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">';
-        const resetStyle = '<style>html,body{margin:0!important;padding:0!important;width:100%!important;height:auto!important;min-height:auto!important;word-wrap:break-word!important;box-sizing:border-box!important;overflow:hidden!important;}::-webkit-scrollbar{display:none;}*,*::before,*::after{box-sizing:inherit!important;}img,video,canvas,svg{max-width:100%!important;height:auto!important;}table{display:block!important;overflow-x:auto!important;max-width:100%!important;}pre{white-space:pre-wrap!important;word-wrap:break-word!important;max-width:100%!important;}.container,.reality-panel,.app-container{max-width:100%!important;width:100%!important;margin:0!important;border-radius:0!important;box-shadow:none!important;border:none!important;height:auto!important;min-height:0!important;}body>div:first-child{margin:0!important;max-width:100%!important;height:auto!important;min-height:0!important;}#app{height:auto!important;min-height:auto!important;}.bottom-safe{display:none!important;height:0!important;min-height:0!important;margin:0!important;padding:0!important;}</style>';
+        const resetStyle = '<style id="rphub-frame-reset">html,body{margin:0!important;padding:0!important;width:100%!important;height:auto!important;min-height:auto!important;word-wrap:break-word!important;box-sizing:border-box!important;overflow:hidden!important;}::-webkit-scrollbar{display:none;}*,*::before,*::after{box-sizing:inherit!important;}img,video,canvas,svg{max-width:100%!important;height:auto!important;}table{display:block!important;overflow-x:auto!important;max-width:100%!important;}pre{white-space:pre-wrap!important;word-wrap:break-word!important;max-width:100%!important;}.container,.reality-panel,.app-container{max-width:100%!important;width:100%!important;margin:0!important;border-radius:0!important;box-shadow:none!important;border:none!important;min-height:0!important;}body>div:first-child{margin:0!important;max-width:100%!important;min-height:0!important;}#app{min-height:auto!important;}.container:not(:where([data-rphub-frame-reading-height])),.reality-panel:not(:where([data-rphub-frame-reading-height])),.app-container:not(:where([data-rphub-frame-reading-height])),body>div:first-child:not(:where([data-rphub-frame-reading-height])),#app:not(:where([data-rphub-frame-reading-height])){height:auto!important;}.bottom-safe{display:none!important;height:0!important;min-height:0!important;margin:0!important;padding:0!important;}</style>';
         const jqueryScript = '<script src="https://cdn.jsdelivr.net/npm/jquery@3.7.1/dist/jquery.min.js" defer><\/script>';
         const scriptShim = `
             <script>
+                try { window.parent.RPHubUiTemplateUtils?.installFrameReading(window); } catch (_) { /* detached or standalone card */ }
                 (function(){
  const proto=HTMLAudioElement.prototype,original=proto.play;
  const attempted=new WeakMap();
@@ -4694,6 +4795,7 @@ ${content}
         applyUiTemplateUpdateListToTemplate,
         cloneUiObject,
         createExecutableHtmlIframe,
+        installFrameReading,
         findUiTemplateUpdateBlock,
         inferInitialUiTemplateState,
         normalizeNetEasePlayerFrames,

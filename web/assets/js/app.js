@@ -11588,6 +11588,36 @@ const app = createApp({
             }
             if (label && label.textContent !== text) label.textContent = text;
         };
+        const setImageSaveRetry = (card, retry = null) => {
+            card.__imageSaveRetry = retry;
+            let button = card.querySelector('.generated-image-save-retry');
+            if (!retry) { button?.remove(); return; }
+            if (button) return;
+            button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'generated-image-save-retry';
+            button.textContent = '重试入册';
+            button.addEventListener('click', event => {
+                event.stopPropagation();
+                void card.__imageSaveRetry?.().catch(() => {});
+            });
+            card.appendChild(button);
+        };
+        const offerImageSaveRetry = (card, slot, prepared, preview) => {
+            const load = card.__imageLoad;
+            const retry = async (blob) => {
+                if (!load?.() || card.__imageSaveRetry !== retry || !sameImageSlot(slot, chatHistory.value[slot.index])) return false;
+                if (chatHistory.value[slot.index]?.imageVaultRerolls?.[slot.position]?.revision !== slot.previousRevision) return false;
+                if (generatedImageTasks.get(slot.key)?.settled === false) return false;
+                const task = startGeneratedImageTask(slot, prepared, false, { ...preview, blob });
+                card.__imageTask = task;
+                task.cards.add(card);
+                ensureGeneratedImageProgressUi(card);
+                renderGeneratedImageJob(card, task, task.job || { status: 'done', id: preview.job?.id });
+                return (await task.promise).linked === true;
+            };
+            setImageSaveRetry(card, retry);
+        };
         const pruneFinishedImageTasks = () => {
             clearTimeout(finishedImageTimer);
             const now = Date.now();
@@ -11607,7 +11637,7 @@ const app = createApp({
             notes.set(slot.position, { scope: slot.scope, token: slot.token, tag: task.tag, requestSignature: task.requestSignature,
                 revision: task.saved && task.linked ? task.revision : slot.previousRevision });
         };
-        const imageSaveStep = Object.freeze({ fetch: '下载图片', decode: '校验图片', write: '写入相册', index: '写入索引', link: '关联到聊天' });
+        const imageSaveStep = Object.freeze({ fetch: '读取原图', decode: '校验图片', write: '写入相册', index: '写入索引', link: '关联到聊天' });
         const safeImageJobDetail = (issue, token = '') => {
             let text = String(issue || '').slice(0, 1200);
             if (token) for (const value of new Set([token, encodeURIComponent(token)])) text = text.split(value).join('（已隐藏）');
@@ -11616,13 +11646,23 @@ const app = createApp({
                 .replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim().slice(0, 160);
         };
         const generationFailure = Object.freeze({ submitting: '提交生图失败', queued: '排队等待失败', running: '生图任务失败' });
-        const rememberImagePreview = (slot, url, tag, revision) => {
-            if (!slot.uniqueId || !/^https?:/i.test(url)) return;
+        const rememberImagePreview = (slot, url, tag, revision, pending = false, auth = null) => {
+            if (!slot.uniqueId || !/^https?:/i.test(url) || url.length > 4096) return;
+            if (pending) {
+                const source = new URL(url);
+                if (source.username || source.password) return;
+                if (source.searchParams.has('token')) {
+                    if (!auth?.token || source.origin !== new URL(auth.endpoint).origin || source.searchParams.get('token') !== auth.token) return;
+                    source.searchParams.delete('token');
+                }
+                url = source.href;
+            }
             const table = readImageFreezeTable(slot.scope);
-            table['m:' + slot.id + '#' + slot.position] = { tag, url, revision, ts: Date.now() };
+            table['m:' + slot.id + '#' + slot.position] = { tag, url, revision, ts: Date.now(), ...(pending && { pending: true }) };
             writeImageFreezeTable(table, slot.scope);
         };
         const showImageUnavailable = (card, state, label) => {
+            setImageSaveRetry(card);
             ensureGeneratedImageProgressUi(card);
             setImageSaveStatus(card, '', '');
             card.dataset.imageJobState = state;
@@ -11643,7 +11683,7 @@ const app = createApp({
             }
             return position < saved.count;
         };
-        const applyFrozenImage = async (card, requestUrl, context, isCurrent, { freeze, historical, deletedOnly }) => {
+        const applyFrozenImage = async (card, requestUrl, context, isCurrent, { freeze, historical, deletedOnly, slot, prepared }) => {
             try {
                 const outcome = await window.RPHubImageVault?.restore(card, requestUrl, card.__imageOwner,
                     { exactOnly: !freeze || !historical, isCurrent, deletedOnly });
@@ -11658,7 +11698,7 @@ const app = createApp({
                 console.warn('本地图片读取失败:', error);
                 return true;
             }
-            if (!freeze || deletedOnly || !isCurrent()) return false;
+            if ((!freeze && !historical) || deletedOnly || !isCurrent()) return false;
             const keys = imageFreezeKeysOf(context).slice(0, historical ? 3 : 1);
             if (!keys.length) return false;
             const table = readImageFreezeTable();
@@ -11667,7 +11707,7 @@ const app = createApp({
                 if (table[keys[i]]) { entry = table[keys[i]]; break; }
             }
             if (!entry || !entry.url || entry.tag !== imageFreezeTagOf(requestUrl)
-                || (entry.revision && entry.revision !== card.__imageOwner?.revision)) return false;
+                || (!freeze && !entry.pending) || (entry.revision && entry.revision !== card.__imageOwner?.revision)) return false;
             try {
                 const size = new URL(requestUrl, window.location.href).searchParams.get('size');
                 // [rphub 2.8.65] 冻结表命中时同样要按 includes 判比例，否则 2K横图 会被当成竖图。
@@ -11676,8 +11716,17 @@ const app = createApp({
                     : '832 / 1216';
             } catch (e) { /* 尺寸读不到就不设比例 */ }
             const image = card.querySelector('img');
-            if (image) window.RPHubImageVault.display(image, { url: imageFreezeRefreshUrl(entry.url, requestUrl) });
-            setImageSaveStatus(card, 'preview', '仅预览 · 相册无本地图');
+            const endpoint = imageApi.endpoint(prepared.provider);
+            const token = prepared.request.searchParams.get('token') || '';
+            let source;
+            try { source = new URL(imageFreezeRefreshUrl(entry.url, prepared.request.href), location.href); }
+            catch (_) { return false; }
+            if (!/^https?:$/.test(source.protocol)) return false;
+            if (entry.pending && token && endpoint
+                && source.origin === new URL(endpoint).origin && !source.searchParams.has('token')) source.searchParams.set('token', token);
+            if (image) window.RPHubImageVault.display(image, { url: source.href });
+            setImageSaveStatus(card, 'preview', '仅预览 · 尚未存入角色相册');
+            offerImageSaveRetry(card, slot, prepared, { source: source.href });
             card.classList.remove('is-generating', 'is-waiting', 'is-generation-error');
             card.dataset.imageJobState = 'frozen';
             return true;
@@ -12068,14 +12117,19 @@ const app = createApp({
             }
 
             if (!task.saveError && (!task.saved || task.saveStep === 'link')) {
-                const stage = imageSaveStep[task.saveStep] || imageSaveStep.fetch;
                 card.dataset.imageJobState = 'done';
                 card.classList.add('is-generating');
-                setImageSaveStatus(card, 'saving', '正在保存 · ' + stage);
-                if (label) label.textContent = '正在' + stage + '…';
+                setImageSaveRetry(card);
+                setImageSaveStatus(card, 'saving', '');
+                if (label) label.textContent = '正在存入角色相册…';
                 return;
             }
 
+            const preview = card.querySelector('img');
+            if ((task.saveError || task.saved && !task.linked) && (!task.manual || !preview?.getAttribute('src'))) {
+                offerImageSaveRetry(card, task.slot, task.prepared, { source: task.source,
+                    revision: task.revision, job: task.resultJob, keepOriginal: task.keepOriginal });
+            } else setImageSaveRetry(card);
             if (task.saved && !task.linked) {
                 card.classList.remove('is-generating', 'is-waiting');
                 card.classList.add('is-generation-error');
@@ -12117,7 +12171,7 @@ const app = createApp({
                 if (!image.naturalWidth || !image.naturalHeight) return;
                 card.classList.remove('is-generation-error');
                 if (fitImage) card.style.aspectRatio = image.naturalWidth + ' / ' + image.naturalHeight;
-                if (!stored && saveError?.step === 'fetch') setImageSaveStatus(card, 'preview', '仅预览 · 无法下载原文件');
+                if (!stored && saveError?.step === 'fetch') setImageSaveStatus(card, 'preview', '仅预览 · 尚未存入角色相册');
                 // [rphub 2.9.141] 区分「真的黑图」和「没加载出来」：
                 //   部分接口对敏感提示词会回一张纯黑占位图，HTTP 与解码都正常，
                 //   用户看到的就是一块黑。这里缩到 8×8 采样，判断整幅是否接近全黑。
@@ -12145,12 +12199,13 @@ const app = createApp({
             if (!window.RPHubImageVault.display(image, entry) && image.complete) image.onload();
         };
 
-        const startGeneratedImageTask = (slot, prepared, manual) => {
+        const startGeneratedImageTask = (slot, prepared, manual, recovery = null) => {
             const { provider, request, requestKey } = prepared;
-            const task = { slot, requestSignature: imageFreezeHash(requestKey), tag: imageFreezeTagOf(request.href), revision: generateUUID(), manual,
+            const keepOriginal = recovery?.keepOriginal ?? (settings.keepGeneratedImageOriginal === true);
+            const task = { slot, prepared, keepOriginal, requestSignature: imageFreezeHash(requestKey), tag: imageFreezeTagOf(request.href),
+                revision: recovery?.revision || generateUUID(), manual,
                 writeEpoch: window.RPHubStorage.getStorageWriteState().epoch, protocol: provider.protocol,
                 cards: new Set(), job: null, settled: false, source: '', saved: null, saveStep: 'fetch' };
-            const keepOriginal = settings.keepGeneratedImageOriginal === true;
             const token = request.searchParams.get('token') || '';
             const publish = (job) => {
                 task.job = job;
@@ -12167,27 +12222,31 @@ const app = createApp({
                 const params = Object.fromEntries(request.searchParams);
                 // The no-cache flag belongs only to the new job submission. Result URLs are read as returned.
                 if (manual && provider.protocol === 'jobs') params.nocache = '1';
-                const job = await requestGeneratedImage(provider, endpoint, params, { publish });
+                const job = recovery ? recovery.job || { status: 'done' } : await requestGeneratedImage(provider, endpoint, params, { publish });
                 if (job.status !== 'done') throw new Error(job.error || '站点未返回生图结果');
-                task.source = job.imageUrl ? new URL(job.imageUrl, endpoint).href : job.id
+                task.resultJob = { status: 'done', id: job.id, generation: job.generation };
+                task.source = recovery ? recovery.source || '' : job.imageUrl ? new URL(job.imageUrl, endpoint).href : job.id
                     ? `${endpoint}/api/jobs/${encodeURIComponent(job.id)}/content?token=${encodeURIComponent(request.searchParams.get('token') || '')}` : '';
-                if (!task.source) throw new Error('生图接口未返回图片');
+                if (!task.source && !recovery) throw new Error('生图接口未返回图片');
                 const result = { status: 'done', id: job.id };
+                const auth = provider.protocol === 'jobs' && token ? { endpoint, token } : undefined;
                 publish(result);
                 try {
                     // A completed request belongs to the original slot even after its DOM was unloaded.
-                    const auth = provider.protocol === 'jobs' && token ? { endpoint, token } : undefined;
-                    const saved = await window.RPHubImageVault.saveGenerated(request.href, task.source,
+                    const saved = await window.RPHubImageVault.saveGenerated(request.href, recovery?.blob || task.source,
                         { ...slot.owner, revision: task.revision }, { verify: true, request: job.generation, keepOriginal, auth,
-                            onStage: step => { task.saveStep = step; publish(result); } });
+                            reusePreview: !!recovery, onStage: step => { task.saveStep = step; publish(result); } });
                     if (!saved?.url && !saved?.blob) throw Object.assign(new Error('没有可用的本地图片文件'), { imageStage: 'write' });
                     task.saved = true;
                     task.savedImage = saved;
                     task.saveStep = 'link';
                     publish(result);
                     task.linked = await commitGeneratedImage(task);
-                    if (task.linked) rememberImagePreview(slot, task.source, task.tag, task.revision);
-                    task.source = '';
+                    if (task.linked) {
+                        rememberImagePreview(slot, task.source, task.tag, task.revision);
+                        if (recovery && !recovery.blob) showToast('图片已存入角色相册', 'success');
+                        task.source = '';
+                    }
                     task.saveStep = '';
                     if (!task.linked) showToast(task.linkWriteFailed ? '图片已存入角色相册，聊天关联写入失败'
                         : '图片已存入角色相册，聊天位置已变化', 'info');
@@ -12196,6 +12255,9 @@ const app = createApp({
                     const detail = imageSaveStep[step] || '保存图片';
                     task.saveError = { step, message: error?.imageStage ? error.message : detail + '失败' };
                     task.saveStep = '';
+                    if (!task.manual && !slot.previousRevision && step !== 'decode' && task.source) {
+                        rememberImagePreview(slot, task.source, task.tag, undefined, true, auth);
+                    }
                     if (step === 'fetch') {
                         if (!task.manual) showToast(task.saveError.message, 'warning');
                     } else {
@@ -12206,7 +12268,7 @@ const app = createApp({
                 publish(result);
                 return { ...result, revision: task.revision, saved: !!task.saved, linked: task.linked, saveError: task.saveError };
             })().catch((error) => {
-                const phase = generationFailure[task.job?.status] || generationFailure.submitting;
+                const phase = recovery ? '角色相册保存失败' : generationFailure[task.job?.status] || generationFailure.submitting;
                 const detail = safeImageJobDetail(error?.message, token);
                 const job = { status: 'failed', error: phase + (detail ? ' · ' + detail : '') };
                 publish(job);
@@ -12251,6 +12313,7 @@ const app = createApp({
             card.__imageLoad = isCurrent;
             card.__imageTask?.cards.delete(card);
             card.__imageTask = null;
+            setImageSaveRetry(card);
             const slot = imageSlotOf(card, requestUrl, context);
             if (!slot) return { status: 'failed' };
             card.__imageOwner = slot.owner;
@@ -12283,7 +12346,7 @@ const app = createApp({
             let task = !fresh && previousTask();
             if (!fresh && (!canReuse(task) || task.settled)) {
                 const changedRequest = task ? !canReuse(task) : priorAttempt && !freeze && !historical && priorAttempt.requestSignature !== signature;
-                if (await applyFrozenImage(card, requestUrl, context, isCurrent, { freeze, historical, deletedOnly: changedRequest })) {
+                if (await applyFrozenImage(card, requestUrl, context, isCurrent, { freeze, historical, deletedOnly: changedRequest, slot, prepared })) {
                     return { status: card.dataset.imageJobState };
                 }
                 if (!isCurrent()) return { status: 'failed', cancelled: true };
@@ -12418,6 +12481,8 @@ const app = createApp({
             const originalContent = message.content;
             const originalState = card.dataset.imageJobState;
             const originalJobId = card.dataset.imageJobId || '';
+            const originalSaveRetry = card.__imageSaveRetry;
+            const originalLoad = card.__imageLoad;
             const originalSaveState = card.dataset.imageSaveState || '';
             const originalSaveLabel = card.querySelector('.generated-image-save-status')?.textContent || '';
             const scope = getCurrentStoryBranchScopeId();
@@ -12467,6 +12532,8 @@ const app = createApp({
                     card.dataset.imageJobState = originalState;
                     card.dataset.imageJobId = originalJobId;
                     setImageSaveStatus(card, originalSaveState, originalSaveLabel);
+                    card.__imageLoad = originalLoad;
+                    setImageSaveRetry(card, originalSaveRetry);
                     card.__imageOwner = oldOwner;
                     card.classList.remove('is-generating', 'is-waiting', 'is-generation-error');
                     image.onload = image.onerror = null;
@@ -13538,7 +13605,7 @@ const app = createApp({
         const CHAT_UI_GESTURE_DEFER_THRESHOLD = 256 * 1024;
         const CHAT_UI_GESTURE_SETTLE_MS = 140;
         const CHAT_UI_PANEL_MOUNT_BUDGET_MS = 6;
-        let chatUiTouchHeld = false, chatUiGestureUntil = 0, chatUiGestureTimer = null;
+        let chatUiTouchHeld = false, chatUiGestureUntil = 0, chatUiGestureTimer = null, earlierChatTimer = null;
         const extendChatUiGesture = () => { chatUiGestureUntil = performance.now() + CHAT_UI_GESTURE_SETTLE_MS; };
         const chatUiGestureDelay = () => chatUiTouchHeld ? Infinity : Math.max(0, chatUiGestureUntil - performance.now());
         const waitForChatUiGesture = delay => {
@@ -13902,21 +13969,28 @@ const app = createApp({
                 chatUiTouchHeld = false;
                 extendChatUiGesture();
                 scheduleMobileLazyUiTemplates();
+                if (isChatTopUnlockArmed && container.scrollTop <= 80) loadEarlierAfterGesture();
             };
             const visibility = () => { if (document.hidden) finish(); };
             container.addEventListener('touchstart', begin, passive);
+            container.addEventListener('rphub:frame-gesture-start', begin);
+            container.addEventListener('rphub:frame-gesture-end', finish);
             container.addEventListener('wheel', extendChatUiGesture, passive);
             window.addEventListener('touchend', finish, passive);
             window.addEventListener('touchcancel', finish, passive);
             document.addEventListener('visibilitychange', visibility);
             cleanup(() => {
                 container.removeEventListener('touchstart', begin, true);
+                container.removeEventListener('rphub:frame-gesture-start', begin);
+                container.removeEventListener('rphub:frame-gesture-end', finish);
                 container.removeEventListener('wheel', extendChatUiGesture, true);
                 window.removeEventListener('touchend', finish, true);
                 window.removeEventListener('touchcancel', finish, true);
                 document.removeEventListener('visibilitychange', visibility);
                 clearTimeout(chatUiGestureTimer);
+                clearTimeout(earlierChatTimer);
                 chatUiGestureTimer = null;
+                earlierChatTimer = null;
                 chatUiTouchHeld = false;
                 chatUiGestureUntil = 0;
             });
@@ -14088,6 +14162,25 @@ const app = createApp({
             isLoadingEarlierChatMessages = false;
         };
 
+        const loadEarlierAfterGesture = () => {
+            if (earlierChatTimer !== null) return;
+            const container = chatContainer.value;
+            if (!container || !isChatTopUnlockArmed || container.scrollTop > 80 || findIndex.value >= 0
+                || hiddenChatMessageCount.value <= 0) return;
+            const delay = chatUiGestureDelay();
+            if (!Number.isFinite(delay)) return;
+            if (delay > 0) {
+                const scope = getCurrentStoryBranchScopeId();
+                earlierChatTimer = setTimeout(() => {
+                    earlierChatTimer = null;
+                    if (chatContainer.value === container && getCurrentStoryBranchScopeId() === scope) loadEarlierAfterGesture();
+                }, Math.ceil(delay));
+                return;
+            }
+            isChatTopUnlockArmed = false;
+            void loadEarlierChatMessages();
+        };
+
         const handleChatScroll = () => {
             if (chatUiGestureDelay() > 0) extendChatUiGesture();
             scheduleMobileLazyUiTemplates();
@@ -14104,10 +14197,7 @@ const app = createApp({
                 isChatTopUnlockArmed = true;
                 return;
             }
-            if (isChatTopUnlockArmed && container.scrollTop <= 80) {
-                isChatTopUnlockArmed = false;
-                loadEarlierChatMessages();
-            }
+            if (isChatTopUnlockArmed && container.scrollTop <= 80) loadEarlierAfterGesture();
         };
 
         // Reset limit when search query changes
@@ -16266,7 +16356,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             const viewport = window.visualViewport;
             const viewportTop = viewport?.offsetTop || 0;
             const root = container.parentElement;
-            const headerBottom = root?.querySelector('.chat-header-scrim + div')?.getBoundingClientRect().bottom || bounds.top;
+            const headerBottom = root?.querySelector('[data-chat-titlebar]')?.getBoundingClientRect().bottom || bounds.top;
             const readerBottom = root?.querySelector('.cf-nav')?.getBoundingClientRect().bottom || bounds.top;
             return {
                 top: Math.max(bounds.top, viewportTop, headerBottom, readerBottom) + 8,

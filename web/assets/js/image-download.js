@@ -48,8 +48,9 @@
     async function save(source, options = {}) {
         const image = source instanceof HTMLImageElement ? source : null;
         const card = image?.closest('.generated-image-card');
+        const repair = card?.__imageSaveRetry;
         let blob;
-        if (card && window.RPHubImageVault) {
+        if (card && !repair && window.RPHubImageVault) {
             blob = await window.RPHubImageVault.resolve(card.dataset.imageRequest, card.__imageOwner);
         }
         blob = await normalize(blob || await bytesFrom(image ? image.currentSrc || image.src : source, image));
@@ -70,6 +71,9 @@
             setTimeout(() => URL.revokeObjectURL(url), 30000);
             notify('已开始下载图片');
         }
+        // The bytes already read for the confirmed export can also repair the original chat slot.
+        // The slot callback is tied to this preview and cannot relink a different result.
+        if (repair) void repair(blob).catch(() => {});
         return { name, type: blob.type, bytes: blob.size };
     }
     window.RPImageDownload = Object.freeze({

@@ -8,6 +8,82 @@ const web = path.resolve(process.argv.slice(2).find(value => !value.startsWith('
 const baseline = process.argv.includes('--baseline');
 const site = 'https://sta1n156.github.io/RP-Hub/';
 
+async function verifyReadingFrames(page) {
+    const host = await page.evaluateHandle(() => {
+        const host = document.createElement('div');
+        host.className = 'chat-message-scroll';
+        host.style.cssText = 'position:fixed;inset:80px 12px 44px;overflow:auto;background:white;z-index:2147483646;';
+        document.body.append(host);
+        return host;
+    });
+    const setup = async mode => {
+        await page.evaluate(({ host, mode }) => {
+            const head = mode === 'class' ? '<style>@media (max-width:500px){.container{height:216px;overflow-y:auto}}</style>' : '';
+            const scroll = mode === 'plain' ? 'height:216px;overflow:visible' : mode === 'viewport' ? 'height:100vh;overflow-y:auto'
+                : mode === 'class' ? '' : 'height:216px;overflow-y:auto';
+            const probe = '<div id="reading-probe"' + (mode === 'class' ? ' class="container"' : '') + ' style="' + scroll + '">'
+                + '<p style="margin:0;height:44px">Reading panel row</p>'.repeat(25) + '</div>';
+            const html = '<html><head>'+head+'</head><body>'+(mode === 'class' ? '<main>'+probe+'</main>' : probe)+'</body></html>';
+            const frame = RPHubUiTemplateUtils.createExecutableHtmlIframe(html, 'qa-reading-frame');
+            const spacer = () => Object.assign(document.createElement('div'), { style: 'height:700px' });
+            host.replaceChildren(spacer(), frame, spacer());
+            host.scrollTop = 480;
+        }, { host, mode });
+        const frame = page.locator('.qa-reading-frame');
+        await frame.contentFrame().locator('#reading-probe').waitFor();
+        await page.waitForFunction(() => document.querySelector('.qa-reading-frame').contentDocument.readyState === 'complete');
+        const size = await frame.evaluate(el => {
+            const probe = el.contentDocument.querySelector('#reading-probe');
+            return { height: probe.clientHeight, range: probe.scrollHeight - probe.clientHeight };
+        });
+        return { frame, size };
+    };
+    const cdp = await page.context().newCDPSession(page);
+    const stroke = async (frame, zone, direction, locked = false) => {
+        await frame.evaluate((el, { zone, locked }) => {
+            const host = el.parentElement;
+            const inner = el.contentDocument.querySelector('#reading-probe');
+            host.scrollTop = 480;
+            inner.scrollTop = zone === 'middle' ? 260 : zone === 'top' ? 28 : inner.scrollHeight - inner.clientHeight - 28;
+            inner.style.overscrollBehaviorY = locked ? 'contain' : 'auto';
+        }, { zone, locked });
+        const state = () => frame.evaluate(el => ({ inner: el.contentDocument.querySelector('#reading-probe').scrollTop, outer: el.parentElement.scrollTop }));
+        const start = await state(), rect = await frame.boundingBox();
+        assert.ok(rect && rect.height >= 200);
+        const point = { x: Math.round(rect.x + rect.width / 2), y: Math.round(rect.y + (direction > 0 ? 150 : 55)), id: 1 };
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
+        for (let i = 1; i <= 8; i++) {
+            await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ ...point, y: point.y - direction * i * 15 }] });
+            await new Promise(resolve => setTimeout(resolve, 22));
+        }
+        const moving = await state();
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        await new Promise(resolve => setTimeout(resolve, 400));
+        return { inner: moving.inner - start.inner, outer: moving.outer - start.outer };
+    };
+    try {
+        assert.deepEqual((await setup('plain')).size, { height: 1100, range: 0 });
+        assert.deepEqual((await setup('viewport')).size, { height: 1100, range: 0 });
+        assert.deepEqual((await setup('class')).size, { height: 216, range: 884 });
+        const { frame, size } = await setup('first-div');
+        assert.deepEqual(size, { height: 216, range: 884 });
+        await page.waitForFunction(() => document.querySelector('.qa-reading-frame').getBoundingClientRect().height >= 216);
+        const middle = await stroke(frame, 'middle', 1);
+        const bottom = await stroke(frame, 'bottom', 1);
+        const top = await stroke(frame, 'top', -1);
+        const contained = await stroke(frame, 'bottom', 1, true);
+        assert.ok(middle.inner >= 60 && !middle.outer, JSON.stringify(middle));
+        assert.ok(bottom.inner === 28 && bottom.outer > 50, JSON.stringify(bottom));
+        assert.ok(top.inner === -28 && top.outer < -50, JSON.stringify(top));
+        assert.ok(contained.inner === 28 && !contained.outer, JSON.stringify(contained));
+        return { middle, bottom, top, contained };
+    } finally {
+        await cdp.detach();
+        await host.evaluate(el => el.remove());
+        await host.dispose();
+    }
+}
+
 async function verifyVisiblePanelBudget(page) {
     await page.evaluate(() => {
         const fence = String.fromCharCode(96).repeat(3);
@@ -290,9 +366,10 @@ async function test(browser, skin) {
         await page.waitForFunction(() => qa.currentCharacter?.uuid === 'other' && !document.querySelector('.ui-template-render iframe'));
         const mountFrames = await verifyVisiblePanelBudget(page);
         await verifyPanelWaitsForGesture(page);
+        const readingFrames = await verifyReadingFrames(page);
         assert.deepEqual(errors, []);
         console.log(JSON.stringify({ skin, restored: restored.length, automaticLargeLatest: 2,
-            recoveryInHistoryWindow: true, liveAfterScroll, retainedRows, mountFrames, heavyPanelWaitedForTouchEnd: true }));
+            recoveryInHistoryWindow: true, liveAfterScroll, retainedRows, mountFrames, heavyPanelWaitedForTouchEnd: true, readingFrames }));
     } finally { await context.close(); }
 }
 
