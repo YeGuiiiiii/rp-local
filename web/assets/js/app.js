@@ -14485,19 +14485,16 @@ const app = createApp({
             re.lastIndex = 0;
             return matched ? text.replace(re, replacement) : text;
         };
+        // Keep the RP-Hub execution order: the user/card order, then the reserved image rule.
+        const isImageScript = script => (script.name || script.scriptName) === 'NAI画图正则';
+        const orderedScripts = computed(() => [...regexScripts.value].sort((a, b) => isImageScript(a) - isImageScript(b)));
         const processRegex = (text, options = {}) => {
             if (!text) return '';
             // options: { isDisplay, isPrompt, role, depth }
             const { isDisplay = false, isPrompt = false, role = null, depth = 0 } = options;
             let result = replaceUserNamePlaceholder(text);
             if (role === 'system') return result;
-            const orderedScripts = [...regexScripts.value].sort((a, b) => {
-                const aIsImageGen = (a.name || a.scriptName) === 'NAI画图正则';
-                const bIsImageGen = (b.name || b.scriptName) === 'NAI画图正则';
-                return aIsImageGen === bIsImageGen ? 0 : (aIsImageGen ? 1 : -1);
-            });
-
-            orderedScripts.forEach(script => {
+            orderedScripts.value.forEach(script => {
                 // 明确检查 enabled 字段：只有显式设置为 false 才跳过
                 if (script.enabled === false) return;
 
@@ -14508,7 +14505,7 @@ const app = createApp({
                 if (role === 'assistant' && !placement.includes(2)) return;
 
                 // Mode Check
-                const userOnly = script.markdownOnly || (!script.markdownOnly && !script.promptOnly);
+                const userOnly = script.markdownOnly || !script.promptOnly;
                 if (isDisplay && script.promptOnly) return; // 显示模式下，跳过仅AI可见的正则
                 if (isPrompt && userOnly) return; // 发送给AI前，跳过仅用户可见的正则；两项都没勾也按仅用户可见处理
 
@@ -14525,11 +14522,16 @@ const app = createApp({
                         : (script.replaceString || '');
 
                     if (!regexPattern) return;
-                    const isImageGenScript = (script.name || script.scriptName) === 'NAI画图正则';
-                    // Encode the captured prompt as one query value before parsing URL or HTML.
-                    const renderReplacement = isImageGenScript && typeof replacement === 'string' && replacement.includes('?tag=$1&')
-                        ? (_match, tag) => replacement.replace('?tag=$1&', () => '?' + new URLSearchParams({ tag }) + '&')
-                        : replacement;
+                    if (isImageScript(script)) {
+                        if (!/image###/i.test(result)) return;
+                        // App image providers still use the query URL; adapt only this reserved rule.
+                        const renderImage = typeof replacement === 'string' && replacement.includes('?tag=$1&')
+                            ? (_match, tag) => replacement.replace('?tag=$1&', () => '?' + new URLSearchParams({ tag }) + '&')
+                            : replacement;
+                        const imagePattern = getImageTagRegex();
+                        result = cardUtils.transformUnprotectedText(result, part => replaceMatched(part, imagePattern, renderImage));
+                        return;
+                    }
 
                     // 解析 /pattern/flags 格式
                     if (regexPattern.startsWith('/') && regexPattern.lastIndexOf('/') > 0) {
@@ -14543,22 +14545,20 @@ const app = createApp({
                     }
 
                     ({ pattern: regexPattern, flags } = cardUtils.normalizeRegexModifiers(regexPattern, flags));
-                    const re = isImageGenScript
-                        ? getImageTagRegex()
-                        : new RegExp(regexPattern, flags);
+                    const re = new RegExp(regexPattern, flags);
 
                     // 普通正则保护 HTML/代码；明确匹配标签或代码围栏的规则仍直接执行。
                     if (!/[<>]/.test(regexPattern) && !regexPattern.includes('```')) {
                         const wholeMatch = re.exec(result);
                         re.lastIndex = 0;
-                        const wrapped = wholeMatch?.[0] === result ? result.replace(re, renderReplacement) : null;
+                        const wrapped = wholeMatch?.[0] === result ? result.replace(re, replacement) : null;
                         re.lastIndex = 0;
                         // 完整保留原文的整条包裹只执行一次，避免给面板内每段文字重复套壳。
                         result = wrapped !== null && wrapped.includes(result)
                             ? wrapped
-                            : cardUtils.transformUnprotectedText(result, part => replaceMatched(part, re, renderReplacement));
+                            : cardUtils.transformUnprotectedText(result, part => replaceMatched(part, re, replacement));
                     } else {
-                        result = replaceMatched(result, re, renderReplacement);
+                        result = replaceMatched(result, re, replacement);
                     }
 
                 } catch (e) {

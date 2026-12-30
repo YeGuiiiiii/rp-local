@@ -52,9 +52,10 @@ git status --short
 
 ## 角色卡正则与正文样式
 
-- 先固定 RP-Hub 原版提交，用同一条回复分别比较导入的规则、展示替换结果、发送给模型的文本和最终外观。替换结果已有预期标签与样式时，在渲染阶段修复；保留 `processRegex` 的匹配和执行顺序。
-- 正文内联样式与 `@import` 共用 `runtime-services.js` 的消息作用域；完整 HTML 开场和面板沿用原有 iframe。外链用可直接读取的 HTTPS `text/css` 地址，跨域服务器须放行 CORS。请求失败时，保留正文和内联样式。
-- 改动这条链路时跑 `node scripts/test-card-css-imports.cjs` 和 `node scripts/test-card-css-layers.cjs`。用不含原卡素材的合成样本固定重现条件，同时检查相邻消息和已有面板状态。
+- **以 RP-Hub 原版为兼容基线。** 记录上游提交、App 版本、角色卡版本、实际启用的规则与顺序、完整原始回复。按导入归一化、显示替换、发送给模型的文本、最终渲染四步对照。旧聊天、开场和当前回复分别核验；卡片或输出不同不能当作同条件比较。U141 的基线是 [RP-Hub 1a51cdb](https://github.com/STA1N156/RP-Hub/tree/1a51cdb061642cf624a1312a05c4d489f3fd3cef)，以后更新基线要在维护记录注明。
+- 原版也未匹配时，先核对模型输出标签、卡内开关、范围、顺序及外链。替换结果一致而 App 显示不同，排查清洗、CSS 作用域、外链、iframe、字号与挂载时机。只有同一条输入在原版和 App 的替换结果不一致，才改引擎，并给出可复现的普通规则样本。生图等 App 自有差异集中在对应入口，不在普通规则路径按卡名、HTML 类名或特定标签打补丁。
+- 正文内联样式与 @import 共用 runtime-services.js 的消息作用域，完整 HTML 开场和面板沿用 iframe。外链用可直接读取的 HTTPS text/css 地址，跨域服务须放行 CORS；加载失败保留正文和内联样式。除非单独回归多楼不同样式、外链失败和交互状态，否则不全局挂载卡片样式。
+- 改动这条链路时跑 test-card-regex-baseline.cjs（可传原版网页目录一起校验）、test-card-render-work.cjs、test-card-css-imports.cjs 和 test-card-css-layers.cjs。用不含原卡素材的合成样本固定重现条件，同时检查公开样本的相邻消息和已有面板状态。
 
 ## 提交身份
 

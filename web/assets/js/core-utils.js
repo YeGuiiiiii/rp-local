@@ -393,6 +393,7 @@ window.RPHubUtils = {
     const exactProtectedContentPattern = new RegExp('^' + protectedContentPattern.source + '$', 'i');
     const splitProtectedText = (text) => {
         const source = String(text || '');
+        if (!/[<`]/.test(source)) return source ? [{ text: source, protected: false }] : [];
         const parts = [];
         const appendPlain = value => value.split(protectedContentPattern).forEach(part => {
             if (part) parts.push({ text: part, protected: exactProtectedContentPattern.test(part) });

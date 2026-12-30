@@ -24,13 +24,17 @@ async function openFixture(context) {
     await page.addScriptTag({ content: counted });
     await page.evaluate(() => {
         window.RPHubUiTemplateUtils = { normalizeNetEasePlayerFrames: html => html };
+        window.regexCalls = 0;
         const sanitize = DOMPurify.sanitize.bind(DOMPurify);
         DOMPurify.sanitize = (html, config) => {
             if (config?.RETURN_DOM_FRAGMENT) renderWork.fragmentCalls++;
             return sanitize(html, config);
         };
         window.rendererFixture = RPHubMessageRenderer.createMessageRenderer({
-            processRegex: value => value,
+            processRegex: (value, { role }) => {
+                window.regexCalls++;
+                return window.fixtureDisplayRegex?.(value, role) ?? value;
+            },
             replaceUserPlaceholder: value => value,
             createExecutableHtmlIframe: html => {
                 const frame = document.createElement('iframe');
@@ -82,7 +86,7 @@ async function openFixture(context) {
             rendererFixture.renderMarkdown(fixture('reload an evicted style'));
             return { repeated, rowStyles, outside, recompiled: renderWork.compiles - beforeReturn };
         });
-        assert.deepEqual(shared.repeated, { parses: 2, compiles: 2, fragmentCalls: 0 });
+        assert.deepEqual(shared.repeated, { parses: 2, compiles: 2, fragmentCalls: 8 });
         assert.ok(shared.rowStyles.every(row => row.color === 'warm' && row.priority === 'important' && row.animation !== 'none'));
         assert.equal(new Set(shared.rowStyles.map(row => row.scope)).size, 8);
         assert.equal(new Set(shared.rowStyles.map(row => row.animation)).size, 8);
@@ -140,7 +144,43 @@ async function openFixture(context) {
         });
         assert.deepEqual(large, { calls: 3, oldFrame: true, style: true, citation: '12', citedStyleRetained: true,
             code: 'code', draft: 'draft', fullHtmlFrame: true, plain: 'normal' });
-        console.log('PASS scoped CSS reuse, distinct animations, collision fallback, eviction, large HTML, citations and iframe compatibility');
+        await largePage.close();
+
+        const displayPage = await openFixture(context);
+        const display = await displayPage.evaluate(() => {
+            const { renderMarkdown, contentUsesHtmlFrame, clearCaches } = rendererFixture;
+            const fence = String.fromCharCode(96).repeat(3);
+            const tag = '[[status panel]]';
+            const panel = text => fence + 'html\n<!doctype html><html><body>' + text + '</body></html>\n' + fence;
+            window.fixtureDisplayRegex = (value, role) => role === 'assistant'
+                ? value.replace(tag, () => panel('live status')).replace('[M12]', () => panel('false match'))
+                : value;
+            const render = (...args) => {
+                const root = document.createElement('template');
+                root.innerHTML = renderMarkdown(...args);
+                return root.content;
+            };
+            const usesFrame = contentUsesHtmlFrame(tag);
+            const iframe = render(tag).querySelector('iframe')?.getAttribute('srcdoc')?.trim();
+            const panelCalls = window.regexCalls;
+            const userText = render(tag, 'user').textContent.trim();
+            const skippedText = render(tag, 'assistant', true).textContent.trim();
+            const hasCitationFrame = contentUsesHtmlFrame('[M12]');
+            const citation = render('[M12]').querySelector('.memory-cite')?.dataset.memoryNos;
+            const citationCalls = window.regexCalls;
+
+            // Simulate a card rule change: both caches must invalidate, even for a message with the same text.
+            window.fixtureDisplayRegex = value => value;
+            clearCaches();
+            const newFrame = contentUsesHtmlFrame(tag);
+            const newText = render(tag).textContent.trim();
+            return { usesFrame, iframe, panelCalls, userText, skippedText, hasCitationFrame, citation,
+                citationCalls, newFrame, newText, totalCalls: window.regexCalls };
+        });
+        assert.deepEqual(display, { usesFrame: true, iframe: 'live status',
+            panelCalls: 1, userText: '[[status panel]]', skippedText: '[[status panel]]', hasCitationFrame: false,
+            citation: '12', citationCalls: 3, newFrame: false, newText: '[[status panel]]', totalCalls: 4 });
+        console.log('PASS shared display regex, scoped styles, distinct animations, eviction, HTML fragments, citations and iframe compatibility');
     } finally {
         await browser.close();
     }

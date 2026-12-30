@@ -620,7 +620,6 @@
         parsed.innerHTML = html;
         return scopeInlineMessage(parsed, html);
     };
-    const INLINE_HTML_FRAGMENT_MIN_CHARS = 256 * 1024;
     const needsInlineHtmlReparse = (body, role) => {
         if (role === 'assistant' && /\[M\d/.test(body.textContent)) return true;
         // The HTML parser consumes a leading line break in these elements. Preserve the old
@@ -639,6 +638,7 @@
     }) => {
         const renderedCache = window.RPHubUtils.createTextCache(8 * 1048576);
         const frameDetectionCache = window.RPHubUtils.createTextCache(2 * 1048576);
+        let pendingDisplay = null;
 
         const cacheValue = (cache, key, value) => {
             cache.set(key, value);
@@ -648,11 +648,21 @@
         const clearCaches = () => {
             renderedCache.clear();
             frameDetectionCache.clear();
+            pendingDisplay = null;
         };
 
         const applyDisplayRegex = (text, role, skipRegex) => {
-            const replaced = replaceUserPlaceholder(text);
-            return skipRegex ? replaced : processRegex(replaced, { isDisplay: true, role });
+            const input = role === 'assistant' ? protectCitations(text) : text;
+            const replaced = replaceUserPlaceholder(input);
+            const processed = skipRegex ? replaced : processRegex(replaced, { isDisplay: true, role });
+            return role === 'assistant' ? restoreCitations(processed) : processed;
+        };
+
+        const takeDisplayForRender = (text, role, skipRegex) => {
+            const pending = pendingDisplay;
+            pendingDisplay = null;
+            return pending?.text === text && pending.role === role && pending.skipRegex === skipRegex
+                ? pending.result : applyDisplayRegex(text, role, skipRegex);
         };
 
         const contentUsesHtmlFrame = (text, role = 'assistant', skipRegex = false) => {
@@ -660,7 +670,10 @@
             const cacheKey = `${role}_${skipRegex}_${text}`;
             if (frameDetectionCache.has(cacheKey)) return frameDetectionCache.get(cacheKey);
 
-            const trimmed = applyDisplayRegex(text, role, skipRegex).trim();
+            const result = applyDisplayRegex(text, role, skipRegex);
+            // Share the probe's result once with its renderer, as in RP-Hub, without retaining a large chapter.
+            pendingDisplay = text.length + result.length <= 512 * 1024 ? { text, role, skipRegex, result } : null;
+            const trimmed = result.trim();
             let usesFrame = false;
             const codeFencePattern = /```([^\n`]*)\n?([\s\S]*?)```/g;
             let codeMatch;
@@ -843,9 +856,7 @@
             const cacheKey = `${role}_${skipRegex}_${allowHtml}_${citationVersion}_${text}`;
             if (renderedCache.has(cacheKey)) return renderedCache.get(cacheKey);
 
-            let processed = role === 'assistant'
-                ? restoreCitations(applyDisplayRegex(protectCitations(text), role, skipRegex))
-                : applyDisplayRegex(text, role, skipRegex);
+            let processed = takeDisplayForRender(text, role, skipRegex);
             if (!allowHtml) {
                 const html = DOMPurify.sanitize(marked.parse(processed, { renderer: markdownOnlyRenderer }));
                 return cacheValue(renderedCache, cacheKey, decorateHtml(html, role));
@@ -878,10 +889,11 @@
 
             if (/^\s*<(div|table|section|article|aside|header|footer|style|script)/i.test(trimmed)
                 && !trimmed.includes('```')) {
-                // Keep DOMPurify's clean result in an inert template. For large styled fragments
-                // this avoids serializing and parsing the entire message (including srcdoc) twice.
-                if (processed.length >= INLINE_HTML_FRAGMENT_MIN_CHARS && /<style\b/i.test(processed)) {
-                    const fragment = DOMPurify.sanitize(normalizeNetEasePlayerFrames(processed), cleanFragmentConfig);
+                const normalized = normalizeNetEasePlayerFrames(processed);
+                // Keep the sanitized fragment inert and use the same isolation path for every
+                // styled reply. Reparse only for markup whose serialization affects the result.
+                if (/<style\b/i.test(processed)) {
+                    const fragment = DOMPurify.sanitize(normalized, cleanFragmentConfig);
                     if (fragment?.nodeType === 11) {
                         const parsed = document.createElement('template');
                         parsed.content.append(fragment);
@@ -891,7 +903,7 @@
                         return cacheValue(renderedCache, cacheKey, html);
                     }
                 }
-                const html = decorateHtml(sanitizeCardHtml(processed), role);
+                const html = decorateHtml(DOMPurify.sanitize(normalized, cleanConfig), role);
                 return cacheValue(renderedCache, cacheKey, isolateInlineMessageCss(html));
             }
 
