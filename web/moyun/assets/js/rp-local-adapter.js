@@ -4,7 +4,7 @@
     const host = 'https://sta1n156.github.io';
     const protocol = 'rp-local-moyun-v1';
     const waiting = new Map();
-    let requestId = 0, handlers;
+    let requestId = 0, handlers, cutoutTop = 0;
     const send = data => window.parent.postMessage({ protocol, ...data }, host);
     const call = (op, value) => new Promise((resolve, reject) => {
         const id = ++requestId;
@@ -20,8 +20,12 @@
     window.addEventListener('message', async event => {
         const data = event.data;
         if (event.source !== window.parent || event.origin !== host || data?.protocol !== protocol) return;
-        if (data.kind === 'cutout-top' && Number.isFinite(data.value) && data.value >= 0) {
-            document.documentElement.style.setProperty('--rp-moyun-cutout-top', data.value + 'px');
+        if (data.kind === 'cutout-top') {
+            if (!Number.isFinite(data.value) || data.value < 0 || data.value === cutoutTop) return;
+            cutoutTop = data.value;
+            document.documentElement.style.setProperty('--rp-moyun-cutout-top', cutoutTop + 'px');
+            // The writer also measures its header and spacer in the viewport resize handler.
+            window.dispatchEvent(new Event('resize'));
             return;
         }
         if (data.kind === 'writer-result') { const done = waiting.get(data.id); waiting.delete(data.id); done?.(data); return; }

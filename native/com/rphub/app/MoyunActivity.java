@@ -63,13 +63,13 @@ public final class MoyunActivity extends Activity {
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
-        configureWriterWindow();
         view = new WebView(this);
         view.setBackgroundColor(Color.WHITE);
         FrameLayout content = new FrameLayout(this);
         content.addView(view, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         if (Build.VERSION.SDK_INT >= 28) content.setOnApplyWindowInsetsListener(this::applyWriterInsets);
         setContentView(content);
+        configureWriterWindow();
         applyImmersiveMode();
         WebSettings settings = view.getSettings();
         settings.setJavaScriptEnabled(true);
