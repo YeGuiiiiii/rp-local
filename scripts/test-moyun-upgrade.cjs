@@ -385,6 +385,22 @@ async function verifyManualBackupAndConnection(browser, context, app, reopened) 
         const bounds = await page.locator('#writer').boundingBox();
         assert.deepEqual(bounds, { x:0, y:0, width:390, height:840 });
         assert.equal(await page.locator('#startup').isVisible(), false);
+        const mobileHeader = frame.locator('.moyun-mobile-header');
+        await mobileHeader.waitFor({ state: 'visible' });
+        const baseHeight = Math.round((await mobileHeader.boundingBox()).height);
+        // Android may deliver the cutout after the first writer layout, and clear it on rotation.
+        for (const reserve of [48, 0]) {
+            await page.evaluate(value => RPLocalMoyunHost.setCutoutTop(value * window.devicePixelRatio), reserve);
+            await frame.waitForFunction(({ reserve, baseHeight }) => {
+                const header = document.querySelector('.moyun-mobile-header');
+                const spacer = document.querySelector('.moyun-mobile-header-spacer');
+                const bounds = header.getBoundingClientRect();
+                return bounds.top === 0 && Math.round(bounds.height) === baseHeight + reserve
+                    && header.querySelector('button').getBoundingClientRect().top >= reserve
+                    && Math.round(spacer.getBoundingClientRect().height) === Math.round(bounds.height);
+            }, { reserve, baseHeight });
+        }
+        console.log('PASS late Android cutout update and clearing, full-width header and safe controls');
         await frame.getByRole('button', { name: '打开侧栏' }).click();
         await frame.getByRole('button', { name: '打开导入导出' }).click();
         const ops = frame.getByRole('dialog', { name: '数据操作' });
