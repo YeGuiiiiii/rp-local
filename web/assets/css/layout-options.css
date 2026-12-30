@@ -91,9 +91,13 @@
 }
 .markdown-body.card-prose { overflow-x: auto; }
 .markdown-body.card-prose > *,
-.markdown-body.card-prose > [data-rphub-css-scope] > .rphub-inline-css-root,
-.markdown-body.card-prose > [data-rphub-css-scope] > .rphub-inline-css-root > * {
+.markdown-body.card-prose > [data-rphub-css-scope] > .rphub-inline-css-root {
     min-width: 0 !important; max-width: 100% !important;
+}
+/* Keep the host wrapper bounded, but allow a scoped card to set its own
+   inner widths (for example a full-bleed header with negative margins). */
+:where(.markdown-body.card-prose > [data-rphub-css-scope] > .rphub-inline-css-root > *) {
+    min-width: 0 !important; max-width: 100%;
 }
 [data-card-body] > .centered-message-shell,
 [data-card-body] > .centered-message-shell > .flex-col,

@@ -27,7 +27,7 @@ async function exercise(browser, skin) {
         page.on('pageerror', error => errors.push(error.message));
         await page.goto(site);
         await page.waitForFunction(() => window.__rpDataReady && !document.querySelector('.entry-transition'));
-        await page.evaluate(async css => {
+        await page.evaluate(async () => {
             window.qa = document.getElementById('app').__vue_app__._container._vnode.component.setupState;
             qa.showUserSetupModal = false;
             qa.closeAnnouncement();
@@ -37,6 +37,26 @@ async function exercise(browser, skin) {
                 worldInfo: [], regexScripts: [], uiTemplates: [] }));
             await RPHubStorage.setStoredValue('characters', RPHubStorage.cloneForStorage(qa.characters));
             await qa.selectCharacter(0);
+            qa.chatHistory = [{ id: 'width-fixture', role: 'assistant', skipReveal: true, content: '<style>'
+                + '.markdown-body:has(.full-band){border:1px solid #544;padding-inline:17px}'
+                + '.full-band{background:#ecc;box-sizing:border-box;width:calc(100% + 34px);margin-inline:-17px;max-width:none}'
+                + '.fallback-width{background:#ace;width:1400px}</style>'
+                + '<section class="full-band">卡片作者设定的通栏</section><div class="fallback-width">无最大宽度的对照</div>' }];
+        });
+        const band = page.locator('.markdown-body.card-prose .full-band');
+        await band.waitFor();
+        const width = await band.evaluate(band => {
+            const paper = band.closest('.markdown-body');
+            const base = paper.getBoundingClientRect();
+            const rect = band.getBoundingClientRect();
+            return { left: rect.left - base.left, right: base.right - rect.right,
+                fallback: paper.querySelector('.fallback-width').getBoundingClientRect().width,
+                contentWidth: paper.clientWidth - 34, overflow: paper.scrollWidth - paper.clientWidth };
+        });
+        assert.ok(width.left >= 0 && width.left <= 2 && width.right >= 0 && width.right <= 2, JSON.stringify(width));
+        assert.ok(width.fallback <= width.contentWidth + 1, 'Keep the default cap on a wide card block without its own max-width');
+        assert.equal(width.overflow, 0);
+        await page.evaluate(css => {
             qa.chatHistory = Array.from({ length: 50 }, (_, i) => {
                 const extra = i === 5 ? '<details><summary>可展开</summary><p>保留展开状态</p></details>'
                     : i === 6 ? '<input aria-label="面板状态" value="原值">' : '';
@@ -52,7 +72,7 @@ async function exercise(browser, skin) {
                 box.scrollTop += rowAt(i).getBoundingClientRect().top - box.getBoundingClientRect().top - 128;
             };
             window.offsetOf = i => rowAt(i).getBoundingClientRect().top - qa.chatContainer.getBoundingClientRect().top;
-            await qa.chatFloor.jump(1);
+            return qa.chatFloor.jump(1);
         }, external);
         await page.waitForFunction(() => Math.abs(offsetOf(0) - 88) < 70 && rowAt(8)?.querySelector('.story'));
         const before = await page.evaluate(() => {
