@@ -2,7 +2,10 @@
 
 ## P285 2.9.285 本地双包
 
-- **P285 认领**（RFLinggg / Codex，分支 codex/package-2.9.285，基线 e4c2cce）。将 U138 字号和 U139 切卡、记忆补载、聊天诊断装入本地双包。沿用 2.9.284 原签名和原生资源，正式版安装序号 661，S 版 662；以两份签名包内网页回放，不做手机覆盖安装、公开发布或服务器更新。
+- ~~**P285 认领**（RFLinggg / Codex，分支 codex/package-2.9.285，基线 e4c2cce）。将 U138 字号和 U139 切卡、记忆补载、聊天诊断装入本地双包。沿用 2.9.284 原签名和原生资源，正式版安装序号 661，S 版 662；以两份签名包内网页回放，不做手机覆盖安装、公开发布或服务器更新。~~
+- ~~**P285 双包与回放完成**~~（构建提交 6f01593）。正式版 2.9.285 / 661，S 版 2.9.285-S / 662。沿用各自 284 底包的 DEX、原生资源和证书，更新版本和网页；保留 S 的审卡入口。两包核验 `com.rphub.local2`、签名 v1/v2/v3、包对齐、ZIP 校验与资源逐项比对，从交付目录回读 SHA-256 一致。
+- ~~**P285 验证记录**~~。`node scripts/build-stream.cjs`、`node scripts/compile-ui.cjs`、`node scripts/check-resources.mjs`、`git diff --check` 无错误。两份签名 APK 解包后分别运行 `test-chat-font-size.cjs`、`test-memory-switch-timeout.cjs`、`test-chat-return.cjs`、`test-chat-timeout-settings.cjs`，以及原生桥接替身和墨韵、审卡入口回放，全部通过。覆盖字号、百楼回尾与中间书签、迟到记忆、诊断计时与隐私字段；原生连接替身验证不代表真实站点验证。
+- **P285 真机待验**。实际手机覆盖安装与数据保留待验，复现异常时补记设备和 WebView 版本；本地打包分支尚未合入主线，未发布 Release，未同步服务器。
 
 ## U139 切卡耗时、记忆补载与聊天请求诊断
 
