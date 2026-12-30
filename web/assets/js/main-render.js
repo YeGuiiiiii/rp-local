@@ -2632,7 +2632,7 @@ return function render(_ctx, _cache) {
                 onClick: $event => (showChatModelSelector = false),
                 onScroll: handleChatScroll,
                 class: _normalizeClass(["chat-message-scroll flex-1 overflow-y-auto overflow-x-hidden px-2 pt-14 md:pt-16 pb-52 md:pb-60 relative z-0 space-y-12 md:space-y-14", !settings.useCharacterBackground || !currentCharacter?.avatar ? 'chat-ambient' : '']),
-                style: _normalizeStyle(isAnyMessageEditing ? { paddingBottom: 'max(13rem, calc(var(--keyboard-inset, 0px) + 24px))' } : (isInputBarHidden ? { paddingTop: '44px', paddingBottom: '16px' } : null))
+                style: _normalizeStyle([chatFontStyle, isAnyMessageEditing ? { paddingBottom: 'max(13rem, calc(var(--keyboard-inset, 0px) + 24px))' } : (isInputBarHidden ? { paddingTop: '44px', paddingBottom: '16px' } : null)])
               }, [
                 (!currentCharacter)
                   ? (_openBlock(), _createElementBlock("div", _hoisted_85, [
@@ -12852,7 +12852,7 @@ return function render(_ctx, _cache) {
                 onClick: $event => (showChatModelSelector = false),
                 onScroll: handleChatScroll,
                 class: _normalizeClass(["chat-message-scroll flex-1 overflow-y-auto overflow-x-hidden px-2 pt-14 md:pt-16 pb-52 md:pb-60 relative z-0 space-y-12 md:space-y-14", !settings.useCharacterBackground || !currentCharacter?.avatar ? 'chat-ambient' : '']),
-                style: _normalizeStyle(isAnyMessageEditing ? { paddingBottom: 'max(13rem, calc(var(--keyboard-inset, 0px) + 24px))' } : (isInputBarHidden ? { paddingTop: '44px', paddingBottom: '16px' } : null))
+                style: _normalizeStyle([chatFontStyle, isAnyMessageEditing ? { paddingBottom: 'max(13rem, calc(var(--keyboard-inset, 0px) + 24px))' } : (isInputBarHidden ? { paddingTop: '44px', paddingBottom: '16px' } : null)])
               }, [
                 (!currentCharacter)
                   ? (_openBlock(), _createElementBlock("div", _hoisted_83, [

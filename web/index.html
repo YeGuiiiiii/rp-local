@@ -917,7 +917,7 @@
                     @scroll="handleChatScroll"
                     class="chat-message-scroll flex-1 overflow-y-auto overflow-x-hidden px-2 pt-14 md:pt-16 pb-52 md:pb-60 relative z-0 space-y-12 md:space-y-14"
                     :class="!settings.useCharacterBackground || !currentCharacter?.avatar ? 'chat-ambient' : ''"
-                    :style="isAnyMessageEditing ? { paddingBottom: 'max(13rem, calc(var(--keyboard-inset, 0px) + 24px))' } : (isInputBarHidden ? { paddingTop: '44px', paddingBottom: '16px' } : null)">
+                    :style="[chatFontStyle, isAnyMessageEditing ? { paddingBottom: 'max(13rem, calc(var(--keyboard-inset, 0px) + 24px))' } : (isInputBarHidden ? { paddingTop: '44px', paddingBottom: '16px' } : null)]">
                     <div v-if="!currentCharacter" class="chat-empty">
                         <div class="chat-empty__icon">
                             <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">

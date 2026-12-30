@@ -352,6 +352,38 @@
         });
     };
 
+    // The default chat size preserves the author's proportions. Fixed font metrics
+    // follow the reading preference; em and % already inherit the scaled font.
+    const fixedChatFontUnit = /^(?:px|rem|pt|pc|cm|mm|in|q|[sld]?v(?:w|h|i|b|min|max)|cq(?:w|h|i|b|min|max))$/i;
+    const typedChatMetric = /(?:\d*\.\d+|\d+)(?:e[+-]?\d+)?([a-z]+|%)/gi;
+    const scaleChatMetric = value => {
+        if (!value) return '';
+        const math = value.replace(/\b(?:calc|min|max|clamp)(?=\()/gi, '').replace(typedChatMetric, '0');
+        // CSSOM supplied the value. Only adjust literal lengths and numeric math;
+        // unresolved variables can expand to inherited values or CSS keywords.
+        if (!/^[0-9.eE+*/(),\s-]+$/.test(math)) return '';
+        const next = value.replace(typedChatMetric, (length, unit) => fixedChatFontUnit.test(unit)
+            ? 'calc(' + length + ' * var(--rphub-chat-font-scale, 1))' : length);
+        return value === next ? '' : next;
+    };
+    const scaledChatFontDeclarations = declarations => {
+        const font = scaleChatMetric(declarations.getPropertyValue('font-size'));
+        if (!font) return [];
+        const line = scaleChatMetric(declarations.getPropertyValue('line-height'));
+        return line ? [['font-size', font], ['line-height', line]] : [['font-size', font]];
+    };
+    const scaleInlineChatFonts = body => {
+        let changed = false;
+        for (const { style } of body.querySelectorAll('[style]')) {
+            if (!style) continue;
+            for (const [property, value] of scaledChatFontDeclarations(style)) {
+                style.setProperty(property, value, style.getPropertyPriority(property));
+                changed = true;
+            }
+        }
+        return changed;
+    };
+
     const compileScoped = (sheets, scope, body, recordNames) => {
         const scopeSelector = scopeFor(scope);
         const keyframes = new Map();
@@ -374,7 +406,7 @@
         rewriteInlineAnimations(body, keyframes);
         let copy;
         const serializeDeclarations = (declarations, base) => {
-            const updates = [];
+            const updates = scaledChatFontDeclarations(declarations);
             const animation = renamedAnimation(declarations, keyframes);
             if (animation) updates.push(['animation-name', animation]);
             if (base) for (const property of Array.from(declarations)) {
@@ -554,8 +586,9 @@
     };
 
     const scopeInlineMessage = (parsed, originalHtml) => {
+        const scaledFonts = scaleInlineChatFonts(parsed.content);
         const styles = [...parsed.content.querySelectorAll('style')];
-        if (!styles.length) return originalHtml ?? parsed.innerHTML;
+        if (!styles.length) return scaledFonts ? parsed.innerHTML : (originalHtml ?? parsed.innerHTML);
         const data = styles.map(style => {
             const source = { text: style.textContent, media: style.getAttribute('media') || '' };
             style.remove();
@@ -582,7 +615,7 @@
     };
 
     const isolateInlineMessageCss = html => {
-        if (!/<style\b/i.test(html)) return html;
+        if (!/<style\b/i.test(html) && !(/\sstyle\s*=/i.test(html) && /\bfont(?:-size)?\s*:/i.test(html))) return html;
         const parsed = document.createElement('template');
         parsed.innerHTML = html;
         return scopeInlineMessage(parsed, html);
