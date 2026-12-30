@@ -3,6 +3,10 @@
 
 - **U141 认领**（RFLinggg / Codex，分支 feat/upstream-regex-baseline，基线 6d62e52 / 2.9.286）。固定 RP-Hub 原版版本，盘点 2.9.242 以来正则执行与正文渲染改动；用同一批卡的实际规则和相同消息分别核验导入、显示、请求文本和富文本输出。首轮复用原版的重复工作优化，保留楼层隔离、原生生图与旧卡兼容；不改卡片原件、不发包。长聊天与报告手机的现场验证另记。
 
+- ~~**U141 源码与桌面回归**~~：修订 `dcefdf0`。正则执行按原版缓存顺序，普通文本跳过结构保护扫描，内置生图参数转义收口。显示层宽度/iframe 判断只向本楼渲染移交一次结果；带样式的直接 HTML 复用清洗节点。保留原有格式、楼层隔离和外链预算；协作说明固定原版基线与四阶段归因。
+- ~~**U141 原版对照与专项**~~：以 STA1N156/RP-Hub `1a51cdb` 为准，两张反馈卡的 320 组显示/请求抽样与 286、候选一致。运行 `node scripts/test-card-regex-baseline.cjs <原版网页目录>`、`test-card-render-work.cjs`、`test-text-cache-budget.cjs`、`test-card-css-imports.cjs`、`test-card-css-layers.cjs`、`test-chat-font-size.cjs`、`test-image-providers.cjs`、`test-image-artist-stability.cjs`、`test-high-floor-perf.cjs`、`test-upstream-features.cjs` 通过。网页编译、资源检查及差异检查通过。76 条触屏回翻样本中补 10 楼的正则调用 20→10；最长帧间隔未稳定下降，逐楼样式数与布局高度不变。
+- **U141 待验证**：仍需核对长聊天离屏正文回收和阅读锚点，以及报告手机的录屏所在分支。仅工作分支，未合主线、未打包发布、未做真机验证。
+
 ## R286 2.9.286 正式发布与软件内更新
 
 - ~~**R286 认领**（RFLinggg / Codex，发布分支 codex/release-2.9.286，主线基线 b35e200，构建提交 b76f08e）。使用已验签的 2.9.286 正式包 / 663，分别核对主线、标签、GitHub Release 和软件内更新源；发布附件仅包含正式 APK 和对应校验文件。~~
