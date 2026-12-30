@@ -39,6 +39,7 @@
     }
     function createReaderSession({ getScope, getContainer, getHistory, getLimit, setLimit, isChat }) {
         let restoringDepth = 0;
+        let restoring = null;
         let timer;
         const key = () => 'rp-reading::' + getScope();
         const read = () => {
@@ -68,24 +69,36 @@
             clearTimeout(timer);
             timer = setTimeout(capture, 250);
         };
-        const restore = async () => {
+        const restore = () => {
+            const scope = getScope(), history = getHistory();
+            if (restoring && restoring.scope === scope && restoring.history === history) return restoring.promise;
             const saved = read();
-            if (!saved) return false;
+            if (!saved || !isChat()) return Promise.resolve(false);
+            const session = { scope, history };
+            restoring = session;
             restoringDepth++;
-            try {
-                const history = getHistory();
-                const index = saved.messageId ? history.findIndex(message => message?.id === saved.messageId) : saved.index;
-                if (index >= 0) setLimit(Math.max(saved.limit || 20, history.length - index + 2));
-                await Vue.nextTick();
-                await new Promise(resolve => requestAnimationFrame(resolve));
-                const container = getContainer();
-                if (!container) return false;
-                const node = container.querySelector(`[data-chat-index="${Math.max(0, index)}"]`);
-                if (saved.bottom) container.scrollTop = container.scrollHeight;
-                else if (node) container.scrollTop += node.getBoundingClientRect().top - container.getBoundingClientRect().top - (Number(saved.offset) || 0);
-                else container.scrollTop = Number(saved.top) || 0;
-                return true;
-            } finally { restoringDepth = Math.max(0, restoringDepth - 1); }
+            session.promise = (async () => {
+                try {
+                    const index = saved.bottom ? -1 : saved.messageId ? history.findIndex(message => message?.id === saved.messageId) : saved.index;
+                    // At the tail the initial window already contains the saved position.
+                    if (index >= 0) setLimit(Math.max(saved.limit || 20, history.length - index + 2));
+                    await Vue.nextTick();
+                    await new Promise(resolve => requestAnimationFrame(resolve));
+                    const container = getContainer();
+                    if (!container || !isChat() || scope !== getScope() || history !== getHistory()) return false;
+                    if (saved.bottom) container.scrollTop = container.scrollHeight;
+                    else {
+                        const node = container.querySelector(`[data-chat-index="${Math.max(0, index)}"]`);
+                        if (node) container.scrollTop += node.getBoundingClientRect().top - container.getBoundingClientRect().top - (Number(saved.offset) || 0);
+                        else container.scrollTop = Number(saved.top) || 0;
+                    }
+                    return true;
+                } finally {
+                    if (restoring === session) restoring = null;
+                    restoringDepth--;
+                }
+            })();
+            return session.promise;
         };
         const visibility = () => { if (document.hidden) capture(); };
         onMounted(() => {

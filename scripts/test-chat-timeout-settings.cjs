@@ -159,8 +159,12 @@ async function check(browser, skin) {
         assert.equal(success.outcome, 'success');
         assert.equal(success.httpStatus, 200);
         assert.ok(success.requestBytes > 0 && success.firstOutputMs !== null);
+        assert.equal(success.transport, 'fetch');
+        assert.ok(Number.isInteger(success.beforeRequestMs) && success.beforeRequestMs >= 0);
+        assert.ok(Number.isInteger(success.firstTextMs) && success.firstTextMs >= success.firstOutputMs);
         assert.equal(chatDiagnostics.at(-1).httpStatus, 504);
         assert.equal(chatDiagnostics.at(-1).outcome, 'gateway-timeout');
+        assert.equal(chatDiagnostics.at(-1).firstTextMs, null);
         assert.deepEqual(chatDiagnostics.at(-1).limitsSec, { first: null, idle: null, total: null });
         await reset.click();
         assert.equal(await toggle.isChecked(), false);

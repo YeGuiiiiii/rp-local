@@ -249,6 +249,44 @@ fs.mkdirSync(output, { recursive: true });
         await panelSending;
         assert.ok(await distanceFromTail() >= 100, 'Completion must keep the reading position after an iframe gesture');
         assert.equal(generationRequests, 2);
+
+        const tail = await page.evaluate(async () => {
+            const card = { uuid: 'reader-switch', name: '长卡阅读位置', first_mes: '', avatar: RPHubUtils.defaultAvatar,
+                worldInfo: [], regexScripts: [], uiTemplates: [] };
+            const oldIndex = qa.currentCharacterIndex;
+            const newIndex = qa.characters.push(card) - 1;
+            await RPHubStorage.setStoredValue('characters', RPHubStorage.cloneForStorage(qa.characters));
+            await RPHubStorage.setScopedStoredValue('chat', card.uuid, Array.from({ length: 100 }, (_, i) => ({
+                id: 'reader-floor-' + i, role: i % 2 ? 'user' : 'assistant', content: '阅读位置 ' + i + '。\n\n' + '此处是合成测试段落。\n\n'.repeat(4)
+            })));
+            localStorage.setItem('rp-reading::' + card.uuid, JSON.stringify({ bottom: true, index: 99, limit: 100 }));
+            qa.navigateWorkspace('characters');
+            await qa.selectCharacter(newIndex);
+            const scroller = qa.chatContainer;
+            const rows = scroller.querySelectorAll('[data-chat-index]');
+            return { oldIndex, newIndex, rendered: rows.length, last: rows[rows.length - 1].dataset.chatIndex,
+                gap: scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop };
+        });
+        assert.equal(tail.rendered, 20, 'Switching to a saved tail must not rebuild previously expanded history');
+        assert.equal(tail.last, '99');
+        assert.ok(tail.gap < 40, 'Saved tail stays pinned');
+        await page.evaluate(async ({ oldIndex, newIndex }) => {
+            await qa.selectCharacter(oldIndex);
+            qa.navigateWorkspace('characters');
+            localStorage.setItem('rp-reading::reader-switch', JSON.stringify({ bottom: false,
+                messageId: 'reader-floor-45', index: 45, offset: 18, limit: 60 }));
+            await qa.selectCharacter(newIndex);
+        }, tail);
+        const restored = await page.evaluate(() => {
+            const scroller = qa.chatContainer;
+            const rows = scroller.querySelectorAll('[data-chat-index]');
+            const anchor = scroller.querySelector('[data-chat-index="45"]');
+            return { rendered: rows.length, first: rows[0]?.dataset.chatIndex, top: scroller.scrollTop,
+                offset: anchor ? anchor.getBoundingClientRect().top - scroller.getBoundingClientRect().top : null };
+        });
+        assert.ok(restored.offset !== null && Math.abs(restored.offset - 18) <= 16,
+            'A mid-history bookmark must restore the saved floor within one line after lazy layout: ' + JSON.stringify(restored));
+        assert.equal(await page.evaluate(() => qa.chatHistory.length), 100);
         assert.deepEqual(errors, [], 'No browser runtime errors');
         fs.writeFileSync(path.join(output, 'report.json'), JSON.stringify({ passed: true, errors }, null, 2));
         console.log('PASS: settings return, direct shortcuts, all skins, state, guards, invalid origins and responsive UI');

@@ -9503,7 +9503,7 @@ const app = createApp({
                         const activeScope = getStoryBranchScopeId(target.uuid, refreshed.activeBranchId);
                         chatHistory.value = await loadStoredChatHistory(liveTarget, targetIndex, activeScope);
                         _chatHydrated = true;
-                        await loadCharacterMemories(activeScope, ' after version migration');
+                        await loadCharacterMemories(activeScope);
                         loadGlobalUiTemplateRuntimeForCharacter(liveTarget);
                         resetChatRenderWindow();
                         await scrollChatToBottom();
@@ -10110,6 +10110,15 @@ const app = createApp({
         let deferredMemory = null;
         const hasDeferredMemories = () => deferredMemory !== null && deferredMemory.epoch === _b1ScopeEpoch
             && deferredMemory.scopeId === getCurrentStoryBranchScopeId();
+        const needsGenerationMemoryRead = () => {
+            const scopeId = getCurrentStoryBranchScopeId();
+            return memorySettings.enabled && !!scopeId && _b1MemoryState?.scopeId !== scopeId;
+        };
+        let pendingMemoryAdoption = null;
+        const clearPendingMemoryAdoption = () => {
+            if (pendingMemoryAdoption) clearTimeout(pendingMemoryAdoption.timer);
+            pendingMemoryAdoption = null;
+        };
         const requireDeferredMemories = async () => {
             const epoch = _b1ScopeEpoch;
             if (!await ensureCurrentCharacterMemories() || epoch !== _b1ScopeEpoch) {
@@ -10170,6 +10179,7 @@ const app = createApp({
         const adoptMemoryState = (state, runtimeList = null) => {
             if (!state || state.scopeId !== getCurrentStoryBranchScopeId()) throw memoryOperationError('MemoryScopeError', '加载作用域已变化');
             const list = runtimeList || prepareMemoryView(state);
+            clearPendingMemoryAdoption();
             deferredMemory = null;
             _b1MemoryState = state;
             _b1MemoryViewKey = memoryContentKey(list);
@@ -10189,6 +10199,7 @@ const app = createApp({
             _b1MemoryViewKey = '';
             classicMemories.value = [];
             if (loaded.deferred) {
+                clearPendingMemoryAdoption();
                 deferredMemory = { scopeId: loaded.deferred.scopeId, epoch: _b1ScopeEpoch };
                 Object.assign(classicMemoryLoad, { status: 'deferred', error: '' });
                 window.__rpMemoryLoadSkipped = false;
@@ -10196,8 +10207,15 @@ const app = createApp({
                 if (memorySettings.enabled || currentView.value === 'memory' || showMemTools.value) ensureCurrentCharacterMemories();
                 return;
             }
+            if (loaded.pendingRead) {
+                const stillLoading = loaded.waitMs < MEMORY_READ_TIMEOUT_MS;
+                Object.assign(classicMemoryLoad, { status: stillLoading ? 'loading' : 'error',
+                    error: stillLoading ? '' : '记忆读取超时，原记录已保留' });
+                adoptLateMemories(getCurrentStoryBranchScopeId(), loaded);
+                return;
+            }
             Object.assign(classicMemoryLoad, { status: 'error', error: '记忆尚未读取成功，原记录已保留' });
-            if (notify) showToast('当前角色记忆读取超时，已保留原记忆；聊天可继续使用', 'warning', 7000);
+            if (notify) showToast('当前角色记忆读取失败，原记录已保留。可在记忆页重试', 'warning', 7000);
         };
         // 维护代次推进后，已提交基线失效。允许在「意图起点」重读：此时 payload 还没算，
         // 用新基线不构成旧结果覆盖；只有视图与基线逐字一致才换，否则要求重载。
@@ -12697,8 +12715,10 @@ const app = createApp({
         //   _b1ScopeEpoch(6642)、getCurrentStoryBranchScopeId(6637) 全部已初始化。
         watch(getCurrentStoryBranchScopeId, () => {
             _b1ScopeEpoch++;
+            clearPendingMemoryAdoption();
             deferredMemory = null;
             _classicMemoriesLoaded = false;
+            window.__rpMemoryLoadSkipped = false;
             Object.assign(classicMemoryLoad, { status: 'idle', error: '' });
         }, { flush: 'sync' });
         // PNG 角色卡的头像连同整张卡的数据一起保存，可达十几 MB。界面显示改用短的 blob 地址，
@@ -15297,6 +15317,7 @@ const app = createApp({
         const sendMessage = async () => {
             if (chatSendStarting || !canStartChatGeneration()) return;
             if (isChatInputComposing || switchingCharacterIndex.value !== -1 || storyBranchSwitching.value) return;
+            const beforeRequestStartedAt = performance.now();
             const sendScope = getCurrentStoryBranchScopeId();
             if (_chatDeletionPending) { showToast('请等待删除完成', 'warning'); return; }
             flushChatInput();
@@ -15305,8 +15326,8 @@ const app = createApp({
             const content = userInput.value.trim();
             const cardInteraction = pendingCardInteraction.value;
             const imageAttachments = pendingChatImages.value.map(({ dataUrl }) => ({ dataUrl }));
-            // 刚开启记忆时，先等到正文可用再清空输入。等待期间改过的草稿留给用户再次确认发送。
-            if (memorySettings.enabled && hasDeferredMemories()) {
+            // 记忆未就绪时先补读。等待期间改过的草稿留给用户再次确认发送。
+            if (needsGenerationMemoryRead()) {
                 if (!await prepareGenerationMemories() || chatSendStarting || _chatDeletionPending || isConversationBusy.value
                     || isChatInputComposing || switchingCharacterIndex.value !== -1 || storyBranchSwitching.value || sendScope !== getCurrentStoryBranchScopeId()
                     || pendingChatImageReadCount.value || userInput.value.trim() !== content || cardInteraction !== pendingCardInteraction.value
@@ -15353,7 +15374,7 @@ const app = createApp({
             chatSendStarting = true;
             try {
                 await nextTick();
-                await generateResponse(startTime);
+                await generateResponse(startTime, { beforeRequestStartedAt });
             } finally {
                 chatSendStarting = false;
                 if (finishFollow) await finishFollow();
@@ -16862,8 +16883,13 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
 
             const msg = chatHistory.value[index];
             if (!msg) return;
+            const stillCurrent = () => chatHistory.value[index] === msg && !chatSendStarting && !isConversationBusy.value
+                && switchingCharacterIndex.value === -1 && !storyBranchSwitching.value && !_chatDeletionPending && canStartChatGeneration();
+            if (!stillCurrent()) return;
 
             if (msg.role === 'user') {
+                const beforeRequestStartedAt = performance.now();
+                if (needsGenerationMemoryRead() && (!await prepareGenerationMemories() || !stillCurrent())) return;
                 startRegenerationStatus();
                 let handedOff = false;
                 try {
@@ -16888,14 +16914,16 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                     }
                     await saveMemorySettingsNow();
                     handedOff = true;
-                    await generateResponse(startTime, { reuseGeneratingState: true });
+                    await generateResponse(startTime, { reuseGeneratingState: true, beforeRequestStartedAt });
                 } finally {
                     if (!handedOff) stopRegenerationStatus();
                 }
             } else {
                 // 如果是 AI 消息，删除它（及之后）然后重新生成
                 confirmAction('确定要重新生成这条消息吗？该楼层的记忆将被清除。', async () => {
-                    if (!canStartChatGeneration() || chatSendStarting || isConversationBusy.value || chatHistory.value[index] !== msg) return;
+                    if (!stillCurrent()) return;
+                    const beforeRequestStartedAt = performance.now();
+                    if (needsGenerationMemoryRead() && (!await prepareGenerationMemories() || !stillCurrent())) return;
                     startRegenerationStatus();
                     let handedOff = false;
                     try {
@@ -16937,7 +16965,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                         removeOrphanedUiTemplateCorrections();
                         await saveMemorySettingsNow();
                         handedOff = true;
-                        await generateResponse(startTime, { reuseGeneratingState: true });
+                        await generateResponse(startTime, { reuseGeneratingState: true, beforeRequestStartedAt });
                     } finally {
                         if (!handedOff) stopRegenerationStatus();
                     }
@@ -17085,9 +17113,10 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
         };
         const generateResponse = async (startTime = null, options = {}) => {
             if (!canStartChatGeneration()) return;
+            const beforeRequestStartedAt = options.beforeRequestStartedAt ?? performance.now();
             const reuseGeneratingState = options.reuseGeneratingState === true;
             if (isGenerating.value && !reuseGeneratingState) return;
-            if (memorySettings.enabled && hasDeferredMemories()) {
+            if (needsGenerationMemoryRead()) {
                 if (!await prepareGenerationMemories(reuseGeneratingState)) return;
                 if (!canStartChatGeneration() || (isGenerating.value && !reuseGeneratingState)) return;
             }
@@ -17647,6 +17676,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                     nativeConnection: chatConnection.nativeConnection,
                     model: requestModel,
                     messages: apiMessages,
+                    beforeRequestStartedAt,
                     onBeforeRequest: prepareRequest,
                     logResponse: true,
                     replyInTool: isTruncationEnabled.value,
@@ -20902,7 +20932,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 const targetScopeId = getStoryBranchScopeId(char.uuid, branchId);
                 const [loadedChatHistory, savedClassicMemories] = await Promise.all([
                     loadStoredChatHistory(char, null, targetScopeId),
-                    readCharacterMemories(targetScopeId, '', { allowDeferred: true })
+                    readSwitchMemories(targetScopeId)
                 ]);
 
                 // 先持久化切换，失败时保留原分支的聊天、记忆和输入。
@@ -20945,41 +20975,39 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
         const prepareMemoryView = state => numberClassicMemories(prepareClassicMemoriesForRuntime(
             typeof state.copyList === 'function' ? state.copyList() : state.list
         ));
-        const readCharacterMemories = async (characterId, errorContext = '', { allowDeferred = false } = {}) => {
-            // 启动、切卡和切分支共用同一超时；迟到的读取结果不能改动当前界面。
-            // [2.9.164] 超时不再丢弃这次读取：20 秒只是界面等待上限，请求照旧留在库里，
-            //   迟到返回时由 adoptLateMemories 补采用（见下）。实测这份备份记忆正文不到 1MB、
-            //   全是普通数组，正常读取是几十毫秒级 ⇒ 20 秒超时要么是主线程被别的渲染占住，
-            //   要么是读了很久才回来，两种都不该把结果扔掉再说一句「读不出来」。
-            const startedAt = Date.now();
-            const deferChunks = allowDeferred && !memorySettings.enabled && currentView.value !== 'memory' && !showMemTools.value;
-            const pendingRead = window.RPHubStorage.readMemoryState(characterId, { deferChunks });
-            // 迟到分支自己带 then，这里先吃掉一个 rejection，避免未处理的 Promise 警告
-            pendingRead.catch(() => {});
+        const MEMORY_READ_TIMEOUT_MS = 20000;
+        const SWITCH_MEMORY_WAIT_MS = 250;
+        const readCharacterMemories = async (characterId, {
+            allowDeferred = false, waitMs = MEMORY_READ_TIMEOUT_MS, existing = null
+        } = {}) => {
+            const startedAt = existing?.startedAt ?? Date.now();
+            const deferChunks = existing?.deferChunks
+                ?? (allowDeferred && !memorySettings.enabled && currentView.value !== 'memory' && !showMemTools.value);
+            const pendingRead = existing?.pendingRead ?? window.RPHubStorage.readMemoryState(characterId, { deferChunks });
             let timer = null;
-            const timeout = new Promise((_, reject) => {
-                timer = setTimeout(() => reject(Object.assign(new Error('记忆读取超时'), { name: 'MemoryLoadTimeout' })), 20000);
-            });
+            const timeout = new Promise(resolve => { timer = setTimeout(() => resolve(null), waitMs); });
             try {
                 const memoryState = await Promise.race([pendingRead, timeout]);
+                // A view can stop waiting without cancelling the underlying read.
+                if (memoryState === null) return { summaryLoaded: false, pendingRead, startedAt, deferChunks, waitMs };
                 if (memoryState.deferred) return { deferred: memoryState };
                 const summaryMemories = prepareMemoryView(memoryState);
-                return { summaryMemories, summaryLoaded: true, memoryState, pendingRead: null, startedAt };
-            } catch (error) {
-                if (error && error.name === 'MemoryLoadTimeout') {
-                    console.error('[rphub] 记忆读取 20 秒未返回，界面先继续，结果到达后补采用' + errorContext);
-                    return { summaryMemories: [], summaryLoaded: false, memoryState: null, pendingRead, startedAt };
-                }
-                throw error;
+                return { summaryMemories, summaryLoaded: true, memoryState };
             } finally {
                 if (timer) clearTimeout(timer);
             }
         };
+        const readSwitchMemories = scopeId => readCharacterMemories(scopeId, {
+            allowDeferred: true, waitMs: SWITCH_MEMORY_WAIT_MS
+        }).catch(error => {
+            console.warn('[切卡/分支] 读取记忆失败，保留原记录:', error);
+            return { summaryLoaded: false };
+        });
 
-        const loadCharacterMemories = async (characterId, errorContext = '', { background = false, allowDeferred = false } = {}) => {
+        const loadCharacterMemories = async (characterId, { background = false, allowDeferred = false } = {}) => {
             const loadEpoch = _characterSwitchEpoch, scopeEpoch = _b1ScopeEpoch;
             _classicMemoriesLoaded = false;
-            const loaded = await readCharacterMemories(characterId, errorContext, { allowDeferred });
+            const loaded = await readCharacterMemories(characterId, { allowDeferred });
             if (loadEpoch !== _characterSwitchEpoch || scopeEpoch !== _b1ScopeEpoch || getCurrentStoryBranchScopeId() !== characterId
                 || (background && (_b1MemoryState || hasDeferredMemories()))) {
                 return;
@@ -20994,32 +21022,40 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 //   再记一次等于把「下一次启动也跳过」续期，永远好不了。
                 if (!background) markMemoryBootSkip();
                 window.__rpBootStage = '载入角色记忆超时（已跳过）';
-                adoptLateMemories(characterId, loaded, loadEpoch);
             }
         };
-        // [2.9.164] 迟到的记忆读取补采用：20 秒超时只是界面不等了，库里的读取还在跑。
-        //   这里挂住那一次读取，返回时若作用域没变、当前又仍未载入，就按正常路径采用，
-        //   顺便清掉跳过标记。宁可晚几秒把记忆补上，也不要整场会话空着。
-        const adoptLateMemories = (characterId, loaded, loadEpoch) => {
-            const pending = loaded && loaded.pendingRead;
-            if (!pending) return;
+        const adoptLateMemories = (scopeId, loaded) => {
+            const timedOut = loaded.waitMs >= MEMORY_READ_TIMEOUT_MS;
+            if (pendingMemoryAdoption?.pendingRead === loaded.pendingRead) {
+                if (timedOut) pendingMemoryAdoption.timedOut = true;
+                return;
+            }
+            clearPendingMemoryAdoption();
             const scopeEpoch = _b1ScopeEpoch;
-            pending.then(memoryState => {
-                if (!memoryState) return;
-                if (loadEpoch !== _characterSwitchEpoch || scopeEpoch !== _b1ScopeEpoch || getCurrentStoryBranchScopeId() !== characterId) return;
-                // 已经被其它路径（记忆页、后台补读）载入过，就不要用更旧的快照覆盖
-                if (_b1MemoryState || hasDeferredMemories()) return;
-                if (memoryState.deferred) {
-                    adoptCharacterMemories({ deferred: memoryState }, false);
-                    return;
+            const read = { ...loaded, timedOut };
+            pendingMemoryAdoption = read;
+            const isCurrent = () => pendingMemoryAdoption === read && scopeEpoch === _b1ScopeEpoch
+                && scopeId === getCurrentStoryBranchScopeId() && !_b1MemoryState;
+            if (!timedOut) read.timer = setTimeout(() => {
+                if (!isCurrent()) return;
+                read.timedOut = true;
+                Object.assign(classicMemoryLoad, { status: 'error', error: '记忆读取超时，原记录已保留' });
+            }, Math.max(0, MEMORY_READ_TIMEOUT_MS - (Date.now() - read.startedAt)));
+            read.pendingRead.then(state => {
+                if (!isCurrent()) return;
+                const writeState = window.RPHubStorage.getStorageWriteState();
+                if (writeState.paused || state?.writeEpoch !== writeState.epoch || classicMemories.value.length
+                    || (hasDeferredMemories() && !state.deferred && !state.exists && !state.deleted)) {
+                    throw memoryOperationError('MemoryProtocolError', '记忆状态已变化，请重新读取');
                 }
-                adoptMemoryState(memoryState);
-                clearMemoryBootSkip();
-                const seconds = Math.max(1, Math.round((Date.now() - (loaded.startedAt || Date.now())) / 1000));
-                console.warn('[rphub] 记忆读取迟到 ' + seconds + ' 秒，已补采用');
-                showToast('记忆读取较慢（' + seconds + ' 秒），已补载入', 'info', 6000);
-            }, error => {
-                console.warn('[rphub] 迟到的记忆读取失败:', error);
+                if (state.deferred) adoptCharacterMemories({ deferred: state }, false);
+                else adoptMemoryState(state);
+                if (read.timedOut) showToast('记忆已补载入', 'info');
+            }).catch(error => {
+                if (!isCurrent()) return;
+                clearPendingMemoryAdoption();
+                console.warn('[rphub] 后台补读记忆失败:', error);
+                Object.assign(classicMemoryLoad, { status: 'error', error: '记忆尚未读取成功，原记录已保留' });
             });
         };
         // [2.9.163] 按上次记录跳过记忆加载的那一次启动，必须在后台补读。
@@ -21038,7 +21074,8 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                     if (scopeEpoch !== _b1ScopeEpoch || getCurrentStoryBranchScopeId() !== scopeId || _b1MemoryState || hasDeferredMemories()) return;
                     try {
                         if (memoryRecovery?.scopeEpoch === scopeEpoch) await memoryRecovery.promise;
-                        else await loadCharacterMemories(scopeId, ' on boot retry #' + (index + 1), { background: true, allowDeferred: true });
+                        else if (!pendingMemoryAdoption || pendingMemoryAdoption.timedOut)
+                            await loadCharacterMemories(scopeId, { background: true, allowDeferred: true });
                     } catch (error) {
                         console.warn('[rphub] 记忆后台补读失败:', error);
                     }
@@ -21064,7 +21101,10 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             Object.assign(classicMemoryLoad, { status: 'loading', error: '' });
             recovery.promise = (async () => {
                 try {
-                    const loaded = await readCharacterMemories(scopeId);
+                    const pending = pendingMemoryAdoption;
+                    const existing = pending && !pending.timedOut && !pending.deferChunks ? pending : null;
+                    if (!existing) clearPendingMemoryAdoption();
+                    const loaded = await readCharacterMemories(scopeId, { existing });
                     if (scopeEpoch !== _b1ScopeEpoch || scopeId !== getCurrentStoryBranchScopeId()) return false;
                     if (_b1MemoryState?.scopeId === scopeId) return _classicMemoriesLoaded;
                     if (hasDeferredMemories() && classicMemories.value.length) {
@@ -21190,7 +21230,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 const storyScopeId = getStoryBranchScopeId(char.uuid, branchState.activeBranchId);
                 [loadedChatHistory, loadedMemories] = await Promise.all([
                     loadStoredChatHistory(char, index, storyScopeId),
-                    readCharacterMemories(storyScopeId, '', { allowDeferred: true })
+                    readSwitchMemories(storyScopeId)
                 ]);
                 if (!isLatestSwitch()) return;
                 // [rphub 2.8.106] 当前分支空、别的分支有 ⇒ 直接问要不要切过去。
@@ -21236,8 +21276,9 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             applyCharacterScopedResources(char);
             clearStoryBranchTransientContext();
             finishApplyingCharacterScopedData();
-            await releaseCharacterRuntime();
-            if (!isLatestSwitch()) return;
+            // Reset the caches synchronously, then open chat in the same Vue update as the new history.
+            // Awaiting here would render all visible rows once while the chat view is still hidden.
+            const runtimeReleased = releaseCharacterRuntime();
 
             if (char.recentGenerationTimes) {
                 recentGenerationTimes.value = JSON.parse(JSON.stringify(char.recentGenerationTimes));
@@ -21259,7 +21300,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             if (!silent) {
                 if (recordOpen) recordCharacterOpen(char);
                 currentView.value = 'chat';
-                if (!await readerSession.restore()) await scrollChatToBottom();
+                if (!await readerSession.restore() && isLatestSwitch()) await scrollChatToBottom();
                 if (!isLatestSwitch()) return;
                 showToast(`已切换到角色: ${char.name}`, 'success');
 
@@ -21267,6 +21308,8 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 if (isNewImport) showAutoImageGenModal.value = true;
             }
 
+            await runtimeReleased;
+            if (!isLatestSwitch()) return;
             const selectionSave = setStoredValue('last_active_char', index);
             _characterSwitchSavePromise = selectionSave.catch(() => {});
             await selectionSave;
@@ -21573,7 +21616,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                             chatHistory.value = activeChat.length
                                 ? prepareLoadedChatHistoryForDisplay(activeChat)
                                 : createInitialChatHistory(char);
-                            await loadCharacterMemories(getStoryBranchScopeId(char.uuid, importedActiveId), ' during branch chat import');
+                            await loadCharacterMemories(getStoryBranchScopeId(char.uuid, importedActiveId));
                             loadGlobalUiTemplateRuntimeForCharacter(char);
                             // 2.7.86：必须在 loadGlobalUiTemplateRuntimeForCharacter 之后——
                             // 那一步会把 variableState 重置为本卡初值，先还原就会被覆盖。
@@ -22434,7 +22477,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                         window.__rpMemorySkipReason = 'marker';
                         scheduleMemoryBootRetry(restoreScopeId);
                     } else {
-                        await loadCharacterMemories(restoreScopeId, ' on restore', { allowDeferred: true });
+                        await loadCharacterMemories(restoreScopeId, { allowDeferred: true });
                     }
                     } catch (error) {
                         console.error('[rphub] 启动载入角色记忆失败:', error);

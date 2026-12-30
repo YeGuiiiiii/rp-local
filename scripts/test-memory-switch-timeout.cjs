@@ -1,14 +1,14 @@
 const fs = require('node:fs'), path = require('node:path');
 const assert = require('node:assert/strict');
 const { chromium } = require('./playwright.cjs');
-const root = path.resolve(__dirname, '..'), web = path.join(root, 'web');
+const root = path.resolve(__dirname, '..'), web = path.resolve(process.env.RPHUB_TEST_WEB_DIR || path.join(root, 'web'));
 const output = process.env.RPHUB_TEST_OUTPUT_DIR || path.join(root, 'verification/memory-switch-timeout');
 fs.mkdirSync(output, { recursive: true });
 
 (async () => {
     const browser = await chromium.launch({ channel: 'msedge', headless: true });
     try {
-        for (const scenario of (process.argv[2] ? [process.argv[2]] : ['boot-skipped', 'boot-timeout', 'target-timeout', 'stale-readiness'])) {
+        for (const scenario of (process.argv[2] ? [process.argv[2]] : ['boot-skipped', 'boot-timeout', 'target-timeout', 'target-late', 'stale-readiness'])) {
             const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
             const page = await context.newPage();
             await context.addInitScript(() => {
@@ -99,7 +99,8 @@ fs.mkdirSync(output, { recursive: true });
                     });
                     await page.evaluate(() => __qa.chatHistory.push({ id: 'edited-a', role: 'user', content: 'A still saves' }));
                 }
-                if (scenario === 'target-timeout') {
+                const delayedTarget = scenario === 'target-timeout' || scenario === 'target-late';
+                if (delayedTarget) {
                     await page.evaluate(() => {
                         const storage = RPHubStorage;
                         window.__releaseMemory = null;
@@ -122,9 +123,15 @@ fs.mkdirSync(output, { recursive: true });
                 assert.equal(switched.value, true, scenario + ': switching must finish even when memories are unavailable: ' + JSON.stringify(switched));
                 assert.equal(switched.active, 'timeout-b');
                 assert.equal(switched.switching, -1);
-                if (scenario === 'target-timeout') {
+                if (delayedTarget) {
                     assert.deepEqual(await page.evaluate(() => __qa.displayedClassicMemories.map(item => item.summary)), [],
                         'A timed-out card must not inherit the previous card memories');
+                    if (scenario === 'target-late') {
+                        await page.evaluate(() => __releaseMemory());
+                        await page.waitForFunction(() => __qa.displayedClassicMemories[0]?.summary === 'Memory Card b', null, { timeout: 2500 });
+                        assert.equal(await page.evaluate(() => __qa.classicMemoryLoad.status), 'ready',
+                            'The target restores its own memory without reopening the page or retrying');
+                    }
                 } else {
                     assert.deepEqual(await page.evaluate(() => __qa.displayedClassicMemories.map(item => item.summary)), ['Memory Card b']);
                 }
@@ -160,13 +167,21 @@ fs.mkdirSync(output, { recursive: true });
                     await __qa.switchStoryBranch('main');
                     const storage = RPHubStorage;
                     const blockedScope = 'timeout-c__branch__' + __branchId;
-                    window.RPHubStorage = { ...storage, readMemoryState: (scope, ...args) =>
-                        scope === blockedScope ? new Promise(() => {}) : storage.readMemoryState(scope, ...args) };
+                    window.RPHubStorage = { ...storage, readMemoryState: async (scope, ...args) => {
+                        const state = await storage.readMemoryState(scope, ...args);
+                        if (scope === blockedScope) await new Promise(resolve => { window.__releaseBranchMemory = resolve; });
+                        return state;
+                    } };
                     await __qa.switchStoryBranch(__branchId);
                 });
                 assert.equal(await page.evaluate(() => __qa.currentStoryBranch.id === __branchId && __branchId !== 'main'), true,
                     'Existing branch switching must use the same bounded memory read');
                 assert.deepEqual(await page.evaluate(() => __qa.displayedClassicMemories), []);
+                if (scenario === 'target-late') {
+                    await page.evaluate(() => __releaseBranchMemory());
+                    await page.waitForFunction(() => __qa.displayedClassicMemories[0]?.summary === 'Memory Card c', null, { timeout: 2500 });
+                    assert.equal(await page.evaluate(() => __qa.classicMemoryLoad.status), 'ready', 'Staying on a branch must also recover late memories');
+                }
                 await page.evaluate(async () => __qa.switchStoryBranch('main'));
                 assert.equal(await page.evaluate(() => __qa.currentStoryBranch.id), 'main');
                 assert.deepEqual(await page.evaluate(() => __qa.displayedClassicMemories.map(item => item.summary)), ['Memory Card c']);
@@ -202,7 +217,7 @@ fs.mkdirSync(output, { recursive: true });
                 }
                 assert.equal(await page.evaluate(async () => (await RPHubStorage.readMemoryState('timeout-c')).list[0].summary),
                     'Second external memory', 'Conflict handling must not overwrite a committed external change');
-                console.log('PASS ' + scenario + ': switch finishes, chats save, original memories preserved, late reads ignored');
+                console.log('PASS ' + scenario + ': switch finishes, chats save, memories stay in their own scope');
             } finally { await context.close(); }
         }
     } finally { await browser.close(); }

@@ -237,14 +237,19 @@
             attempt: options.chatAttempt, stream: !!options.stream,
             limitsSec: unlimited ? { first: null, idle: null, total: null }
                 : { first: firstMs / 1000, idle: idleMs / 1000, total: totalMs / 1000 },
+            transport: options.nativeConnection === true ? 'android-native' : 'fetch',
+            beforeRequestMs: null,
             messages: Array.isArray(options.body.messages) ? options.body.messages.length : 0,
             requestBytes: null, httpStatus: null, contentType: null, format: null,
-            headersMs: null, firstOutputMs: null, lastOutputMs: null
+            headersMs: null, firstOutputMs: null, firstTextMs: null, lastOutputMs: null
         } : null;
         if (diagnostic) {
             try { diagnostic.requestBytes = new Blob([body]).size; } catch (_) { }
         }
         const started = performance.now();
+        if (diagnostic && options.chatAttempt === 1 && Number.isFinite(options.beforeRequestStartedAt)) {
+            diagnostic.beforeRequestMs = Math.max(0, Math.round(started - options.beforeRequestStartedAt));
+        }
         const elapsed = () => Math.round(performance.now() - started);
         let phase = 'first';
         let until = firstMs;
@@ -288,6 +293,9 @@
                 else checkDeadline(elapsed());
             },
             format(value) { if (diagnostic) diagnostic.format = value; },
+            text(content) {
+                if (diagnostic?.firstTextMs === null && content.trim()) diagnostic.firstTextMs = elapsed();
+            },
             output() {
                 if (!chat) return;
                 const now = elapsed();
@@ -662,6 +670,7 @@
                 rphubMonitor?.onOutput(outputLength);
             }
             if (options.replyInTool) content = readReplyDelta();
+            clock.text(content);
             result.content += content;
             result.reasoning += reasoning;
             result.finishReason = choice.finish_reason ?? result.finishReason;
@@ -784,7 +793,9 @@
                         dispatch();
                     }
                     if (!receivedPayload) throw new Error('API 未返回有效的模型响应');
-                    return finish();
+                    const completed = finish();
+                    clock.text(completed.content);
+                    return completed;
                 } finally {
                     clock.stop();
                     clearInterval(interval);

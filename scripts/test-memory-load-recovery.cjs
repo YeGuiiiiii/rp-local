@@ -7,11 +7,12 @@ fs.mkdirSync(output, { recursive: true });
 (async () => {
     const browser = await chromium.launch({ channel: 'msedge', headless: true });
     const scenarios = process.argv[2] ? [process.argv[2]]
-        : ['background-retry', 'skipped-view', 'skipped-manual', 'failed-read', 'target-timeout', 'late-switch', 'failed-write', 'secondary'];
+        : ['background-retry', 'skipped-view', 'skipped-manual', 'failed-read', 'target-timeout', 'generation-read-error',
+            'generation-in-flight', 'late-switch', 'failed-write', 'secondary'];
     try {
         for (const scenario of scenarios) {
             const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
-            let requests = 0;
+            let requests = 0, chatRequests = 0;
             await context.addInitScript(skin => {
                 if (skin) {
                     localStorage.setItem('rphub-layout118', '1');
@@ -19,17 +20,18 @@ fs.mkdirSync(output, { recursive: true });
                 }
                 localStorage.setItem('rp-local-release-shown', '999999');
                 const timeout = window.setTimeout;
-                window.setTimeout = (fn, ms, ...args) => timeout(fn, ms === 20000 ? 500 : ms, ...args);
+                window.setTimeout = (fn, ms, ...args) => timeout(fn, ms >= 19000 && ms <= 20000 ? 500 : ms, ...args);
             }, process.env.RPHUB_TEST_SKIN || '');
             await context.route('**/*', route => {
                 const url = new URL(route.request().url());
-                if (url.hostname === 'memory.test') {
+                if (url.hostname === 'memory.test' || url.hostname === 'generation.test') {
                     const headers = { 'access-control-allow-origin': '*',
                         'access-control-allow-headers': 'authorization,content-type',
                         'access-control-allow-methods': 'GET,POST,OPTIONS' };
                     if (route.request().method() === 'OPTIONS') return route.fulfill({ headers, body: '' });
                     if (url.pathname.endsWith('/models')) return route.fulfill({ headers, json: { data: [] } });
-                    requests++;
+                    if (url.hostname === 'generation.test') chatRequests++;
+                    else requests++;
                     return route.fulfill({ headers, json: {
                         choices: [{ message: { role: 'assistant', content: 'Generated fixture summary' }, finish_reason: 'stop' }]
                     } });
@@ -137,11 +139,47 @@ fs.mkdirSync(output, { recursive: true });
                             scope === 'load-b' ? new Promise(() => {}) : storage.readMemoryState(scope) };
                         await __qa.selectCharacter(1);
                         window.RPHubStorage = storage;
-                        __qa.navigateWorkspace('memory');
                     });
+                    await page.waitForFunction(() => __qa.classicMemoryLoad.status === 'error', null, { timeout: 3500 });
+                    await page.evaluate(() => __qa.navigateWorkspace('memory'));
                     await page.waitForFunction(() => __qa.memoryStats.activeTotal === 1);
                     assert.deepEqual(await page.evaluate(() => __qa.displayedClassicMemories.map(item => item.summary)), ['Stored memory Card b']);
                     assert.equal(requests, 0);
+                } else if (scenario === 'generation-read-error' || scenario === 'generation-in-flight') {
+                    const slow = scenario === 'generation-in-flight';
+                    const result = await page.evaluate(async slow => {
+                        const storage = RPHubStorage;
+                        window.__memoryReads = 0;
+                        window.__store = storage;
+                        window.RPHubStorage = { ...storage, readMemoryState: async (scope, ...args) => {
+                            if (scope !== 'load-b') return storage.readMemoryState(scope, ...args);
+                            window.__memoryReads++;
+                            if (!slow) throw new Error('Fixture memory read failed');
+                            const state = await storage.readMemoryState(scope, ...args);
+                            await new Promise(resolve => { window.__release = resolve; });
+                            return state;
+                        } };
+                        Object.assign(__qa.settings, { apiUrl: 'https://generation.test/v1', apiKey: 'TEST', model: 'test-chat',
+                            stream: false, uiTemplateEnabled: false });
+                        const switched = await __qa.selectCharacter(1);
+                        __qa.userInput = 'Keep this draft';
+                        await Vue.nextTick();
+                        window.__send = __qa.sendMessage();
+                        if (!slow) await window.__send;
+                        return { switched, status: __qa.classicMemoryLoad.status,
+                            reads: window.__memoryReads, draft: __qa.userInput, length: __qa.chatHistory.length };
+                    }, slow);
+                    assert.deepEqual(result, { switched: true, status: slow ? 'loading' : 'error',
+                        reads: slow ? 1 : 2, draft: 'Keep this draft', length: 2 });
+                    assert.equal(chatRequests, 0, 'Unavailable memories must not silently drop from the chat request');
+                    await page.evaluate(async slow => {
+                        if (slow) { __release(); await window.__send; }
+                        else { window.RPHubStorage = window.__store; await __qa.sendMessage(); }
+                    }, slow);
+                    assert.equal(chatRequests, 1);
+                    assert.equal(await page.evaluate(() => __qa.userInput), '');
+                    assert.equal(await page.evaluate(() => __qa.chatHistory.at(-2).content), 'Keep this draft');
+                    assert.equal(await page.evaluate(() => __qa.displayedClassicMemories[0]?.summary), 'Stored memory Card b');
                 } else if (scenario === 'late-switch') {
                     await page.evaluate(() => {
                         const storage = RPHubStorage;
