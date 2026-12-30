@@ -56,6 +56,7 @@ git status --short
 - 原版也未匹配时，先核对模型输出标签、卡内开关、范围、顺序及外链。替换结果一致而 App 显示不同，排查清洗、CSS 作用域、外链、iframe、字号与挂载时机。只有同一条输入在原版和 App 的替换结果不一致，才改引擎，并给出可复现的普通规则样本。生图等 App 自有差异集中在对应入口，不在普通规则路径按卡名、HTML 类名或特定标签打补丁。
 - 正文内联样式与 @import 共用 runtime-services.js 的消息作用域，完整 HTML 开场和面板沿用 iframe。外链用可直接读取的 HTTPS text/css 地址，跨域服务须放行 CORS；加载失败保留正文和内联样式。除非单独回归多楼不同样式、外链失败和交互状态，否则不全局挂载卡片样式。
 - 改动这条链路时跑 test-card-regex-baseline.cjs（可传原版网页目录一起校验）、test-card-render-work.cjs、test-card-css-imports.cjs 和 test-card-css-layers.cjs。用不含原卡素材的合成样本固定重现条件，同时检查公开样本的相邻消息和已有面板状态。
+- 若改动的是旧楼回收或面板挂载，另跑 test-chat-styled-history.cjs 和 test-chat-ui-panels.cjs。分开记录已渲染楼层数、仍挂载的样式、阅读位置和手势期间的面板工作。只回收有实测高度的静态正文；选择、编辑、外链样式和可交互内容要有回归。
 
 ## 提交身份
 

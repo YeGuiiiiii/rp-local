@@ -89,6 +89,34 @@ async function verifyVisiblePanelBudget(page) {
     return mountFrames;
 }
 
+async function verifyPanelWaitsForGesture(page) {
+    await page.evaluate(() => {
+        qa.chatHistory = Array.from({ length: 4 }, (_, i) => ({ id: 'gesture-' + i, role: 'assistant', skipReveal: true,
+            content: ('测试大面板附近的正文。第 ' + i + ' 楼。\n\n').repeat(30) }));
+    });
+    await page.locator('[data-chat-index="1"] .markdown-body p').first().waitFor();
+    const point = await page.evaluate(() => {
+        scrollToSlot(1, '.markdown-body');
+        const bounds = qa.chatContainer.getBoundingClientRect();
+        return { x: Math.round(bounds.left + bounds.width / 2), y: Math.round(bounds.top + 300), id: 0 };
+    });
+    const cdp = await page.context().newCDPSession(page);
+    try {
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
+        await page.evaluate(() => {
+            const medium = RPLarge.pack('<section data-gesture-panel="medium" style="height:80px">面板内容</section><!--'
+                + 'x'.repeat(380000) + '-->');
+            qa.chatHistory[1].uiTemplateBlocks = { top: [medium, '<div data-gesture-panel="light">轻面板</div>'] };
+        });
+        // The scheduler has run while the touch is held because the tiny neighbor is already live.
+        await page.locator('[data-gesture-panel="light"]').waitFor();
+        assert.equal(await page.locator('[data-gesture-panel="medium"]').count(), 0);
+        assert.equal(await page.locator('[data-chat-index="1"] [data-panel-status="waiting"]').count(), 1);
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        await page.locator('[data-gesture-panel="medium"]').waitFor();
+    } finally { await cdp.detach(); }
+}
+
 async function test(browser, skin) {
     const context = await browser.newContext({ viewport: { width: 390, height: 760 }, isMobile: true,
         hasTouch: true, reducedMotion: 'reduce', serviceWorkers: 'block' });
@@ -261,9 +289,10 @@ async function test(browser, skin) {
         await page.evaluate(() => qa.selectCharacter(1));
         await page.waitForFunction(() => qa.currentCharacter?.uuid === 'other' && !document.querySelector('.ui-template-render iframe'));
         const mountFrames = await verifyVisiblePanelBudget(page);
+        await verifyPanelWaitsForGesture(page);
         assert.deepEqual(errors, []);
         console.log(JSON.stringify({ skin, restored: restored.length, automaticLargeLatest: 2,
-            recoveryInHistoryWindow: true, liveAfterScroll, retainedRows, mountFrames }));
+            recoveryInHistoryWindow: true, liveAfterScroll, retainedRows, mountFrames, heavyPanelWaitedForTouchEnd: true }));
     } finally { await context.close(); }
 }
 

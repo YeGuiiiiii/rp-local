@@ -176,7 +176,7 @@ const _hoisted_87 = {
 }
 const _hoisted_88 = ["src"]
 const _hoisted_89 = { class: "chat-empty__title" }
-const _hoisted_90 = ["data-role", "data-chat-index"]
+const _hoisted_90 = ["data-role", "data-chat-index", "data-parked-history"]
 const _hoisted_91 = ["src"]
 const _hoisted_92 = ["src"]
 const _hoisted_93 = {
@@ -2669,614 +2669,618 @@ return function render(_ctx, _cache) {
                 (currentCharacter && chatHistory.length > 0)
                   ? (_openBlock(), _createBlock(_component_rphub_chat_messages, { key: 2 }, {
                       default: _withCtx(() => [
-                        (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(displayedChatMessages, ({ msg, index, hasUserBefore, hasSelfAfter, skipReveal, shouldAnimate, keepUi, deferBody, staticHistory }, displayIndex) => {
+                        (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(displayedChatMessages, ({ msg, index, hasUserBefore, hasSelfAfter, skipReveal, shouldAnimate, keepUi, deferBody, staticHistory, measurePlain }, displayIndex) => {
                           return _withDirectives((_openBlock(), _createElementBlock("div", {
                             key: msg.id || ('idx-' + index),
                             ref_for: true,
                             ref: "messageElements",
                             "data-role": msg.role,
                             "data-chat-index": index,
+                            "data-parked-history": staticHistory && historyPlaceholderHeight(msg) ? '' : null,
                             class: _normalizeClass(['flex w-full scroll-reveal-container', (settings.immersiveMode || uiLayout === 'reader') ? 'immersive-message-row' : 'standard-message-row', msg.isSelf ? 'justify-end' : 'justify-start', skipReveal ? 'reveal-active' : ((settings.immersiveMode || uiLayout === 'reader') ? 'scroll-reveal-center' : (msg.isSelf ? 'scroll-reveal-right' : 'scroll-reveal-left'))]),
-                            style: _normalizeStyle({ transitionDelay: (displayIndex % 5) * 50 + 'ms' })
+                            style: _normalizeStyle({ transitionDelay: (displayIndex % 5) * 50 + 'ms', minHeight: staticHistory ? historyPlaceholderHeight(msg) : undefined })
                           }, [
-                            _createElementVNode("div", {
-                              class: _normalizeClass(['flex centered-message-shell max-w-[99%]', (settings.immersiveMode || uiLayout === 'reader') ? 'immersive-message-shell' : 'standard-message-shell', messageUsesWideLayout(msg) || msg.isEditing_Message ? 'w-full' : '', msg.isSelf ? 'flex-row-reverse' : 'flex-row'])
-                            }, [
-                              _createCommentVNode(" Avatar "),
-                              _withDirectives(_createElementVNode("div", {
-                                class: _normalizeClass(['flex-shrink-0 select-none', shouldAnimate && msg.role !== 'system' ? 'animate-message-fade-in' : ''])
-                              }, [
-                                (msg.role === 'user')
-                                  ? (_openBlock(), _createElementBlock("div", {
-                                      key: 0,
-                                      class: _normalizeClass(['msg-avatar w-9 h-9 rounded-full overflow-hidden', msg.isSelf ? 'ml-2' : 'mr-2'])
-                                    }, [
-                                      (msg.avatar || (msg.isSelf && user.avatar))
-                                        ? (_openBlock(), _createElementBlock("img", {
-                                            key: 0,
-                                            src: msg.avatar || user.avatar,
-                                            class: "w-full h-full object-cover"
-                                          }, null, 8 /* PROPS */, _hoisted_91))
-                                        : (!msg.isSelf && user.avatar)
-                                          ? (_openBlock(), _createElementBlock("img", {
-                                              key: 1,
-                                              src: user.avatar,
-                                              class: "w-full h-full object-cover",
-                                              title: "Fallback to user avatar for legacy messages"
-                                            }, null, 8 /* PROPS */, _hoisted_92))
-                                          : (_openBlock(), _createElementBlock("div", _hoisted_93, _toDisplayString((msg.name || user.name || 'U').charAt(0)), 1 /* TEXT */))
-                                    ], 2 /* CLASS */))
-                                  : (_openBlock(), _createElementBlock("img", {
-                                      key: 1,
-                                      src: currentCharacterAvatar,
-                                      class: "msg-avatar w-9 h-9 rounded-full object-cover mr-2"
-                                    }, null, 8 /* PROPS */, _hoisted_94))
-                              ], 2 /* CLASS */), [
-                                [_vShow, !settings.immersiveMode && uiLayout !== 'reader']
-                              ]),
-                              _createElementVNode("div", {
-                                class: _normalizeClass(['flex flex-col min-w-0', (settings.immersiveMode || uiLayout === 'reader') ? 'immersive-message-column' : '', messageUsesWideLayout(msg) || msg.isEditing_Message ? 'flex-1 w-full' : '', msg.isSelf ? 'items-end' : 'items-start'])
-                              }, [
-                                _createCommentVNode(" Name (Outside Bubble) "),
-                                _withDirectives(_createElementVNode("div", {
-                                  class: _normalizeClass(['msg-name-tag truncate max-w-[210px] md:max-w-[250px]', msg.isSelf ? 'ml-auto mr-1' : 'mr-auto ml-1', shouldAnimate && msg.role !== 'system' ? 'animate-message-fade-in' : ''])
-                                }, _toDisplayString(msg.name || (msg.role === 'user' ? user.name : (currentCharacter.name || 'Unknown'))), 3 /* TEXT, CLASS */), [
-                                  [_vShow, !settings.immersiveMode && uiLayout !== 'reader']
-                                ]),
-                                _createCommentVNode(" Message Bubble "),
-                                _createElementVNode("div", {
-                                  class: _normalizeClass(["group relative min-w-0 max-w-full", {'w-full': messageUsesWideLayout(msg) || msg.isEditing_Message, 'message-edit-group': msg.isEditing_Message}])
+                            (!staticHistory || !historyPlaceholderHeight(msg))
+                              ? (_openBlock(), _createElementBlock("div", {
+                                  key: 0,
+                                  class: _normalizeClass(['flex centered-message-shell max-w-[99%]', (settings.immersiveMode || uiLayout === 'reader') ? 'immersive-message-shell' : 'standard-message-shell', messageUsesWideLayout(msg) || msg.isEditing_Message ? 'w-full' : '', msg.isSelf ? 'flex-row-reverse' : 'flex-row'])
                                 }, [
+                                  _createCommentVNode(" Avatar "),
+                                  _withDirectives(_createElementVNode("div", {
+                                    class: _normalizeClass(['flex-shrink-0 select-none', shouldAnimate && msg.role !== 'system' ? 'animate-message-fade-in' : ''])
+                                  }, [
+                                    (msg.role === 'user')
+                                      ? (_openBlock(), _createElementBlock("div", {
+                                          key: 0,
+                                          class: _normalizeClass(['msg-avatar w-9 h-9 rounded-full overflow-hidden', msg.isSelf ? 'ml-2' : 'mr-2'])
+                                        }, [
+                                          (msg.avatar || (msg.isSelf && user.avatar))
+                                            ? (_openBlock(), _createElementBlock("img", {
+                                                key: 0,
+                                                src: msg.avatar || user.avatar,
+                                                class: "w-full h-full object-cover"
+                                              }, null, 8 /* PROPS */, _hoisted_91))
+                                            : (!msg.isSelf && user.avatar)
+                                              ? (_openBlock(), _createElementBlock("img", {
+                                                  key: 1,
+                                                  src: user.avatar,
+                                                  class: "w-full h-full object-cover",
+                                                  title: "Fallback to user avatar for legacy messages"
+                                                }, null, 8 /* PROPS */, _hoisted_92))
+                                              : (_openBlock(), _createElementBlock("div", _hoisted_93, _toDisplayString((msg.name || user.name || 'U').charAt(0)), 1 /* TEXT */))
+                                        ], 2 /* CLASS */))
+                                      : (_openBlock(), _createElementBlock("img", {
+                                          key: 1,
+                                          src: currentCharacterAvatar,
+                                          class: "msg-avatar w-9 h-9 rounded-full object-cover mr-2"
+                                        }, null, 8 /* PROPS */, _hoisted_94))
+                                  ], 2 /* CLASS */), [
+                                    [_vShow, !settings.immersiveMode && uiLayout !== 'reader']
+                                  ]),
                                   _createElementVNode("div", {
-                                    onClick: $event => (handleGeneratedImageReroll($event, index)),
-                                    class: _normalizeClass(['msg-bubble-glass p-0 text-sm md:text-base leading-relaxed overflow-hidden',
+                                    class: _normalizeClass(['flex flex-col min-w-0', (settings.immersiveMode || uiLayout === 'reader') ? 'immersive-message-column' : '', messageUsesWideLayout(msg) || msg.isEditing_Message ? 'flex-1 w-full' : '', msg.isSelf ? 'items-end' : 'items-start'])
+                                  }, [
+                                    _createCommentVNode(" Name (Outside Bubble) "),
+                                    _withDirectives(_createElementVNode("div", {
+                                      class: _normalizeClass(['msg-name-tag truncate max-w-[210px] md:max-w-[250px]', msg.isSelf ? 'ml-auto mr-1' : 'mr-auto ml-1', shouldAnimate && msg.role !== 'system' ? 'animate-message-fade-in' : ''])
+                                    }, _toDisplayString(msg.name || (msg.role === 'user' ? user.name : (currentCharacter.name || 'Unknown'))), 3 /* TEXT, CLASS */), [
+                                      [_vShow, !settings.immersiveMode && uiLayout !== 'reader']
+                                    ]),
+                                    _createCommentVNode(" Message Bubble "),
+                                    _createElementVNode("div", {
+                                      class: _normalizeClass(["group relative min-w-0 max-w-full", {'w-full': messageUsesWideLayout(msg) || msg.isEditing_Message, 'message-edit-group': msg.isEditing_Message}])
+                                    }, [
+                                      _createElementVNode("div", {
+                                        onClick: $event => (handleGeneratedImageReroll($event, index)),
+                                        class: _normalizeClass(['msg-bubble-glass p-0 text-sm md:text-base leading-relaxed overflow-hidden',
                                         shouldAnimate && !(msg.role === 'assistant' && msg.reasoning) ? (msg.role === 'system' ? 'animate-bubble-swap' : 'animate-message-in') : '',
                                         messageUsesWideLayout(msg) || msg.isEditing_Message ? 'w-full' : '',
                                         msg.isSelf ? 'msg-bubble--self' : msg.role === 'system' ? 'msg-bubble--system' : ''])
-                                  }, [
-                                    (msg.isEditing_Message)
-                                      ? (_openBlock(), _createBlock(_component_chat_message_editor, {
-                                          key: 0,
-                                          modelValue: msg.editMessageContent,
-                                          "onUpdate:modelValue": $event => ((msg.editMessageContent) = $event),
-                                          floor: index + 1,
-                                          height: msg.editMessageHeight,
-                                          onFocus: keepEditBlockVisible,
-                                          onCancel: $event => (cancelEditMessage(index)),
-                                          onSave: $event => (saveEditMessage(index))
-                                        }, null, 8 /* PROPS */, ["modelValue", "onUpdate:modelValue", "floor", "height", "onFocus", "onCancel", "onSave"]))
-                                      : (msg.isTriggered && !msg.showRaw)
-                                        ? (_openBlock(), _createElementBlock("div", {
-                                            key: 1,
-                                            onClick: $event => (msg.showRaw = true),
-                                            class: "px-4 py-3 flex items-center space-x-2 text-primary-800/80 select-none cursor-pointer hover:bg-primary-50 transition-colors",
-                                            title: msg.content
-                                          }, [...(_cache[29] || (_cache[29] = [
-                                            _createElementVNode("svg", {
-                                              class: "w-5 h-5 animate-pulse",
-                                              fill: "none",
-                                              stroke: "currentColor",
-                                              viewBox: "0 0 24 24"
-                                            }, [
-                                              _createElementVNode("path", {
-                                                "stroke-linecap": "round",
-                                                "stroke-linejoin": "round",
-                                                "stroke-width": "2",
-                                                d: "M13 10V3L4 14h7v7l9-11h-7z"
-                                              })
-                                            ], -1 /* CACHED */),
-                                            _createElementVNode("span", { class: "font-bold text-sm" }, [
-                                              _createTextVNode("触发了卡片交互 "),
-                                              _createElementVNode("span", { class: "text-[10px] opacity-60 ml-1" })
-                                            ], -1 /* CACHED */)
-                                          ]))], 8 /* PROPS */, _hoisted_96))
-                                        : (msg.isTriggered && msg.showRaw)
-                                          ? (_openBlock(), _createElementBlock("div", {
-                                              key: 2,
-                                              onClick: $event => (msg.showRaw = false),
-                                              class: "cursor-pointer hover:opacity-80 transition-opacity",
-                                              title: "点击收起"
-                                            }, [
-                                              _createElementVNode("div", {
-                                                class: "markdown-body",
-                                                style: _normalizeStyle(settings.fontSize ? { fontSize: settings.fontSize + 'px' } : {}),
-                                                innerHTML: renderMarkdown(msg.content, msg.role)
-                                              }, null, 12 /* STYLE, PROPS */, _hoisted_98)
-                                            ], 8 /* PROPS */, _hoisted_97))
-                                          : (_openBlock(), _createElementBlock("div", {
-                                              key: 3,
-                                              class: _normalizeClass(["message-content-wrapper", {'w-full': messageUsesWideLayout(msg), 'has-user-images': msg.role === 'user' && Array.isArray(msg.imageAttachments) && msg.imageAttachments.length}]),
-                                              onClick: openMemoryCitation
-                                            }, [
-                                              (msg.role === 'user' && Array.isArray(msg.imageAttachments) && msg.imageAttachments.length)
-                                                ? (_openBlock(), _createElementBlock("div", {
-                                                    key: 0,
-                                                    class: _normalizeClass(['grid gap-1.5 p-1', msg.imageAttachments.length === 1 ? 'grid-cols-1 w-fit' : 'grid-cols-2 w-[min(24rem,78vw)]'])
-                                                  }, [
-                                                    (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(msg.imageAttachments, (image, imageIndex) => {
-                                                      return (_openBlock(), _createElementBlock("img", {
-                                                        key: `${index}-image-${imageIndex}`,
-                                                        src: image.dataUrl,
-                                                        class: _normalizeClass(['block rounded-xl bg-white', msg.imageAttachments.length === 1 ? 'justify-self-start w-auto max-w-[min(24rem,78vw)] h-auto max-h-[26rem] object-contain' : ('w-full ' + (msg.imageAttachments.length === 3 && imageIndex === 0 ? 'col-span-2 h-48 object-cover' : 'h-36 object-cover'))]),
-                                                        alt: `用户发送的图片 ${imageIndex + 1}`
-                                                      }, null, 10 /* CLASS, PROPS */, _hoisted_100))
-                                                    }), 128 /* KEYED_FRAGMENT */))
-                                                  ], 2 /* CLASS */))
-                                                : _createCommentVNode("v-if", true),
-                                              _createCommentVNode(" Unified Summary Timeline Part "),
-                                              (hasThinkingOrTools(msg))
-                                                ? (_openBlock(), _createElementBlock("div", _hoisted_101, [
-                                                    _createElementVNode("div", {
-                                                      class: _normalizeClass(["cot-ui native-thinking-card summary-timeline-card", { 'is-live': isMessageThinkingOrRunning(msg), 'is-open': isThinkingSummaryOpen(msg) }])
-                                                    }, [
-                                                      _createElementVNode("button", {
-                                                        type: "button",
-                                                        class: "cot-header native-thinking-header justify-between",
-                                                        onClick: $event => (toggleThinkingSummary(msg))
-                                                      }, [
-                                                        _createElementVNode("div", _hoisted_103, [
-                                                          (isMessageThinkingOrRunning(msg))
-                                                            ? (_openBlock(), _createElementBlock("span", _hoisted_104, [...(_cache[30] || (_cache[30] = [
-                                                                _createElementVNode("i", null, null, -1 /* CACHED */),
-                                                                _createElementVNode("i", null, null, -1 /* CACHED */),
-                                                                _createElementVNode("i", null, null, -1 /* CACHED */)
-                                                              ]))]))
-                                                            : (_openBlock(), _createElementBlock("svg", _hoisted_105, [...(_cache[31] || (_cache[31] = [
-                                                                _createElementVNode("path", {
-                                                                  "stroke-linecap": "round",
-                                                                  "stroke-linejoin": "round",
-                                                                  "stroke-width": "2",
-                                                                  d: "M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 006 8c0 1.3.5 2.6 1.5 3.5.8.8 1.3 1.5 1.5 2.5M9 18h6M10 22h4"
-                                                                }, null, -1 /* CACHED */)
-                                                              ]))])),
-                                                          _cache[32] || (_cache[32] = _createElementVNode("span", { class: "text-sm font-bold truncate" }, "Thinking", -1 /* CACHED */))
-                                                        ]),
-                                                        _cache[33] || (_cache[33] = _createElementVNode("svg", {
-                                                          class: "w-3.5 h-3.5 ml-2 opacity-60 chevron",
-                                                          fill: "none",
-                                                          stroke: "currentColor",
-                                                          viewBox: "0 0 24 24"
-                                                        }, [
-                                                          _createElementVNode("path", {
-                                                            "stroke-linecap": "round",
-                                                            "stroke-linejoin": "round",
-                                                            "stroke-width": "2",
-                                                            d: "M19 9l-7 7-7-7"
-                                                          })
-                                                        ], -1 /* CACHED */))
-                                                      ], 8 /* PROPS */, _hoisted_102),
-                                                      _createElementVNode("div", {
-                                                        class: _normalizeClass(["cot-body native-thinking-body", { 'is-open': isThinkingSummaryOpen(msg) }])
-                                                      }, [
-                                                        _createElementVNode("div", _hoisted_106, [
-                                                          (isThinkingSummaryOpen(msg) || msg.hasOpenedSummaryDetail || isMessageThinkingOrRunning(msg))
-                                                            ? (_openBlock(), _createElementBlock("div", _hoisted_107, [
-                                                                (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(getTimelineSteps(msg), (step) => {
-                                                                  return (_openBlock(), _createElementBlock("div", {
-                                                                    key: step.id,
-                                                                    class: "relative group/step"
-                                                                  }, [
-                                                                    _createCommentVNode(" Marker Node "),
-                                                                    _createElementVNode("div", _hoisted_108, [
-                                                                      _createElementVNode("div", {
-                                                                        class: _normalizeClass(["timeline-marker group-hover/step:border-primary-500", { 'is-error': step.status === 'error', 'is-live': step.isLive || step.status === 'running' || step.status === 'receiving' }])
-                                                                      }, null, 2 /* CLASS */)
-                                                                    ]),
-                                                                    _createCommentVNode(" Content Box "),
-                                                                    _createElementVNode("div", _hoisted_109, [
-                                                                      (step.isReason)
-                                                                        ? (_openBlock(), _createElementBlock("div", _hoisted_110, _toDisplayString(step.title), 1 /* TEXT */))
-                                                                        : (_openBlock(), _createElementBlock("details", {
-                                                                            key: 1,
-                                                                            class: "group/detail",
-                                                                            onToggle: $event => (markThinkingSummaryDetailOpened(msg, $event))
-                                                                          }, [
-                                                                            _createElementVNode("summary", _hoisted_112, [
-                                                                              _createElementVNode("div", _hoisted_113, [
-                                                                                _createElementVNode("span", _hoisted_114, [
-                                                                                  _createElementVNode("span", _hoisted_115, _toDisplayString(step.title), 1 /* TEXT */),
-                                                                                  (step.type === 'thinking')
-                                                                                    ? (_openBlock(), _createElementBlock("span", _hoisted_116, _toDisplayString(step.charCount) + " 字", 1 /* TEXT */))
-                                                                                    : _createCommentVNode("v-if", true),
-                                                                                  (step.isLive || (step.type === 'tool' && step.status !== 'done' && step.status !== 'error'))
-                                                                                    ? (_openBlock(), _createElementBlock("span", _hoisted_117, [
-                                                                                        _createElementVNode("span", _hoisted_118, _toDisplayString(step.title), 1 /* TEXT */),
-                                                                                        (step.type === 'thinking')
-                                                                                          ? (_openBlock(), _createElementBlock("span", _hoisted_119, _toDisplayString(step.charCount) + " 字", 1 /* TEXT */))
-                                                                                          : _createCommentVNode("v-if", true)
-                                                                                      ]))
-                                                                                    : _createCommentVNode("v-if", true)
-                                                                                ]),
-                                                                                (step.status === 'done')
-                                                                                  ? (_openBlock(), _createElementBlock("svg", _hoisted_120, [...(_cache[34] || (_cache[34] = [
-                                                                                      _createElementVNode("path", {
-                                                                                        "stroke-linecap": "round",
-                                                                                        "stroke-linejoin": "round",
-                                                                                        "stroke-width": "3",
-                                                                                        d: "M5 13l4 4L19 7"
-                                                                                      }, null, -1 /* CACHED */)
-                                                                                    ]))]))
-                                                                                  : _createCommentVNode("v-if", true),
-                                                                                (step.status === 'error')
-                                                                                  ? (_openBlock(), _createElementBlock("span", _hoisted_121, "失败"))
-                                                                                  : _createCommentVNode("v-if", true)
-                                                                              ]),
-                                                                              _cache[35] || (_cache[35] = _createElementVNode("span", { class: "text-[10px] text-primary-500 opacity-60 group-hover/detail:opacity-100 flex items-center gap-0.5 font-bold whitespace-nowrap flex-shrink-0 ml-auto" }, [
-                                                                                _createTextVNode(" 详情 "),
-                                                                                _createElementVNode("svg", {
-                                                                                  class: "w-2.5 h-2.5 transform group-open/detail:rotate-180 transition-transform",
-                                                                                  fill: "none",
-                                                                                  stroke: "currentColor",
-                                                                                  viewBox: "0 0 24 24"
-                                                                                }, [
-                                                                                  _createElementVNode("path", {
-                                                                                    "stroke-linecap": "round",
-                                                                                    "stroke-linejoin": "round",
-                                                                                    "stroke-width": "2",
-                                                                                    d: "M19 9l-7 7-7-7"
-                                                                                  })
-                                                                                ])
-                                                                              ], -1 /* CACHED */))
-                                                                            ]),
-                                                                            _createElementVNode("div", {
-                                                                              class: _normalizeClass(["mt-2 bg-gray-50 border border-gray-100/60 rounded-xl p-3 text-[13px] text-gray-700 overflow-x-auto custom-scrollbar shadow-inner select-text", { 'timeline-thinking-detail': step.type === 'thinking' }])
-                                                                            }, [
-                                                                              (step.type === 'thinking')
-                                                                                ? (_openBlock(), _createElementBlock("div", {
-                                                                                    key: 0,
-                                                                                    class: "markdown-body",
-                                                                                    style: _normalizeStyle(settings.fontSize ? { fontSize: (settings.fontSize - 1.5) + 'px' } : {}),
-                                                                                    innerHTML: step.renderedHtml ?? renderMarkdown(step.text, 'assistant', true, false)
-                                                                                  }, null, 12 /* STYLE, PROPS */, _hoisted_122))
-                                                                                : (_openBlock(), _createElementBlock("div", _hoisted_123, [
-                                                                                    _createElementVNode("div", _hoisted_124, [
-                                                                                      _createElementVNode("span", null, [
-                                                                                        _cache[36] || (_cache[36] = _createTextVNode("调用工具: ", -1 /* CACHED */)),
-                                                                                        _createElementVNode("code", _hoisted_125, "<" + _toDisplayString(step.toolCall.callName) + ">", 1 /* TEXT */)
-                                                                                      ]),
-                                                                                      _createElementVNode("span", _hoisted_126, _toDisplayString(getToolCallModeText(step.toolCall)), 1 /* TEXT */)
-                                                                                    ]),
-                                                                                    _createElementVNode("div", _hoisted_127, [
-                                                                                      _cache[37] || (_cache[37] = _createElementVNode("span", { class: "text-xs font-semibold text-gray-500" }, "参数输入:", -1 /* CACHED */)),
-                                                                                      _createElementVNode("pre", _hoisted_128, _toDisplayString(step.toolCall.query), 1 /* TEXT */)
-                                                                                    ]),
-                                                                                    (step.toolCall.error)
-                                                                                      ? (_openBlock(), _createElementBlock("div", _hoisted_129, _toDisplayString(step.toolCall.error), 1 /* TEXT */))
-                                                                                      : (step.toolCall.resultText)
-                                                                                        ? (_openBlock(), _createElementBlock("div", _hoisted_130, [
-                                                                                            _cache[38] || (_cache[38] = _createElementVNode("span", { class: "text-xs font-semibold text-gray-500" }, "执行输出:", -1 /* CACHED */)),
-                                                                                            _createElementVNode("pre", _hoisted_131, _toDisplayString(step.toolCall.resultText), 1 /* TEXT */)
-                                                                                          ]))
-                                                                                        : _createCommentVNode("v-if", true)
-                                                                                  ]))
-                                                                            ], 2 /* CLASS */)
-                                                                          ], 40 /* PROPS, NEED_HYDRATION */, _hoisted_111))
-                                                                    ])
-                                                                  ]))
-                                                                }), 128 /* KEYED_FRAGMENT */))
-                                                              ]))
-                                                            : _createCommentVNode("v-if", true)
-                                                        ])
-                                                      ], 2 /* CLASS */)
-                                                    ], 2 /* CLASS */)
-                                                  ]))
-                                                : _createCommentVNode("v-if", true),
-                                              _createCommentVNode(" Active Tool Calls "),
-                                              (msg.role === 'assistant' && activeToolContinuationMessageId === msg.id && isGenerating && !activeToolContinuationHasResponse && !isThinking)
-                                                ? (_openBlock(), _createElementBlock("div", _hoisted_132, [
-                                                    _cache[39] || (_cache[39] = _createElementVNode("div", { class: "typing-indicator scale-125" }, [
-                                                      _createElementVNode("span"),
-                                                      _createElementVNode("span"),
-                                                      _createElementVNode("span")
-                                                    ], -1 /* CACHED */)),
-                                                    isGenerating
-                                                      ? (_openBlock(), _createBlock(_component_generation_timer, {
-                                                          key: 0,
-                                                          "wait-time": currentWaitTime,
-                                                          "estimated-time": estimatedGenerationTime
-                                                        }, null, 8 /* PROPS */, ["wait-time", "estimated-time"]))
-                                                      : _createCommentVNode("v-if", true)
-                                                  ]))
-                                                : _createCommentVNode("v-if", true),
-                                              (msg.role === 'assistant' && msg.uiTemplateBlocks && msg.uiTemplateBlocks.top && msg.uiTemplateBlocks.top.length)
-                                                ? (_openBlock(), _createElementBlock("div", _hoisted_133, [
-                                                    (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(msg.uiTemplateBlocks.top, (html, tIndex) => {
-                                                      return _withDirectives((_openBlock(), _createElementBlock("div", {
-                                                        key: 'msg-ui-top-' + (msg.id || index) + '-' + tIndex,
-                                                        class: "w-full ui-template-render",
-                                                        onClick: handleUiTemplateClick
-                                                      }, null, 8 /* PROPS */, _hoisted_134)), [
-                                                        [_directive_chat_ui_panel, { html, keep: keepUi, index, userName: user.name }]
-                                                      ])
-                                                    }), 128 /* KEYED_FRAGMENT */))
-                                                  ]))
-                                                : _createCommentVNode("v-if", true),
-                                              (msg.role === 'assistant' && uiTemplateUpdateStatus.state === 'running' && uiTemplateUpdateStatus.targetMessageId === msg.id && activeUiTemplates.some(t => t.placement === 'top'))
-                                                ? (_openBlock(), _createElementBlock("div", _hoisted_135, [
-                                                    _createVNode(_component_ui_template_pending)
-                                                  ]))
-                                                : _createCommentVNode("v-if", true),
-                                              _createCommentVNode(" Main Part "),
-                                              (messageBody(msg, false, deferBody).hasMain)
-                                                ? (_openBlock(), _createElementBlock(_Fragment, { key: 5 }, [
-                                                    (index === chatHistory.length - 1 && isGenerating)
-                                                      ? (_openBlock(), _createElementBlock(_Fragment, { key: 0 }, [
-                                                          (messageBody(msg, true).text)
-                                                            ? _withDirectives((_openBlock(), _createElementBlock("div", {
-                                                                key: 0,
-                                                                class: "markdown-body",
-                                                                style: _normalizeStyle(settings.fontSize ? { fontSize: settings.fontSize + 'px' } : {}),
-                                                                innerHTML: messageBody(msg, true).html
-                                                              }, null, 12 /* STYLE, PROPS */, _hoisted_136)), [
-                                                                [_directive_card_surface, messageBody(msg, true).html]
-                                                              ])
-                                                            : _createCommentVNode("v-if", true),
-                                                          (messageBody(msg, true).showSpinner)
-                                                            ? (_openBlock(), _createElementBlock("div", _hoisted_137, [...(_cache[40] || (_cache[40] = [
-                                                                _createElementVNode("div", {
-                                                                  class: "ui-build-dots",
-                                                                  "aria-hidden": "true"
-                                                                }, [
-                                                                  _createElementVNode("i"),
-                                                                  _createElementVNode("i"),
-                                                                  _createElementVNode("i")
-                                                                ], -1 /* CACHED */),
-                                                                _createElementVNode("span", { class: "text-[16px] font-bold tracking-wider text-blue-600/80" }, "正在构建 UI 界面", -1 /* CACHED */)
-                                                              ]))]))
-                                                            : _createCommentVNode("v-if", true)
-                                                        ], 64 /* STABLE_FRAGMENT */))
-                                                      : _withDirectives((_openBlock(), _createElementBlock("div", {
-                                                          key: 1,
-                                                          class: "markdown-body",
-                                                          style: _normalizeStyle(settings.fontSize ? { fontSize: settings.fontSize + 'px' } : {}),
-                                                          innerHTML: messageBody(msg, false, deferBody).html
-                                                        }, null, 12 /* STYLE, PROPS */, _hoisted_138)), [
-                                                          [_directive_card_surface, messageBody(msg, false, deferBody).html]
-                                                        ])
-                                                  ], 64 /* STABLE_FRAGMENT */))
-                                                : _createCommentVNode("v-if", true),
-                                              (msg.role === 'assistant' && msg.uiTemplateBlocks && msg.uiTemplateBlocks.bottom && msg.uiTemplateBlocks.bottom.length)
-                                                ? (_openBlock(), _createElementBlock("div", _hoisted_139, [
-                                                    (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(msg.uiTemplateBlocks.bottom, (html, tIndex) => {
-                                                      return _withDirectives((_openBlock(), _createElementBlock("div", {
-                                                        key: 'msg-ui-bottom-' + (msg.id || index) + '-' + tIndex,
-                                                        class: "w-full ui-template-render",
-                                                        onClick: handleUiTemplateClick
-                                                      }, null, 8 /* PROPS */, _hoisted_140)), [
-                                                        [_directive_chat_ui_panel, { html, keep: keepUi, index, userName: user.name }]
-                                                      ])
-                                                    }), 128 /* KEYED_FRAGMENT */))
-                                                  ]))
-                                                : _createCommentVNode("v-if", true),
-                                              (msg.role === 'assistant' && uiTemplateUpdateStatus.state === 'running' && uiTemplateUpdateStatus.targetMessageId === msg.id && activeUiTemplates.some(t => t.placement === 'bottom'))
-                                                ? (_openBlock(), _createElementBlock("div", _hoisted_141, [
-                                                    _createVNode(_component_ui_template_pending)
-                                                  ]))
-                                                : _createCommentVNode("v-if", true),
-                                              (msg.responseError)
-                                                ? (_openBlock(), _createElementBlock("div", {
-                                                    key: 8,
-                                                    class: "response-error-text px-4 py-3",
-                                                    style: _normalizeStyle(settings.fontSize ? { fontSize: settings.fontSize + 'px' } : {}),
-                                                    role: "alert"
-                                                  }, _toDisplayString(msg.responseError), 5 /* TEXT, STYLE */))
-                                                : _createCommentVNode("v-if", true)
-                                            ], 10 /* CLASS, PROPS */, _hoisted_99))
-                                  ], 10 /* CLASS, PROPS */, _hoisted_95),
-                                  _createCommentVNode(" Message Actions "),
-                                  (!msg.isEditing_Message && !isMessageThinkingOrRunning(msg) && !(index === chatHistory.length - 1 && !msg.isSelf && isGenerating) && !(msg.isSelf && isConversationBusy && !hasSelfAfter))
-                                    ? (_openBlock(), _createElementBlock("div", {
-                                        key: 0,
-                                        class: _normalizeClass(['message-action-bar absolute bottom-0 -mb-9 md:-mb-10 flex items-center transition-opacity duration-200', msg.isSelf ? 'right-0' : 'left-0', isStyleFilterDetailsOpen(msg, index) ? 'opacity-100' : 'opacity-100 md:opacity-0 md:group-hover:opacity-100'])
                                       }, [
-                                        (index === chatHistory.length - 1 && (msg.role === 'user' || hasUserBefore))
-                                          ? (_openBlock(), _createElementBlock("button", {
+                                        (msg.isEditing_Message)
+                                          ? (_openBlock(), _createBlock(_component_chat_message_editor, {
                                               key: 0,
-                                              onClick: $event => (regenerateMessage(index)),
-                                              disabled: backupCapturingData,
-                                              class: "message-action-button",
-                                              title: "重新生成"
-                                            }, [...(_cache[41] || (_cache[41] = [
-                                              _createElementVNode("svg", {
-                                                class: "w-3.5 h-3.5 md:w-4 md:h-4",
-                                                fill: "none",
-                                                stroke: "currentColor",
-                                                viewBox: "0 0 24 24"
-                                              }, [
-                                                _createElementVNode("path", {
-                                                  "stroke-linecap": "round",
-                                                  "stroke-linejoin": "round",
-                                                  "stroke-width": "2",
-                                                  d: "M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
-                                                })
-                                              ], -1 /* CACHED */)
-                                            ]))], 8 /* PROPS */, _hoisted_142))
-                                          : _createCommentVNode("v-if", true),
-                                        _createElementVNode("button", {
-                                          onClick: $event => (editMessage(index, $event)),
-                                          class: "message-action-button",
-                                          title: "编辑"
-                                        }, [...(_cache[42] || (_cache[42] = [
-                                          _createElementVNode("svg", {
-                                            class: "w-3.5 h-3.5 md:w-4 md:h-4",
-                                            fill: "none",
-                                            stroke: "currentColor",
-                                            viewBox: "0 0 24 24"
-                                          }, [
-                                            _createElementVNode("path", {
-                                              "stroke-linecap": "round",
-                                              "stroke-linejoin": "round",
-                                              "stroke-width": "2",
-                                              d: "M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"
-                                            })
-                                          ], -1 /* CACHED */)
-                                        ]))], 8 /* PROPS */, _hoisted_143),
-                                        _createElementVNode("button", {
-                                          onClick: $event => {copyMessage(msg.content); playMessageActionFeedback($event)},
-                                          class: "message-action-button",
-                                          title: "复制"
-                                        }, [...(_cache[43] || (_cache[43] = [
-                                          _createElementVNode("svg", {
-                                            class: "w-3.5 h-3.5 md:w-4 md:h-4",
-                                            fill: "none",
-                                            stroke: "currentColor",
-                                            viewBox: "0 0 24 24"
-                                          }, [
-                                            _createElementVNode("path", {
-                                              "stroke-linecap": "round",
-                                              "stroke-linejoin": "round",
-                                              "stroke-width": "2",
-                                              d: "M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"
-                                            })
-                                          ], -1 /* CACHED */)
-                                        ]))], 8 /* PROPS */, _hoisted_144),
-                                        (msg.role === 'assistant')
-                                          ? (_openBlock(), _createElementBlock("button", {
-                                              key: 1,
-                                              onClick: $event => {createStoryBranch(index); playMessageActionFeedback($event)},
-                                              disabled: storyBranchSwitching,
-                                              class: "message-action-button",
-                                              title: "从这里分支",
-                                              "aria-label": "从这里创建分支"
-                                            }, [...(_cache[44] || (_cache[44] = [
-                                              _createElementVNode("svg", {
-                                                class: "w-3.5 h-3.5 md:w-4 md:h-4",
-                                                fill: "none",
-                                                stroke: "currentColor",
-                                                viewBox: "0 0 24 24",
-                                                "aria-hidden": "true"
-                                              }, [
-                                                _createElementVNode("use", { href: "#icon-story-branch" })
-                                              ], -1 /* CACHED */)
-                                            ]))], 8 /* PROPS */, _hoisted_145))
-                                          : _createCommentVNode("v-if", true),
-                                        (msg.role === 'assistant' && independentImageConfigured())
-                                          ? (_openBlock(), _createElementBlock("button", {
-                                              key: 2,
-                                              onClick: $event => (requestIndependentImage(index)),
-                                              disabled: independentImageBusyIndex >= 0,
-                                              class: "message-action-button",
-                                              title: "用独立文字模型给这条回复配图",
-                                              "aria-label": "独立模型配图"
-                                            }, [...(_cache[45] || (_cache[45] = [
-                                              _createElementVNode("svg", {
-                                                class: "w-3.5 h-3.5 md:w-4 md:h-4",
-                                                fill: "none",
-                                                stroke: "currentColor",
-                                                viewBox: "0 0 24 24",
-                                                "aria-hidden": "true"
-                                              }, [
-                                                _createElementVNode("path", {
-                                                  "stroke-linecap": "round",
-                                                  "stroke-linejoin": "round",
-                                                  "stroke-width": "2",
-                                                  d: "M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"
-                                                }),
-                                                _createElementVNode("path", {
-                                                  "stroke-linecap": "round",
-                                                  "stroke-linejoin": "round",
-                                                  "stroke-width": "2",
-                                                  d: "M18 3v4m2-2h-4"
-                                                })
-                                              ], -1 /* CACHED */)
-                                            ]))], 8 /* PROPS */, _hoisted_146))
-                                          : _createCommentVNode("v-if", true),
-                                        (canDeleteMessage(index))
-                                          ? (_openBlock(), _createElementBlock("button", {
-                                              key: 3,
-                                              onClick: $event => (deleteMessage(index)),
-                                              class: "message-action-button message-action-button--danger",
-                                              title: "删除"
-                                            }, [...(_cache[46] || (_cache[46] = [
-                                              _createElementVNode("svg", {
-                                                class: "w-3.5 h-3.5 md:w-4 md:h-4",
-                                                fill: "none",
-                                                stroke: "currentColor",
-                                                viewBox: "0 0 24 24"
-                                              }, [
-                                                _createElementVNode("path", {
-                                                  "stroke-linecap": "round",
-                                                  "stroke-linejoin": "round",
-                                                  "stroke-width": "2",
-                                                  d: "M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
-                                                })
-                                              ], -1 /* CACHED */)
-                                            ]))], 8 /* PROPS */, _hoisted_147))
-                                          : _createCommentVNode("v-if", true),
-                                        (msg.role === 'assistant' && Array.isArray(msg.styleFilterHits) && msg.styleFilterHits.length)
-                                          ? (_openBlock(), _createElementBlock("div", _hoisted_148, [
-                                              (isStyleFilterDetailsOpen(msg, index))
-                                                ? (_openBlock(), _createElementBlock("div", {
-                                                    key: 0,
-                                                    onClick: _withModifiers(() => {}, ["stop"]),
-                                                    class: "message-style-filter-popover absolute bottom-full left-1/2 z-30 mb-2 w-[min(20rem,calc(100vw-1.5rem))] -translate-x-1/2 overflow-hidden rounded-2xl border border-gray-200 bg-white/95 shadow-xl backdrop-blur-xl"
-                                                  }, [
-                                                    _cache[47] || (_cache[47] = _createElementVNode("div", { class: "border-b border-gray-100 bg-gray-50/80 px-3 py-2" }, [
-                                                      _createElementVNode("span", { class: "text-xs font-bold text-gray-700" }, "文风过滤详情")
-                                                    ], -1 /* CACHED */)),
-                                                    _createElementVNode("div", _hoisted_150, [
-                                                      (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(msg.styleFilterHits, (fragment, filterIndex) => {
-                                                        return (_openBlock(), _createElementBlock("div", {
-                                                          key: index + '-style-filter-' + filterIndex,
-                                                          class: "flex items-start gap-1.5 rounded-xl border border-gray-100 bg-gray-50/70 px-2.5 py-2"
-                                                        }, [
-                                                          _createElementVNode("span", _hoisted_151, _toDisplayString(filterIndex + 1), 1 /* TEXT */),
-                                                          _createElementVNode("span", _hoisted_152, [
-                                                            (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(getStyleFilterHitSegments(fragment), (segment, segmentIndex) => {
-                                                              return (_openBlock(), _createElementBlock("span", {
-                                                                key: filterIndex + '-segment-' + segmentIndex,
-                                                                class: _normalizeClass(segment.matched ? 'font-semibold text-blue-500' : '')
-                                                              }, _toDisplayString(segment.text), 3 /* TEXT, CLASS */))
-                                                            }), 128 /* KEYED_FRAGMENT */))
-                                                          ])
-                                                        ]))
-                                                      }), 128 /* KEYED_FRAGMENT */))
-                                                    ])
-                                                  ], 8 /* PROPS */, _hoisted_149))
-                                                : _createCommentVNode("v-if", true),
-                                              _createElementVNode("button", {
-                                                onClick: _withModifiers($event => (toggleStyleFilterDetails(msg, index)), ["stop"]),
-                                                class: _normalizeClass(["message-style-filter-button", { 'is-active': isStyleFilterDetailsOpen(msg, index) }]),
-                                                title: '查看本条回复过滤的 ' + msg.styleFilterHits.length + ' 处内容'
-                                              }, [
-                                                _cache[49] || (_cache[49] = _createElementVNode("svg", {
-                                                  class: "h-3.5 w-3.5",
+                                              modelValue: msg.editMessageContent,
+                                              "onUpdate:modelValue": $event => ((msg.editMessageContent) = $event),
+                                              floor: index + 1,
+                                              height: msg.editMessageHeight,
+                                              onFocus: keepEditBlockVisible,
+                                              onCancel: $event => (cancelEditMessage(index)),
+                                              onSave: $event => (saveEditMessage(index))
+                                            }, null, 8 /* PROPS */, ["modelValue", "onUpdate:modelValue", "floor", "height", "onFocus", "onCancel", "onSave"]))
+                                          : (msg.isTriggered && !msg.showRaw)
+                                            ? (_openBlock(), _createElementBlock("div", {
+                                                key: 1,
+                                                onClick: $event => (msg.showRaw = true),
+                                                class: "px-4 py-3 flex items-center space-x-2 text-primary-800/80 select-none cursor-pointer hover:bg-primary-50 transition-colors",
+                                                title: msg.content
+                                              }, [...(_cache[29] || (_cache[29] = [
+                                                _createElementVNode("svg", {
+                                                  class: "w-5 h-5 animate-pulse",
                                                   fill: "none",
                                                   stroke: "currentColor",
-                                                  viewBox: "0 0 24 24",
-                                                  "aria-hidden": "true"
+                                                  viewBox: "0 0 24 24"
                                                 }, [
                                                   _createElementVNode("path", {
                                                     "stroke-linecap": "round",
                                                     "stroke-linejoin": "round",
                                                     "stroke-width": "2",
-                                                    d: "M3 4h18M6 9h12M9 14h6M11 19h2"
+                                                    d: "M13 10V3L4 14h7v7l9-11h-7z"
                                                   })
-                                                ], -1 /* CACHED */)),
-                                                (_openBlock(), _createElementBlock("svg", {
-                                                  class: _normalizeClass(["h-3 w-3 transition-transform", { 'rotate-180': isStyleFilterDetailsOpen(msg, index) }]),
-                                                  fill: "none",
-                                                  stroke: "currentColor",
-                                                  viewBox: "0 0 24 24",
-                                                  "aria-hidden": "true"
-                                                }, [...(_cache[48] || (_cache[48] = [
-                                                  _createElementVNode("path", {
-                                                    "stroke-linecap": "round",
-                                                    "stroke-linejoin": "round",
-                                                    "stroke-width": "2",
-                                                    d: "M19 9l-7 7-7-7"
-                                                  }, null, -1 /* CACHED */)
-                                                ]))], 2 /* CLASS */))
-                                              ], 10 /* CLASS, PROPS */, _hoisted_153)
-                                            ]))
-                                          : _createCommentVNode("v-if", true)
-                                      ], 2 /* CLASS */))
-                                    : _createCommentVNode("v-if", true)
-                                ], 2 /* CLASS */)
-                              ], 2 /* CLASS */)
-                            ], 2 /* CLASS */)
+                                                ], -1 /* CACHED */),
+                                                _createElementVNode("span", { class: "font-bold text-sm" }, [
+                                                  _createTextVNode("触发了卡片交互 "),
+                                                  _createElementVNode("span", { class: "text-[10px] opacity-60 ml-1" })
+                                                ], -1 /* CACHED */)
+                                              ]))], 8 /* PROPS */, _hoisted_96))
+                                            : (msg.isTriggered && msg.showRaw)
+                                              ? (_openBlock(), _createElementBlock("div", {
+                                                  key: 2,
+                                                  onClick: $event => (msg.showRaw = false),
+                                                  class: "cursor-pointer hover:opacity-80 transition-opacity",
+                                                  title: "点击收起"
+                                                }, [
+                                                  _createElementVNode("div", {
+                                                    class: "markdown-body",
+                                                    style: _normalizeStyle(settings.fontSize ? { fontSize: settings.fontSize + 'px' } : {}),
+                                                    innerHTML: renderMarkdown(msg.content, msg.role)
+                                                  }, null, 12 /* STYLE, PROPS */, _hoisted_98)
+                                                ], 8 /* PROPS */, _hoisted_97))
+                                              : (_openBlock(), _createElementBlock("div", {
+                                                  key: 3,
+                                                  class: _normalizeClass(["message-content-wrapper", {'w-full': messageUsesWideLayout(msg), 'has-user-images': msg.role === 'user' && Array.isArray(msg.imageAttachments) && msg.imageAttachments.length}]),
+                                                  onClick: openMemoryCitation
+                                                }, [
+                                                  (msg.role === 'user' && Array.isArray(msg.imageAttachments) && msg.imageAttachments.length)
+                                                    ? (_openBlock(), _createElementBlock("div", {
+                                                        key: 0,
+                                                        class: _normalizeClass(['grid gap-1.5 p-1', msg.imageAttachments.length === 1 ? 'grid-cols-1 w-fit' : 'grid-cols-2 w-[min(24rem,78vw)]'])
+                                                      }, [
+                                                        (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(msg.imageAttachments, (image, imageIndex) => {
+                                                          return (_openBlock(), _createElementBlock("img", {
+                                                            key: `${index}-image-${imageIndex}`,
+                                                            src: image.dataUrl,
+                                                            class: _normalizeClass(['block rounded-xl bg-white', msg.imageAttachments.length === 1 ? 'justify-self-start w-auto max-w-[min(24rem,78vw)] h-auto max-h-[26rem] object-contain' : ('w-full ' + (msg.imageAttachments.length === 3 && imageIndex === 0 ? 'col-span-2 h-48 object-cover' : 'h-36 object-cover'))]),
+                                                            alt: `用户发送的图片 ${imageIndex + 1}`
+                                                          }, null, 10 /* CLASS, PROPS */, _hoisted_100))
+                                                        }), 128 /* KEYED_FRAGMENT */))
+                                                      ], 2 /* CLASS */))
+                                                    : _createCommentVNode("v-if", true),
+                                                  _createCommentVNode(" Unified Summary Timeline Part "),
+                                                  (hasThinkingOrTools(msg))
+                                                    ? (_openBlock(), _createElementBlock("div", _hoisted_101, [
+                                                        _createElementVNode("div", {
+                                                          class: _normalizeClass(["cot-ui native-thinking-card summary-timeline-card", { 'is-live': isMessageThinkingOrRunning(msg), 'is-open': isThinkingSummaryOpen(msg) }])
+                                                        }, [
+                                                          _createElementVNode("button", {
+                                                            type: "button",
+                                                            class: "cot-header native-thinking-header justify-between",
+                                                            onClick: $event => (toggleThinkingSummary(msg))
+                                                          }, [
+                                                            _createElementVNode("div", _hoisted_103, [
+                                                              (isMessageThinkingOrRunning(msg))
+                                                                ? (_openBlock(), _createElementBlock("span", _hoisted_104, [...(_cache[30] || (_cache[30] = [
+                                                                    _createElementVNode("i", null, null, -1 /* CACHED */),
+                                                                    _createElementVNode("i", null, null, -1 /* CACHED */),
+                                                                    _createElementVNode("i", null, null, -1 /* CACHED */)
+                                                                  ]))]))
+                                                                : (_openBlock(), _createElementBlock("svg", _hoisted_105, [...(_cache[31] || (_cache[31] = [
+                                                                    _createElementVNode("path", {
+                                                                      "stroke-linecap": "round",
+                                                                      "stroke-linejoin": "round",
+                                                                      "stroke-width": "2",
+                                                                      d: "M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 006 8c0 1.3.5 2.6 1.5 3.5.8.8 1.3 1.5 1.5 2.5M9 18h6M10 22h4"
+                                                                    }, null, -1 /* CACHED */)
+                                                                  ]))])),
+                                                              _cache[32] || (_cache[32] = _createElementVNode("span", { class: "text-sm font-bold truncate" }, "Thinking", -1 /* CACHED */))
+                                                            ]),
+                                                            _cache[33] || (_cache[33] = _createElementVNode("svg", {
+                                                              class: "w-3.5 h-3.5 ml-2 opacity-60 chevron",
+                                                              fill: "none",
+                                                              stroke: "currentColor",
+                                                              viewBox: "0 0 24 24"
+                                                            }, [
+                                                              _createElementVNode("path", {
+                                                                "stroke-linecap": "round",
+                                                                "stroke-linejoin": "round",
+                                                                "stroke-width": "2",
+                                                                d: "M19 9l-7 7-7-7"
+                                                              })
+                                                            ], -1 /* CACHED */))
+                                                          ], 8 /* PROPS */, _hoisted_102),
+                                                          _createElementVNode("div", {
+                                                            class: _normalizeClass(["cot-body native-thinking-body", { 'is-open': isThinkingSummaryOpen(msg) }])
+                                                          }, [
+                                                            _createElementVNode("div", _hoisted_106, [
+                                                              (isThinkingSummaryOpen(msg) || msg.hasOpenedSummaryDetail || isMessageThinkingOrRunning(msg))
+                                                                ? (_openBlock(), _createElementBlock("div", _hoisted_107, [
+                                                                    (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(getTimelineSteps(msg), (step) => {
+                                                                      return (_openBlock(), _createElementBlock("div", {
+                                                                        key: step.id,
+                                                                        class: "relative group/step"
+                                                                      }, [
+                                                                        _createCommentVNode(" Marker Node "),
+                                                                        _createElementVNode("div", _hoisted_108, [
+                                                                          _createElementVNode("div", {
+                                                                            class: _normalizeClass(["timeline-marker group-hover/step:border-primary-500", { 'is-error': step.status === 'error', 'is-live': step.isLive || step.status === 'running' || step.status === 'receiving' }])
+                                                                          }, null, 2 /* CLASS */)
+                                                                        ]),
+                                                                        _createCommentVNode(" Content Box "),
+                                                                        _createElementVNode("div", _hoisted_109, [
+                                                                          (step.isReason)
+                                                                            ? (_openBlock(), _createElementBlock("div", _hoisted_110, _toDisplayString(step.title), 1 /* TEXT */))
+                                                                            : (_openBlock(), _createElementBlock("details", {
+                                                                                key: 1,
+                                                                                class: "group/detail",
+                                                                                onToggle: $event => (markThinkingSummaryDetailOpened(msg, $event))
+                                                                              }, [
+                                                                                _createElementVNode("summary", _hoisted_112, [
+                                                                                  _createElementVNode("div", _hoisted_113, [
+                                                                                    _createElementVNode("span", _hoisted_114, [
+                                                                                      _createElementVNode("span", _hoisted_115, _toDisplayString(step.title), 1 /* TEXT */),
+                                                                                      (step.type === 'thinking')
+                                                                                        ? (_openBlock(), _createElementBlock("span", _hoisted_116, _toDisplayString(step.charCount) + " 字", 1 /* TEXT */))
+                                                                                        : _createCommentVNode("v-if", true),
+                                                                                      (step.isLive || (step.type === 'tool' && step.status !== 'done' && step.status !== 'error'))
+                                                                                        ? (_openBlock(), _createElementBlock("span", _hoisted_117, [
+                                                                                            _createElementVNode("span", _hoisted_118, _toDisplayString(step.title), 1 /* TEXT */),
+                                                                                            (step.type === 'thinking')
+                                                                                              ? (_openBlock(), _createElementBlock("span", _hoisted_119, _toDisplayString(step.charCount) + " 字", 1 /* TEXT */))
+                                                                                              : _createCommentVNode("v-if", true)
+                                                                                          ]))
+                                                                                        : _createCommentVNode("v-if", true)
+                                                                                    ]),
+                                                                                    (step.status === 'done')
+                                                                                      ? (_openBlock(), _createElementBlock("svg", _hoisted_120, [...(_cache[34] || (_cache[34] = [
+                                                                                          _createElementVNode("path", {
+                                                                                            "stroke-linecap": "round",
+                                                                                            "stroke-linejoin": "round",
+                                                                                            "stroke-width": "3",
+                                                                                            d: "M5 13l4 4L19 7"
+                                                                                          }, null, -1 /* CACHED */)
+                                                                                        ]))]))
+                                                                                      : _createCommentVNode("v-if", true),
+                                                                                    (step.status === 'error')
+                                                                                      ? (_openBlock(), _createElementBlock("span", _hoisted_121, "失败"))
+                                                                                      : _createCommentVNode("v-if", true)
+                                                                                  ]),
+                                                                                  _cache[35] || (_cache[35] = _createElementVNode("span", { class: "text-[10px] text-primary-500 opacity-60 group-hover/detail:opacity-100 flex items-center gap-0.5 font-bold whitespace-nowrap flex-shrink-0 ml-auto" }, [
+                                                                                    _createTextVNode(" 详情 "),
+                                                                                    _createElementVNode("svg", {
+                                                                                      class: "w-2.5 h-2.5 transform group-open/detail:rotate-180 transition-transform",
+                                                                                      fill: "none",
+                                                                                      stroke: "currentColor",
+                                                                                      viewBox: "0 0 24 24"
+                                                                                    }, [
+                                                                                      _createElementVNode("path", {
+                                                                                        "stroke-linecap": "round",
+                                                                                        "stroke-linejoin": "round",
+                                                                                        "stroke-width": "2",
+                                                                                        d: "M19 9l-7 7-7-7"
+                                                                                      })
+                                                                                    ])
+                                                                                  ], -1 /* CACHED */))
+                                                                                ]),
+                                                                                _createElementVNode("div", {
+                                                                                  class: _normalizeClass(["mt-2 bg-gray-50 border border-gray-100/60 rounded-xl p-3 text-[13px] text-gray-700 overflow-x-auto custom-scrollbar shadow-inner select-text", { 'timeline-thinking-detail': step.type === 'thinking' }])
+                                                                                }, [
+                                                                                  (step.type === 'thinking')
+                                                                                    ? (_openBlock(), _createElementBlock("div", {
+                                                                                        key: 0,
+                                                                                        class: "markdown-body",
+                                                                                        style: _normalizeStyle(settings.fontSize ? { fontSize: (settings.fontSize - 1.5) + 'px' } : {}),
+                                                                                        innerHTML: step.renderedHtml ?? renderMarkdown(step.text, 'assistant', true, false)
+                                                                                      }, null, 12 /* STYLE, PROPS */, _hoisted_122))
+                                                                                    : (_openBlock(), _createElementBlock("div", _hoisted_123, [
+                                                                                        _createElementVNode("div", _hoisted_124, [
+                                                                                          _createElementVNode("span", null, [
+                                                                                            _cache[36] || (_cache[36] = _createTextVNode("调用工具: ", -1 /* CACHED */)),
+                                                                                            _createElementVNode("code", _hoisted_125, "<" + _toDisplayString(step.toolCall.callName) + ">", 1 /* TEXT */)
+                                                                                          ]),
+                                                                                          _createElementVNode("span", _hoisted_126, _toDisplayString(getToolCallModeText(step.toolCall)), 1 /* TEXT */)
+                                                                                        ]),
+                                                                                        _createElementVNode("div", _hoisted_127, [
+                                                                                          _cache[37] || (_cache[37] = _createElementVNode("span", { class: "text-xs font-semibold text-gray-500" }, "参数输入:", -1 /* CACHED */)),
+                                                                                          _createElementVNode("pre", _hoisted_128, _toDisplayString(step.toolCall.query), 1 /* TEXT */)
+                                                                                        ]),
+                                                                                        (step.toolCall.error)
+                                                                                          ? (_openBlock(), _createElementBlock("div", _hoisted_129, _toDisplayString(step.toolCall.error), 1 /* TEXT */))
+                                                                                          : (step.toolCall.resultText)
+                                                                                            ? (_openBlock(), _createElementBlock("div", _hoisted_130, [
+                                                                                                _cache[38] || (_cache[38] = _createElementVNode("span", { class: "text-xs font-semibold text-gray-500" }, "执行输出:", -1 /* CACHED */)),
+                                                                                                _createElementVNode("pre", _hoisted_131, _toDisplayString(step.toolCall.resultText), 1 /* TEXT */)
+                                                                                              ]))
+                                                                                            : _createCommentVNode("v-if", true)
+                                                                                      ]))
+                                                                                ], 2 /* CLASS */)
+                                                                              ], 40 /* PROPS, NEED_HYDRATION */, _hoisted_111))
+                                                                        ])
+                                                                      ]))
+                                                                    }), 128 /* KEYED_FRAGMENT */))
+                                                                  ]))
+                                                                : _createCommentVNode("v-if", true)
+                                                            ])
+                                                          ], 2 /* CLASS */)
+                                                        ], 2 /* CLASS */)
+                                                      ]))
+                                                    : _createCommentVNode("v-if", true),
+                                                  _createCommentVNode(" Active Tool Calls "),
+                                                  (msg.role === 'assistant' && activeToolContinuationMessageId === msg.id && isGenerating && !activeToolContinuationHasResponse && !isThinking)
+                                                    ? (_openBlock(), _createElementBlock("div", _hoisted_132, [
+                                                        _cache[39] || (_cache[39] = _createElementVNode("div", { class: "typing-indicator scale-125" }, [
+                                                          _createElementVNode("span"),
+                                                          _createElementVNode("span"),
+                                                          _createElementVNode("span")
+                                                        ], -1 /* CACHED */)),
+                                                        isGenerating
+                                                          ? (_openBlock(), _createBlock(_component_generation_timer, {
+                                                              key: 0,
+                                                              "wait-time": currentWaitTime,
+                                                              "estimated-time": estimatedGenerationTime
+                                                            }, null, 8 /* PROPS */, ["wait-time", "estimated-time"]))
+                                                          : _createCommentVNode("v-if", true)
+                                                      ]))
+                                                    : _createCommentVNode("v-if", true),
+                                                  (msg.role === 'assistant' && msg.uiTemplateBlocks && msg.uiTemplateBlocks.top && msg.uiTemplateBlocks.top.length)
+                                                    ? (_openBlock(), _createElementBlock("div", _hoisted_133, [
+                                                        (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(msg.uiTemplateBlocks.top, (html, tIndex) => {
+                                                          return _withDirectives((_openBlock(), _createElementBlock("div", {
+                                                            key: 'msg-ui-top-' + (msg.id || index) + '-' + tIndex,
+                                                            class: "w-full ui-template-render",
+                                                            onClick: handleUiTemplateClick
+                                                          }, null, 8 /* PROPS */, _hoisted_134)), [
+                                                            [_directive_chat_ui_panel, { html, keep: keepUi, index, userName: user.name }]
+                                                          ])
+                                                        }), 128 /* KEYED_FRAGMENT */))
+                                                      ]))
+                                                    : _createCommentVNode("v-if", true),
+                                                  (msg.role === 'assistant' && uiTemplateUpdateStatus.state === 'running' && uiTemplateUpdateStatus.targetMessageId === msg.id && activeUiTemplates.some(t => t.placement === 'top'))
+                                                    ? (_openBlock(), _createElementBlock("div", _hoisted_135, [
+                                                        _createVNode(_component_ui_template_pending)
+                                                      ]))
+                                                    : _createCommentVNode("v-if", true),
+                                                  _createCommentVNode(" Main Part "),
+                                                  (messageBody(msg, false, deferBody).hasMain)
+                                                    ? (_openBlock(), _createElementBlock(_Fragment, { key: 5 }, [
+                                                        (index === chatHistory.length - 1 && isGenerating)
+                                                          ? (_openBlock(), _createElementBlock(_Fragment, { key: 0 }, [
+                                                              (messageBody(msg, true).text)
+                                                                ? _withDirectives((_openBlock(), _createElementBlock("div", {
+                                                                    key: 0,
+                                                                    class: "markdown-body",
+                                                                    style: _normalizeStyle(settings.fontSize ? { fontSize: settings.fontSize + 'px' } : {}),
+                                                                    innerHTML: messageBody(msg, true).html
+                                                                  }, null, 12 /* STYLE, PROPS */, _hoisted_136)), [
+                                                                    [_directive_card_surface, messageBody(msg, true).html]
+                                                                  ])
+                                                                : _createCommentVNode("v-if", true),
+                                                              (messageBody(msg, true).showSpinner)
+                                                                ? (_openBlock(), _createElementBlock("div", _hoisted_137, [...(_cache[40] || (_cache[40] = [
+                                                                    _createElementVNode("div", {
+                                                                      class: "ui-build-dots",
+                                                                      "aria-hidden": "true"
+                                                                    }, [
+                                                                      _createElementVNode("i"),
+                                                                      _createElementVNode("i"),
+                                                                      _createElementVNode("i")
+                                                                    ], -1 /* CACHED */),
+                                                                    _createElementVNode("span", { class: "text-[16px] font-bold tracking-wider text-blue-600/80" }, "正在构建 UI 界面", -1 /* CACHED */)
+                                                                  ]))]))
+                                                                : _createCommentVNode("v-if", true)
+                                                            ], 64 /* STABLE_FRAGMENT */))
+                                                          : _withDirectives((_openBlock(), _createElementBlock("div", {
+                                                              key: 1,
+                                                              class: "markdown-body",
+                                                              style: _normalizeStyle(settings.fontSize ? { fontSize: settings.fontSize + 'px' } : {}),
+                                                              innerHTML: messageBody(msg, false, deferBody).html
+                                                            }, null, 12 /* STYLE, PROPS */, _hoisted_138)), [
+                                                              [_directive_card_surface, messageBody(msg, false, deferBody).html]
+                                                            ])
+                                                      ], 64 /* STABLE_FRAGMENT */))
+                                                    : _createCommentVNode("v-if", true),
+                                                  (msg.role === 'assistant' && msg.uiTemplateBlocks && msg.uiTemplateBlocks.bottom && msg.uiTemplateBlocks.bottom.length)
+                                                    ? (_openBlock(), _createElementBlock("div", _hoisted_139, [
+                                                        (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(msg.uiTemplateBlocks.bottom, (html, tIndex) => {
+                                                          return _withDirectives((_openBlock(), _createElementBlock("div", {
+                                                            key: 'msg-ui-bottom-' + (msg.id || index) + '-' + tIndex,
+                                                            class: "w-full ui-template-render",
+                                                            onClick: handleUiTemplateClick
+                                                          }, null, 8 /* PROPS */, _hoisted_140)), [
+                                                            [_directive_chat_ui_panel, { html, keep: keepUi, index, userName: user.name }]
+                                                          ])
+                                                        }), 128 /* KEYED_FRAGMENT */))
+                                                      ]))
+                                                    : _createCommentVNode("v-if", true),
+                                                  (msg.role === 'assistant' && uiTemplateUpdateStatus.state === 'running' && uiTemplateUpdateStatus.targetMessageId === msg.id && activeUiTemplates.some(t => t.placement === 'bottom'))
+                                                    ? (_openBlock(), _createElementBlock("div", _hoisted_141, [
+                                                        _createVNode(_component_ui_template_pending)
+                                                      ]))
+                                                    : _createCommentVNode("v-if", true),
+                                                  (msg.responseError)
+                                                    ? (_openBlock(), _createElementBlock("div", {
+                                                        key: 8,
+                                                        class: "response-error-text px-4 py-3",
+                                                        style: _normalizeStyle(settings.fontSize ? { fontSize: settings.fontSize + 'px' } : {}),
+                                                        role: "alert"
+                                                      }, _toDisplayString(msg.responseError), 5 /* TEXT, STYLE */))
+                                                    : _createCommentVNode("v-if", true)
+                                                ], 10 /* CLASS, PROPS */, _hoisted_99))
+                                      ], 10 /* CLASS, PROPS */, _hoisted_95),
+                                      _createCommentVNode(" Message Actions "),
+                                      (!msg.isEditing_Message && !isMessageThinkingOrRunning(msg) && !(index === chatHistory.length - 1 && !msg.isSelf && isGenerating) && !(msg.isSelf && isConversationBusy && !hasSelfAfter))
+                                        ? (_openBlock(), _createElementBlock("div", {
+                                            key: 0,
+                                            class: _normalizeClass(['message-action-bar absolute bottom-0 -mb-9 md:-mb-10 flex items-center transition-opacity duration-200', msg.isSelf ? 'right-0' : 'left-0', isStyleFilterDetailsOpen(msg, index) ? 'opacity-100' : 'opacity-100 md:opacity-0 md:group-hover:opacity-100'])
+                                          }, [
+                                            (index === chatHistory.length - 1 && (msg.role === 'user' || hasUserBefore))
+                                              ? (_openBlock(), _createElementBlock("button", {
+                                                  key: 0,
+                                                  onClick: $event => (regenerateMessage(index)),
+                                                  disabled: backupCapturingData,
+                                                  class: "message-action-button",
+                                                  title: "重新生成"
+                                                }, [...(_cache[41] || (_cache[41] = [
+                                                  _createElementVNode("svg", {
+                                                    class: "w-3.5 h-3.5 md:w-4 md:h-4",
+                                                    fill: "none",
+                                                    stroke: "currentColor",
+                                                    viewBox: "0 0 24 24"
+                                                  }, [
+                                                    _createElementVNode("path", {
+                                                      "stroke-linecap": "round",
+                                                      "stroke-linejoin": "round",
+                                                      "stroke-width": "2",
+                                                      d: "M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
+                                                    })
+                                                  ], -1 /* CACHED */)
+                                                ]))], 8 /* PROPS */, _hoisted_142))
+                                              : _createCommentVNode("v-if", true),
+                                            _createElementVNode("button", {
+                                              onClick: $event => (editMessage(index, $event)),
+                                              class: "message-action-button",
+                                              title: "编辑"
+                                            }, [...(_cache[42] || (_cache[42] = [
+                                              _createElementVNode("svg", {
+                                                class: "w-3.5 h-3.5 md:w-4 md:h-4",
+                                                fill: "none",
+                                                stroke: "currentColor",
+                                                viewBox: "0 0 24 24"
+                                              }, [
+                                                _createElementVNode("path", {
+                                                  "stroke-linecap": "round",
+                                                  "stroke-linejoin": "round",
+                                                  "stroke-width": "2",
+                                                  d: "M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"
+                                                })
+                                              ], -1 /* CACHED */)
+                                            ]))], 8 /* PROPS */, _hoisted_143),
+                                            _createElementVNode("button", {
+                                              onClick: $event => {copyMessage(msg.content); playMessageActionFeedback($event)},
+                                              class: "message-action-button",
+                                              title: "复制"
+                                            }, [...(_cache[43] || (_cache[43] = [
+                                              _createElementVNode("svg", {
+                                                class: "w-3.5 h-3.5 md:w-4 md:h-4",
+                                                fill: "none",
+                                                stroke: "currentColor",
+                                                viewBox: "0 0 24 24"
+                                              }, [
+                                                _createElementVNode("path", {
+                                                  "stroke-linecap": "round",
+                                                  "stroke-linejoin": "round",
+                                                  "stroke-width": "2",
+                                                  d: "M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"
+                                                })
+                                              ], -1 /* CACHED */)
+                                            ]))], 8 /* PROPS */, _hoisted_144),
+                                            (msg.role === 'assistant')
+                                              ? (_openBlock(), _createElementBlock("button", {
+                                                  key: 1,
+                                                  onClick: $event => {createStoryBranch(index); playMessageActionFeedback($event)},
+                                                  disabled: storyBranchSwitching,
+                                                  class: "message-action-button",
+                                                  title: "从这里分支",
+                                                  "aria-label": "从这里创建分支"
+                                                }, [...(_cache[44] || (_cache[44] = [
+                                                  _createElementVNode("svg", {
+                                                    class: "w-3.5 h-3.5 md:w-4 md:h-4",
+                                                    fill: "none",
+                                                    stroke: "currentColor",
+                                                    viewBox: "0 0 24 24",
+                                                    "aria-hidden": "true"
+                                                  }, [
+                                                    _createElementVNode("use", { href: "#icon-story-branch" })
+                                                  ], -1 /* CACHED */)
+                                                ]))], 8 /* PROPS */, _hoisted_145))
+                                              : _createCommentVNode("v-if", true),
+                                            (msg.role === 'assistant' && independentImageConfigured())
+                                              ? (_openBlock(), _createElementBlock("button", {
+                                                  key: 2,
+                                                  onClick: $event => (requestIndependentImage(index)),
+                                                  disabled: independentImageBusyIndex >= 0,
+                                                  class: "message-action-button",
+                                                  title: "用独立文字模型给这条回复配图",
+                                                  "aria-label": "独立模型配图"
+                                                }, [...(_cache[45] || (_cache[45] = [
+                                                  _createElementVNode("svg", {
+                                                    class: "w-3.5 h-3.5 md:w-4 md:h-4",
+                                                    fill: "none",
+                                                    stroke: "currentColor",
+                                                    viewBox: "0 0 24 24",
+                                                    "aria-hidden": "true"
+                                                  }, [
+                                                    _createElementVNode("path", {
+                                                      "stroke-linecap": "round",
+                                                      "stroke-linejoin": "round",
+                                                      "stroke-width": "2",
+                                                      d: "M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"
+                                                    }),
+                                                    _createElementVNode("path", {
+                                                      "stroke-linecap": "round",
+                                                      "stroke-linejoin": "round",
+                                                      "stroke-width": "2",
+                                                      d: "M18 3v4m2-2h-4"
+                                                    })
+                                                  ], -1 /* CACHED */)
+                                                ]))], 8 /* PROPS */, _hoisted_146))
+                                              : _createCommentVNode("v-if", true),
+                                            (canDeleteMessage(index))
+                                              ? (_openBlock(), _createElementBlock("button", {
+                                                  key: 3,
+                                                  onClick: $event => (deleteMessage(index)),
+                                                  class: "message-action-button message-action-button--danger",
+                                                  title: "删除"
+                                                }, [...(_cache[46] || (_cache[46] = [
+                                                  _createElementVNode("svg", {
+                                                    class: "w-3.5 h-3.5 md:w-4 md:h-4",
+                                                    fill: "none",
+                                                    stroke: "currentColor",
+                                                    viewBox: "0 0 24 24"
+                                                  }, [
+                                                    _createElementVNode("path", {
+                                                      "stroke-linecap": "round",
+                                                      "stroke-linejoin": "round",
+                                                      "stroke-width": "2",
+                                                      d: "M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
+                                                    })
+                                                  ], -1 /* CACHED */)
+                                                ]))], 8 /* PROPS */, _hoisted_147))
+                                              : _createCommentVNode("v-if", true),
+                                            (msg.role === 'assistant' && Array.isArray(msg.styleFilterHits) && msg.styleFilterHits.length)
+                                              ? (_openBlock(), _createElementBlock("div", _hoisted_148, [
+                                                  (isStyleFilterDetailsOpen(msg, index))
+                                                    ? (_openBlock(), _createElementBlock("div", {
+                                                        key: 0,
+                                                        onClick: _withModifiers(() => {}, ["stop"]),
+                                                        class: "message-style-filter-popover absolute bottom-full left-1/2 z-30 mb-2 w-[min(20rem,calc(100vw-1.5rem))] -translate-x-1/2 overflow-hidden rounded-2xl border border-gray-200 bg-white/95 shadow-xl backdrop-blur-xl"
+                                                      }, [
+                                                        _cache[47] || (_cache[47] = _createElementVNode("div", { class: "border-b border-gray-100 bg-gray-50/80 px-3 py-2" }, [
+                                                          _createElementVNode("span", { class: "text-xs font-bold text-gray-700" }, "文风过滤详情")
+                                                        ], -1 /* CACHED */)),
+                                                        _createElementVNode("div", _hoisted_150, [
+                                                          (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(msg.styleFilterHits, (fragment, filterIndex) => {
+                                                            return (_openBlock(), _createElementBlock("div", {
+                                                              key: index + '-style-filter-' + filterIndex,
+                                                              class: "flex items-start gap-1.5 rounded-xl border border-gray-100 bg-gray-50/70 px-2.5 py-2"
+                                                            }, [
+                                                              _createElementVNode("span", _hoisted_151, _toDisplayString(filterIndex + 1), 1 /* TEXT */),
+                                                              _createElementVNode("span", _hoisted_152, [
+                                                                (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(getStyleFilterHitSegments(fragment), (segment, segmentIndex) => {
+                                                                  return (_openBlock(), _createElementBlock("span", {
+                                                                    key: filterIndex + '-segment-' + segmentIndex,
+                                                                    class: _normalizeClass(segment.matched ? 'font-semibold text-blue-500' : '')
+                                                                  }, _toDisplayString(segment.text), 3 /* TEXT, CLASS */))
+                                                                }), 128 /* KEYED_FRAGMENT */))
+                                                              ])
+                                                            ]))
+                                                          }), 128 /* KEYED_FRAGMENT */))
+                                                        ])
+                                                      ], 8 /* PROPS */, _hoisted_149))
+                                                    : _createCommentVNode("v-if", true),
+                                                  _createElementVNode("button", {
+                                                    onClick: _withModifiers($event => (toggleStyleFilterDetails(msg, index)), ["stop"]),
+                                                    class: _normalizeClass(["message-style-filter-button", { 'is-active': isStyleFilterDetailsOpen(msg, index) }]),
+                                                    title: '查看本条回复过滤的 ' + msg.styleFilterHits.length + ' 处内容'
+                                                  }, [
+                                                    _cache[49] || (_cache[49] = _createElementVNode("svg", {
+                                                      class: "h-3.5 w-3.5",
+                                                      fill: "none",
+                                                      stroke: "currentColor",
+                                                      viewBox: "0 0 24 24",
+                                                      "aria-hidden": "true"
+                                                    }, [
+                                                      _createElementVNode("path", {
+                                                        "stroke-linecap": "round",
+                                                        "stroke-linejoin": "round",
+                                                        "stroke-width": "2",
+                                                        d: "M3 4h18M6 9h12M9 14h6M11 19h2"
+                                                      })
+                                                    ], -1 /* CACHED */)),
+                                                    (_openBlock(), _createElementBlock("svg", {
+                                                      class: _normalizeClass(["h-3 w-3 transition-transform", { 'rotate-180': isStyleFilterDetailsOpen(msg, index) }]),
+                                                      fill: "none",
+                                                      stroke: "currentColor",
+                                                      viewBox: "0 0 24 24",
+                                                      "aria-hidden": "true"
+                                                    }, [...(_cache[48] || (_cache[48] = [
+                                                      _createElementVNode("path", {
+                                                        "stroke-linecap": "round",
+                                                        "stroke-linejoin": "round",
+                                                        "stroke-width": "2",
+                                                        d: "M19 9l-7 7-7-7"
+                                                      }, null, -1 /* CACHED */)
+                                                    ]))], 2 /* CLASS */))
+                                                  ], 10 /* CLASS, PROPS */, _hoisted_153)
+                                                ]))
+                                              : _createCommentVNode("v-if", true)
+                                          ], 2 /* CLASS */))
+                                        : _createCommentVNode("v-if", true)
+                                    ], 2 /* CLASS */)
+                                  ], 2 /* CLASS */)
+                                ], 2 /* CLASS */))
+                              : _createCommentVNode("v-if", true)
                           ], 14 /* CLASS, STYLE, PROPS */, _hoisted_90)), [
-                            [_directive_history_layout, staticHistory ? msg.content : null],
+                            [_directive_history_layout, staticHistory ? { message: msg, content: msg.content, measurePlain } : null],
                             [_vShow, !(msg.role === 'assistant' && index === chatHistory.length - 1 && isThinking && !(msg.reasoning || messageCot(msg).cot || messageCot(msg).main || (msg.toolCalls && msg.toolCalls.length)))]
                           ])
                         }), 128 /* KEYED_FRAGMENT */))
@@ -9937,7 +9941,7 @@ const _hoisted_85 = {
 }
 const _hoisted_86 = ["src"]
 const _hoisted_87 = { class: "chat-empty__title" }
-const _hoisted_88 = ["data-role", "data-chat-index"]
+const _hoisted_88 = ["data-role", "data-chat-index", "data-parked-history"]
 const _hoisted_89 = ["src"]
 const _hoisted_90 = ["src"]
 const _hoisted_91 = {
@@ -12889,614 +12893,618 @@ return function render(_ctx, _cache) {
                 (currentCharacter && chatHistory.length > 0)
                   ? (_openBlock(), _createBlock(_component_rphub_chat_messages, { key: 2 }, {
                       default: _withCtx(() => [
-                        (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(displayedChatMessages, ({ msg, index, hasUserBefore, hasSelfAfter, skipReveal, shouldAnimate, keepUi, deferBody, staticHistory }, displayIndex) => {
+                        (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(displayedChatMessages, ({ msg, index, hasUserBefore, hasSelfAfter, skipReveal, shouldAnimate, keepUi, deferBody, staticHistory, measurePlain }, displayIndex) => {
                           return _withDirectives((_openBlock(), _createElementBlock("div", {
                             key: msg.id || ('idx-' + index),
                             ref_for: true,
                             ref: "messageElements",
                             "data-role": msg.role,
                             "data-chat-index": index,
+                            "data-parked-history": staticHistory && historyPlaceholderHeight(msg) ? '' : null,
                             class: _normalizeClass(['flex w-full scroll-reveal-container', settings.immersiveMode ? 'immersive-message-row' : 'standard-message-row', msg.isSelf ? 'justify-end' : 'justify-start', skipReveal ? 'reveal-active' : (settings.immersiveMode ? 'scroll-reveal-center' : (msg.isSelf ? 'scroll-reveal-right' : 'scroll-reveal-left'))]),
-                            style: _normalizeStyle({ transitionDelay: (displayIndex % 5) * 50 + 'ms' })
+                            style: _normalizeStyle({ transitionDelay: (displayIndex % 5) * 50 + 'ms', minHeight: staticHistory ? historyPlaceholderHeight(msg) : undefined })
                           }, [
-                            _createElementVNode("div", {
-                              class: _normalizeClass(['flex centered-message-shell max-w-[99%]', settings.immersiveMode ? 'immersive-message-shell' : 'standard-message-shell', messageUsesWideLayout(msg) || msg.isEditing_Message ? 'w-full' : '', msg.isSelf ? 'flex-row-reverse' : 'flex-row'])
-                            }, [
-                              _createCommentVNode(" Avatar "),
-                              _withDirectives(_createElementVNode("div", {
-                                class: _normalizeClass(['flex-shrink-0 select-none', shouldAnimate && msg.role !== 'system' ? 'animate-message-fade-in' : ''])
-                              }, [
-                                (msg.role === 'user')
-                                  ? (_openBlock(), _createElementBlock("div", {
-                                      key: 0,
-                                      class: _normalizeClass(['msg-avatar w-9 h-9 rounded-full overflow-hidden', msg.isSelf ? 'ml-2' : 'mr-2'])
-                                    }, [
-                                      (msg.avatar || (msg.isSelf && user.avatar))
-                                        ? (_openBlock(), _createElementBlock("img", {
-                                            key: 0,
-                                            src: msg.avatar || user.avatar,
-                                            class: "w-full h-full object-cover"
-                                          }, null, 8 /* PROPS */, _hoisted_89))
-                                        : (!msg.isSelf && user.avatar)
-                                          ? (_openBlock(), _createElementBlock("img", {
-                                              key: 1,
-                                              src: user.avatar,
-                                              class: "w-full h-full object-cover",
-                                              title: "Fallback to user avatar for legacy messages"
-                                            }, null, 8 /* PROPS */, _hoisted_90))
-                                          : (_openBlock(), _createElementBlock("div", _hoisted_91, _toDisplayString((msg.name || user.name || 'U').charAt(0)), 1 /* TEXT */))
-                                    ], 2 /* CLASS */))
-                                  : (_openBlock(), _createElementBlock("img", {
-                                      key: 1,
-                                      src: currentCharacterAvatar,
-                                      class: "msg-avatar w-9 h-9 rounded-full object-cover mr-2"
-                                    }, null, 8 /* PROPS */, _hoisted_92))
-                              ], 2 /* CLASS */), [
-                                [_vShow, !settings.immersiveMode]
-                              ]),
-                              _createElementVNode("div", {
-                                class: _normalizeClass(['flex flex-col min-w-0', settings.immersiveMode ? 'immersive-message-column' : '', messageUsesWideLayout(msg) || msg.isEditing_Message ? 'flex-1 w-full' : '', msg.isSelf ? 'items-end' : 'items-start'])
-                              }, [
-                                _createCommentVNode(" Name (Outside Bubble) "),
-                                _withDirectives(_createElementVNode("div", {
-                                  class: _normalizeClass(['msg-name-tag truncate max-w-[210px] md:max-w-[250px]', msg.isSelf ? 'ml-auto mr-1' : 'mr-auto ml-1', shouldAnimate && msg.role !== 'system' ? 'animate-message-fade-in' : ''])
-                                }, _toDisplayString(msg.name || (msg.role === 'user' ? user.name : (currentCharacter.name || 'Unknown'))), 3 /* TEXT, CLASS */), [
-                                  [_vShow, !settings.immersiveMode]
-                                ]),
-                                _createCommentVNode(" Message Bubble "),
-                                _createElementVNode("div", {
-                                  class: _normalizeClass(["group relative min-w-0 max-w-full", {'w-full': messageUsesWideLayout(msg) || msg.isEditing_Message, 'message-edit-group': msg.isEditing_Message}])
+                            (!staticHistory || !historyPlaceholderHeight(msg))
+                              ? (_openBlock(), _createElementBlock("div", {
+                                  key: 0,
+                                  class: _normalizeClass(['flex centered-message-shell max-w-[99%]', settings.immersiveMode ? 'immersive-message-shell' : 'standard-message-shell', messageUsesWideLayout(msg) || msg.isEditing_Message ? 'w-full' : '', msg.isSelf ? 'flex-row-reverse' : 'flex-row'])
                                 }, [
+                                  _createCommentVNode(" Avatar "),
+                                  _withDirectives(_createElementVNode("div", {
+                                    class: _normalizeClass(['flex-shrink-0 select-none', shouldAnimate && msg.role !== 'system' ? 'animate-message-fade-in' : ''])
+                                  }, [
+                                    (msg.role === 'user')
+                                      ? (_openBlock(), _createElementBlock("div", {
+                                          key: 0,
+                                          class: _normalizeClass(['msg-avatar w-9 h-9 rounded-full overflow-hidden', msg.isSelf ? 'ml-2' : 'mr-2'])
+                                        }, [
+                                          (msg.avatar || (msg.isSelf && user.avatar))
+                                            ? (_openBlock(), _createElementBlock("img", {
+                                                key: 0,
+                                                src: msg.avatar || user.avatar,
+                                                class: "w-full h-full object-cover"
+                                              }, null, 8 /* PROPS */, _hoisted_89))
+                                            : (!msg.isSelf && user.avatar)
+                                              ? (_openBlock(), _createElementBlock("img", {
+                                                  key: 1,
+                                                  src: user.avatar,
+                                                  class: "w-full h-full object-cover",
+                                                  title: "Fallback to user avatar for legacy messages"
+                                                }, null, 8 /* PROPS */, _hoisted_90))
+                                              : (_openBlock(), _createElementBlock("div", _hoisted_91, _toDisplayString((msg.name || user.name || 'U').charAt(0)), 1 /* TEXT */))
+                                        ], 2 /* CLASS */))
+                                      : (_openBlock(), _createElementBlock("img", {
+                                          key: 1,
+                                          src: currentCharacterAvatar,
+                                          class: "msg-avatar w-9 h-9 rounded-full object-cover mr-2"
+                                        }, null, 8 /* PROPS */, _hoisted_92))
+                                  ], 2 /* CLASS */), [
+                                    [_vShow, !settings.immersiveMode]
+                                  ]),
                                   _createElementVNode("div", {
-                                    onClick: $event => (handleGeneratedImageReroll($event, index)),
-                                    class: _normalizeClass(['msg-bubble-glass p-0 text-sm md:text-base leading-relaxed overflow-hidden',
+                                    class: _normalizeClass(['flex flex-col min-w-0', settings.immersiveMode ? 'immersive-message-column' : '', messageUsesWideLayout(msg) || msg.isEditing_Message ? 'flex-1 w-full' : '', msg.isSelf ? 'items-end' : 'items-start'])
+                                  }, [
+                                    _createCommentVNode(" Name (Outside Bubble) "),
+                                    _withDirectives(_createElementVNode("div", {
+                                      class: _normalizeClass(['msg-name-tag truncate max-w-[210px] md:max-w-[250px]', msg.isSelf ? 'ml-auto mr-1' : 'mr-auto ml-1', shouldAnimate && msg.role !== 'system' ? 'animate-message-fade-in' : ''])
+                                    }, _toDisplayString(msg.name || (msg.role === 'user' ? user.name : (currentCharacter.name || 'Unknown'))), 3 /* TEXT, CLASS */), [
+                                      [_vShow, !settings.immersiveMode]
+                                    ]),
+                                    _createCommentVNode(" Message Bubble "),
+                                    _createElementVNode("div", {
+                                      class: _normalizeClass(["group relative min-w-0 max-w-full", {'w-full': messageUsesWideLayout(msg) || msg.isEditing_Message, 'message-edit-group': msg.isEditing_Message}])
+                                    }, [
+                                      _createElementVNode("div", {
+                                        onClick: $event => (handleGeneratedImageReroll($event, index)),
+                                        class: _normalizeClass(['msg-bubble-glass p-0 text-sm md:text-base leading-relaxed overflow-hidden',
                                         shouldAnimate && !(msg.role === 'assistant' && msg.reasoning) ? (msg.role === 'system' ? 'animate-bubble-swap' : 'animate-message-in') : '',
                                         messageUsesWideLayout(msg) || msg.isEditing_Message ? 'w-full' : '',
                                         msg.isSelf ? 'msg-bubble--self' : msg.role === 'system' ? 'msg-bubble--system' : ''])
-                                  }, [
-                                    (msg.isEditing_Message)
-                                      ? (_openBlock(), _createBlock(_component_chat_message_editor, {
-                                          key: 0,
-                                          modelValue: msg.editMessageContent,
-                                          "onUpdate:modelValue": $event => ((msg.editMessageContent) = $event),
-                                          floor: index + 1,
-                                          height: msg.editMessageHeight,
-                                          onFocus: keepEditBlockVisible,
-                                          onCancel: $event => (cancelEditMessage(index)),
-                                          onSave: $event => (saveEditMessage(index))
-                                        }, null, 8 /* PROPS */, ["modelValue", "onUpdate:modelValue", "floor", "height", "onFocus", "onCancel", "onSave"]))
-                                      : (msg.isTriggered && !msg.showRaw)
-                                        ? (_openBlock(), _createElementBlock("div", {
-                                            key: 1,
-                                            onClick: $event => (msg.showRaw = true),
-                                            class: "px-4 py-3 flex items-center space-x-2 text-primary-800/80 select-none cursor-pointer hover:bg-primary-50 transition-colors",
-                                            title: msg.content
-                                          }, [...(_cache[29] || (_cache[29] = [
-                                            _createElementVNode("svg", {
-                                              class: "w-5 h-5 animate-pulse",
-                                              fill: "none",
-                                              stroke: "currentColor",
-                                              viewBox: "0 0 24 24"
-                                            }, [
-                                              _createElementVNode("path", {
-                                                "stroke-linecap": "round",
-                                                "stroke-linejoin": "round",
-                                                "stroke-width": "2",
-                                                d: "M13 10V3L4 14h7v7l9-11h-7z"
-                                              })
-                                            ], -1 /* CACHED */),
-                                            _createElementVNode("span", { class: "font-bold text-sm" }, [
-                                              _createTextVNode("触发了卡片交互 "),
-                                              _createElementVNode("span", { class: "text-[10px] opacity-60 ml-1" })
-                                            ], -1 /* CACHED */)
-                                          ]))], 8 /* PROPS */, _hoisted_94))
-                                        : (msg.isTriggered && msg.showRaw)
-                                          ? (_openBlock(), _createElementBlock("div", {
-                                              key: 2,
-                                              onClick: $event => (msg.showRaw = false),
-                                              class: "cursor-pointer hover:opacity-80 transition-opacity",
-                                              title: "点击收起"
-                                            }, [
-                                              _createElementVNode("div", {
-                                                class: "markdown-body",
-                                                style: _normalizeStyle(settings.fontSize ? { fontSize: settings.fontSize + 'px' } : {}),
-                                                innerHTML: renderMarkdown(msg.content, msg.role)
-                                              }, null, 12 /* STYLE, PROPS */, _hoisted_96)
-                                            ], 8 /* PROPS */, _hoisted_95))
-                                          : (_openBlock(), _createElementBlock("div", {
-                                              key: 3,
-                                              class: _normalizeClass(["message-content-wrapper", {'w-full': messageUsesWideLayout(msg), 'has-user-images': msg.role === 'user' && Array.isArray(msg.imageAttachments) && msg.imageAttachments.length}]),
-                                              onClick: openMemoryCitation
-                                            }, [
-                                              (msg.role === 'user' && Array.isArray(msg.imageAttachments) && msg.imageAttachments.length)
-                                                ? (_openBlock(), _createElementBlock("div", {
-                                                    key: 0,
-                                                    class: _normalizeClass(['grid gap-1.5 p-1', msg.imageAttachments.length === 1 ? 'grid-cols-1 w-fit' : 'grid-cols-2 w-[min(24rem,78vw)]'])
-                                                  }, [
-                                                    (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(msg.imageAttachments, (image, imageIndex) => {
-                                                      return (_openBlock(), _createElementBlock("img", {
-                                                        key: `${index}-image-${imageIndex}`,
-                                                        src: image.dataUrl,
-                                                        class: _normalizeClass(['block rounded-xl bg-white', msg.imageAttachments.length === 1 ? 'justify-self-start w-auto max-w-[min(24rem,78vw)] h-auto max-h-[26rem] object-contain' : ('w-full ' + (msg.imageAttachments.length === 3 && imageIndex === 0 ? 'col-span-2 h-48 object-cover' : 'h-36 object-cover'))]),
-                                                        alt: `用户发送的图片 ${imageIndex + 1}`
-                                                      }, null, 10 /* CLASS, PROPS */, _hoisted_98))
-                                                    }), 128 /* KEYED_FRAGMENT */))
-                                                  ], 2 /* CLASS */))
-                                                : _createCommentVNode("v-if", true),
-                                              _createCommentVNode(" Unified Summary Timeline Part "),
-                                              (hasThinkingOrTools(msg))
-                                                ? (_openBlock(), _createElementBlock("div", _hoisted_99, [
-                                                    _createElementVNode("div", {
-                                                      class: _normalizeClass(["cot-ui native-thinking-card summary-timeline-card", { 'is-live': isMessageThinkingOrRunning(msg), 'is-open': isThinkingSummaryOpen(msg) }])
-                                                    }, [
-                                                      _createElementVNode("button", {
-                                                        type: "button",
-                                                        class: "cot-header native-thinking-header justify-between",
-                                                        onClick: $event => (toggleThinkingSummary(msg))
-                                                      }, [
-                                                        _createElementVNode("div", _hoisted_101, [
-                                                          (isMessageThinkingOrRunning(msg))
-                                                            ? (_openBlock(), _createElementBlock("span", _hoisted_102, [...(_cache[30] || (_cache[30] = [
-                                                                _createElementVNode("i", null, null, -1 /* CACHED */),
-                                                                _createElementVNode("i", null, null, -1 /* CACHED */),
-                                                                _createElementVNode("i", null, null, -1 /* CACHED */)
-                                                              ]))]))
-                                                            : (_openBlock(), _createElementBlock("svg", _hoisted_103, [...(_cache[31] || (_cache[31] = [
-                                                                _createElementVNode("path", {
-                                                                  "stroke-linecap": "round",
-                                                                  "stroke-linejoin": "round",
-                                                                  "stroke-width": "2",
-                                                                  d: "M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 006 8c0 1.3.5 2.6 1.5 3.5.8.8 1.3 1.5 1.5 2.5M9 18h6M10 22h4"
-                                                                }, null, -1 /* CACHED */)
-                                                              ]))])),
-                                                          _cache[32] || (_cache[32] = _createElementVNode("span", { class: "text-sm font-bold truncate" }, "Thinking", -1 /* CACHED */))
-                                                        ]),
-                                                        _cache[33] || (_cache[33] = _createElementVNode("svg", {
-                                                          class: "w-3.5 h-3.5 ml-2 opacity-60 chevron",
-                                                          fill: "none",
-                                                          stroke: "currentColor",
-                                                          viewBox: "0 0 24 24"
-                                                        }, [
-                                                          _createElementVNode("path", {
-                                                            "stroke-linecap": "round",
-                                                            "stroke-linejoin": "round",
-                                                            "stroke-width": "2",
-                                                            d: "M19 9l-7 7-7-7"
-                                                          })
-                                                        ], -1 /* CACHED */))
-                                                      ], 8 /* PROPS */, _hoisted_100),
-                                                      _createElementVNode("div", {
-                                                        class: _normalizeClass(["cot-body native-thinking-body", { 'is-open': isThinkingSummaryOpen(msg) }])
-                                                      }, [
-                                                        _createElementVNode("div", _hoisted_104, [
-                                                          (isThinkingSummaryOpen(msg) || msg.hasOpenedSummaryDetail || isMessageThinkingOrRunning(msg))
-                                                            ? (_openBlock(), _createElementBlock("div", _hoisted_105, [
-                                                                (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(getTimelineSteps(msg), (step) => {
-                                                                  return (_openBlock(), _createElementBlock("div", {
-                                                                    key: step.id,
-                                                                    class: "relative group/step"
-                                                                  }, [
-                                                                    _createCommentVNode(" Marker Node "),
-                                                                    _createElementVNode("div", _hoisted_106, [
-                                                                      _createElementVNode("div", {
-                                                                        class: _normalizeClass(["timeline-marker group-hover/step:border-primary-500", { 'is-error': step.status === 'error', 'is-live': step.isLive || step.status === 'running' || step.status === 'receiving' }])
-                                                                      }, null, 2 /* CLASS */)
-                                                                    ]),
-                                                                    _createCommentVNode(" Content Box "),
-                                                                    _createElementVNode("div", _hoisted_107, [
-                                                                      (step.isReason)
-                                                                        ? (_openBlock(), _createElementBlock("div", _hoisted_108, _toDisplayString(step.title), 1 /* TEXT */))
-                                                                        : (_openBlock(), _createElementBlock("details", {
-                                                                            key: 1,
-                                                                            class: "group/detail",
-                                                                            onToggle: $event => (markThinkingSummaryDetailOpened(msg, $event))
-                                                                          }, [
-                                                                            _createElementVNode("summary", _hoisted_110, [
-                                                                              _createElementVNode("div", _hoisted_111, [
-                                                                                _createElementVNode("span", _hoisted_112, [
-                                                                                  _createElementVNode("span", _hoisted_113, _toDisplayString(step.title), 1 /* TEXT */),
-                                                                                  (step.type === 'thinking')
-                                                                                    ? (_openBlock(), _createElementBlock("span", _hoisted_114, _toDisplayString(step.charCount) + " 字", 1 /* TEXT */))
-                                                                                    : _createCommentVNode("v-if", true),
-                                                                                  (step.isLive || (step.type === 'tool' && step.status !== 'done' && step.status !== 'error'))
-                                                                                    ? (_openBlock(), _createElementBlock("span", _hoisted_115, [
-                                                                                        _createElementVNode("span", _hoisted_116, _toDisplayString(step.title), 1 /* TEXT */),
-                                                                                        (step.type === 'thinking')
-                                                                                          ? (_openBlock(), _createElementBlock("span", _hoisted_117, _toDisplayString(step.charCount) + " 字", 1 /* TEXT */))
-                                                                                          : _createCommentVNode("v-if", true)
-                                                                                      ]))
-                                                                                    : _createCommentVNode("v-if", true)
-                                                                                ]),
-                                                                                (step.status === 'done')
-                                                                                  ? (_openBlock(), _createElementBlock("svg", _hoisted_118, [...(_cache[34] || (_cache[34] = [
-                                                                                      _createElementVNode("path", {
-                                                                                        "stroke-linecap": "round",
-                                                                                        "stroke-linejoin": "round",
-                                                                                        "stroke-width": "3",
-                                                                                        d: "M5 13l4 4L19 7"
-                                                                                      }, null, -1 /* CACHED */)
-                                                                                    ]))]))
-                                                                                  : _createCommentVNode("v-if", true),
-                                                                                (step.status === 'error')
-                                                                                  ? (_openBlock(), _createElementBlock("span", _hoisted_119, "失败"))
-                                                                                  : _createCommentVNode("v-if", true)
-                                                                              ]),
-                                                                              _cache[35] || (_cache[35] = _createElementVNode("span", { class: "text-[10px] text-primary-500 opacity-60 group-hover/detail:opacity-100 flex items-center gap-0.5 font-bold whitespace-nowrap flex-shrink-0 ml-auto" }, [
-                                                                                _createTextVNode(" 详情 "),
-                                                                                _createElementVNode("svg", {
-                                                                                  class: "w-2.5 h-2.5 transform group-open/detail:rotate-180 transition-transform",
-                                                                                  fill: "none",
-                                                                                  stroke: "currentColor",
-                                                                                  viewBox: "0 0 24 24"
-                                                                                }, [
-                                                                                  _createElementVNode("path", {
-                                                                                    "stroke-linecap": "round",
-                                                                                    "stroke-linejoin": "round",
-                                                                                    "stroke-width": "2",
-                                                                                    d: "M19 9l-7 7-7-7"
-                                                                                  })
-                                                                                ])
-                                                                              ], -1 /* CACHED */))
-                                                                            ]),
-                                                                            _createElementVNode("div", {
-                                                                              class: _normalizeClass(["mt-2 bg-gray-50 border border-gray-100/60 rounded-xl p-3 text-[13px] text-gray-700 overflow-x-auto custom-scrollbar shadow-inner select-text", { 'timeline-thinking-detail': step.type === 'thinking' }])
-                                                                            }, [
-                                                                              (step.type === 'thinking')
-                                                                                ? (_openBlock(), _createElementBlock("div", {
-                                                                                    key: 0,
-                                                                                    class: "markdown-body",
-                                                                                    style: _normalizeStyle(settings.fontSize ? { fontSize: (settings.fontSize - 1.5) + 'px' } : {}),
-                                                                                    innerHTML: step.renderedHtml ?? renderMarkdown(step.text, 'assistant', true, false)
-                                                                                  }, null, 12 /* STYLE, PROPS */, _hoisted_120))
-                                                                                : (_openBlock(), _createElementBlock("div", _hoisted_121, [
-                                                                                    _createElementVNode("div", _hoisted_122, [
-                                                                                      _createElementVNode("span", null, [
-                                                                                        _cache[36] || (_cache[36] = _createTextVNode("调用工具: ", -1 /* CACHED */)),
-                                                                                        _createElementVNode("code", _hoisted_123, "<" + _toDisplayString(step.toolCall.callName) + ">", 1 /* TEXT */)
-                                                                                      ]),
-                                                                                      _createElementVNode("span", _hoisted_124, _toDisplayString(getToolCallModeText(step.toolCall)), 1 /* TEXT */)
-                                                                                    ]),
-                                                                                    _createElementVNode("div", _hoisted_125, [
-                                                                                      _cache[37] || (_cache[37] = _createElementVNode("span", { class: "text-xs font-semibold text-gray-500" }, "参数输入:", -1 /* CACHED */)),
-                                                                                      _createElementVNode("pre", _hoisted_126, _toDisplayString(step.toolCall.query), 1 /* TEXT */)
-                                                                                    ]),
-                                                                                    (step.toolCall.error)
-                                                                                      ? (_openBlock(), _createElementBlock("div", _hoisted_127, _toDisplayString(step.toolCall.error), 1 /* TEXT */))
-                                                                                      : (step.toolCall.resultText)
-                                                                                        ? (_openBlock(), _createElementBlock("div", _hoisted_128, [
-                                                                                            _cache[38] || (_cache[38] = _createElementVNode("span", { class: "text-xs font-semibold text-gray-500" }, "执行输出:", -1 /* CACHED */)),
-                                                                                            _createElementVNode("pre", _hoisted_129, _toDisplayString(step.toolCall.resultText), 1 /* TEXT */)
-                                                                                          ]))
-                                                                                        : _createCommentVNode("v-if", true)
-                                                                                  ]))
-                                                                            ], 2 /* CLASS */)
-                                                                          ], 40 /* PROPS, NEED_HYDRATION */, _hoisted_109))
-                                                                    ])
-                                                                  ]))
-                                                                }), 128 /* KEYED_FRAGMENT */))
-                                                              ]))
-                                                            : _createCommentVNode("v-if", true)
-                                                        ])
-                                                      ], 2 /* CLASS */)
-                                                    ], 2 /* CLASS */)
-                                                  ]))
-                                                : _createCommentVNode("v-if", true),
-                                              _createCommentVNode(" Active Tool Calls "),
-                                              (msg.role === 'assistant' && activeToolContinuationMessageId === msg.id && isGenerating && !activeToolContinuationHasResponse && !isThinking)
-                                                ? (_openBlock(), _createElementBlock("div", _hoisted_130, [
-                                                    _cache[39] || (_cache[39] = _createElementVNode("div", { class: "typing-indicator scale-125" }, [
-                                                      _createElementVNode("span"),
-                                                      _createElementVNode("span"),
-                                                      _createElementVNode("span")
-                                                    ], -1 /* CACHED */)),
-                                                    isGenerating
-                                                      ? (_openBlock(), _createBlock(_component_generation_timer, {
-                                                          key: 0,
-                                                          "wait-time": currentWaitTime,
-                                                          "estimated-time": estimatedGenerationTime
-                                                        }, null, 8 /* PROPS */, ["wait-time", "estimated-time"]))
-                                                      : _createCommentVNode("v-if", true)
-                                                  ]))
-                                                : _createCommentVNode("v-if", true),
-                                              (msg.role === 'assistant' && msg.uiTemplateBlocks && msg.uiTemplateBlocks.top && msg.uiTemplateBlocks.top.length)
-                                                ? (_openBlock(), _createElementBlock("div", _hoisted_131, [
-                                                    (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(msg.uiTemplateBlocks.top, (html, tIndex) => {
-                                                      return _withDirectives((_openBlock(), _createElementBlock("div", {
-                                                        key: 'msg-ui-top-' + (msg.id || index) + '-' + tIndex,
-                                                        class: "w-full ui-template-render",
-                                                        onClick: handleUiTemplateClick
-                                                      }, null, 8 /* PROPS */, _hoisted_132)), [
-                                                        [_directive_chat_ui_panel, { html, keep: keepUi, index, userName: user.name }]
-                                                      ])
-                                                    }), 128 /* KEYED_FRAGMENT */))
-                                                  ]))
-                                                : _createCommentVNode("v-if", true),
-                                              (msg.role === 'assistant' && uiTemplateUpdateStatus.state === 'running' && uiTemplateUpdateStatus.targetMessageId === msg.id && activeUiTemplates.some(t => t.placement === 'top'))
-                                                ? (_openBlock(), _createElementBlock("div", _hoisted_133, [
-                                                    _createVNode(_component_ui_template_pending)
-                                                  ]))
-                                                : _createCommentVNode("v-if", true),
-                                              _createCommentVNode(" Main Part "),
-                                              (messageBody(msg, false, deferBody).hasMain)
-                                                ? (_openBlock(), _createElementBlock(_Fragment, { key: 5 }, [
-                                                    (index === chatHistory.length - 1 && isGenerating)
-                                                      ? (_openBlock(), _createElementBlock(_Fragment, { key: 0 }, [
-                                                          (messageBody(msg, true).text)
-                                                            ? _withDirectives((_openBlock(), _createElementBlock("div", {
-                                                                key: 0,
-                                                                class: "markdown-body",
-                                                                style: _normalizeStyle(settings.fontSize ? { fontSize: settings.fontSize + 'px' } : {}),
-                                                                innerHTML: messageBody(msg, true).html
-                                                              }, null, 12 /* STYLE, PROPS */, _hoisted_134)), [
-                                                                [_directive_card_surface, messageBody(msg, true).html]
-                                                              ])
-                                                            : _createCommentVNode("v-if", true),
-                                                          (messageBody(msg, true).showSpinner)
-                                                            ? (_openBlock(), _createElementBlock("div", _hoisted_135, [...(_cache[40] || (_cache[40] = [
-                                                                _createElementVNode("div", {
-                                                                  class: "ui-build-dots",
-                                                                  "aria-hidden": "true"
-                                                                }, [
-                                                                  _createElementVNode("i"),
-                                                                  _createElementVNode("i"),
-                                                                  _createElementVNode("i")
-                                                                ], -1 /* CACHED */),
-                                                                _createElementVNode("span", { class: "text-[16px] font-bold tracking-wider text-blue-600/80" }, "正在构建 UI 界面", -1 /* CACHED */)
-                                                              ]))]))
-                                                            : _createCommentVNode("v-if", true)
-                                                        ], 64 /* STABLE_FRAGMENT */))
-                                                      : _withDirectives((_openBlock(), _createElementBlock("div", {
-                                                          key: 1,
-                                                          class: "markdown-body",
-                                                          style: _normalizeStyle(settings.fontSize ? { fontSize: settings.fontSize + 'px' } : {}),
-                                                          innerHTML: messageBody(msg, false, deferBody).html
-                                                        }, null, 12 /* STYLE, PROPS */, _hoisted_136)), [
-                                                          [_directive_card_surface, messageBody(msg, false, deferBody).html]
-                                                        ])
-                                                  ], 64 /* STABLE_FRAGMENT */))
-                                                : _createCommentVNode("v-if", true),
-                                              (msg.role === 'assistant' && msg.uiTemplateBlocks && msg.uiTemplateBlocks.bottom && msg.uiTemplateBlocks.bottom.length)
-                                                ? (_openBlock(), _createElementBlock("div", _hoisted_137, [
-                                                    (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(msg.uiTemplateBlocks.bottom, (html, tIndex) => {
-                                                      return _withDirectives((_openBlock(), _createElementBlock("div", {
-                                                        key: 'msg-ui-bottom-' + (msg.id || index) + '-' + tIndex,
-                                                        class: "w-full ui-template-render",
-                                                        onClick: handleUiTemplateClick
-                                                      }, null, 8 /* PROPS */, _hoisted_138)), [
-                                                        [_directive_chat_ui_panel, { html, keep: keepUi, index, userName: user.name }]
-                                                      ])
-                                                    }), 128 /* KEYED_FRAGMENT */))
-                                                  ]))
-                                                : _createCommentVNode("v-if", true),
-                                              (msg.role === 'assistant' && uiTemplateUpdateStatus.state === 'running' && uiTemplateUpdateStatus.targetMessageId === msg.id && activeUiTemplates.some(t => t.placement === 'bottom'))
-                                                ? (_openBlock(), _createElementBlock("div", _hoisted_139, [
-                                                    _createVNode(_component_ui_template_pending)
-                                                  ]))
-                                                : _createCommentVNode("v-if", true),
-                                              (msg.responseError)
-                                                ? (_openBlock(), _createElementBlock("div", {
-                                                    key: 8,
-                                                    class: "response-error-text px-4 py-3",
-                                                    style: _normalizeStyle(settings.fontSize ? { fontSize: settings.fontSize + 'px' } : {}),
-                                                    role: "alert"
-                                                  }, _toDisplayString(msg.responseError), 5 /* TEXT, STYLE */))
-                                                : _createCommentVNode("v-if", true)
-                                            ], 10 /* CLASS, PROPS */, _hoisted_97))
-                                  ], 10 /* CLASS, PROPS */, _hoisted_93),
-                                  _createCommentVNode(" Message Actions "),
-                                  (!msg.isEditing_Message && !isMessageThinkingOrRunning(msg) && !(index === chatHistory.length - 1 && !msg.isSelf && isGenerating) && !(msg.isSelf && isConversationBusy && !hasSelfAfter))
-                                    ? (_openBlock(), _createElementBlock("div", {
-                                        key: 0,
-                                        class: _normalizeClass(['message-action-bar absolute bottom-0 -mb-9 md:-mb-10 flex items-center transition-opacity duration-200', msg.isSelf ? 'right-0' : 'left-0', isStyleFilterDetailsOpen(msg, index) ? 'opacity-100' : 'opacity-100 md:opacity-0 md:group-hover:opacity-100'])
                                       }, [
-                                        (index === chatHistory.length - 1 && (msg.role === 'user' || hasUserBefore))
-                                          ? (_openBlock(), _createElementBlock("button", {
+                                        (msg.isEditing_Message)
+                                          ? (_openBlock(), _createBlock(_component_chat_message_editor, {
                                               key: 0,
-                                              onClick: $event => (regenerateMessage(index)),
-                                              disabled: backupCapturingData,
-                                              class: "message-action-button",
-                                              title: "重新生成"
-                                            }, [...(_cache[41] || (_cache[41] = [
-                                              _createElementVNode("svg", {
-                                                class: "w-3.5 h-3.5 md:w-4 md:h-4",
-                                                fill: "none",
-                                                stroke: "currentColor",
-                                                viewBox: "0 0 24 24"
-                                              }, [
-                                                _createElementVNode("path", {
-                                                  "stroke-linecap": "round",
-                                                  "stroke-linejoin": "round",
-                                                  "stroke-width": "2",
-                                                  d: "M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
-                                                })
-                                              ], -1 /* CACHED */)
-                                            ]))], 8 /* PROPS */, _hoisted_140))
-                                          : _createCommentVNode("v-if", true),
-                                        _createElementVNode("button", {
-                                          onClick: $event => (editMessage(index, $event)),
-                                          class: "message-action-button",
-                                          title: "编辑"
-                                        }, [...(_cache[42] || (_cache[42] = [
-                                          _createElementVNode("svg", {
-                                            class: "w-3.5 h-3.5 md:w-4 md:h-4",
-                                            fill: "none",
-                                            stroke: "currentColor",
-                                            viewBox: "0 0 24 24"
-                                          }, [
-                                            _createElementVNode("path", {
-                                              "stroke-linecap": "round",
-                                              "stroke-linejoin": "round",
-                                              "stroke-width": "2",
-                                              d: "M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"
-                                            })
-                                          ], -1 /* CACHED */)
-                                        ]))], 8 /* PROPS */, _hoisted_141),
-                                        _createElementVNode("button", {
-                                          onClick: $event => {copyMessage(msg.content); playMessageActionFeedback($event)},
-                                          class: "message-action-button",
-                                          title: "复制"
-                                        }, [...(_cache[43] || (_cache[43] = [
-                                          _createElementVNode("svg", {
-                                            class: "w-3.5 h-3.5 md:w-4 md:h-4",
-                                            fill: "none",
-                                            stroke: "currentColor",
-                                            viewBox: "0 0 24 24"
-                                          }, [
-                                            _createElementVNode("path", {
-                                              "stroke-linecap": "round",
-                                              "stroke-linejoin": "round",
-                                              "stroke-width": "2",
-                                              d: "M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"
-                                            })
-                                          ], -1 /* CACHED */)
-                                        ]))], 8 /* PROPS */, _hoisted_142),
-                                        (msg.role === 'assistant')
-                                          ? (_openBlock(), _createElementBlock("button", {
-                                              key: 1,
-                                              onClick: $event => {createStoryBranch(index); playMessageActionFeedback($event)},
-                                              disabled: storyBranchSwitching,
-                                              class: "message-action-button",
-                                              title: "从这里分支",
-                                              "aria-label": "从这里创建分支"
-                                            }, [...(_cache[44] || (_cache[44] = [
-                                              _createElementVNode("svg", {
-                                                class: "w-3.5 h-3.5 md:w-4 md:h-4",
-                                                fill: "none",
-                                                stroke: "currentColor",
-                                                viewBox: "0 0 24 24",
-                                                "aria-hidden": "true"
-                                              }, [
-                                                _createElementVNode("use", { href: "#icon-story-branch" })
-                                              ], -1 /* CACHED */)
-                                            ]))], 8 /* PROPS */, _hoisted_143))
-                                          : _createCommentVNode("v-if", true),
-                                        (msg.role === 'assistant' && independentImageConfigured())
-                                          ? (_openBlock(), _createElementBlock("button", {
-                                              key: 2,
-                                              onClick: $event => (requestIndependentImage(index)),
-                                              disabled: independentImageBusyIndex >= 0,
-                                              class: "message-action-button",
-                                              title: "用独立文字模型给这条回复配图",
-                                              "aria-label": "独立模型配图"
-                                            }, [...(_cache[45] || (_cache[45] = [
-                                              _createElementVNode("svg", {
-                                                class: "w-3.5 h-3.5 md:w-4 md:h-4",
-                                                fill: "none",
-                                                stroke: "currentColor",
-                                                viewBox: "0 0 24 24",
-                                                "aria-hidden": "true"
-                                              }, [
-                                                _createElementVNode("path", {
-                                                  "stroke-linecap": "round",
-                                                  "stroke-linejoin": "round",
-                                                  "stroke-width": "2",
-                                                  d: "M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"
-                                                }),
-                                                _createElementVNode("path", {
-                                                  "stroke-linecap": "round",
-                                                  "stroke-linejoin": "round",
-                                                  "stroke-width": "2",
-                                                  d: "M18 3v4m2-2h-4"
-                                                })
-                                              ], -1 /* CACHED */)
-                                            ]))], 8 /* PROPS */, _hoisted_144))
-                                          : _createCommentVNode("v-if", true),
-                                        (canDeleteMessage(index))
-                                          ? (_openBlock(), _createElementBlock("button", {
-                                              key: 3,
-                                              onClick: $event => (deleteMessage(index)),
-                                              class: "message-action-button message-action-button--danger",
-                                              title: "删除"
-                                            }, [...(_cache[46] || (_cache[46] = [
-                                              _createElementVNode("svg", {
-                                                class: "w-3.5 h-3.5 md:w-4 md:h-4",
-                                                fill: "none",
-                                                stroke: "currentColor",
-                                                viewBox: "0 0 24 24"
-                                              }, [
-                                                _createElementVNode("path", {
-                                                  "stroke-linecap": "round",
-                                                  "stroke-linejoin": "round",
-                                                  "stroke-width": "2",
-                                                  d: "M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
-                                                })
-                                              ], -1 /* CACHED */)
-                                            ]))], 8 /* PROPS */, _hoisted_145))
-                                          : _createCommentVNode("v-if", true),
-                                        (msg.role === 'assistant' && Array.isArray(msg.styleFilterHits) && msg.styleFilterHits.length)
-                                          ? (_openBlock(), _createElementBlock("div", _hoisted_146, [
-                                              (isStyleFilterDetailsOpen(msg, index))
-                                                ? (_openBlock(), _createElementBlock("div", {
-                                                    key: 0,
-                                                    onClick: _withModifiers(() => {}, ["stop"]),
-                                                    class: "message-style-filter-popover absolute bottom-full left-1/2 z-30 mb-2 w-[min(20rem,calc(100vw-1.5rem))] -translate-x-1/2 overflow-hidden rounded-2xl border border-gray-200 bg-white/95 shadow-xl backdrop-blur-xl"
-                                                  }, [
-                                                    _cache[47] || (_cache[47] = _createElementVNode("div", { class: "border-b border-gray-100 bg-gray-50/80 px-3 py-2" }, [
-                                                      _createElementVNode("span", { class: "text-xs font-bold text-gray-700" }, "文风过滤详情")
-                                                    ], -1 /* CACHED */)),
-                                                    _createElementVNode("div", _hoisted_148, [
-                                                      (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(msg.styleFilterHits, (fragment, filterIndex) => {
-                                                        return (_openBlock(), _createElementBlock("div", {
-                                                          key: index + '-style-filter-' + filterIndex,
-                                                          class: "flex items-start gap-1.5 rounded-xl border border-gray-100 bg-gray-50/70 px-2.5 py-2"
-                                                        }, [
-                                                          _createElementVNode("span", _hoisted_149, _toDisplayString(filterIndex + 1), 1 /* TEXT */),
-                                                          _createElementVNode("span", _hoisted_150, [
-                                                            (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(getStyleFilterHitSegments(fragment), (segment, segmentIndex) => {
-                                                              return (_openBlock(), _createElementBlock("span", {
-                                                                key: filterIndex + '-segment-' + segmentIndex,
-                                                                class: _normalizeClass(segment.matched ? 'font-semibold text-blue-500' : '')
-                                                              }, _toDisplayString(segment.text), 3 /* TEXT, CLASS */))
-                                                            }), 128 /* KEYED_FRAGMENT */))
-                                                          ])
-                                                        ]))
-                                                      }), 128 /* KEYED_FRAGMENT */))
-                                                    ])
-                                                  ], 8 /* PROPS */, _hoisted_147))
-                                                : _createCommentVNode("v-if", true),
-                                              _createElementVNode("button", {
-                                                onClick: _withModifiers($event => (toggleStyleFilterDetails(msg, index)), ["stop"]),
-                                                class: _normalizeClass(["message-style-filter-button", { 'is-active': isStyleFilterDetailsOpen(msg, index) }]),
-                                                title: '查看本条回复过滤的 ' + msg.styleFilterHits.length + ' 处内容'
-                                              }, [
-                                                _cache[49] || (_cache[49] = _createElementVNode("svg", {
-                                                  class: "h-3.5 w-3.5",
+                                              modelValue: msg.editMessageContent,
+                                              "onUpdate:modelValue": $event => ((msg.editMessageContent) = $event),
+                                              floor: index + 1,
+                                              height: msg.editMessageHeight,
+                                              onFocus: keepEditBlockVisible,
+                                              onCancel: $event => (cancelEditMessage(index)),
+                                              onSave: $event => (saveEditMessage(index))
+                                            }, null, 8 /* PROPS */, ["modelValue", "onUpdate:modelValue", "floor", "height", "onFocus", "onCancel", "onSave"]))
+                                          : (msg.isTriggered && !msg.showRaw)
+                                            ? (_openBlock(), _createElementBlock("div", {
+                                                key: 1,
+                                                onClick: $event => (msg.showRaw = true),
+                                                class: "px-4 py-3 flex items-center space-x-2 text-primary-800/80 select-none cursor-pointer hover:bg-primary-50 transition-colors",
+                                                title: msg.content
+                                              }, [...(_cache[29] || (_cache[29] = [
+                                                _createElementVNode("svg", {
+                                                  class: "w-5 h-5 animate-pulse",
                                                   fill: "none",
                                                   stroke: "currentColor",
-                                                  viewBox: "0 0 24 24",
-                                                  "aria-hidden": "true"
+                                                  viewBox: "0 0 24 24"
                                                 }, [
                                                   _createElementVNode("path", {
                                                     "stroke-linecap": "round",
                                                     "stroke-linejoin": "round",
                                                     "stroke-width": "2",
-                                                    d: "M3 4h18M6 9h12M9 14h6M11 19h2"
+                                                    d: "M13 10V3L4 14h7v7l9-11h-7z"
                                                   })
-                                                ], -1 /* CACHED */)),
-                                                (_openBlock(), _createElementBlock("svg", {
-                                                  class: _normalizeClass(["h-3 w-3 transition-transform", { 'rotate-180': isStyleFilterDetailsOpen(msg, index) }]),
-                                                  fill: "none",
-                                                  stroke: "currentColor",
-                                                  viewBox: "0 0 24 24",
-                                                  "aria-hidden": "true"
-                                                }, [...(_cache[48] || (_cache[48] = [
-                                                  _createElementVNode("path", {
-                                                    "stroke-linecap": "round",
-                                                    "stroke-linejoin": "round",
-                                                    "stroke-width": "2",
-                                                    d: "M19 9l-7 7-7-7"
-                                                  }, null, -1 /* CACHED */)
-                                                ]))], 2 /* CLASS */))
-                                              ], 10 /* CLASS, PROPS */, _hoisted_151)
-                                            ]))
-                                          : _createCommentVNode("v-if", true)
-                                      ], 2 /* CLASS */))
-                                    : _createCommentVNode("v-if", true)
-                                ], 2 /* CLASS */)
-                              ], 2 /* CLASS */)
-                            ], 2 /* CLASS */)
+                                                ], -1 /* CACHED */),
+                                                _createElementVNode("span", { class: "font-bold text-sm" }, [
+                                                  _createTextVNode("触发了卡片交互 "),
+                                                  _createElementVNode("span", { class: "text-[10px] opacity-60 ml-1" })
+                                                ], -1 /* CACHED */)
+                                              ]))], 8 /* PROPS */, _hoisted_94))
+                                            : (msg.isTriggered && msg.showRaw)
+                                              ? (_openBlock(), _createElementBlock("div", {
+                                                  key: 2,
+                                                  onClick: $event => (msg.showRaw = false),
+                                                  class: "cursor-pointer hover:opacity-80 transition-opacity",
+                                                  title: "点击收起"
+                                                }, [
+                                                  _createElementVNode("div", {
+                                                    class: "markdown-body",
+                                                    style: _normalizeStyle(settings.fontSize ? { fontSize: settings.fontSize + 'px' } : {}),
+                                                    innerHTML: renderMarkdown(msg.content, msg.role)
+                                                  }, null, 12 /* STYLE, PROPS */, _hoisted_96)
+                                                ], 8 /* PROPS */, _hoisted_95))
+                                              : (_openBlock(), _createElementBlock("div", {
+                                                  key: 3,
+                                                  class: _normalizeClass(["message-content-wrapper", {'w-full': messageUsesWideLayout(msg), 'has-user-images': msg.role === 'user' && Array.isArray(msg.imageAttachments) && msg.imageAttachments.length}]),
+                                                  onClick: openMemoryCitation
+                                                }, [
+                                                  (msg.role === 'user' && Array.isArray(msg.imageAttachments) && msg.imageAttachments.length)
+                                                    ? (_openBlock(), _createElementBlock("div", {
+                                                        key: 0,
+                                                        class: _normalizeClass(['grid gap-1.5 p-1', msg.imageAttachments.length === 1 ? 'grid-cols-1 w-fit' : 'grid-cols-2 w-[min(24rem,78vw)]'])
+                                                      }, [
+                                                        (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(msg.imageAttachments, (image, imageIndex) => {
+                                                          return (_openBlock(), _createElementBlock("img", {
+                                                            key: `${index}-image-${imageIndex}`,
+                                                            src: image.dataUrl,
+                                                            class: _normalizeClass(['block rounded-xl bg-white', msg.imageAttachments.length === 1 ? 'justify-self-start w-auto max-w-[min(24rem,78vw)] h-auto max-h-[26rem] object-contain' : ('w-full ' + (msg.imageAttachments.length === 3 && imageIndex === 0 ? 'col-span-2 h-48 object-cover' : 'h-36 object-cover'))]),
+                                                            alt: `用户发送的图片 ${imageIndex + 1}`
+                                                          }, null, 10 /* CLASS, PROPS */, _hoisted_98))
+                                                        }), 128 /* KEYED_FRAGMENT */))
+                                                      ], 2 /* CLASS */))
+                                                    : _createCommentVNode("v-if", true),
+                                                  _createCommentVNode(" Unified Summary Timeline Part "),
+                                                  (hasThinkingOrTools(msg))
+                                                    ? (_openBlock(), _createElementBlock("div", _hoisted_99, [
+                                                        _createElementVNode("div", {
+                                                          class: _normalizeClass(["cot-ui native-thinking-card summary-timeline-card", { 'is-live': isMessageThinkingOrRunning(msg), 'is-open': isThinkingSummaryOpen(msg) }])
+                                                        }, [
+                                                          _createElementVNode("button", {
+                                                            type: "button",
+                                                            class: "cot-header native-thinking-header justify-between",
+                                                            onClick: $event => (toggleThinkingSummary(msg))
+                                                          }, [
+                                                            _createElementVNode("div", _hoisted_101, [
+                                                              (isMessageThinkingOrRunning(msg))
+                                                                ? (_openBlock(), _createElementBlock("span", _hoisted_102, [...(_cache[30] || (_cache[30] = [
+                                                                    _createElementVNode("i", null, null, -1 /* CACHED */),
+                                                                    _createElementVNode("i", null, null, -1 /* CACHED */),
+                                                                    _createElementVNode("i", null, null, -1 /* CACHED */)
+                                                                  ]))]))
+                                                                : (_openBlock(), _createElementBlock("svg", _hoisted_103, [...(_cache[31] || (_cache[31] = [
+                                                                    _createElementVNode("path", {
+                                                                      "stroke-linecap": "round",
+                                                                      "stroke-linejoin": "round",
+                                                                      "stroke-width": "2",
+                                                                      d: "M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 006 8c0 1.3.5 2.6 1.5 3.5.8.8 1.3 1.5 1.5 2.5M9 18h6M10 22h4"
+                                                                    }, null, -1 /* CACHED */)
+                                                                  ]))])),
+                                                              _cache[32] || (_cache[32] = _createElementVNode("span", { class: "text-sm font-bold truncate" }, "Thinking", -1 /* CACHED */))
+                                                            ]),
+                                                            _cache[33] || (_cache[33] = _createElementVNode("svg", {
+                                                              class: "w-3.5 h-3.5 ml-2 opacity-60 chevron",
+                                                              fill: "none",
+                                                              stroke: "currentColor",
+                                                              viewBox: "0 0 24 24"
+                                                            }, [
+                                                              _createElementVNode("path", {
+                                                                "stroke-linecap": "round",
+                                                                "stroke-linejoin": "round",
+                                                                "stroke-width": "2",
+                                                                d: "M19 9l-7 7-7-7"
+                                                              })
+                                                            ], -1 /* CACHED */))
+                                                          ], 8 /* PROPS */, _hoisted_100),
+                                                          _createElementVNode("div", {
+                                                            class: _normalizeClass(["cot-body native-thinking-body", { 'is-open': isThinkingSummaryOpen(msg) }])
+                                                          }, [
+                                                            _createElementVNode("div", _hoisted_104, [
+                                                              (isThinkingSummaryOpen(msg) || msg.hasOpenedSummaryDetail || isMessageThinkingOrRunning(msg))
+                                                                ? (_openBlock(), _createElementBlock("div", _hoisted_105, [
+                                                                    (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(getTimelineSteps(msg), (step) => {
+                                                                      return (_openBlock(), _createElementBlock("div", {
+                                                                        key: step.id,
+                                                                        class: "relative group/step"
+                                                                      }, [
+                                                                        _createCommentVNode(" Marker Node "),
+                                                                        _createElementVNode("div", _hoisted_106, [
+                                                                          _createElementVNode("div", {
+                                                                            class: _normalizeClass(["timeline-marker group-hover/step:border-primary-500", { 'is-error': step.status === 'error', 'is-live': step.isLive || step.status === 'running' || step.status === 'receiving' }])
+                                                                          }, null, 2 /* CLASS */)
+                                                                        ]),
+                                                                        _createCommentVNode(" Content Box "),
+                                                                        _createElementVNode("div", _hoisted_107, [
+                                                                          (step.isReason)
+                                                                            ? (_openBlock(), _createElementBlock("div", _hoisted_108, _toDisplayString(step.title), 1 /* TEXT */))
+                                                                            : (_openBlock(), _createElementBlock("details", {
+                                                                                key: 1,
+                                                                                class: "group/detail",
+                                                                                onToggle: $event => (markThinkingSummaryDetailOpened(msg, $event))
+                                                                              }, [
+                                                                                _createElementVNode("summary", _hoisted_110, [
+                                                                                  _createElementVNode("div", _hoisted_111, [
+                                                                                    _createElementVNode("span", _hoisted_112, [
+                                                                                      _createElementVNode("span", _hoisted_113, _toDisplayString(step.title), 1 /* TEXT */),
+                                                                                      (step.type === 'thinking')
+                                                                                        ? (_openBlock(), _createElementBlock("span", _hoisted_114, _toDisplayString(step.charCount) + " 字", 1 /* TEXT */))
+                                                                                        : _createCommentVNode("v-if", true),
+                                                                                      (step.isLive || (step.type === 'tool' && step.status !== 'done' && step.status !== 'error'))
+                                                                                        ? (_openBlock(), _createElementBlock("span", _hoisted_115, [
+                                                                                            _createElementVNode("span", _hoisted_116, _toDisplayString(step.title), 1 /* TEXT */),
+                                                                                            (step.type === 'thinking')
+                                                                                              ? (_openBlock(), _createElementBlock("span", _hoisted_117, _toDisplayString(step.charCount) + " 字", 1 /* TEXT */))
+                                                                                              : _createCommentVNode("v-if", true)
+                                                                                          ]))
+                                                                                        : _createCommentVNode("v-if", true)
+                                                                                    ]),
+                                                                                    (step.status === 'done')
+                                                                                      ? (_openBlock(), _createElementBlock("svg", _hoisted_118, [...(_cache[34] || (_cache[34] = [
+                                                                                          _createElementVNode("path", {
+                                                                                            "stroke-linecap": "round",
+                                                                                            "stroke-linejoin": "round",
+                                                                                            "stroke-width": "3",
+                                                                                            d: "M5 13l4 4L19 7"
+                                                                                          }, null, -1 /* CACHED */)
+                                                                                        ]))]))
+                                                                                      : _createCommentVNode("v-if", true),
+                                                                                    (step.status === 'error')
+                                                                                      ? (_openBlock(), _createElementBlock("span", _hoisted_119, "失败"))
+                                                                                      : _createCommentVNode("v-if", true)
+                                                                                  ]),
+                                                                                  _cache[35] || (_cache[35] = _createElementVNode("span", { class: "text-[10px] text-primary-500 opacity-60 group-hover/detail:opacity-100 flex items-center gap-0.5 font-bold whitespace-nowrap flex-shrink-0 ml-auto" }, [
+                                                                                    _createTextVNode(" 详情 "),
+                                                                                    _createElementVNode("svg", {
+                                                                                      class: "w-2.5 h-2.5 transform group-open/detail:rotate-180 transition-transform",
+                                                                                      fill: "none",
+                                                                                      stroke: "currentColor",
+                                                                                      viewBox: "0 0 24 24"
+                                                                                    }, [
+                                                                                      _createElementVNode("path", {
+                                                                                        "stroke-linecap": "round",
+                                                                                        "stroke-linejoin": "round",
+                                                                                        "stroke-width": "2",
+                                                                                        d: "M19 9l-7 7-7-7"
+                                                                                      })
+                                                                                    ])
+                                                                                  ], -1 /* CACHED */))
+                                                                                ]),
+                                                                                _createElementVNode("div", {
+                                                                                  class: _normalizeClass(["mt-2 bg-gray-50 border border-gray-100/60 rounded-xl p-3 text-[13px] text-gray-700 overflow-x-auto custom-scrollbar shadow-inner select-text", { 'timeline-thinking-detail': step.type === 'thinking' }])
+                                                                                }, [
+                                                                                  (step.type === 'thinking')
+                                                                                    ? (_openBlock(), _createElementBlock("div", {
+                                                                                        key: 0,
+                                                                                        class: "markdown-body",
+                                                                                        style: _normalizeStyle(settings.fontSize ? { fontSize: (settings.fontSize - 1.5) + 'px' } : {}),
+                                                                                        innerHTML: step.renderedHtml ?? renderMarkdown(step.text, 'assistant', true, false)
+                                                                                      }, null, 12 /* STYLE, PROPS */, _hoisted_120))
+                                                                                    : (_openBlock(), _createElementBlock("div", _hoisted_121, [
+                                                                                        _createElementVNode("div", _hoisted_122, [
+                                                                                          _createElementVNode("span", null, [
+                                                                                            _cache[36] || (_cache[36] = _createTextVNode("调用工具: ", -1 /* CACHED */)),
+                                                                                            _createElementVNode("code", _hoisted_123, "<" + _toDisplayString(step.toolCall.callName) + ">", 1 /* TEXT */)
+                                                                                          ]),
+                                                                                          _createElementVNode("span", _hoisted_124, _toDisplayString(getToolCallModeText(step.toolCall)), 1 /* TEXT */)
+                                                                                        ]),
+                                                                                        _createElementVNode("div", _hoisted_125, [
+                                                                                          _cache[37] || (_cache[37] = _createElementVNode("span", { class: "text-xs font-semibold text-gray-500" }, "参数输入:", -1 /* CACHED */)),
+                                                                                          _createElementVNode("pre", _hoisted_126, _toDisplayString(step.toolCall.query), 1 /* TEXT */)
+                                                                                        ]),
+                                                                                        (step.toolCall.error)
+                                                                                          ? (_openBlock(), _createElementBlock("div", _hoisted_127, _toDisplayString(step.toolCall.error), 1 /* TEXT */))
+                                                                                          : (step.toolCall.resultText)
+                                                                                            ? (_openBlock(), _createElementBlock("div", _hoisted_128, [
+                                                                                                _cache[38] || (_cache[38] = _createElementVNode("span", { class: "text-xs font-semibold text-gray-500" }, "执行输出:", -1 /* CACHED */)),
+                                                                                                _createElementVNode("pre", _hoisted_129, _toDisplayString(step.toolCall.resultText), 1 /* TEXT */)
+                                                                                              ]))
+                                                                                            : _createCommentVNode("v-if", true)
+                                                                                      ]))
+                                                                                ], 2 /* CLASS */)
+                                                                              ], 40 /* PROPS, NEED_HYDRATION */, _hoisted_109))
+                                                                        ])
+                                                                      ]))
+                                                                    }), 128 /* KEYED_FRAGMENT */))
+                                                                  ]))
+                                                                : _createCommentVNode("v-if", true)
+                                                            ])
+                                                          ], 2 /* CLASS */)
+                                                        ], 2 /* CLASS */)
+                                                      ]))
+                                                    : _createCommentVNode("v-if", true),
+                                                  _createCommentVNode(" Active Tool Calls "),
+                                                  (msg.role === 'assistant' && activeToolContinuationMessageId === msg.id && isGenerating && !activeToolContinuationHasResponse && !isThinking)
+                                                    ? (_openBlock(), _createElementBlock("div", _hoisted_130, [
+                                                        _cache[39] || (_cache[39] = _createElementVNode("div", { class: "typing-indicator scale-125" }, [
+                                                          _createElementVNode("span"),
+                                                          _createElementVNode("span"),
+                                                          _createElementVNode("span")
+                                                        ], -1 /* CACHED */)),
+                                                        isGenerating
+                                                          ? (_openBlock(), _createBlock(_component_generation_timer, {
+                                                              key: 0,
+                                                              "wait-time": currentWaitTime,
+                                                              "estimated-time": estimatedGenerationTime
+                                                            }, null, 8 /* PROPS */, ["wait-time", "estimated-time"]))
+                                                          : _createCommentVNode("v-if", true)
+                                                      ]))
+                                                    : _createCommentVNode("v-if", true),
+                                                  (msg.role === 'assistant' && msg.uiTemplateBlocks && msg.uiTemplateBlocks.top && msg.uiTemplateBlocks.top.length)
+                                                    ? (_openBlock(), _createElementBlock("div", _hoisted_131, [
+                                                        (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(msg.uiTemplateBlocks.top, (html, tIndex) => {
+                                                          return _withDirectives((_openBlock(), _createElementBlock("div", {
+                                                            key: 'msg-ui-top-' + (msg.id || index) + '-' + tIndex,
+                                                            class: "w-full ui-template-render",
+                                                            onClick: handleUiTemplateClick
+                                                          }, null, 8 /* PROPS */, _hoisted_132)), [
+                                                            [_directive_chat_ui_panel, { html, keep: keepUi, index, userName: user.name }]
+                                                          ])
+                                                        }), 128 /* KEYED_FRAGMENT */))
+                                                      ]))
+                                                    : _createCommentVNode("v-if", true),
+                                                  (msg.role === 'assistant' && uiTemplateUpdateStatus.state === 'running' && uiTemplateUpdateStatus.targetMessageId === msg.id && activeUiTemplates.some(t => t.placement === 'top'))
+                                                    ? (_openBlock(), _createElementBlock("div", _hoisted_133, [
+                                                        _createVNode(_component_ui_template_pending)
+                                                      ]))
+                                                    : _createCommentVNode("v-if", true),
+                                                  _createCommentVNode(" Main Part "),
+                                                  (messageBody(msg, false, deferBody).hasMain)
+                                                    ? (_openBlock(), _createElementBlock(_Fragment, { key: 5 }, [
+                                                        (index === chatHistory.length - 1 && isGenerating)
+                                                          ? (_openBlock(), _createElementBlock(_Fragment, { key: 0 }, [
+                                                              (messageBody(msg, true).text)
+                                                                ? _withDirectives((_openBlock(), _createElementBlock("div", {
+                                                                    key: 0,
+                                                                    class: "markdown-body",
+                                                                    style: _normalizeStyle(settings.fontSize ? { fontSize: settings.fontSize + 'px' } : {}),
+                                                                    innerHTML: messageBody(msg, true).html
+                                                                  }, null, 12 /* STYLE, PROPS */, _hoisted_134)), [
+                                                                    [_directive_card_surface, messageBody(msg, true).html]
+                                                                  ])
+                                                                : _createCommentVNode("v-if", true),
+                                                              (messageBody(msg, true).showSpinner)
+                                                                ? (_openBlock(), _createElementBlock("div", _hoisted_135, [...(_cache[40] || (_cache[40] = [
+                                                                    _createElementVNode("div", {
+                                                                      class: "ui-build-dots",
+                                                                      "aria-hidden": "true"
+                                                                    }, [
+                                                                      _createElementVNode("i"),
+                                                                      _createElementVNode("i"),
+                                                                      _createElementVNode("i")
+                                                                    ], -1 /* CACHED */),
+                                                                    _createElementVNode("span", { class: "text-[16px] font-bold tracking-wider text-blue-600/80" }, "正在构建 UI 界面", -1 /* CACHED */)
+                                                                  ]))]))
+                                                                : _createCommentVNode("v-if", true)
+                                                            ], 64 /* STABLE_FRAGMENT */))
+                                                          : _withDirectives((_openBlock(), _createElementBlock("div", {
+                                                              key: 1,
+                                                              class: "markdown-body",
+                                                              style: _normalizeStyle(settings.fontSize ? { fontSize: settings.fontSize + 'px' } : {}),
+                                                              innerHTML: messageBody(msg, false, deferBody).html
+                                                            }, null, 12 /* STYLE, PROPS */, _hoisted_136)), [
+                                                              [_directive_card_surface, messageBody(msg, false, deferBody).html]
+                                                            ])
+                                                      ], 64 /* STABLE_FRAGMENT */))
+                                                    : _createCommentVNode("v-if", true),
+                                                  (msg.role === 'assistant' && msg.uiTemplateBlocks && msg.uiTemplateBlocks.bottom && msg.uiTemplateBlocks.bottom.length)
+                                                    ? (_openBlock(), _createElementBlock("div", _hoisted_137, [
+                                                        (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(msg.uiTemplateBlocks.bottom, (html, tIndex) => {
+                                                          return _withDirectives((_openBlock(), _createElementBlock("div", {
+                                                            key: 'msg-ui-bottom-' + (msg.id || index) + '-' + tIndex,
+                                                            class: "w-full ui-template-render",
+                                                            onClick: handleUiTemplateClick
+                                                          }, null, 8 /* PROPS */, _hoisted_138)), [
+                                                            [_directive_chat_ui_panel, { html, keep: keepUi, index, userName: user.name }]
+                                                          ])
+                                                        }), 128 /* KEYED_FRAGMENT */))
+                                                      ]))
+                                                    : _createCommentVNode("v-if", true),
+                                                  (msg.role === 'assistant' && uiTemplateUpdateStatus.state === 'running' && uiTemplateUpdateStatus.targetMessageId === msg.id && activeUiTemplates.some(t => t.placement === 'bottom'))
+                                                    ? (_openBlock(), _createElementBlock("div", _hoisted_139, [
+                                                        _createVNode(_component_ui_template_pending)
+                                                      ]))
+                                                    : _createCommentVNode("v-if", true),
+                                                  (msg.responseError)
+                                                    ? (_openBlock(), _createElementBlock("div", {
+                                                        key: 8,
+                                                        class: "response-error-text px-4 py-3",
+                                                        style: _normalizeStyle(settings.fontSize ? { fontSize: settings.fontSize + 'px' } : {}),
+                                                        role: "alert"
+                                                      }, _toDisplayString(msg.responseError), 5 /* TEXT, STYLE */))
+                                                    : _createCommentVNode("v-if", true)
+                                                ], 10 /* CLASS, PROPS */, _hoisted_97))
+                                      ], 10 /* CLASS, PROPS */, _hoisted_93),
+                                      _createCommentVNode(" Message Actions "),
+                                      (!msg.isEditing_Message && !isMessageThinkingOrRunning(msg) && !(index === chatHistory.length - 1 && !msg.isSelf && isGenerating) && !(msg.isSelf && isConversationBusy && !hasSelfAfter))
+                                        ? (_openBlock(), _createElementBlock("div", {
+                                            key: 0,
+                                            class: _normalizeClass(['message-action-bar absolute bottom-0 -mb-9 md:-mb-10 flex items-center transition-opacity duration-200', msg.isSelf ? 'right-0' : 'left-0', isStyleFilterDetailsOpen(msg, index) ? 'opacity-100' : 'opacity-100 md:opacity-0 md:group-hover:opacity-100'])
+                                          }, [
+                                            (index === chatHistory.length - 1 && (msg.role === 'user' || hasUserBefore))
+                                              ? (_openBlock(), _createElementBlock("button", {
+                                                  key: 0,
+                                                  onClick: $event => (regenerateMessage(index)),
+                                                  disabled: backupCapturingData,
+                                                  class: "message-action-button",
+                                                  title: "重新生成"
+                                                }, [...(_cache[41] || (_cache[41] = [
+                                                  _createElementVNode("svg", {
+                                                    class: "w-3.5 h-3.5 md:w-4 md:h-4",
+                                                    fill: "none",
+                                                    stroke: "currentColor",
+                                                    viewBox: "0 0 24 24"
+                                                  }, [
+                                                    _createElementVNode("path", {
+                                                      "stroke-linecap": "round",
+                                                      "stroke-linejoin": "round",
+                                                      "stroke-width": "2",
+                                                      d: "M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
+                                                    })
+                                                  ], -1 /* CACHED */)
+                                                ]))], 8 /* PROPS */, _hoisted_140))
+                                              : _createCommentVNode("v-if", true),
+                                            _createElementVNode("button", {
+                                              onClick: $event => (editMessage(index, $event)),
+                                              class: "message-action-button",
+                                              title: "编辑"
+                                            }, [...(_cache[42] || (_cache[42] = [
+                                              _createElementVNode("svg", {
+                                                class: "w-3.5 h-3.5 md:w-4 md:h-4",
+                                                fill: "none",
+                                                stroke: "currentColor",
+                                                viewBox: "0 0 24 24"
+                                              }, [
+                                                _createElementVNode("path", {
+                                                  "stroke-linecap": "round",
+                                                  "stroke-linejoin": "round",
+                                                  "stroke-width": "2",
+                                                  d: "M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"
+                                                })
+                                              ], -1 /* CACHED */)
+                                            ]))], 8 /* PROPS */, _hoisted_141),
+                                            _createElementVNode("button", {
+                                              onClick: $event => {copyMessage(msg.content); playMessageActionFeedback($event)},
+                                              class: "message-action-button",
+                                              title: "复制"
+                                            }, [...(_cache[43] || (_cache[43] = [
+                                              _createElementVNode("svg", {
+                                                class: "w-3.5 h-3.5 md:w-4 md:h-4",
+                                                fill: "none",
+                                                stroke: "currentColor",
+                                                viewBox: "0 0 24 24"
+                                              }, [
+                                                _createElementVNode("path", {
+                                                  "stroke-linecap": "round",
+                                                  "stroke-linejoin": "round",
+                                                  "stroke-width": "2",
+                                                  d: "M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"
+                                                })
+                                              ], -1 /* CACHED */)
+                                            ]))], 8 /* PROPS */, _hoisted_142),
+                                            (msg.role === 'assistant')
+                                              ? (_openBlock(), _createElementBlock("button", {
+                                                  key: 1,
+                                                  onClick: $event => {createStoryBranch(index); playMessageActionFeedback($event)},
+                                                  disabled: storyBranchSwitching,
+                                                  class: "message-action-button",
+                                                  title: "从这里分支",
+                                                  "aria-label": "从这里创建分支"
+                                                }, [...(_cache[44] || (_cache[44] = [
+                                                  _createElementVNode("svg", {
+                                                    class: "w-3.5 h-3.5 md:w-4 md:h-4",
+                                                    fill: "none",
+                                                    stroke: "currentColor",
+                                                    viewBox: "0 0 24 24",
+                                                    "aria-hidden": "true"
+                                                  }, [
+                                                    _createElementVNode("use", { href: "#icon-story-branch" })
+                                                  ], -1 /* CACHED */)
+                                                ]))], 8 /* PROPS */, _hoisted_143))
+                                              : _createCommentVNode("v-if", true),
+                                            (msg.role === 'assistant' && independentImageConfigured())
+                                              ? (_openBlock(), _createElementBlock("button", {
+                                                  key: 2,
+                                                  onClick: $event => (requestIndependentImage(index)),
+                                                  disabled: independentImageBusyIndex >= 0,
+                                                  class: "message-action-button",
+                                                  title: "用独立文字模型给这条回复配图",
+                                                  "aria-label": "独立模型配图"
+                                                }, [...(_cache[45] || (_cache[45] = [
+                                                  _createElementVNode("svg", {
+                                                    class: "w-3.5 h-3.5 md:w-4 md:h-4",
+                                                    fill: "none",
+                                                    stroke: "currentColor",
+                                                    viewBox: "0 0 24 24",
+                                                    "aria-hidden": "true"
+                                                  }, [
+                                                    _createElementVNode("path", {
+                                                      "stroke-linecap": "round",
+                                                      "stroke-linejoin": "round",
+                                                      "stroke-width": "2",
+                                                      d: "M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"
+                                                    }),
+                                                    _createElementVNode("path", {
+                                                      "stroke-linecap": "round",
+                                                      "stroke-linejoin": "round",
+                                                      "stroke-width": "2",
+                                                      d: "M18 3v4m2-2h-4"
+                                                    })
+                                                  ], -1 /* CACHED */)
+                                                ]))], 8 /* PROPS */, _hoisted_144))
+                                              : _createCommentVNode("v-if", true),
+                                            (canDeleteMessage(index))
+                                              ? (_openBlock(), _createElementBlock("button", {
+                                                  key: 3,
+                                                  onClick: $event => (deleteMessage(index)),
+                                                  class: "message-action-button message-action-button--danger",
+                                                  title: "删除"
+                                                }, [...(_cache[46] || (_cache[46] = [
+                                                  _createElementVNode("svg", {
+                                                    class: "w-3.5 h-3.5 md:w-4 md:h-4",
+                                                    fill: "none",
+                                                    stroke: "currentColor",
+                                                    viewBox: "0 0 24 24"
+                                                  }, [
+                                                    _createElementVNode("path", {
+                                                      "stroke-linecap": "round",
+                                                      "stroke-linejoin": "round",
+                                                      "stroke-width": "2",
+                                                      d: "M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
+                                                    })
+                                                  ], -1 /* CACHED */)
+                                                ]))], 8 /* PROPS */, _hoisted_145))
+                                              : _createCommentVNode("v-if", true),
+                                            (msg.role === 'assistant' && Array.isArray(msg.styleFilterHits) && msg.styleFilterHits.length)
+                                              ? (_openBlock(), _createElementBlock("div", _hoisted_146, [
+                                                  (isStyleFilterDetailsOpen(msg, index))
+                                                    ? (_openBlock(), _createElementBlock("div", {
+                                                        key: 0,
+                                                        onClick: _withModifiers(() => {}, ["stop"]),
+                                                        class: "message-style-filter-popover absolute bottom-full left-1/2 z-30 mb-2 w-[min(20rem,calc(100vw-1.5rem))] -translate-x-1/2 overflow-hidden rounded-2xl border border-gray-200 bg-white/95 shadow-xl backdrop-blur-xl"
+                                                      }, [
+                                                        _cache[47] || (_cache[47] = _createElementVNode("div", { class: "border-b border-gray-100 bg-gray-50/80 px-3 py-2" }, [
+                                                          _createElementVNode("span", { class: "text-xs font-bold text-gray-700" }, "文风过滤详情")
+                                                        ], -1 /* CACHED */)),
+                                                        _createElementVNode("div", _hoisted_148, [
+                                                          (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(msg.styleFilterHits, (fragment, filterIndex) => {
+                                                            return (_openBlock(), _createElementBlock("div", {
+                                                              key: index + '-style-filter-' + filterIndex,
+                                                              class: "flex items-start gap-1.5 rounded-xl border border-gray-100 bg-gray-50/70 px-2.5 py-2"
+                                                            }, [
+                                                              _createElementVNode("span", _hoisted_149, _toDisplayString(filterIndex + 1), 1 /* TEXT */),
+                                                              _createElementVNode("span", _hoisted_150, [
+                                                                (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(getStyleFilterHitSegments(fragment), (segment, segmentIndex) => {
+                                                                  return (_openBlock(), _createElementBlock("span", {
+                                                                    key: filterIndex + '-segment-' + segmentIndex,
+                                                                    class: _normalizeClass(segment.matched ? 'font-semibold text-blue-500' : '')
+                                                                  }, _toDisplayString(segment.text), 3 /* TEXT, CLASS */))
+                                                                }), 128 /* KEYED_FRAGMENT */))
+                                                              ])
+                                                            ]))
+                                                          }), 128 /* KEYED_FRAGMENT */))
+                                                        ])
+                                                      ], 8 /* PROPS */, _hoisted_147))
+                                                    : _createCommentVNode("v-if", true),
+                                                  _createElementVNode("button", {
+                                                    onClick: _withModifiers($event => (toggleStyleFilterDetails(msg, index)), ["stop"]),
+                                                    class: _normalizeClass(["message-style-filter-button", { 'is-active': isStyleFilterDetailsOpen(msg, index) }]),
+                                                    title: '查看本条回复过滤的 ' + msg.styleFilterHits.length + ' 处内容'
+                                                  }, [
+                                                    _cache[49] || (_cache[49] = _createElementVNode("svg", {
+                                                      class: "h-3.5 w-3.5",
+                                                      fill: "none",
+                                                      stroke: "currentColor",
+                                                      viewBox: "0 0 24 24",
+                                                      "aria-hidden": "true"
+                                                    }, [
+                                                      _createElementVNode("path", {
+                                                        "stroke-linecap": "round",
+                                                        "stroke-linejoin": "round",
+                                                        "stroke-width": "2",
+                                                        d: "M3 4h18M6 9h12M9 14h6M11 19h2"
+                                                      })
+                                                    ], -1 /* CACHED */)),
+                                                    (_openBlock(), _createElementBlock("svg", {
+                                                      class: _normalizeClass(["h-3 w-3 transition-transform", { 'rotate-180': isStyleFilterDetailsOpen(msg, index) }]),
+                                                      fill: "none",
+                                                      stroke: "currentColor",
+                                                      viewBox: "0 0 24 24",
+                                                      "aria-hidden": "true"
+                                                    }, [...(_cache[48] || (_cache[48] = [
+                                                      _createElementVNode("path", {
+                                                        "stroke-linecap": "round",
+                                                        "stroke-linejoin": "round",
+                                                        "stroke-width": "2",
+                                                        d: "M19 9l-7 7-7-7"
+                                                      }, null, -1 /* CACHED */)
+                                                    ]))], 2 /* CLASS */))
+                                                  ], 10 /* CLASS, PROPS */, _hoisted_151)
+                                                ]))
+                                              : _createCommentVNode("v-if", true)
+                                          ], 2 /* CLASS */))
+                                        : _createCommentVNode("v-if", true)
+                                    ], 2 /* CLASS */)
+                                  ], 2 /* CLASS */)
+                                ], 2 /* CLASS */))
+                              : _createCommentVNode("v-if", true)
                           ], 14 /* CLASS, STYLE, PROPS */, _hoisted_88)), [
-                            [_directive_history_layout, staticHistory ? msg.content : null],
+                            [_directive_history_layout, staticHistory ? { message: msg, content: msg.content, measurePlain } : null],
                             [_vShow, !(msg.role === 'assistant' && index === chatHistory.length - 1 && isThinking && !(msg.reasoning || messageCot(msg).cot || messageCot(msg).main || (msg.toolCalls && msg.toolCalls.length)))]
                           ])
                         }), 128 /* KEYED_FRAGMENT */))

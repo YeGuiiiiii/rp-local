@@ -935,14 +935,15 @@
                     </div>
 
                     <rphub-chat-messages v-if="currentCharacter && chatHistory.length > 0">
-                    <template v-for="({ msg, index, hasUserBefore, hasSelfAfter, skipReveal, shouldAnimate, keepUi, deferBody, staticHistory }, displayIndex) in displayedChatMessages" :key="msg.id || ('idx-' + index)">
-                    <div ref="messageElements" v-history-layout="staticHistory ? msg.content : null"
+                    <template v-for="({ msg, index, hasUserBefore, hasSelfAfter, skipReveal, shouldAnimate, keepUi, deferBody, staticHistory, measurePlain }, displayIndex) in displayedChatMessages" :key="msg.id || ('idx-' + index)">
+                    <div ref="messageElements" v-history-layout="staticHistory ? { message: msg, content: msg.content, measurePlain } : null"
                         :data-role="msg.role"
                         :data-chat-index="index"
+                        :data-parked-history="staticHistory && historyPlaceholderHeight(msg) ? '' : null"
                         v-show="!(msg.role === 'assistant' && index === chatHistory.length - 1 && isThinking && !(msg.reasoning || messageCot(msg).cot || messageCot(msg).main || (msg.toolCalls && msg.toolCalls.length)))"
                         :class="['flex w-full scroll-reveal-container', (settings.immersiveMode || uiLayout === 'reader') ? 'immersive-message-row' : 'standard-message-row', msg.isSelf ? 'justify-end' : 'justify-start', skipReveal ? 'reveal-active' : ((settings.immersiveMode || uiLayout === 'reader') ? 'scroll-reveal-center' : (msg.isSelf ? 'scroll-reveal-right' : 'scroll-reveal-left'))]"
-                        :style="{ transitionDelay: (displayIndex % 5) * 50 + 'ms' }">
-                        <div
+                        :style="{ transitionDelay: (displayIndex % 5) * 50 + 'ms', minHeight: staticHistory ? historyPlaceholderHeight(msg) : undefined }">
+                        <div v-if="!staticHistory || !historyPlaceholderHeight(msg)"
                             :class="['flex centered-message-shell max-w-[99%]', (settings.immersiveMode || uiLayout === 'reader') ? 'immersive-message-shell' : 'standard-message-shell', messageUsesWideLayout(msg) || msg.isEditing_Message ? 'w-full' : '', msg.isSelf ? 'flex-row-reverse' : 'flex-row']">
                             <!-- Avatar -->
                             <div v-show="!settings.immersiveMode && uiLayout !== 'reader'"

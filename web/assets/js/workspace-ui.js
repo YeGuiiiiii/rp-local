@@ -317,16 +317,124 @@
         sizes.unobserve(row);
         forgetSize(row);
     }
+    // content-visibility skips layout but leaves the style sheets installed. Follow the
+    // upstream equal-height window for measured, static card bodies with inline CSS.
+    const parkedHistory = reactive(new WeakMap());
+    const styledRows = new Map();
+    const historyWindows = new WeakMap();
+    const historyMargin = 2400;
+    const restoreHistoryMessage = message => { parkedHistory.delete(Vue.toRaw(message)); };
+    const historyPlaceholderHeight = message => parkedHistory.get(Vue.toRaw(message));
+    const liveContent = 'iframe,video,audio,canvas,img,svg,details,input,textarea,select,button,.ui-template-message-block,.generated-image-card,.chat-panel-placeholder';
+    const statefulCard = 'a[href],[contenteditable],[tabindex],[data-action],[role="button"],rphub-message-styles';
+    const restoreStyledHistory = (root = null) => {
+        for (const { owner, session } of styledRows.values()) {
+            if (!root || root === session.root) restoreHistoryMessage(owner);
+        }
+    };
+    function readerIsUsing(row) {
+        if (row.contains(document.activeElement) || row.querySelector('.message-style-filter-popover,details[open]')) return true;
+        const selection = document.getSelection();
+        if (!selection || selection.isCollapsed) return false;
+        for (let i = 0; i < selection.rangeCount; i++) {
+            if (selection.getRangeAt(i).intersectsNode(row)) return true;
+        }
+        return false;
+    }
+    function historyWindow(root) {
+        const existing = historyWindows.get(root);
+        if (existing) return existing;
+        const session = { root, rows: 0, width: null, pending: new Set(), timer: null };
+        const parkBatch = () => {
+            session.timer = null;
+            if (session.width === 0 || !root.isConnected || !session.pending.size) return;
+            const bounds = root.getBoundingClientRect();
+            // Measurements are made after the scroll stops. Never recycle a row that
+            // returned to the prefetch range while waiting or take an estimated height.
+            let parked = 0;
+            for (const row of session.pending) {
+                session.pending.delete(row);
+                const state = styledRows.get(row);
+                if (!state || state.session !== session || !row.isConnected || historyPlaceholderHeight(state.owner)) continue;
+                const rect = row.getBoundingClientRect();
+                if (!rect.height || (rect.bottom >= bounds.top - historyMargin && rect.top <= bounds.bottom + historyMargin)
+                    || readerIsUsing(row)) continue;
+                parkedHistory.set(state.owner, rect.height + 'px');
+                if (++parked >= 8) break;
+            }
+            if (session.pending.size) session.timer = setTimeout(parkBatch, 32);
+        };
+        session.onScroll = () => {
+            if (!session.pending.size) return;
+            clearTimeout(session.timer);
+            session.timer = setTimeout(parkBatch, 120);
+        };
+        root.addEventListener('scroll', session.onScroll, { passive: true });
+        session.visibility = new IntersectionObserver(entries => {
+            for (const { target, isIntersecting, boundingClientRect } of entries) {
+                const state = styledRows.get(target);
+                if (!state || state.session !== session || !target.isConnected) continue;
+                if (isIntersecting) {
+                    session.pending.delete(target);
+                    restoreHistoryMessage(state.owner);
+                } else if (boundingClientRect.height > 0
+                    && (target.classList.contains('reveal-active') || target.dataset.revealed === 'true')
+                    && !historyPlaceholderHeight(state.owner)) {
+                    session.pending.add(target);
+                }
+            }
+            if (session.timer === null && session.pending.size) session.onScroll();
+        }, { root, rootMargin: historyMargin + 'px 0px' });
+        if (window.ResizeObserver) {
+            session.resize = new ResizeObserver(([{ contentRect: { width } }]) => {
+                const changed = session.width !== null && session.width !== width;
+                session.width = width;
+                if (changed) restoreStyledHistory(root);
+            });
+            session.resize.observe(root);
+        }
+        historyWindows.set(root, session);
+        return session;
+    }
+    function releaseStyledRow(row) {
+        const state = styledRows.get(row);
+        if (!state) return;
+        const session = state.session;
+        styledRows.delete(row);
+        session.pending.delete(row);
+        session.visibility.unobserve(row);
+        restoreHistoryMessage(state.owner);
+        if (--session.rows === 0) {
+            clearTimeout(session.timer);
+            session.root.removeEventListener('scroll', session.onScroll);
+            session.visibility.disconnect();
+            session.resize?.disconnect();
+            historyWindows.delete(session.root);
+        }
+    }
     function measureRow(row, { value, oldValue }) {
-        if (!sizes || (!changedBodies.delete(row) && value === oldValue)) return;
+        if (!changedBodies.delete(row) && value?.message === oldValue?.message && value?.content === oldValue?.content
+            && (styledRows.has(row) || value?.measurePlain === oldValue?.measurePlain)) return;
         releaseRow(row);
-        if (!value || row.hasAttribute('data-card-body')) return;
+        releaseStyledRow(row);
+        if (!value) return;
         const body = row.querySelector('.message-content-wrapper');
-        if (!body || !body.querySelector('.markdown-body') || body.querySelector('iframe,video,audio,canvas,img,svg,details,style,input,textarea,select,button,.ui-template-message-block,.generated-image-card,.chat-panel-placeholder,.card-prose')) return;
+        const markdown = body?.querySelector('.markdown-body');
+        if (!markdown || body.querySelector(liveContent)) return;
+        if (markdown.querySelector('style')) {
+            const root = row.closest('.chat-message-scroll');
+            if (!window.IntersectionObserver || !root || body.querySelector(statefulCard)) return;
+            const session = historyWindow(root);
+            styledRows.set(row, { owner: Vue.toRaw(value.message), session });
+            session.rows++;
+            session.visibility.observe(row);
+            return;
+        }
+        if (!value.measurePlain || !sizes || row.hasAttribute('data-card-body') || body.querySelector('.card-prose')) return;
         measuredRows.add(row);
         sizes.observe(row);
     }
-    const historyLayout = { mounted: measureRow, updated: measureRow, beforeUnmount: releaseRow };
+    const historyLayout = { mounted: measureRow, updated: measureRow, beforeUnmount(row) { releaseRow(row); releaseStyledRow(row); } };
     let measureFrame;
     function resetMeasurements() {
         if (!measuredRows.size) return;
@@ -342,8 +450,10 @@
         });
     }
     window.addEventListener('resize', resetMeasurements);
-    window.addEventListener('rp-ui-theme-change', resetMeasurements);
-    document.fonts?.addEventListener('loadingdone', resetMeasurements);
+    const resetHistoryLayout = () => { resetMeasurements(); restoreStyledHistory(); };
+    window.addEventListener('rp-ui-theme-change', resetHistoryLayout);
+    document.fonts?.addEventListener('loadingdone', resetHistoryLayout);
 
-    window.RPLocalWorkspace = Object.freeze({ cardSurface, historyLayout, resetMeasurements, FloatingNavigation, WorkspaceSettings, createReaderSession, createResourceBatch, createTapGuard });
+    window.RPLocalWorkspace = Object.freeze({ cardSurface, historyLayout, historyPlaceholderHeight, restoreHistoryMessage,
+        resetMeasurements: resetHistoryLayout, restoreStyledHistory, FloatingNavigation, WorkspaceSettings, createReaderSession, createResourceBatch, createTapGuard });
 })();

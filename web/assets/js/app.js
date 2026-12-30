@@ -13535,7 +13535,19 @@ const app = createApp({
 
         // One host owns one saved block. Reclaiming its DOM never changes the saved HTML.
         const LARGE_CHAT_UI_THRESHOLD = 512 * 1024; // uncompressed UTF-16 code units
+        const CHAT_UI_GESTURE_DEFER_THRESHOLD = 256 * 1024;
+        const CHAT_UI_GESTURE_SETTLE_MS = 140;
         const CHAT_UI_PANEL_MOUNT_BUDGET_MS = 6;
+        let chatUiTouchHeld = false, chatUiGestureUntil = 0, chatUiGestureTimer = null;
+        const extendChatUiGesture = () => { chatUiGestureUntil = performance.now() + CHAT_UI_GESTURE_SETTLE_MS; };
+        const chatUiGestureDelay = () => chatUiTouchHeld ? Infinity : Math.max(0, chatUiGestureUntil - performance.now());
+        const waitForChatUiGesture = delay => {
+            if (!Number.isFinite(delay) || chatUiGestureTimer !== null) return;
+            chatUiGestureTimer = setTimeout(() => {
+                chatUiGestureTimer = null;
+                scheduleMobileLazyUiTemplates(true);
+            }, Math.ceil(delay));
+        };
         const chatUiPanels = new Map();
         const chatUiPlaceholder = (panel, failed = false) => {
             // Keep the retry control mounted across repeated failures, including its keyboard focus.
@@ -13580,8 +13592,9 @@ const app = createApp({
                 }
                 return;
             }
-            const panel = { node, owner, index, html, userName, keep,
-                large: RPLarge.size(html) >= LARGE_CHAT_UI_THRESHOLD, height: sameOwner ? previous.height : 0 };
+            const size = RPLarge.size(html);
+            const panel = { node, owner, index, html, userName, keep, heavy: size >= CHAT_UI_GESTURE_DEFER_THRESHOLD,
+                large: size >= LARGE_CHAT_UI_THRESHOLD, height: sameOwner ? previous.height : 0 };
             chatUiPanels.set(node, panel);
             chatUiPlaceholder(panel);
             scheduleMobileLazyUiTemplates();
@@ -13714,8 +13727,12 @@ const app = createApp({
                 for (const row of container.querySelectorAll('[data-chat-index]')) {
                     const rect = row.getBoundingClientRect();
                     if (rect.height && rect.bottom > top + 8) {
-                        anchor = row;
-                        offset = rect.top - top;
+                        // A top panel and the text it pushes down can be in the same row.
+                        const body = rect.top <= top + 8 && row.querySelector('.message-content-wrapper > .markdown-body');
+                        const bodyRect = body && body.getBoundingClientRect();
+                        const inBody = bodyRect && bodyRect.top <= top + 8 && bodyRect.bottom > top + 8;
+                        anchor = inBody ? body : row;
+                        offset = (inBody ? bodyRect.top : rect.top) - top;
                         break;
                     }
                 }
@@ -13754,13 +13771,16 @@ const app = createApp({
             const historyList = chatHistory.value;
             const latest = lastChatAssistantIndex.value;
             const focused = document.activeElement;
+            const gestureDelay = chatUiGestureDelay();
+            let deferred = false;
             const renderQueue = [], demoteQueue = [], nearbyLarge = [];
             for (const panel of chatUiPanels.values()) {
                 if (!container.contains(panel.node) || Vue.toRaw(historyList[panel.index]) !== panel.owner) continue;
                 const rect = panel.node.getBoundingClientRect();
                 const visible = intersects(rect);
                 if (panel.state === 'waiting') {
-                    if (visible || (!panel.large && intersects(rect, nearMargin))) {
+                    if (visible || (!panel.heavy && intersects(rect, nearMargin))) {
+                        if (panel.heavy && gestureDelay > 0) { deferred = true; continue; }
                         renderQueue.push({ panel, priority: visible ? (panel.index === latest ? 0 : 1) : 2,
                             distance: Math.abs((rect.top + rect.bottom - top - bottom) / 2) });
                     }
@@ -13769,6 +13789,7 @@ const app = createApp({
                 if (panel.state !== 'mounted') continue;
                 panel.height = rect.height || panel.height;
                 if (visible || panel.node.contains(focused) || (!panel.large && panel.keep)) continue;
+                if (panel.heavy && gestureDelay > 0) { deferred = true; continue; }
                 const entry = { panel, distance: distance(rect) };
                 if (!intersects(rect, keepMargin)) demoteQueue.push(entry);
                 else if (panel.large) nearbyLarge.push(entry);
@@ -13791,6 +13812,7 @@ const app = createApp({
                 if (!intersects(rect, keepMargin)) evictFrames.push({ frame, height: rect.height });
             }
             mountPlaceholders.sort((a, b) => a.distance - b.distance);
+            if (deferred) waitForChatUiGesture(gestureDelay);
             if (!demoteQueue.length && !renderQueue.length && !evictFrames.length && !mountPlaceholders.length) return;
 
             const keepViewport = captureLazyChatViewport(container);
@@ -13871,6 +13893,34 @@ const app = createApp({
                 queueMobileUiLazyFrame();
             }, 40);
         };
+        watch(chatContainer, (container, _, cleanup) => {
+            if (!container) return;
+            const passive = { capture: true, passive: true };
+            const begin = () => { chatUiTouchHeld = true; };
+            const finish = event => {
+                if (!chatUiTouchHeld || event?.touches?.length) return;
+                chatUiTouchHeld = false;
+                extendChatUiGesture();
+                scheduleMobileLazyUiTemplates();
+            };
+            const visibility = () => { if (document.hidden) finish(); };
+            container.addEventListener('touchstart', begin, passive);
+            container.addEventListener('wheel', extendChatUiGesture, passive);
+            window.addEventListener('touchend', finish, passive);
+            window.addEventListener('touchcancel', finish, passive);
+            document.addEventListener('visibilitychange', visibility);
+            cleanup(() => {
+                container.removeEventListener('touchstart', begin, true);
+                container.removeEventListener('wheel', extendChatUiGesture, true);
+                window.removeEventListener('touchend', finish, true);
+                window.removeEventListener('touchcancel', finish, true);
+                document.removeEventListener('visibilitychange', visibility);
+                clearTimeout(chatUiGestureTimer);
+                chatUiGestureTimer = null;
+                chatUiTouchHeld = false;
+                chatUiGestureUntil = 0;
+            });
+        }, { flush: 'post' });
         onMounted(() => {
             window.addEventListener('resize', scheduleMobileLazyUiTemplates);
             window.visualViewport?.addEventListener('resize', scheduleMobileLazyUiTemplates);
@@ -13922,7 +13972,7 @@ const app = createApp({
             }
             return -1;
         });
-        watch([() => settings.fontSize, () => settings.uiFontSize, () => settings.fontFamily, () => settings.immersiveMode],
+        watch([() => settings.fontSize, () => settings.uiFontSize, () => settings.fontFamily, () => settings.immersiveMode, uiLayout],
             window.RPLocalWorkspace.resetMeasurements);
         const displayedChatMessages = computed(() => {
             const history = chatHistory.value;
@@ -13941,10 +13991,12 @@ const app = createApp({
                 items[offset] = {
                     msg,
                     index,
-                    staticHistory: items.length >= 32 && target < 0 && index < history.length - 2
+                    staticHistory: history.length > CHAT_RENDER_INITIAL_LIMIT && target < 0 && index < history.length - 2
                         && index !== lastAssistant && !msg.isEditing_Message && !msg.isTriggered
+                        && (revealed || !msg.shouldAnimate) && !msg.responseError
                         && !msg.reasoning && !msg.toolCalls?.length && !msg.imageAttachments?.length
                         && !messageHasUiTemplateBlocks(msg) && !messageHasPendingUiTemplate(msg),
+                    measurePlain: items.length >= 32,
                     deferBody: msg?.role === 'assistant' && !msg.isEditing_Message
                         && index !== lastAssistant && index !== history.length - 1 && index !== target,
                     keepUi: keptIndexes.has(index),
@@ -14037,6 +14089,7 @@ const app = createApp({
         };
 
         const handleChatScroll = () => {
+            if (chatUiGestureDelay() > 0) extendChatUiGesture();
             scheduleMobileLazyUiTemplates();
             if (findIndex.value >= 0) return;
             const container = chatContainer.value;
@@ -14597,9 +14650,10 @@ const app = createApp({
             },
             getMemoryCitationVersion: () => memoryCitationVersion.value
         });
-        watch(() => [settings.styleFilterEnabled, regexScripts.value, user.name], () => {
+        watch(() => [getCurrentStoryBranchScopeId(), settings.styleFilterEnabled, regexScripts.value, user.name], ([scope], [previousScope]) => {
             clearMessageRenderCaches();
             bumpMessageBodyGeneration();
+            if (scope === previousScope) window.RPLocalWorkspace.restoreStyledHistory();
         }, { deep: true });
 
         // [rphub 2.9.054] 正文渲染整条链按消息对象缓存。
@@ -16042,6 +16096,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                     findIndex.value = idx;
                 }
 
+                window.RPLocalWorkspace.restoreHistoryMessage(history[idx]);
                 await nextTick();
                 requestAnimationFrame(() => {
                     if (currentView.value !== 'chat' || chatHistory.value !== history || fl.input !== floor) return;
@@ -23044,7 +23099,8 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             createPreset, editPreset, autoBackupConfig, autoBackupFolderPath, autoBackupHistory, isAutoBackingUp, isRestoringAutoBackup, performDailyAutoBackup, backupOverdueDays, maybeRemindDailyBackup, analyzeBackupSize, openBackupSizeModal, backupSizeReport, showBackupSizeModal, exportLegacyBackups, purgeLegacyBackups, restoreAutoBackupRecord, backupManagerFiles, backupManagerLoading, backupRenameId, backupRenameDraft, formatBackupFileTime, loadBackupManagerFiles, startRenameBackupFile, cancelRenameBackupFile, commitRenameBackupFile, deleteBackupManagerFile, exportBackupManagerFile, savePreset, deletePreset, presetGroups, isPresetGroupAllEnabled, togglePresetGroupEnabled, isPresetBatchManaging, selectedPresetIndices, showPresetBatchMoveModal, presetBatchTargetGroup, togglePresetBatchMode, toggleSelectPreset, isPresetSelected, toggleSelectGroupPresets, isPresetGroupAllSelected, selectAllPresets, clearSelectedPresets, openPresetBatchMoveModal, applyPresetBatchMove, batchTogglePresetsEnabled, batchDeletePresets, deletePresetGroup,
             activePresetGroupName, activePresetGroup, visiblePresetGroups, openPresetGroup, showPresetGroupForm,
             presetGroupDraft, presetGroupEditing, presetGroupError, openPresetGroupForm, savePresetGroup, exportPresetGroups, importPresets,
-            renderMarkdown, messageBody, messageCot, messageUsesWideLayout, parseCot, closeCharacterEditor: () => showCharacterEditor.value = false,
+            renderMarkdown, messageBody, messageCot, messageUsesWideLayout, parseCot, historyPlaceholderHeight: window.RPLocalWorkspace.historyPlaceholderHeight,
+            closeCharacterEditor: () => showCharacterEditor.value = false,
             openExportModal: (type) => {
                 exportType.value = type;
                 selectedExportIndices.value.clear();
