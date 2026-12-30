@@ -2,7 +2,12 @@
 
 ## R282 2.9.282 正式发布与软件内更新
 
-- **R282 认领**（RFLinggg / Codex，发布分支 codex/release-2.9.282，主线基线 9e898f6，U135 功能提交 0246f28、146b8a2）。以已验候选版准备 2.9.282 / 655，核对原签名和包内公告，然后分别回读 GitHub 附件与软件内更新源。
+- ~~**R282 认领**（RFLinggg / Codex，发布分支 codex/release-2.9.282，主线基线 9e898f6，U135 功能提交 0246f28、146b8a2）。以已验候选版准备 2.9.282 / 655，核对原签名和包内公告，然后分别回读 GitHub 附件与软件内更新源。~~
+- ~~**R282 正式包**~~。按构建提交 `67f6684` 签出 2.9.282 / 655。包名 `com.rphub.local2`，沿用原签名，v1/v2/v3、对齐和 CRC 通过。与已验 2.9.282 普通候选包只差正式公告。225 项包内网页逐项与源码一致，三个 DEX 与 2.9.281 一致。APK 长度为 10,928,056 字节，SHA-256 `d44c0425af757f257c41c76815dda40546df95beaea27e7f820cbf599309ba37`。
+- ~~**R282 发布预检**~~。`node scripts/build-stream.cjs`、`node scripts/compile-ui.cjs`、`node scripts/check-resources.mjs`、`node scripts/test-skin-isolation.cjs`、`git diff --check` 通过。正式包内网页通过 10 组流式滚动、10 组模拟配图及首条正式公告验证。`test_release_preflight.py` 6 项、`test_sync.py` 7 项及 `python -B scripts/check-release.py 2.9.282 --latest v2.9.281` 通过。
+- ~~**R282 主线与 GitHub 正式发布**~~。U135 已合入 `main`，标签 `v2.9.282` 指向 `7c490df`。北京时间 2026-12-30 11:53:20 公开 Release 503391782。草稿和公开 APK 与校验文件均完整回读，摘要与原签名一致。本地文件位于 `outputs/RP-local-2.9.282-正式发布`。
+- ~~**R282 软件内更新源**~~。服务器自动下载较慢，使用完整回读且已验签的同一份 GitHub 正式附件，通过既有 `sync.publish` 于北京时间 11:57:24 原子切换。公网清单、完整 APK、原签名和 SHA-256 与 GitHub 一致。`rp-update-sync.service` 复检确认已同步，定时器 active。提取实际 APK 更新控制器并连接公网清单，276 / 641、278 / 647、279 / 649、280 / 651、281 / 653 均能发现 655，模拟安卓下载桥参数一致，655 显示当前版本。证据见 `D:/rpl3/release282/stable-readback/live-proof.json`。
+- **R282 Android 真机待验**。2.9.281 覆盖到 2.9.282 候选包已在 Android 14 模拟器验证。正式包在实际手机上的覆盖安装、系统返回与输入法等按 U135 留验。
 
 ## U135 角色卡优先的外观与交互体验
 
@@ -11,7 +16,7 @@
 - ~~**U135 构建与交互回归**~~。`node scripts/build-stream.cjs`、`node scripts/compile-ui.cjs`、`node scripts/check-resources.mjs`、`git diff --check` 通过。运行 `node scripts/test-skin-isolation.cjs`、`node scripts/test-chat-draft-input.cjs`、`node scripts/test-history-message-editor.cjs`、`node scripts/test-back-navigation.cjs`、`node scripts/test-chat-return.cjs`、`node scripts/test-gallery-management.cjs` 均通过。三布局各测 20 种正文，八套皮肤覆盖草稿切换和编辑退出。小屏叠卡主按钮点按从 4/8 提至 8/8。
 - ~~**U135 长聊天对照**~~。Edge 390×844、CPU 2 倍降速，100 条记录展开 80 楼，四套原有皮肤各测两轮。点按至第二帧的中位数，记忆返回 113.4 → 62.7 毫秒，设置返回 106.7 → 59.0 毫秒，滚动位置和可见楼层一致。菜单首次打开约 69 → 77 毫秒，再开约 20 → 22 毫秒，未测得提速。记录见 `D:/rpl3/skin-ux281/qa/long-compare.json`。
 - ~~**U135 本地测试包及模拟器**~~。按 146b8a2 组装 2.9.282 / 655 测试包，原签名 v1/v2/v3、对齐和 CRC 校验通过。包内网页通过 36 组皮肤布局组合、6 组相簿定位、10 组流式滚动及 10 组模拟配图回放。Android 14 模拟器从 2.9.281 / 653 覆盖升级，首次安装时间一致，冷启动与外观页通过，崩溃日志为零。
-- **U135 Android 真机待验**。当前为功能分支本地测试。用日常设备和实际角色卡核对输入法组词、系统返回与编辑保护，长聊天菜单响应、带正文容器的流式上滑及真实配图接口。
+- **U135 Android 真机待验**。用日常设备和实际角色卡在 2.9.282 上核对输入法组词、系统返回与编辑保护，长聊天菜单响应、带正文容器的流式上滑及真实配图接口。
 
 ## R281 2.9.281 正式发布与软件内更新
 
