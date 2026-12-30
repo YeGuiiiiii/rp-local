@@ -3,7 +3,6 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('./playwright.cjs');
 const mockRolling = require('./mock-rolling-backup.cjs');
-const { convertLegacyBook, legacyBooks } = require('../web/moyun-host/store.js');
 
 const appBase = 'https://sta1n156.github.io/RP-Hub/';
 const hostUrl = appBase + 'moyun-host/index.html';
@@ -20,7 +19,6 @@ const book = {
 };
 const oldLibrary = { version: 1, books: [book, { id: 'untouched', title: '另一本书', novel: { title: '另一本书' }, characters: [], chapters: [] }],
     currentBookId: book.id, globalSettings: { providers: [{ id: 'old', apiKey: 'legacy-credential-fixture' }] } };
-const expected = convertLegacyBook(legacyBooks(oldLibrary)[0]);
 const textUpdate = '在新版编辑后的正文 😀\n\n**文字完整**';
 const writerApi = (frame, check) => frame.waitForFunction(check);
 const openQa = async context => {
@@ -98,11 +96,11 @@ const importedState = () => ({
     chapters: writer.chapters.map(({ title, content, summary }) => ({ title, content, summary })),
     copies: writer.books.filter(row => row.novel?.rpLocalLegacySource === 'test-legacy').length
 });
-function checkBook(result, chapters = expected.chapters) {
+function checkBook(result, chapters = book.chapters) {
     assert.equal(result.title, book.title);
     assert.equal(result.world, book.novel.worldView);
     assert.equal(result.negativePrompt, book.novel.negativePrompt);
-    assert.deepEqual(result.characters, expected.characters);
+    assert.deepEqual(result.characters, book.characters.map(({ name, desc }) => ({ name, desc })));
     assert.deepEqual(result.chapters, chapters.map(({ title, content, summary }) => ({ title, content, summary })));
     assert.equal(result.copies, 1);
 }
@@ -170,9 +168,11 @@ async function verifyFileFlows(browser) {
         await upload('json','damaged.json','{"books": [null, {}]}');
         await frame.getByText('JSON 导入失败', {exact:true}).waitFor();
         assert.equal((await chapterState()).count, txt.count + 1);
+        const pixel = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
         const json = { novel:{title:'JSON 校验书', worldView:'两岸\n\n山谷', synopsis:'试写'},
             chapters:[{id:'qa-one',title:'微光',content:'还亮着。\n\n尾声。',summary:'灯还在',versions:[{title:'初稿',content:'灯不亮'}]}],
-            characters:[{id:'qa-person',name:'陈灯',desc:'看守灯塔'}] };
+            characters:[{id:'qa-person',name:'陈灯',desc:'看守灯塔'}],
+            _imageCache:{'img_v17_incoming-book:qa-one:lighthouse:0':{current:0, versions:[{ id:'qa-pixel', tag:'lighthouse',base64:pixel }]}} };
         await upload('json','writing.json',JSON.stringify(json));
         await writerApi(frame, () => writer.transferState?.kind === 'book');
         await frame.evaluate(() => writer.executeTransfer());
@@ -193,10 +193,12 @@ async function verifyFileFlows(browser) {
         assert.equal(backup._type,'moyun_full_book_backup');
         assert.equal(backup.chapters[0].versions[0].content,'灯不亮');
         assert.equal(backup.characters[0].name,'陈灯');
+        assert.equal(Object.values(backup._imageCache)[0].versions[0].base64,pixel);
         const clean = await chooseJson('干净分享稿');
         assert.deepEqual(clean.novel,{title:json.novel.title,worldView:json.novel.worldView});
         assert.equal(clean.characters,undefined);
         assert.equal(clean.chapters[0].versions,undefined);
+        assert.equal(clean._imageCache,undefined);
         const textOnly = await chooseJson('仅正文');
         assert.deepEqual(textOnly.novel,{title:json.novel.title});
         await upload('json','restored-full.json',JSON.stringify(backup));
@@ -204,13 +206,160 @@ async function verifyFileFlows(browser) {
         await frame.evaluate(() => writer.executeTransfer());
         assert.deepEqual(await chapterState(),{...original,count:original.count+1});
         assert.deepEqual(await frame.evaluate(() => writer.chapters[0].versions.map(v => v.content)),['灯不亮']);
+        const secondBackup = await chooseJson('全量备份（推荐）');
+        assert.equal(Object.values(secondBackup._imageCache)[0].versions[0].base64,pixel);
+
+        const restoredId = await frame.evaluate(() => writer.currentBookId);
+        const chapterId = await frame.evaluate(() => writer.chapters[0].id);
+        async function mergeChapter(title, content, strategy) {
+            await upload('json','merge-chapter.json',JSON.stringify({ novel:{title:'不应导入的书名'},
+                characters:[{id:'excluded',name:'不应导入的人物'}], chapters:[{id:chapterId,title,content,summary:'灯还在'}] }));
+            const dialog = frame.getByRole('dialog',{ name:'导入小说 JSON' });
+            await dialog.getByRole('combobox',{name:'导入目标'}).selectOption('current');
+            await dialog.getByRole('combobox',{name:'写入策略'}).selectOption(strategy);
+            await dialog.getByRole('radio',{name:'选择指定区块'}).check();
+            await dialog.getByRole('button',{name:'全不选',exact:true}).click();
+            const confirm = dialog.getByRole('button',{name:'确认导入',exact:true});
+            assert.equal(await confirm.isDisabled(),true);
+            await dialog.getByRole('checkbox',{name:new RegExp(title)}).check();
+            await confirm.click();
+            await dialog.waitFor({state:'hidden'});
+            const now = await chapterState();
+            assert.equal(await frame.evaluate(() => writer.currentBookId),restoredId);
+            assert.equal(now.title,original.title);
+            assert.equal(now.count,original.count+1);
+            assert.deepEqual(now.characters,original.characters);
+            return now.chapters;
+        }
+        const appended = await mergeChapter('追加章节','追加的正文。','append');
+        assert.deepEqual(appended,[original.chapters[0],['追加章节','追加的正文。','灯还在']]);
+        assert.equal(await frame.evaluate(id => writer.chapters.filter(ch => ch.id === id).length,chapterId),1);
+        const replaced = await mergeChapter('更新章节','覆盖同编号的正文。','replace');
+        assert.deepEqual(replaced,[['更新章节','覆盖同编号的正文。','灯还在'],appended[1]]);
         await page.close();
         const reopened = await openWriter(context);
         assert.equal(await reopened.frame.evaluate(() => writer.novel.title),'JSON 校验书');
         assert.equal(await reopened.frame.evaluate(() => writer.chapters[0].summary),'灯还在');
+        await verifyManualBackupAndConnection(browser, context, app, reopened);
+        await verifyBranchBackup(context);
         assert.deepEqual(problems,[]);
-        console.log('PASS trusted external link, layer back, independent legacy validation, old and current TXT, export cancellation and failure, three JSON modes, full backup reimport and reopen');
+        console.log('PASS trusted external link, layer back, independent legacy validation, old and current TXT, export cancellation and failure, three JSON modes, full backup reimport, selected merge and reopen');
     } finally { await context.close(); }
+}
+async function verifyBranchBackup(context) {
+    const { page, frame } = await openWriter(context);
+    const upload = (name,data) => frame.locator('input[type="file"][accept=".json"]').setInputFiles({
+        name,mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))
+    });
+    const info = () => frame.evaluate(() => {
+        const book = writer.books.find(row => row.id === writer.currentBookId);
+        return { ids:writer.branchList.map(row => row.id), chapters:book.chapters.map(({branchId,content})=>[branchId,content]),
+            outline:writer.novel.outline };
+    });
+    const importDialog = frame.getByRole('dialog',{name:'导入小说 JSON'});
+    const commit = async () => {
+        await importDialog.getByRole('button',{name:'确认导入',exact:true}).click();
+        await importDialog.waitFor({state:'hidden'});
+    };
+    await upload('branch-book.json',{novel:{title:'分支验收书'},activeBranchId:'main',
+        branchList:[{id:'main',name:'主线',parentId:null},{id:'branch-ice',name:'冰港支线',parentId:'main'}],
+        branchData:{main:{outline:'主线总纲'},'branch-ice':{outline:'冰港支线总纲'}},
+        chapters:[{id:'main-chapter',branchId:'main',content:'主线正文。'},
+            {id:'branch-chapter',branchId:'branch-ice',content:'支线正文。'}]});
+    await commit();
+    const both = await info();
+    assert.deepEqual(both.ids,['main','branch-ice']);
+    assert.deepEqual(both.chapters,[['main','主线正文。'],['branch-ice','支线正文。']]);
+    await dataAction(frame,'导出 JSON');
+    await frame.getByRole('button',{name:'全量备份（推荐）',exact:true}).click();
+    const exportDialog = frame.getByRole('dialog',{name:'导出书籍分支'});
+    await exportDialog.getByRole('checkbox',{name:/^主线 ·/}).uncheck();
+    await exportDialog.getByRole('button',{name:'确认导出',exact:true}).click();
+    await page.waitForFunction(() => window.exportFixture?.done === true);
+    const payload = JSON.parse(bytesOf(await page.evaluate(() => window.exportFixture)).toString('utf8'));
+    assert.deepEqual(payload.branchList.map(row=>[row.id,row.parentId]),[['main',null]]);
+    assert.deepEqual(payload.chapters.map(({branchId,content})=>[branchId,content]),[['main','支线正文。']]);
+    await upload('selected-branch.json',payload);
+    await commit();
+    assert.deepEqual(await info(),{ids:['main'],chapters:[['main','支线正文。']],outline:'冰港支线总纲'});
+    await page.close();
+    console.log('PASS two-branch import and selected branch backup restores its text and outline');
+}
+async function verifyManualBackupAndConnection(browser, context, app, reopened) {
+    const key = 'moyun-synthetic-credential-for-local-test';
+    let requests = 0;
+    await context.route('https://model.moyun-qa.invalid/v1/chat/completions', async route => {
+        const http = route.request();
+        const headers = { 'Access-Control-Allow-Origin':'*', 'Access-Control-Allow-Methods':'POST, OPTIONS',
+            'Access-Control-Allow-Headers':'authorization, content-type', 'Content-Type':'text/event-stream' };
+        if (http.method() === 'OPTIONS') return route.fulfill({ status:204, headers });
+        assert.equal(http.method(),'POST');
+        assert.equal(http.headers().authorization,'Bearer ' + key);
+        const request = http.postDataJSON();
+        assert.equal(request.model,'qa-model');
+        assert.equal(request.stream,true);
+        assert.ok(request.messages.some(row => row.content === '写两句灯塔。'));
+        requests++;
+        const packets = [{ choices:[{delta:{content:'北岸的灯亮了。'}}] },{ choices:[{delta:{content:'船回来了。'},finish_reason:'stop'}] }];
+        return route.fulfill({ status:200,headers,body:packets.map(packet=>'data: '+JSON.stringify(packet)+'\n\n').join('')+'data: [DONE]\n\n' });
+    });
+    const configured = await reopened.frame.evaluate(async key => {
+        const baseUrl = 'https://model.moyun-qa.invalid/v1';
+        const result = writer.createConnectionProfile({ name:'端到端模拟连接', baseUrl, defaultModel:'qa-model', adapterId:'openai-compatible', apiKey:key });
+        if (!result.ok) throw new Error(result.reason);
+        const model = await writer.fetchAdapterCompletion({ ok:true, adapterId:'openai-compatible', url:baseUrl + '/chat/completions', model:'qa-model', apiKey:key },
+            [{ role:'user', content:'写两句灯塔。' }], { stream:true });
+        if (!await writer.saveDataNow('连接持久化验收')) throw new Error('保存失败');
+        const snapshot = await writer.saveSnapshot('验收恢复点');
+        return { id:result.profile.id, text:model.text, snapshot:snapshot?.ok, scheme:writer.buildConnectionScheme() };
+    },key);
+    assert.equal(configured.text,'北岸的灯亮了。船回来了。');
+    assert.equal(configured.snapshot,true);
+    assert.equal(requests,1);
+    assert.ok(configured.scheme.profiles.some(row => row.name === '端到端模拟连接'));
+    assert.ok(!JSON.stringify(configured.scheme).includes(key));
+    await reopened.page.close();
+    const sameDevice = await openWriter(context);
+    assert.equal(await sameDevice.frame.evaluate(id => writer.getConnectionCredential(id), configured.id),key);
+    await sameDevice.frame.evaluate(() => writer.loadSnapshots());
+    await writerApi(sameDevice.frame, () => writer.snapshots.some(row => row.reason === '验收恢复点'));
+    await sameDevice.page.close();
+
+    const exported = await app.evaluate(async () => {
+        qa.backupScope.secrets = false;
+        const chunks = [];
+        window.showSaveFilePicker = async () => ({ createWritable:async () => ({ write:chunk=>chunks.push(chunk),close(){},abort(){} }) });
+        await qa.exportAllData();
+        if (qa.backupTask.error) throw new Error(qa.backupTask.error);
+        return chunks.join('');
+    });
+    assert.ok(!exported.includes(key));
+    assert.ok(!exported.includes('legacy-credential-fixture'));
+    const keys = JSON.parse(exported).entries.map(row => row.key);
+    assert.ok(keys.includes('rp_hub_novel_library'));
+    assert.ok(keys.includes(scope + 'library_v20_manifest'));
+    assert.ok(keys.some(key => key.startsWith(scope + 'library_v20_chapter:')));
+    const { context:fresh, problems } = await install(browser, 390);
+    try {
+        const freshApp = await openQa(fresh);
+        await freshApp.evaluate(() => qa.navigateWorkspace('backup'));
+        await freshApp.locator('.backup-page:visible input[type=file]').first().setInputFiles({
+            name:'manual-rphub-moyun.json',mimeType:'application/json',buffer:Buffer.from(exported)
+        });
+        await freshApp.waitForFunction(() => ['confirm','failed'].includes(qa.streamImportPanel.state.phase));
+        assert.equal(await freshApp.evaluate(() => qa.streamImportPanel.state.phase),'confirm');
+        await freshApp.getByRole('button',{name:'确认恢复',exact:true}).click();
+        await freshApp.waitForFunction(async key => {
+            const storage = window.RPHubStorage;
+            return !!storage && (await storage.rollingInventory()).has(key);
+        },scope+'library_v20_manifest');
+        const restored = await openWriter(fresh);
+        assert.equal(await restored.frame.evaluate(() => writer.chapters[0].summary),'灯还在');
+        assert.equal(await restored.frame.evaluate(() => writer.structuredCharacters[0].name),'陈灯');
+        assert.ok(!(await restored.frame.evaluate(id => writer.getConnectionCredential(id),configured.id)));
+        assert.deepEqual(problems,[]);
+    } finally { await fresh.close(); }
+    console.log('PASS mock OpenAI stream, same-device credential and snapshot reopen, no-key scheme and RP-local manual backup/restore');
 }
 (async () => {
     const browser = await chromium.launch({ channel: 'msedge', headless: true });
@@ -282,7 +431,7 @@ async function verifyFileFlows(browser) {
         assert.equal(chapterKeys.filter(key => after[key] !== first[key]).length, 1);
         await page.close();
         const reopened = await openWriter(context);
-        const changed = expected.chapters.map((row, i) => i === 83 ? { ...row, content: textUpdate } : row);
+        const changed = book.chapters.map((row, i) => i === 83 ? { ...row, content: textUpdate } : row);
         checkBook(await reopened.frame.evaluate(importedState), changed);
         await reopened.frame.evaluate(() => writer.exportBookTxt());
         await reopened.page.waitForFunction(() => window.exportFixture?.done === true);
