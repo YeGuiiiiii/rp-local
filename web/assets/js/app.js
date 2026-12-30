@@ -16211,7 +16211,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             const viewport = window.visualViewport;
             const viewportTop = viewport?.offsetTop || 0;
             const root = container.parentElement;
-            const headerBottom = root?.querySelector('.chat-header-scrim + div')?.getBoundingClientRect().bottom || bounds.top;
+            const headerBottom = root?.querySelector('[data-chat-titlebar]')?.getBoundingClientRect().bottom || bounds.top;
             const readerBottom = root?.querySelector('.cf-nav')?.getBoundingClientRect().bottom || bounds.top;
             return {
                 top: Math.max(bounds.top, viewportTop, headerBottom, readerBottom) + 8,
