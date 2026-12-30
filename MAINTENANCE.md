@@ -7,6 +7,8 @@
 - ~~**U141 原版对照与专项**~~：以 STA1N156/RP-Hub `1a51cdb` 为准，两张反馈卡的 320 组显示/请求抽样与 286、候选一致。运行 `node scripts/test-card-regex-baseline.cjs <原版网页目录>`、`test-card-render-work.cjs`、`test-text-cache-budget.cjs`、`test-card-css-imports.cjs`、`test-card-css-layers.cjs`、`test-chat-font-size.cjs`、`test-image-providers.cjs`、`test-image-artist-stability.cjs`、`test-high-floor-perf.cjs`、`test-upstream-features.cjs` 通过。网页编译、资源检查及差异检查通过。76 条触屏回翻样本中补 10 楼的正则调用 20→10；最长帧间隔未稳定下降，逐楼样式数与布局高度不变。
 - **U141 待验证**：仍需核对长聊天离屏正文回收和阅读锚点，以及报告手机的录屏所在分支。仅工作分支，未合主线、未打包发布、未做真机验证。
 
+- **U141b 认领**（RFLinggg / Codex，feat/upstream-regex-baseline，基线 5e49f12）：复用原版离屏等高占位的思路，区分安静的旧正文与含面板/媒体/输入的楼层。回放 V1.18 的长对话和实时面板分别定位渲染、手势与阅读位置，保留交互和存档，桌面对照与原设备验证分别记录。
+
 ## R286 2.9.286 正式发布与软件内更新
 
 - ~~**R286 认领**（RFLinggg / Codex，发布分支 codex/release-2.9.286，主线基线 b35e200，构建提交 b76f08e）。使用已验签的 2.9.286 正式包 / 663，分别核对主线、标签、GitHub Release 和软件内更新源；发布附件仅包含正式 APK 和对应校验文件。~~
