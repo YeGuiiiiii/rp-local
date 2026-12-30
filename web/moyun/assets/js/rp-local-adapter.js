@@ -20,6 +20,10 @@
     window.addEventListener('message', async event => {
         const data = event.data;
         if (event.source !== window.parent || event.origin !== host || data?.protocol !== protocol) return;
+        if (data.kind === 'cutout-top' && Number.isFinite(data.value) && data.value >= 0) {
+            document.documentElement.style.setProperty('--rp-moyun-cutout-top', data.value + 'px');
+            return;
+        }
         if (data.kind === 'writer-result') { const done = waiting.get(data.id); waiting.delete(data.id); done?.(data); return; }
         if (data.kind !== 'host-call' || !handlers || !Object.hasOwn(handlers, data.op)) return;
         try { send({ kind: 'host-result', id: data.id, value: await handlers[data.op](data.value) }); }

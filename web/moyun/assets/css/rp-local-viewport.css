@@ -1,0 +1,10 @@
+/* Android cutout inset, with a fallback for regular browsers. */
+:root,[data-theme="light"] {
+  --rp-writer-top: max(var(--rp-moyun-cutout-top, 0px), env(safe-area-inset-top, 0px));
+  --moyun-mobile-header-height: calc(3.5rem + var(--rp-writer-top));
+}
+.moyun-mobile-header, #moyun-sidebar { padding-top: var(--rp-writer-top); }
+:root .moyun-toast { top: calc(1.25rem + var(--rp-writer-top)); }
+@media (min-width: 768px) {
+  .moyun-main-shell { padding-top: var(--rp-writer-top); }
+}

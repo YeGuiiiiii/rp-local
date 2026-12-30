@@ -10,6 +10,7 @@
     const store = RPLocalMoyunStore.create(indexedDB);
     const pending = new Map();
     let requestId = 0, active = false, busy = false, exporting = null, noticeTimer;
+    let cutoutTop = 0;
     const tell = (message, persist = false) => {
         window.clearTimeout(noticeTimer);
         notice.textContent = message || '';
@@ -17,6 +18,12 @@
         if (message && !persist) noticeTimer = window.setTimeout(() => tell(''), 5000);
     };
     const send = data => writer.contentWindow.postMessage({ protocol, ...data }, origin);
+    function setCutoutTop(devicePixels) {
+        if (!Number.isFinite(devicePixels) || devicePixels < 0) return;
+        cutoutTop = Math.ceil(devicePixels / (window.devicePixelRatio || 1));
+        document.documentElement.style.setProperty('--rp-moyun-cutout-top', cutoutTop + 'px');
+        if (active) send({ kind: 'cutout-top', value: cutoutTop });
+    }
     const call = (op, value) => new Promise((resolve, reject) => {
         const id = ++requestId;
         const timer = window.setTimeout(() => { pending.delete(id); reject(new Error('墨韵没有响应，当前稿件仍保留')); }, 24000);
@@ -139,6 +146,7 @@
         if (event.source !== writer.contentWindow || event.origin !== origin || data?.protocol !== protocol) return;
         if (data.kind === 'ready') {
             active = true;
+            send({ kind: 'cutout-top', value: cutoutTop });
             startup.hidden = true;
             document.documentElement.dataset.writerReady = 'true';
             tell('');
@@ -150,7 +158,7 @@
         catch (error) { send({ kind: 'writer-result', id: data.id, name: error?.name, error: error?.message || '墨韵本地操作失败' }); }
     });
     Object.defineProperty(window, 'RPLocalMoyunHost', { value: Object.freeze({
-        back: () => leave(false, true), exportOpened
+        back: () => leave(false, true), exportOpened, setCutoutTop
     }) });
     document.getElementById('close').addEventListener('click', () => leave(false));
     document.getElementById('legacy').addEventListener('click', () => leave(true));

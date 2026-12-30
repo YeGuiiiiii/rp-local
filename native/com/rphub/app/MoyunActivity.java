@@ -8,9 +8,12 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.util.Base64;
+import android.view.DisplayCutout;
 import android.view.View;
+import android.view.Window;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
+import android.view.WindowManager;
 import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.RenderProcessGoneDetail;
@@ -21,6 +24,7 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
 import android.widget.Toast;
 import java.io.BufferedOutputStream;
 import java.io.ByteArrayInputStream;
@@ -51,6 +55,7 @@ public final class MoyunActivity extends Activity {
     private FilePort files;
     private volatile String token;
     private boolean ready;
+    private int cutoutTop;
 
     static void open(Activity from) {
         from.startActivity(new Intent(from, MoyunActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP));
@@ -58,9 +63,13 @@ public final class MoyunActivity extends Activity {
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
+        configureWriterWindow();
         view = new WebView(this);
         view.setBackgroundColor(Color.WHITE);
-        setContentView(view);
+        FrameLayout content = new FrameLayout(this);
+        content.addView(view, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        if (Build.VERSION.SDK_INT >= 28) content.setOnApplyWindowInsetsListener(this::applyWriterInsets);
+        setContentView(content);
         applyImmersiveMode();
         WebSettings settings = view.getSettings();
         settings.setJavaScriptEnabled(true);
@@ -105,7 +114,10 @@ public final class MoyunActivity extends Activity {
                     + "exit:function(old){return b.exit(k,old);},openLink:function(u){return b.openLink(k,u);},"
                     + "chooseFile:function(i,n,m,s){return b.chooseFile(k,i,n,m,s);},"
                     + "writeFile:function(i,p){return b.writeFile(k,i,p);},completeFile:function(i,ok){return b.completeFile(k,i,ok);}})});return true;})();",
-                    result -> ready = "true".equals(result));
+                    result -> {
+                        ready = "true".equals(result);
+                        if (ready) sendCutoutTop();
+                    });
             }
             @Override public boolean onRenderProcessGone(WebView webView, RenderProcessGoneDetail detail) {
                 token = null;
@@ -167,8 +179,42 @@ public final class MoyunActivity extends Activity {
         catch (IOException error) { return missing(); }
     }
 
+    private void configureWriterWindow() {
+        Window window = getWindow();
+        if (Build.VERSION.SDK_INT >= 28) {
+            WindowManager.LayoutParams params = window.getAttributes();
+            params.layoutInDisplayCutoutMode = Build.VERSION.SDK_INT >= 30
+                ? WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                : WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            window.setAttributes(params);
+        }
+        if (Build.VERSION.SDK_INT >= 30) window.setDecorFitsSystemWindows(false);
+    }
+
+    private WindowInsets applyWriterInsets(View content, WindowInsets insets) {
+        DisplayCutout cutout = insets.getDisplayCutout();
+        int top = cutout == null ? 0 : cutout.getSafeInsetTop();
+        int left = cutout == null ? 0 : cutout.getSafeInsetLeft();
+        int right = cutout == null ? 0 : cutout.getSafeInsetRight();
+        int bottom = cutout == null ? 0 : cutout.getSafeInsetBottom();
+        // Let the header paint behind the cutout. Keep landscape edges safe and shrink the WebView for the IME.
+        if (Build.VERSION.SDK_INT >= 30) bottom = Math.max(bottom, insets.getInsets(WindowInsets.Type.ime()).bottom);
+        if (left != content.getPaddingLeft() || right != content.getPaddingRight() || bottom != content.getPaddingBottom()) {
+            content.setPadding(left, 0, right, bottom);
+        }
+        if (top != cutoutTop) {
+            cutoutTop = top;
+            if (ready) sendCutoutTop();
+        }
+        return Build.VERSION.SDK_INT >= 30 ? WindowInsets.CONSUMED : insets.consumeDisplayCutout();
+    }
+
+    private void sendCutoutTop() {
+        if (view == null || !ENTRY.equals(view.getUrl())) return;
+        view.evaluateJavascript("if(window.RPLocalMoyunHost)window.RPLocalMoyunHost.setCutoutTop(" + cutoutTop + ")", null);
+    }
+
     private void applyImmersiveMode() {
-        // Keep normal decor fitting so the writing viewport still resizes for the keyboard.
         if (Build.VERSION.SDK_INT >= 30) {
             WindowInsetsController controller = getWindow().getInsetsController();
             if (controller != null) {
@@ -177,8 +223,9 @@ public final class MoyunActivity extends Activity {
                 return;
             }
         }
-        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-            | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION);
+        int flags = View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION;
+        if (Build.VERSION.SDK_INT >= 28) flags |= View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION;
+        getWindow().getDecorView().setSystemUiVisibility(flags);
     }
 
     @Override public void onWindowFocusChanged(boolean hasFocus) {
