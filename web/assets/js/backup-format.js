@@ -16,16 +16,20 @@
         delete safe.imageProviderBackup;
         return safe;
     };
+    const redactMoyun = value => {
+        if (Array.isArray(value)) return value.map(redactMoyun);
+        if (!plainObject(value) || Object.getPrototypeOf(value) !== Object.prototype) return value;
+        return Object.fromEntries(Object.entries(value).map(([name, child]) => {
+            const secret = /^(?:authorization|proxyAuthorization|cookie|bearer|password|secret|clientSecret|accessToken|refreshToken|connectionCredentials|.*api[_-]?key|imageGenKey|naiKey)$/i.test(name)
+                || (name === 'key' && (value.baseUrl || value.apiUrl || value.endpoint || value.provider));
+            return [name, secret ? (typeof child === 'string' ? '' : {}) : redactMoyun(child)];
+        }));
+    };
     const redactEntry = entry => {
         const { key, value } = entry;
         if (key === 'rp_hub_settings') return { key, value: redactSettings(value) };
+        if (key === 'rp_hub_novel_library' || key.startsWith('rp_hub_moyun_library_v20_')) return { key, value: redactMoyun(value) };
         if (key === 'rp_hub_memory_settings' && plainObject(value)) return { key, value: { ...value, memoryApiKey: '' } };
-        if (key === 'rp_hub_novel_library' && Array.isArray(value?.globalSettings?.providers)) {
-            return { key, value: { ...value, globalSettings: { ...value.globalSettings,
-                providers: value.globalSettings.providers.map(provider => plainObject(provider)
-                    ? { ...provider, apiKey: '' } : provider)
-            } } };
-        }
         if (key !== 'rp_hub_active_tools') return entry;
         const scrubTool = tool => {
             if (!plainObject(tool)) return tool;

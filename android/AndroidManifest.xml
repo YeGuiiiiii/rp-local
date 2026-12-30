@@ -14,6 +14,7 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <activity android:configChanges="keyboardHidden|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density" android:exported="false" android:launchMode="singleTop" android:name="com.rphub.app.MoyunActivity" android:windowSoftInputMode="adjustResize"/>
         <service android:exported="false" android:foregroundServiceType="dataSync" android:name="com.rphub.app.KeepAliveService"/>
         <provider android:name="com.rphub.app.UpdateProvider" android:authorities="com.rphub.local2.updates" android:exported="false" android:grantUriPermissions="true"/>
     </application>

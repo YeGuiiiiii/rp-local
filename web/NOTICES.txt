@@ -2114,3 +2114,11 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+Moyun / 墨韵·造梦（0.0.20，随包运行资源）
+原项目：https://github.com/Not1a-del/Moyun
+固定提交：8e785f45d7673375ffeaefb2260baf2d1b33eb08
+原项目早期署名：STA1N、柒.、临循、狗头半仙哈特、空V；保留上游项目和贡献者的权益。
+源项目许可：CC BY-NC 4.0，见 moyun/LICENSE。随附的 Vue、Tailwind CSS、Marked、diff-match-patch
+分别沿用其许可证和署名，见 moyun/assets/vendor/README.md 及同目录 LICENSE 文件。
+RP-local 适配：本地独立写作窗口、旧书导入、退出保存、书库分块与 RP-local 备份衔接。

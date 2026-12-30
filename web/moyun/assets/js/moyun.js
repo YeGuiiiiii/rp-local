@@ -1138,6 +1138,8 @@ function getCleanWordCount(text) {
 const DB = (() => {
   let _db = null;
   const V20 = 'library_v20_';
+  const rpLocal = window.RPLocalMoyunLink;
+  let rpLocalStamp;
   const snapshotReferences = new Map();
   let partitionedSnapshotIds = new Map();
   const hydratedSnapshotIds = new Set();
@@ -1188,36 +1190,49 @@ const DB = (() => {
     }
     return primary == null ? fallback : primary;
   }
+  function inflatePartitionedLibrary(manifest, records) {
+    const books = (manifest.books || []).map(row => {
+      const book = records.get(storageKey('book', row.id)) || {id:row.id, chapters:[]};
+      book.chapters = (row.chapterIds || []).map(id => {
+        const chapter = records.get(storageKey('chapter', row.id, id));
+        if (!chapter) return null;
+        const snapshot = records.get(storageKey('regen', row.id, id));
+        if (snapshot) chapter.regenSnapshot = snapshot;
+        return chapter;
+      }).filter(Boolean);
+      const memory = records.get(storageKey('memory', row.id));
+      if (memory) memory.blocks = (row.blockIds || []).map(id => records.get(storageKey('block', row.id, id))).filter(Boolean);
+      if (memory) book.memoryLibrary = memory;
+      return book;
+    });
+    const current = books.find(book => String(book.id) === String(manifest.currentBookId)) || books[0] || {};
+    const common = records.get(V20 + 'common') || {};
+    const library = Object.assign({}, common, {books, currentBookId:manifest.currentBookId, revision:manifest.revision, timestamp:manifest.timestamp});
+    ['novel','chapters','characters','memoryLibrary','lastWritingUsage','branchList','activeBranchId','branchData','staleMarks','summaries','outlineRevisions','chapterOutlines','chapterIndexDrafts','foreshadowMatrix','activeStyleIds','coverImage'].forEach(key => {
+      if (current[key] !== undefined) library[key] = current[key];
+    });
+    return library;
+  }
+  async function readRPLocalLibrary(options = {}) {
+    const result = await rpLocal.call('read', {lazySnapshots: options.lazySnapshots === true});
+    if (rpLocalStamp === undefined) rpLocalStamp = result.stamp;
+    if (!result.manifest) return null;
+    if (options.lazySnapshots) {
+      snapshotReferences.clear(); hydratedSnapshotIds.clear();
+      partitionedSnapshotIds = new Map(result.manifest.books.map(row => [String(row.id), new Set(row.regenIds || [])]));
+    }
+    return inflatePartitionedLibrary(result.manifest, new Map(result.rows));
+  }
   function readPartitionedLibrary(db, options = {}) {
     return new Promise((ok, fail) => {
       const tx = db.transaction('kv', 'readonly'), store = tx.objectStore('kv');
-      let manifest, common, pending = 0, settled = false;
+      let manifest, pending = 0, settled = false;
       const records = new Map();
       const finish = () => {
         if (settled || !manifest || pending) return;
         settled = true;
         try {
-          const books = (manifest.books || []).map(row => {
-            const book = records.get(storageKey('book', row.id)) || {id:row.id, chapters:[]};
-            book.chapters = (row.chapterIds || []).map(id => {
-              const chapter = records.get(storageKey('chapter', row.id, id));
-              if (!chapter) return null;
-              const snapshot = records.get(storageKey('regen', row.id, id));
-              if (snapshot) chapter.regenSnapshot = snapshot;
-              return chapter;
-            }).filter(Boolean);
-            const memory = records.get(storageKey('memory', row.id));
-            if (memory) memory.blocks = (row.blockIds || []).map(id => records.get(storageKey('block', row.id, id))).filter(Boolean);
-            if (memory) book.memoryLibrary = memory;
-            return book;
-          });
-          const current = books.find(book => String(book.id) === String(manifest.currentBookId)) || books[0] || {};
-          common = records.get(V20 + 'common') || {};
-          const library = Object.assign({}, common, {books, currentBookId:manifest.currentBookId, revision:manifest.revision, timestamp:manifest.timestamp});
-          ['novel','chapters','characters','memoryLibrary','lastWritingUsage','branchList','activeBranchId','branchData','staleMarks','summaries','outlineRevisions','chapterOutlines','chapterIndexDrafts','foreshadowMatrix','activeStyleIds','coverImage'].forEach(key => {
-            if (current[key] !== undefined) library[key] = current[key];
-          });
-          ok(library);
+          ok(inflatePartitionedLibrary(manifest, records));
         } catch (error) { fail(error); }
       };
       const meta = store.get(V20 + 'manifest');
@@ -1246,8 +1261,10 @@ const DB = (() => {
     });
   }
   async function savePartitionedLibrary(db, library, revision, credentialsKey, credentials) {
-    const storeRead = db.transaction('kv', 'readonly').objectStore('kv');
-    const oldManifest = await new Promise((ok, fail) => { const r=storeRead.get(V20+'manifest');r.onsuccess=()=>ok(r.result||null);r.onerror=()=>fail(r.error); });
+    const oldManifest = rpLocal ? (await rpLocal.call('header')).manifest : await new Promise((ok, fail) => {
+      const r = db.transaction('kv', 'readonly').objectStore('kv').get(V20+'manifest');
+      r.onsuccess=()=>ok(r.result||null); r.onerror=()=>fail(r.error);
+    });
     const signatures = {}, books = [], records = [];
     const nextSnapshotReferences = new Map();
     const common = withoutKey(withoutKey(withoutKey(library, 'books'), 'chapters'), 'memoryLibrary');
@@ -1283,9 +1300,26 @@ const DB = (() => {
     }
     // 同一事务写入变化记录，最后提交 manifest；中断时旧 manifest 和旧记录仍然有效。
     const manifest = {version:1,revision:Number(revision)||0,timestamp:Number(library.timestamp)||Date.now(),currentBookId:String(library.currentBookId||''),books,signatures};
+    const rememberSnapshots = () => {
+      snapshotReferences.clear();
+      for (const [key, value] of nextSnapshotReferences) snapshotReferences.set(key, value);
+      partitionedSnapshotIds = new Map(books.map(row => [String(row.id), new Set(row.regenIds)]));
+      for (const key of hydratedSnapshotIds) {
+        const [bookId, chapterId] = key.split('\u0000');
+        if (!partitionedSnapshotIds.get(bookId)?.has(chapterId)) hydratedSnapshotIds.delete(key);
+      }
+    };
+    if (rpLocal) {
+      // 凭据仍在独立写作页的私有分区，RP-local 备份仅接收书库分块。
+      await DB.set(credentialsKey, credentials);
+      const outcome = await rpLocal.call('write', {manifest, rows:records, stamp:rpLocalStamp});
+      rpLocalStamp = outcome.stamp;
+      rememberSnapshots();
+      return 'rphub-indexeddb';
+    }
     return new Promise((ok, fail) => {
       const tx=db.transaction('kv','readwrite'),store=tx.objectStore('kv');
-      tx.oncomplete=()=>{snapshotReferences.clear();for(const [key,value] of nextSnapshotReferences)snapshotReferences.set(key,value);partitionedSnapshotIds=new Map(books.map(row=>[String(row.id),new Set(row.regenIds)]));for(const key of [...hydratedSnapshotIds]){const [bookId,chapterId]=key.split('\u0000');if(!partitionedSnapshotIds.get(bookId)?.has(chapterId))hydratedSnapshotIds.delete(key);}ok('indexeddb');};
+      tx.oncomplete=()=>{rememberSnapshots();ok('indexeddb');};
       tx.onerror=()=>fail(tx.error);tx.onabort=()=>fail(tx.error||new Error('书库分记录保存被中止'));
       try {
         store.put(credentials,credentialsKey);
@@ -1308,11 +1342,22 @@ const DB = (() => {
   return {
     hasRegenSnapshot(bookId, chapterId) { return !!partitionedSnapshotIds.get(String(bookId))?.has(String(chapterId)) && !hydratedSnapshotIds.has(String(bookId)+'\u0000'+String(chapterId)); },
     async getRegenSnapshots(bookId, chapterIds) {
-      const id=String(bookId),wanted=new Set((chapterIds || [...(partitionedSnapshotIds.get(id) || [])]).map(String)),db=await openDB(),keys=[...wanted].filter(chapterId=>partitionedSnapshotIds.get(id)?.has(chapterId)&&!hydratedSnapshotIds.has(id+'\u0000'+chapterId)).map(chapterId=>[chapterId,storageKey('regen',id,chapterId)]);
-      const values=await new Promise((ok,fail)=>{const tx=db.transaction('kv','readonly'),store=tx.objectStore('kv'),out=new Map();let pending=keys.length;if(!pending){ok(out);return;}keys.forEach(([chapterId,key])=>{const request=store.get(key);request.onsuccess=()=>{if(request.result)out.set(chapterId,request.result);pending--;if(!pending)ok(out);};request.onerror=()=>fail(request.error);});tx.onerror=()=>fail(tx.error);});
+      const id=String(bookId),wanted=new Set((chapterIds || [...(partitionedSnapshotIds.get(id) || [])]).map(String)),keys=[...wanted].filter(chapterId=>partitionedSnapshotIds.get(id)?.has(chapterId)&&!hydratedSnapshotIds.has(id+'\u0000'+chapterId)).map(chapterId=>[chapterId,storageKey('regen',id,chapterId)]);
+      if (!keys.length) return new Map();
+      let values;
+      if (rpLocal) {
+        const result = await rpLocal.call('read', {keys: keys.map(([,key]) => key)});
+        const rows = new Map(result.rows);
+        values = new Map(keys.filter(([,key]) => rows.has(key)).map(([chapterId,key]) => [chapterId,rows.get(key)]));
+      } else {
+        const db = await openDB();
+        values=await new Promise((ok,fail)=>{const tx=db.transaction('kv','readonly'),store=tx.objectStore('kv'),out=new Map();let pending=keys.length;keys.forEach(([chapterId,key])=>{const request=store.get(key);request.onsuccess=()=>{if(request.result)out.set(chapterId,request.result);pending--;if(!pending)ok(out);};request.onerror=()=>fail(request.error);});tx.onerror=()=>fail(tx.error);});
+      }
       keys.forEach(([chapterId,key])=>{if(values.has(chapterId)){hydratedSnapshotIds.add(id+'\u0000'+chapterId);snapshotReferences.set(key,values.get(chapterId));}});return values;
     },
     get(key, options) {
+      if (rpLocal && key === 'library_v6') return readRPLocalLibrary(options);
+      if (rpLocal && key === 'library_v6_revision') return rpLocal.call('header').then(value => value.manifest?.revision ?? 0);
       if (key === 'library_v6') return openDB().then(async db => {
         const partitioned = await readPartitionedLibrary(db, options);
         if (partitioned) return isNewer(parseLibrary(readFallback(key)), partitioned) ? readFallback(key) : partitioned;
@@ -1328,6 +1373,7 @@ const DB = (() => {
       })).catch(error => { if (options?.strict) throw error; return selectValue(key, null); });
     },
     saveLibrary(library, revision, credentialsKey, credentials) {
+      if (rpLocal) return savePartitionedLibrary(null, library, revision, credentialsKey, credentials);
       return openDB().then(db => savePartitionedLibrary(db,library,revision,credentialsKey,credentials)).catch(async error => {
         // 编程错误不能静默回退到小容量存储；正常写入传入已脱离 Vue Proxy 的完整快照。
         if (error?.name === 'DataCloneError') throw error;
@@ -42661,10 +42707,39 @@ function getWritingModelLabel() {
       });
     }
 
+    async function importRPLocalBook(payload) {
+      if (storageLoadFailed) throw new Error('书库处于保护状态，请检查存档后再导入');
+      if (transferState.value || transferBusy.value || isGenerating.value || _bookScopedAiRuns.size) throw new Error('请先完成当前生成或导入，再导入旧书');
+      if (getDirtyChapterEdits().length || hasCharacterStateNavigationDraft() || hasDetailedOutlineNavigationDraft()) throw new Error('请先保存当前编辑，再导入旧书');
+      const source = payload?.novel?.rpLocalLegacySource;
+      if (!source) throw new Error('旧版来稿缺少书籍编号');
+      if (books.value.some(book => book.novel?.rpLocalLegacySource === source)) return { already: true };
+      initTransfer('book', validateBookPayload(payload), '从 RP-local 旧版导入');
+      await executeTransfer();
+      if (transferState.value || !books.value.some(book => book.novel?.rpLocalLegacySource === source)) {
+        const reason = transferError.value || '旧书没有写入，原稿仍在旧版';
+        closeTransfer();
+        throw new Error(reason);
+      }
+      return { already: false };
+    }
+    function saveRPLocalInBackground() {
+      if (!document.hidden || storageLoadFailed || requestedLibraryWrite <= completedLibraryWrite) return;
+      void persistLibraryNow('RP-local 切到后台');
+    }
+    async function leaveRPLocalWriter() {
+      if (isGenerating.value || _bookScopedAiRuns.size || transferBusy.value) return '请先完成或停止当前生成，再退出墨韵。';
+      if (getDirtyChapterEdits().length || hasCharacterStateNavigationDraft() || hasDetailedOutlineNavigationDraft()) return '请先保存或取消当前编辑，再退出墨韵。';
+      if (storageLoadFailed) return '';
+      if (requestedLibraryWrite <= completedLibraryWrite && !libraryPersistenceRunning) return '';
+      return await saveDataNow('退出 RP-local 墨韵前保存') ? '' : '保存失败，已留在写作页。请重试或先导出书稿。';
+    }
+
     onMounted(() => {
       requestPersistentStorage();
       initTheme();
       Promise.resolve(loadData()).finally(() => {
+        window.RPLocalMoyunLink?.ready({ 'before-leave': leaveRPLocalWriter, 'import-legacy': importRPLocalBook });
         checkStorageQuota('启动');
         nextTick(() => {
           const loader = document.getElementById('moyun-page-loader');
@@ -42691,6 +42766,7 @@ function getWritingModelLabel() {
       mainScroll.value?.addEventListener('scroll', handleImmersiveScroll, { passive:true });
       document.addEventListener('click', handleAnimatedDetailsSummaryClick, true);
       window.addEventListener('beforeunload', handleBeforeUnloadSave);
+      if (window.RPLocalMoyunLink) document.addEventListener('visibilitychange', saveRPLocalInBackground);
 
       // 加载缓存的模型列表
       try {
@@ -42748,6 +42824,7 @@ function getWritingModelLabel() {
       resetImmersiveTools();
       document.removeEventListener('click', handleAnimatedDetailsSummaryClick, true);
       window.removeEventListener('beforeunload', handleBeforeUnloadSave);
+      document.removeEventListener('visibilitychange', saveRPLocalInBackground);
       destroyMoyunModalCoordinator();
       if (_genTimer) { clearInterval(_genTimer); _genTimer = null; }
     });

@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+    <title>墨韵写作台</title>
+    <link rel="stylesheet" href="./host.css">
+    <script defer src="./store.js"></script>
+    <script defer src="./host.js"></script>
+</head>
+<body>
+    <header class="toolbar">
+        <button type="button" id="close" aria-label="返回 RP-local">‹ 返回</button>
+        <span class="name">墨韵</span>
+        <button type="button" id="import" disabled>导入旧书</button>
+        <button type="button" id="legacy">旧版小说</button>
+    </header>
+    <div id="notice" role="status" aria-live="polite" hidden></div>
+    <iframe id="writer" title="墨韵写作台" sandbox="allow-scripts allow-same-origin allow-forms allow-modals" allow="clipboard-write"></iframe>
+    <dialog id="books" aria-labelledby="books-title">
+        <form method="dialog" class="picker-heading">
+            <h1 id="books-title">从旧版导入</h1>
+            <button type="submit" aria-label="关闭导入">关闭</button>
+        </form>
+        <p>选一本书复制到墨韵。原稿保留在旧版，接口和密钥不随书导入。</p>
+        <div id="book-list" aria-live="polite"></div>
+    </dialog>
+</body>
+</html>

@@ -553,6 +553,10 @@ const app = createApp({
                 catch (error) { showToast('独立窗口打开失败，改用内嵌页面', 'warning'); }
             }
             if (view === currentView.value || !canLeaveNovel()) return;
+            if (view === 'novel' && target?.edition !== 'legacy' && window.RPLocalMoyun?.open) {
+                try { if (window.RPLocalMoyun.open()) return; }
+                catch (_) { showToast('墨韵窗口暂时无法打开，已切到旧版小说', 'warning'); }
+            }
             if (shellRoots.includes(view)) {
                 shellHistory.length = 0;
                 if (view === 'settings' && (currentView.value === 'chat' || chatReturnScope.value))
@@ -9629,6 +9633,7 @@ const app = createApp({
         // Novel State
         const isNovelLoading = ref(true);
         const novelUrl = ref('./novel/index.html');
+        window.rphubOpenLegacyNovel = () => navigateWorkspace({ view: 'novel', edition: 'legacy' });
 
         // [RP-Hub 2.8.44] 灯塔：走官方 embedded-view-content 加载外部站点，
         // 与「万相广场」完全同构（沙箱已放开 scripts/forms/popups/modals/downloads）。

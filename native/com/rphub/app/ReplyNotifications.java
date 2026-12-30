@@ -39,6 +39,7 @@ public final class ReplyNotifications {
     // Main thread only: recheck visibility when the WebView callback is delivered.
     private boolean visible;
     private boolean permissionPending;
+    private boolean legacyNovelPending;
     private long lastPostedAt = -1000;
 
     private ReplyNotifications(Activity activity, WebView webView) {
@@ -75,6 +76,7 @@ public final class ReplyNotifications {
             + "openReplyNotificationSettings:function(){bridge.openSettings(token,false);},"
             + "openReplyNotificationChannelSettings:function(){bridge.openSettings(token,true);},"
             + "notifyReplyComplete:function(){bridge.notifyComplete(token);}});"
+            + "window.RPLocalMoyun=Object.freeze({open:function(){return bridge.openMoyun(token);}});"
             + CHANGE_EVENT + ";})();", null);
     }
 
@@ -91,7 +93,13 @@ public final class ReplyNotifications {
     }
 
     public static void resume(Activity activity) {
-        if (instance != null && instance.activity == activity) instance.dispatchChange();
+        ReplyNotifications current = instance;
+        if (current == null || current.activity != activity) return;
+        current.dispatchChange();
+        if (current.legacyNovelPending && isLocalEntry(current.webView.getUrl())) {
+            current.legacyNovelPending = false;
+            current.webView.evaluateJavascript("window.rphubOpenLegacyNovel?.()", null);
+        }
     }
 
     public static void destroy(Activity activity) {
@@ -107,6 +115,19 @@ public final class ReplyNotifications {
         current.permissionPending = false;
         if (results.length > 0) current.preferences.edit().putBoolean(PERMISSION_ANSWERED, true).apply();
         current.dispatchChange();
+    }
+
+    @JavascriptInterface public boolean openMoyun(String token) {
+        if (!accepts(token)) return false;
+        activity.runOnUiThread(() -> {
+            if (isActive(token)) MoyunActivity.open(activity);
+        });
+        return true;
+    }
+
+    static void openLegacyNovel() {
+        ReplyNotifications current = instance;
+        if (current != null) current.legacyNovelPending = true;
     }
 
     private boolean accepts(String token) {
