@@ -1946,6 +1946,28 @@ const moyunApp = createApp({
   directives: { 'moyun-tip': MoyunTip },
   components: { ReviewPanel, BranchPanel, MaterialList, TeamBlockCard, ChapterEditor },
   setup() {
+    const rpLocalEdition = !!window.RPLocalMoyunLink;
+    async function runRPLocalAction(action) {
+      showImportExport.value = false;
+      try { await window.RPLocalMoyunLink.call('app-action', action); }
+      catch (error) { showToast(error.message || 'RP-local 操作失败', 'error'); }
+    }
+
+    async function saveMoyunFile(blob, name) {
+      if (rpLocalEdition) return await window.RPLocalMoyunLink.save(blob, name);
+      const url = URL.createObjectURL(blob);
+      const anchor = Object.assign(document.createElement('a'), { href: url, download: name });
+      try { document.body.appendChild(anchor); anchor.click(); }
+      finally { anchor.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000); }
+      return true;
+    }
+    async function saveMoyunWithFeedback(blob, name, message) {
+      try {
+        const saved = await saveMoyunFile(blob, name);
+        if (saved) showToast(message, 'success');
+        return saved;
+      } catch (error) { showToast('导出失败：' + (error.message || error), 'error'); return false; }
+    }
     const releaseChannel = getMoyunReleaseChannel(location.hostname, location.pathname);
     if (releaseChannel === 'public') document.title = '墨韵 · 公众测试站';
 
@@ -5095,14 +5117,10 @@ const moyunApp = createApp({
       return { type:'moyun_connection_scheme', version:1, exportedAt:Date.now(), profiles, defaultProfileId:connectionCenter.value.defaultProfileId, moduleRoutes:deepClone(connectionCenter.value.moduleRoutes) };
     }
 
-    function exportConnectionScheme() {
+    async function exportConnectionScheme() {
       const scheme = buildConnectionScheme();
       const blob = new Blob([JSON.stringify(scheme, null, 2)], { type:'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a'); a.href = url; a.download = '墨韵-API配置方案.json'; a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      showToast('已导出无密钥配置方案', 'success');
-      return scheme;
+      return await saveMoyunWithFeedback(blob, '墨韵-API配置方案.json', '已导出无密钥配置方案') ? scheme : null;
     }
 
     function importConnectionSchemeText(rawText) {
@@ -6971,7 +6989,7 @@ const moyunApp = createApp({
       const codes = scope === 'single' ? [code] : scope === 'selected' ? [...selectedErrorLogCodes.value] : undefined;
       const data = await ErrorLog.exportRows(codes);
       if (!data.logs.length) { showToast('没有可导出的错误日志','info'); return; }
-      downloadJsonFile('墨韵错误日志_' + new Date().toISOString().replace(/[:.]/g,'-') + '.json', data);
+      await downloadJsonFile('墨韵错误日志_' + new Date().toISOString().replace(/[:.]/g,'-') + '.json', data);
     }
     function toggleErrorLogSelection(code) {
       selectedErrorLogCodes.value = selectedErrorLogCodes.value.includes(code)
@@ -13478,7 +13496,7 @@ existing.attitude = String(item.relationshipAttitude || '').trim().slice(0, 30);
       try{if(file.size>10*1024*1024)throw Error('预设文件超过 10MB');const raw=JSON.parse(await file.text());if(readingBookId!==currentBookId.value)throw Error('读取期间切换了书籍，请重新选择文件');if(raw._type!=='moyun_writer_presets'||raw.schemaVersion!==1)throw Error('请选择墨韵预设 JSON（格式版本 1）');const bundle=sanitizePresetBundle(raw.data);if(bundle.promptComposerConfig)bundle.promptComposerConfig.overrides=[];initTransfer('preset-import',bundle,'导入预设',file.name);}
       catch(e){showToast('预设读取失败：'+e.message,'error');}
     }
-    function downloadTransferJson(data,name){const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000);}
+    function downloadTransferJson(data,name){return saveMoyunFile(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),name);}
     function applyPresetPayload(data,strategy,partial=false) {
       if(isSnowwingPresetLocked())throw Error('白鸟模式锁定宿主预设，请退出该模式后再导入');
       const refs={promptPipeline,presets,writingStyles,currentWritingStyleId,activeStyleIds,atmosphereEnabled,atmospherePrompt,narrativePerson,dialogueTypes,personalityTagPresets,nsfwSettings,nsfwSystemPrompt,nsfwInjectionPrompt,discussionPrompt,oneKeySystemPrompt,promptComposerConfig};
@@ -13589,6 +13607,13 @@ existing.attitude = String(item.relationshipAttitude || '').trim().slice(0, 30);
       if(!branches.has(target.activeBranchId))target.activeBranchId='main';
       return target;
     }
+    function checkBookImportReady() {
+      if (isGenerating.value || _bookScopedAiRuns.size) throw new Error('请先停止当前 AI 任务，再导入书籍');
+      if (storageLoadFailed) throw new Error('存档处于保护模式，请先检查存档再导入');
+      if (getDirtyChapterEdits().length || hasCharacterStateNavigationDraft() || hasDetailedOutlineNavigationDraft()) {
+        throw new Error('请先保存或取消当前编辑，再导入书籍');
+      }
+    }
     async function executeTransfer(){
       if(transferBusy.value||!transferState.value)return;const state=transferState.value;
       if(state.sourceBookId!==currentBookId.value){transferError.value='当前书已变化，请关闭并重新导入';return;}
@@ -13597,15 +13622,17 @@ existing.attitude = String(item.relationshipAttitude || '').trim().slice(0, 30);
       const importedImageRollback=new Map();
       try{
         const data=transferSelectionPayload();
-        if(state.kind==='preset-export'){downloadTransferJson({_type:'moyun_writer_presets',schemaVersion:1,exportedAt:new Date().toISOString(),data:sanitizePresetBundle(data)},'墨韵预设.json');}
-        else if(state.kind==='book-export'){downloadTransferJson({...data,_type:pendingTransferData._type,_exportVersion:7,_exportMode:pendingTransferData._exportMode},state.filename||'墨韵书籍.json');}
+        if(state.kind==='preset-export'){
+          if(!await downloadTransferJson({_type:'moyun_writer_presets',schemaVersion:1,exportedAt:new Date().toISOString(),data:sanitizePresetBundle(data)},'墨韵预设.json')){transferBusy.value=false;return;}
+        }else if(state.kind==='book-export'){
+          if(!await downloadTransferJson({...data,_type:pendingTransferData._type,_exportVersion:7,_exportMode:pendingTransferData._exportMode},state.filename||'墨韵书籍.json')){transferBusy.value=false;return;}
+        }
         else if(state.kind==='preset-import'){
           if(_bookScopedAiRuns.size||isGenerating.value)throw Error('请先停止当前 AI 任务，再导入预设');
           rollback=deepClone(currentPresetBundle());applyPresetPayload(data,state.strategy,state.mode==='selected');
           if(!await saveDataNow('导入预设'))throw Error('预设保存失败，已撤回本次变更');
         }else{
-          if(isGenerating.value||_bookScopedAiRuns.size)throw Error('请先停止当前 AI 任务，再导入书籍');
-          if(storageLoadFailed)throw Error('存档处于保护模式，请先备份并恢复存档读取后再合入');
+          checkBookImportReady();
           syncBookData();
           // 先结束旧图片读写，再恢复图片并挂载书籍，避免空缓存触发重复生图。
           const pendingImages=[...inlineImageTasks.values()].map(task=>task.promise);
@@ -14058,7 +14085,7 @@ existing.attitude = String(item.relationshipAttitude || '').trim().slice(0, 30);
       reader.readAsText(file);
     }
 
-    function exportPromptPresetsJson() {
+    async function exportPromptPresetsJson() {
       if (isSnowwingPresetLocked()) { showToast('白鸟锁定中，宿主预设不可导出', 'warning'); return; }
       const payload = {
         _type: 'moyun_prompt_presets',
@@ -14068,14 +14095,8 @@ existing.attitude = String(item.relationshipAttitude || '').trim().slice(0, 30);
       };
       const jsonStr = JSON.stringify(payload, null, 2);
       const blob = new Blob([jsonStr], { type: 'application/json' });
-      const a = document.createElement('a');
-      const objUrl = URL.createObjectURL(blob);
-      a.href = objUrl;
-      a.download = (novel.value.title || '未命名书稿') + '_预设导出.json';
-      document.body.appendChild(a);
-      a.click();
-      setTimeout(() => { document.body.removeChild(a); URL.revokeObjectURL(objUrl); }, 5000);
-      showToast('预设已导出（' + payload.presets.length + ' 条）', 'success');
+      await saveMoyunWithFeedback(blob, (novel.value.title || '未命名书稿') + '_预设导出.json',
+        '预设已导出（' + payload.presets.length + ' 条）');
     }
 
     /* ═══ 提示词流水线系统 ═══ */
@@ -16662,7 +16683,7 @@ existing.attitude = String(item.relationshipAttitude || '').trim().slice(0, 30);
     }
 
     // 中文注释：导出时统一使用 moyun_mod_pack 新格式，便于共创者分发和版本管理。
-    function exportModPack(idx) {
+    async function exportModPack(idx) {
       const mod = normalizeModPack(modPacks.value[idx]);
       if (!mod) return;
       const data = {
@@ -16690,13 +16711,7 @@ existing.attitude = String(item.relationshipAttitude || '').trim().slice(0, 30);
         testCases: mod.testCases || []
       };
       const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-      const a = document.createElement('a');
-      const blobUrl = URL.createObjectURL(blob);
-      a.href = blobUrl;
-      a.download = (mod.name || 'mod') + '.json';
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
-      showToast('MOD包已按共创格式导出', 'success');
+      await saveMoyunWithFeedback(blob, (mod.name || 'mod') + '.json', 'MOD 包已导出');
     }
 
     // 中文注释：触发文件选择；真正解析与权限确认在 handleModImport 中完成。
@@ -16882,14 +16897,8 @@ existing.attitude = String(item.relationshipAttitude || '').trim().slice(0, 30);
       if (!row) { showToast('未找到 Skill：' + (skillId || '空'), 'error'); return false; }
       const skill = normalizeSnowwingSkillPack(row.pack || row);
       const blob = new Blob([JSON.stringify(skill, null, 2)], { type: 'application/json' });
-      const a = document.createElement('a');
-      const blobUrl = URL.createObjectURL(blob);
-      a.href = blobUrl;
-      a.download = (skill.title || skill.name || skill.id || 'snowwing-skill') + '.json';
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
-      appendSnowwingSkillLog(mod, { event: 'export', skillId, title: skill.title || skill.name || skill.id, level: 'info' });
-      showToast('Skill 包已导出', 'success');
+      void saveMoyunWithFeedback(blob, (skill.title || skill.name || skill.id || 'snowwing-skill') + '.json', 'Skill 包已导出')
+        .then(saved => { if (saved) appendSnowwingSkillLog(mod, { event:'export', skillId, title:skill.title || skill.name || skill.id, level:'info' }); });
       return true;
     }
 
@@ -23534,21 +23543,8 @@ existing.attitude = String(item.relationshipAttitude || '').trim().slice(0, 30);
 
     // 中文注释：把对象保存成 JSON 文件；若浏览器阻止下载，则退化为复制到剪贴板。
     function downloadJsonFile(fileName, data) {
-      const text = JSON.stringify(data, null, 2);
-      try {
-        const blob = new Blob([text], { type: 'application/json;charset=utf-8' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = fileName;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 1200);
-        showToast('已导出：' + fileName, 'success');
-      } catch (e) {
-        navigator.clipboard?.writeText(text).then(() => showToast('下载受限，已复制导出 JSON', 'success')).catch(() => showToast('导出失败，请更换浏览器重试', 'error'));
-      }
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type:'application/json' });
+      return saveMoyunWithFeedback(blob, fileName, '已导出：' + fileName);
     }
 
     // 中文注释：构建 MOD 数据表导出包；文风蒸馏器可用它把已蒸馏文风带到其他书籍。
@@ -27841,7 +27837,7 @@ function getModHubPermissionLabels(mod) {
       }
       if (action === 'exportModSkillPack') {
         const skillId = payload.skillId || payload.id || '';
-        return exportSnowwingSkillPack(entry.mod, skillId) ? ok({ skillId }) : fail('Skill 导出失败：' + (skillId || '空'));
+        return exportSnowwingSkillPack(entry.mod, skillId) ? ok({ skillId, status:'export-started' }) : fail('Skill 导出失败：' + (skillId || '空'));
       }
       if (action === 'copyModSkillDiagnostic') {
         const skillId = payload.skillId || payload.id || '';
@@ -40257,7 +40253,7 @@ function getWritingModelLabel() {
     const importJsonError = ref('');
 
     // TXT 导出
-    function exportBookTxt() {
+    async function exportBookTxt() {
       showImportExport.value = false;
       const hasBranchData = branchList.value.length > 1 || chapters.value.some(chapter => chapter?.branchId && chapter.branchId !== 'main');
       if (activeBranchId.value !== 'main' || hasBranchData) {
@@ -40320,15 +40316,7 @@ function getWritingModelLabel() {
 
       try {
         const blob = new Blob(['\ufeff', t], { type: 'text/plain;charset=utf-8' });
-        const a = document.createElement('a');
-        const objUrl = URL.createObjectURL(blob);
-        a.href = objUrl;
-        a.download = (novel.value.title || '小说导出') + '.txt';
-        document.body.appendChild(a);
-        a.click();
-        setTimeout(() => { document.body.removeChild(a); URL.revokeObjectURL(objUrl); }, 3000);
-        showToast('TXT已导出', 'success');
-        return true;
+        return await saveMoyunWithFeedback(blob, (novel.value.title || '小说导出') + '.txt', 'TXT 已导出');
       } catch (e) {
         showToast('导出失败: ' + e.message, 'error');
         return false;
@@ -40386,8 +40374,10 @@ function getWritingModelLabel() {
         // deepClone 在这里只制造“深拷贝再序列化”的双份峰值；引用快照结果与 deepClone 完全等价。
         const exClone = v => snapshotForSerialize(v);
         let imageCache = {}, imageBackupFailed = false;
-        try { imageCache = await ImageStore.exportBook(currentBookId.value, chapters.value.map(ch => ch.id)); }
+        if (bookId !== currentBookId.value) throw new Error('书籍已切换，请重新导出');
+        try { imageCache = await ImageStore.exportBook(bookId, chapters.value.map(ch => ch.id)); }
         catch { imageBackupFailed = true; }
+        if (bookId !== currentBookId.value) throw new Error('书籍已切换，请重新导出');
         const data = {
           _type: 'moyun_full_book_backup',
           _exportVersion: 7,
@@ -40424,13 +40414,7 @@ function getWritingModelLabel() {
         if(data.branchList.length>1){if(imageBackupFailed||!saved)showToast(imageBackupFailed?'图片缓存读取失败，本次备份不含图片缓存，请另存重要图片':'浏览器保存失败，本次将从内存导出，请保管下载文件','warning');initTransfer('book-export',data,'导出书籍分支',(data.novel.title||'未命名书稿')+'_全量备份.json');return;}
         const jsonStr = JSON.stringify(data);
         const blob = new Blob([jsonStr], { type: 'application/json' });
-        const a = document.createElement('a');
-        const objUrl = URL.createObjectURL(blob);
-        a.href = objUrl;
-        a.download = (data.novel.title || '未命名书稿') + '_全量备份.json';
-        document.body.appendChild(a);
-        a.click();
-        setTimeout(() => { document.body.removeChild(a); URL.revokeObjectURL(objUrl); }, 5000);
+        if (!await saveMoyunFile(blob, (data.novel.title || '未命名书稿') + '_全量备份.json')) return;
         storageQuotaExportedThisSession = true;
         storageQuotaNoticeLevel = Math.min(storageQuotaNoticeLevel, 1);
         showToast(imageBackupFailed ? '文字与设定已从内存导出；图片缓存读取失败，备份未含图片缓存，请另存重要图片' : saved ? '全量备份已导出（含新版预设与插图历史）' : '浏览器保存失败，已从当前内存导出全量备份，请保管下载文件', saved && !imageBackupFailed ? 'success' : 'warning', !saved || imageBackupFailed);
@@ -40461,9 +40445,11 @@ function getWritingModelLabel() {
     }
 
     async function performExportBookJson(exportMode = 'complete') {
+      const bookId = currentBookId.value;
       syncBookData();
       await saveDataNow('导出前立即保存');
       try {
+        if (bookId !== currentBookId.value) throw new Error('书籍已切换，请重新导出');
         const isContentOnly = exportMode === 'content';
         const title = cleanBookExportTitle(novel.value.title, '未命名书稿');
         const data = {
@@ -40478,14 +40464,8 @@ function getWritingModelLabel() {
         showToast('正在打包数据...', 'info');
         const jsonStr = JSON.stringify(data, null, 2);
         const blob = new Blob([jsonStr], { type: 'application/json' });
-        const a = document.createElement('a');
-        const objUrl = URL.createObjectURL(blob);
-        a.href = objUrl;
-        a.download = title + (isContentOnly ? '_正文' : '_分享书稿') + '.json';
-        document.body.appendChild(a);
-        a.click();
-        setTimeout(() => { document.body.removeChild(a); URL.revokeObjectURL(objUrl); }, 5000);
-        showToast('JSON已导出：' + (isContentOnly ? '仅正文' : '干净分享稿（如需完整备份请选全量备份）'), 'success');
+        await saveMoyunWithFeedback(blob, title + (isContentOnly ? '_正文' : '_分享书稿') + '.json',
+          'JSON 已导出：' + (isContentOnly ? '仅正文' : '干净分享稿'));
       } catch (e) {
         showToast('导出失败: ' + (e.message || '数据过大'), 'error');
       }
@@ -40648,129 +40628,90 @@ function getWritingModelLabel() {
       } else if (source && source.data && typeof source.data === 'object') {
         source = source.data;
       }
+      const isBook = book => book && typeof book === 'object' && !Array.isArray(book)
+        && (book.novel || Array.isArray(book.chapters) || Array.isArray(book.characters) || Array.isArray(book.chapterOutlines));
       if (source && Array.isArray(source.books)) {
-        const matched = source.books.find(book => book && book.id === source.currentBookId);
-        const selected = { ...(matched || source.books[0] || {}) };
+        const matched = source.books.find(book => isBook(book) && book.id === source.currentBookId);
+        const usable = matched || source.books.find(isBook);
+        if (!usable) throw new Error('此文件没有可识别的书籍');
+        const selected = { ...usable };
         // 顶层镜像只属于当时当前书，找不到对应书时不能把角色或规划串到第一本书。
         if (matched) restoreLegacyBookContext(selected, source);
         return selected;
       }
-      if (source && typeof source === 'object' && (source.novel || Array.isArray(source.chapters) || Array.isArray(source.characters) || source.chapterOutlines)) {
-        return source;
-      }
+      if (isBook(source)) return source;
       throw new Error('不是墨韵书籍 JSON，请确认选择的是“导出 JSON”得到的书籍备份');
     }
 
-    // TXT 导入处理
-    function handleImportTxt(ev) {
-      const file = ev?.target?.files?.[0];
-      if (!file) { if (ev?.target) ev.target.value = ''; return; }
-      if (file.size > 50 * 1024 * 1024) {
-        ev.target.value = '';
-        showToast('TXT 文件过大（上限 50MB）', 'error');
-        return;
+    function readTxtBook(text, fileName) {
+      const raw = String(text || '').replace(/^\ufeff/, '').replace(/\r\n?/g, '\n');
+      if (isLikelyBookJsonText(raw)) throw new Error('检测到 JSON 备份，请使用「导入 JSON」');
+      const novel = { title: fileName.replace(/\.txt$/i, '').trim() || '导入书稿' };
+      const ownHeader = /^\s*【书籍信息】[ \t]*$/m.test(raw);
+      const oldHeader = !ownHeader && raw.match(/^([^\n]+)\n+(?:简介\/世界观)[：:][ \t]*\n?([\s\S]*?)\n+={12,}[ \t]*\n/);
+      if (ownHeader) {
+        const keys = { 书名:'title', 主题:'theme', 简介:'synopsis', 世界观:'worldView', 负面提示词:'negativePrompt' };
+        const header = raw.split(/\n={12,}[ \t]*\n/, 1)[0];
+        const fields = [...header.matchAll(/^(书名|主题|简介|世界观|负面提示词)[：:][ \t]*/gm)];
+        fields.forEach((match, index) => {
+          const value = header.slice(match.index + match[0].length, fields[index + 1]?.index).trim();
+          const key = keys[match[1]];
+          if (value || key !== 'title') novel[key] = key === 'negativePrompt' && value === '无' ? '' : value;
+        });
+        const outline = extractTxtNamedSection(raw, '故事大纲');
+        if (outline) novel.outline = outline;
+      } else if (oldHeader) {
+        novel.title = oldHeader[1].trim() || novel.title;
+        novel.worldView = oldHeader[2].trim() === '暂无' ? '' : oldHeader[2].trim();
       }
-      ev.target.value = '';
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        const text = e.target.result;
-        if (isLikelyBookJsonText(text)) {
-          showToast('检测到 JSON 备份，请使用“导入 JSON”，不会把 JSON 当正文导入。', 'error');
-          return;
+      const chapterIndexDrafts = parseTxtChapterIndexDrafts(raw);
+      const foreshadowMatrix = parseTxtDarklinePlans(raw);
+      const area = oldHeader ? extractTxtChapterArea(raw.slice(oldHeader[0].length))
+        : (ownHeader && !/^\s*正文内容\s*$/m.test(raw) ? '' : extractTxtChapterArea(raw));
+      const chapterHeading = /^第[ \t]*[0-9０-９一二三四五六七八九十百千两〇零]+[ \t]*章[ \t]*(.*?)$/;
+      // Only treat the export's divider as structural when the next line starts a chapter or the file ends.
+      let blocks = area.split(/(?:^|\n)-{27}[ \t]*(?=\n(?:[ \t]*\n)*[ \t]*第[ \t]*[0-9０-９一二三四五六七八九十百千两〇零]+[ \t]*章|[ \t\n]*$)/);
+      if (blocks.length === 1) {
+        const headings = [...area.matchAll(/^[ \t]*第[ \t]*[0-9０-９一二三四五六七八九十百千两〇零]+[ \t]*章[^\n]*$/gm)];
+        if (headings.length) blocks = [area.slice(0, headings[0].index), ...headings.map((heading, index) => area.slice(heading.index, headings[index + 1]?.index))];
+      }
+      const chapters = [];
+      for (const block of blocks) {
+        const lines = block.trim().split('\n');
+        const heading = lines[0]?.trim().match(chapterHeading);
+        const content = (heading ? lines.slice(1).join('\n') : block).trim();
+        if (heading || content) chapters.push({ title: heading?.[1]?.trim() || '第' + (chapters.length + 1) + '章', content, summary: '' });
+      }
+      if (!chapters.length && !chapterIndexDrafts.length && !foreshadowMatrix.length && !ownHeader && !oldHeader) {
+        throw new Error('TXT 文件没有可导入的内容');
+      }
+      return { novel, chapters, chapterIndexDrafts, foreshadowMatrix };
+    }
+
+    // Use the same write/rollback path as JSON. Selecting a file alone must not create a book.
+    async function handleImportTxt(event) {
+      const file = event.target?.files?.[0];
+      if (event.target) event.target.value = '';
+      if (!file) return;
+      if (file.size > 50 * 1024 * 1024) { showToast('TXT 文件过大（上限 50MB）', 'error'); return; }
+      const bookId = currentBookId.value;
+      try {
+        const data = readTxtBook(await file.text(), file.name);
+        if (bookId !== currentBookId.value) throw new Error('读取期间切换了书籍，请重新选择文件');
+        checkBookImportReady();
+        if (transferState.value) throw new Error('请先完成或关闭上一次导入');
+        initTransfer('book', data, '导入 TXT', file.name);
+        showImportExport.value = false;
+        await executeTransfer();
+        if (transferState.value) {
+          const reason = transferError.value || '书稿没有写入';
+          closeTransfer();
+          throw new Error(reason);
         }
-        const importedChapterIndexDrafts = parseTxtChapterIndexDrafts(text);
-        const importedDarklinePlans = parseTxtDarklinePlans(text);
-        const newChapters = [];
-
-        // 尝试用分隔线切分
-        const hasSep = text.includes('---------------------------');
-        let contentArea = extractTxtChapterArea(text);
-
-        if (hasSep) {
-          const blocks = contentArea.split('---------------------------').filter(b => b.trim());
-          blocks.forEach(block => {
-            block = stripExportSectionFrames(block);
-            const lines = block.trim().split('\n');
-            if (lines.length < 1 || block.trim().length < 10) return;
-            let title = '第' + (newChapters.length + 1) + '章';
-            let content = block.trim();
-            const fl = lines[0].trim();
-            if (/^=+$/.test(fl)) return;
-            if (fl.match(/^第\s*\d+\s*章/) || (fl.length < 40 && !/[：:{}\[\]]/.test(fl))) {
-              title = fl.replace(/^第\s*\d+\s*章\s*/, '').trim() || title;
-              content = lines.slice(1).join('\n').trim();
-            }
-            content = stripExportSectionFrames(content);
-            if (content) newChapters.push({
-              id: uid(), branchId: 'main', title, content, summary: '',
-              wordCount: getCleanWordCount(content),
-              isExpanded: false, isEditing: false, contentHeight: 0,
-              versions: [], activeVersionIdx: 0, createdAt: Date.now()
-            });
-          });
-        } else {
-          // 用章节标题切分
-          const chapterBlocks = contentArea.split(/(?=第\s*\d+\s*章)/).filter(b => b.trim().length > 10);
-          chapterBlocks.forEach(block => {
-            block = stripExportSectionFrames(block);
-            const lines = block.trim().split('\n');
-            let title = '第' + (newChapters.length + 1) + '章';
-            let content = block.trim();
-            const titleMatch = lines[0]?.match(/第\s*\d+\s*章\s*(.*)/);
-            if (titleMatch) {
-              title = titleMatch[1]?.trim() || title;
-              content = lines.slice(1).join('\n').trim();
-            }
-            content = stripExportSectionFrames(content);
-            if (content) newChapters.push({
-              id: uid(), branchId: 'main', title, content, summary: '',
-              wordCount: getCleanWordCount(content),
-              isExpanded: false, isEditing: false, contentHeight: 0,
-              versions: [], activeVersionIdx: 0, createdAt: Date.now()
-            });
-          });
-        }
-
-        // 回退：整个文件作为一个章节
-        const looksLikeStructuredExport = /书籍信息|故事大纲|正文内容|角色卡汇总|细纲|章节索引|暗线回收计划|伏笔回收矩阵/.test(text);
-        if (newChapters.length === 0 && !looksLikeStructuredExport && text.trim().length > 50) {
-          newChapters.push({
-            id: uid(), branchId: 'main', title: '第一章', content: text.trim(),
-            summary: '', wordCount: getCleanWordCount(text),
-            isExpanded: false, isEditing: false, contentHeight: 0,
-            versions: [], activeVersionIdx: 0, createdAt: Date.now()
-          });
-        }
-
-        if (newChapters.length > 0 || importedChapterIndexDrafts.length > 0 || importedDarklinePlans.length > 0) {
-          // 提取书籍信息
-          let importTitle = file.name.replace(/\.txt$/i, '');
-          const titleMatch = text.match(/书名[：:]\s*(.+)/);
-          if (titleMatch) importTitle = titleMatch[1].trim();
-
-          syncBookData();
-          const nid = createNewBook(importTitle);
-          loadBook(nid);
-
-          // 提取设定
-          const themeMatch = text.match(/主题[：:]\s*(.+)/);
-          if (themeMatch) novel.value.theme = themeMatch[1].trim();
-          const worldMatch = text.match(/世界观[：:]\s*([\s\S]*?)(?=\n\n|$)/);
-          if (worldMatch) novel.value.worldView = worldMatch[1].trim();
-
-          chapters.value = newChapters;
-          currentChapterIndex.value = -1;
-          chapterIndexDrafts.value = importedChapterIndexDrafts;
-          foreshadowMatrix.value = importedDarklinePlans;
-          saveData();
-          showImportExport.value = false;
-          showToast('已导入 ' + newChapters.length + ' 章、' + importedChapterIndexDrafts.length + ' 条章节索引、' + importedDarklinePlans.length + ' 条暗线计划', 'success');
-        } else {
-          showToast('未识别到章节', 'error');
-        }
-      };
-      reader.onerror = () => showToast('TXT 文件读取失败，请重试', 'error');
-      reader.readAsText(file);
+      } catch (error) {
+        showImportExport.value = true;
+        showToast('TXT 导入失败：' + (error.message || error), 'error');
+      }
     }
 
     // JSON 导入处理
@@ -42727,6 +42668,17 @@ function getWritingModelLabel() {
       if (!document.hidden || storageLoadFailed || requestedLibraryWrite <= completedLibraryWrite) return;
       void persistLibraryNow('RP-local 切到后台');
     }
+    function closeRPLocalLayer() {
+      if (getTopMoyunModalEntry()) { requestCloseTopMoyunModal('android-back'); return true; }
+      if (mobileSidebarOpen.value) { mobileSidebarOpen.value = false; return true; }
+      if (immersiveMode.value) {
+        if (immersiveToolMode.value === 'expand') { stopImmersiveExpansion(); immersiveToolMode.value = ''; }
+        else if (immersivePromptVisible.value) immersivePromptVisible.value = false;
+        else toggleImmersive();
+        return true;
+      }
+      return false;
+    }
     async function leaveRPLocalWriter() {
       if (isGenerating.value || _bookScopedAiRuns.size || transferBusy.value) return '请先完成或停止当前生成，再退出墨韵。';
       if (getDirtyChapterEdits().length || hasCharacterStateNavigationDraft() || hasDetailedOutlineNavigationDraft()) return '请先保存或取消当前编辑，再退出墨韵。';
@@ -42739,7 +42691,7 @@ function getWritingModelLabel() {
       requestPersistentStorage();
       initTheme();
       Promise.resolve(loadData()).finally(() => {
-        window.RPLocalMoyunLink?.ready({ 'before-leave': leaveRPLocalWriter, 'import-legacy': importRPLocalBook });
+        window.RPLocalMoyunLink?.ready({ 'back-layer': closeRPLocalLayer, 'before-leave': leaveRPLocalWriter, 'import-legacy': importRPLocalBook });
         checkStorageQuota('启动');
         nextTick(() => {
           const loader = document.getElementById('moyun-page-loader');
@@ -43061,7 +43013,7 @@ function getWritingModelLabel() {
 
 
       // ── Part 6: 导入导出 ──
-      importTxtInput, importJsonInput, importJsonError,
+      importTxtInput, importJsonInput, importJsonError, rpLocalEdition, runRPLocalAction,
       exportBookTxt, exportBookJson,
       triggerImportTxt, triggerImportJson,
       handleImportTxt, handleImportJson,

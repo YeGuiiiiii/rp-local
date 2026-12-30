@@ -8,7 +8,8 @@
     const send = data => window.parent.postMessage({ protocol, ...data }, host);
     const call = (op, value) => new Promise((resolve, reject) => {
         const id = ++requestId;
-        const timer = window.setTimeout(() => { waiting.delete(id); reject(new Error('RP-local 小说存档未响应')); }, 20000);
+        // Choosing a system save destination is a user action with no time limit.
+        const timer = op === 'download' ? undefined : window.setTimeout(() => { waiting.delete(id); reject(new Error('RP-local 未响应')); }, 20000);
         waiting.set(id, response => {
             window.clearTimeout(timer);
             if (response.error) { const error = new Error(response.error); error.name = response.name || 'Error'; reject(error); }
@@ -24,7 +25,8 @@
         try { send({ kind: 'host-result', id: data.id, value: await handlers[data.op](data.value) }); }
         catch (error) { send({ kind: 'host-result', id: data.id, error: error?.message || '墨韵操作失败' }); }
     });
-    Object.defineProperty(window, 'RPLocalMoyunLink', { value: Object.freeze({ call, ready(value) {
+    const save = (blob, name) => call('download', { name, blob });
+    Object.defineProperty(window, 'RPLocalMoyunLink', { value: Object.freeze({ call, save, ready(value) {
         handlers = Object.freeze(value);
         send({ kind: 'ready' });
     } }) });
@@ -32,7 +34,7 @@
         try {
             const response = await fetch(anchor.href);
             if (!response.ok) throw new Error('无法读取导出内容');
-            await call('download', { name: anchor.download, blob: await response.blob() });
+            await save(await response.blob(), anchor.download);
         } catch (error) { window.alert(error?.message || '文件导出失败'); }
     }
     const isDownload = anchor => !!anchor?.download && /^(?:blob|data):/i.test(anchor.href);
@@ -42,7 +44,12 @@
         return nativeClick.call(this);
     };
     document.addEventListener('click', event => {
-        const anchor = event.target?.closest?.('a[download]');
-        if (isDownload(anchor)) { event.preventDefault(); void download(anchor); }
+        const anchor = event.target?.closest?.('a[href]');
+        if (isDownload(anchor)) { event.preventDefault(); void download(anchor); return; }
+        if (!anchor || !event.isTrusted || event.defaultPrevented) return;
+        const href = new URL(anchor.href, location.href);
+        if (!['https:', 'http:'].includes(href.protocol) || href.origin === location.origin) return;
+        event.preventDefault();
+        void call('open-link', href.href).catch(error => window.alert(error.message || '无法打开链接'));
     }, true);
 })();

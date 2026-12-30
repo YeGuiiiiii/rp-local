@@ -4606,19 +4606,27 @@
       <div class="flex items-start justify-between gap-3">
         <div>
           <h3 id="moyun-import-export-title" class="text-lg font-bold" style="color:var(--tx)">数据操作</h3>
-          <p class="text-xs mt-1" style="color:var(--tx3)">导入会创建并切换到一本新书，当前书始终保留。</p>
+          <p class="text-xs mt-1" style="color:var(--tx3)">导入默认创建新书。JSON 可在预览里手动选择合并到当前书。</p>
         </div>
         <button type="button" data-moyun-modal-close @click="showImportExport=false" class="moyun-icon-button shrink-0" style="color:var(--tx3)" aria-label="关闭数据操作" title="关闭">×</button>
       </div>
       <div class="rounded-xl p-3 space-y-2 text-[11px] leading-relaxed" style="background:var(--bg-inset);border:1px solid var(--bd);color:var(--tx3)">
-        <p><b style="color:var(--tx2)">TXT：</b>恢复可识别的正文、主题/世界观、章节索引和暗线回收计划；角色、细纲、章节历史稿、图片与插件私有数据不会写入。</p>
-        <p><b style="color:var(--tx2)">JSON：</b>只导出干净书稿。完整导出保留书名、世界观、章节名与正文；仅导出正文不含世界观。两种方式都不会导出 CoT、思考、工具记录、预设、文风、MOD、图片或其他配置。</p>
+        <p><b style="color:var(--tx2)">TXT：</b>可导入正文、书籍设定、章节索引和暗线计划。TXT 中的角色汇总供阅读，恢复角色和完整书稿请用 JSON 全量备份。</p>
+        <p><b style="color:var(--tx2)">JSON：</b>全量备份用于恢复书籍，含角色、历史稿、分支和插图历史；干净分享稿和仅正文用于分享，不含历史稿、预设或图片。</p>
       </div>
       <div class="grid grid-cols-2 gap-2">
         <button type="button" data-import-txt @click="triggerImportTxt" class="btn-primary py-3 text-xs rounded-lg">导入 TXT</button>
         <button type="button" @click="exportBookTxt" class="btn-ghost py-3 text-xs rounded-lg">导出 TXT</button>
         <button type="button" @click="triggerImportJson" class="btn-primary py-3 text-xs rounded-lg">导入 JSON</button>
         <button type="button" @click="exportBookJson" class="btn-ghost py-3 text-xs rounded-lg">导出 JSON</button>
+      </div>
+      <div v-if="rpLocalEdition" class="pt-3" style="border-top:1px solid var(--bd)">
+        <div class="text-[11px] font-bold mb-2" style="color:var(--tx3)">RP-local</div>
+        <div class="flex flex-wrap gap-2">
+          <button type="button" @click="runRPLocalAction('import-legacy')" class="btn-ghost px-3 text-xs min-h-[44px]">导入旧书</button>
+          <button type="button" @click="runRPLocalAction('legacy')" class="btn-ghost px-3 text-xs min-h-[44px]">旧版小说</button>
+          <button type="button" @click="runRPLocalAction('return')" class="btn-ghost px-3 text-xs min-h-[44px]">返回 RP-local</button>
+        </div>
       </div>
       <div v-if="importJsonError" role="alert" class="rounded-xl p-3 space-y-2" style="background:var(--err-soft);border:1px solid var(--err);color:var(--err)">
         <div class="text-xs font-bold">JSON 导入失败</div>

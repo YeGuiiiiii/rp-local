@@ -8,6 +8,9 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.util.Base64;
+import android.view.View;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.RenderProcessGoneDetail;
@@ -18,6 +21,7 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.Toast;
 import java.io.BufferedOutputStream;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -57,6 +61,7 @@ public final class MoyunActivity extends Activity {
         view = new WebView(this);
         view.setBackgroundColor(Color.WHITE);
         setContentView(view);
+        applyImmersiveMode();
         WebSettings settings = view.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
@@ -97,7 +102,8 @@ public final class MoyunActivity extends Activity {
                 webView.evaluateJavascript("(function(){if(window!==window.top||location.href.split('#')[0]!=="
                     + JSONObject.quote(ENTRY) + ")return false;var b=window.RPLocalMoyunFilePort,k=" + JSONObject.quote(token)
                     + ";Object.defineProperty(window,'RPLocalMoyunDevice',{value:Object.freeze({"
-                    + "exit:function(old){return b.exit(k,old);},chooseFile:function(i,n,m){return b.chooseFile(k,i,n,m);},"
+                    + "exit:function(old){return b.exit(k,old);},openLink:function(u){return b.openLink(k,u);},"
+                    + "chooseFile:function(i,n,m,s){return b.chooseFile(k,i,n,m,s);},"
                     + "writeFile:function(i,p){return b.writeFile(k,i,p);},completeFile:function(i,ok){return b.completeFile(k,i,ok);}})});return true;})();",
                     result -> ready = "true".equals(result));
             }
@@ -112,7 +118,11 @@ public final class MoyunActivity extends Activity {
                 if (chooser != null) chooser.onReceiveValue(null);
                 chooser = result;
                 try { startActivityForResult(params.createIntent(), READ_FILE); }
-                catch (ActivityNotFoundException | SecurityException error) { chooser = null; result.onReceiveValue(null); }
+                catch (ActivityNotFoundException | SecurityException error) {
+                    chooser = null;
+                    result.onReceiveValue(null);
+                    Toast.makeText(MoyunActivity.this, "无法打开系统文件选择器", Toast.LENGTH_SHORT).show();
+                }
                 return true;
             }
         });
@@ -157,6 +167,25 @@ public final class MoyunActivity extends Activity {
         catch (IOException error) { return missing(); }
     }
 
+    private void applyImmersiveMode() {
+        // Keep normal decor fitting so the writing viewport still resizes for the keyboard.
+        if (Build.VERSION.SDK_INT >= 30) {
+            WindowInsetsController controller = getWindow().getInsetsController();
+            if (controller != null) {
+                controller.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                controller.hide(WindowInsets.Type.statusBars() | WindowInsets.Type.navigationBars());
+                return;
+            }
+        }
+        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+            | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION);
+    }
+
+    @Override public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) applyImmersiveMode();
+    }
+
     @Override public void onBackPressed() {
         if (!ready || view == null) { finish(); return; }
         view.evaluateJavascript("if(window.RPLocalMoyunHost)window.RPLocalMoyunHost.back()", null);
@@ -168,7 +197,15 @@ public final class MoyunActivity extends Activity {
             ValueCallback<Uri[]> callback = chooser;
             chooser = null;
             Uri[] selected = WebChromeClient.FileChooserParams.parseResult(result, intent);
-            if (selected != null) for (Uri uri : selected) if (uri == null || !"content".equals(uri.getScheme())) { selected = null; break; }
+            if (selected != null) for (Uri uri : selected) {
+                String authority = uri == null ? null : uri.getAuthority();
+                if (uri == null || !"content".equals(uri.getScheme()) || authority == null
+                    || authority.equals(getPackageName()) || authority.startsWith(getPackageName() + ".")) {
+                    selected = null;
+                    Toast.makeText(this, "系统返回的文件不能读取，请重新选择", Toast.LENGTH_SHORT).show();
+                    break;
+                }
+            }
             callback.onReceiveValue(selected);
         } else if (request == SAVE_FILE && files != null) {
             files.onTarget(result == RESULT_OK && intent != null ? intent.getData() : null);
@@ -186,7 +223,7 @@ public final class MoyunActivity extends Activity {
     public final class FilePort {
         private String id;
         private OutputStream output;
-        private long bytes;
+        private long bytes, expectedBytes;
         private boolean error;
         private boolean accepts(String key) { String active = token; return active != null && active.equals(key); }
 
@@ -199,10 +236,30 @@ public final class MoyunActivity extends Activity {
             });
             return true;
         }
-        @JavascriptInterface public synchronized boolean chooseFile(String key, String request, String filename, String mime) {
-            if (!accepts(key) || id != null || request == null || !request.matches("[0-9]{1,16}")) return false;
+        @JavascriptInterface public boolean openLink(String key, String href) {
+            if (!accepts(key) || href == null || href.length() > 4096) return false;
+            Uri uri = Uri.parse(href);
+            String scheme = uri.getScheme(), host = uri.getHost();
+            if ((!"https".equals(scheme) && !"http".equals(scheme)) || host == null || host.isEmpty()
+                || WRITER.equalsIgnoreCase(host) || uri.getUserInfo() != null) return false;
+            runOnUiThread(() -> {
+                if (!accepts(key) || isFinishing()) return;
+                Intent open = new Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE);
+                try { startActivity(open); }
+                catch (ActivityNotFoundException | SecurityException failure) {
+                    Toast.makeText(MoyunActivity.this, "找不到可以打开这个链接的浏览器", Toast.LENGTH_SHORT).show();
+                }
+            });
+            return true;
+        }
+
+        @JavascriptInterface public synchronized boolean chooseFile(String key, String request, String filename, String mime, long size) {
+            if (!accepts(key) || id != null || request == null || !request.matches("[0-9]{1,16}")
+                || size < 0 || size > MAX_EXPORT) return false;
             id = request;
-            String format = mime == null || !mime.matches("[a-zA-Z0-9_.+-]+/[a-zA-Z0-9_.+-]+") ? "application/octet-stream" : mime;
+            expectedBytes = size;
+            String type = mime == null ? "" : mime.split(";", 2)[0].trim();
+            String format = type.matches("[a-zA-Z0-9_.+-]+/[a-zA-Z0-9_.+-]+") ? type : "application/octet-stream";
             String name = DownloadNames.finish(filename, format);
             runOnUiThread(() -> {
                 if (!accepts(key) || isFinishing()) { close(); return; }
@@ -241,7 +298,7 @@ public final class MoyunActivity extends Activity {
             if (!accepts(key) || id == null || !id.equals(request) || output == null || error || chunk == null || chunk.length() > 65536) return false;
             try {
                 byte[] data = Base64.decode(chunk, Base64.NO_WRAP);
-                if (bytes + data.length > MAX_EXPORT) throw new IOException("Export exceeded limit");
+                if (bytes + data.length > expectedBytes) throw new IOException("Export exceeded limit");
                 output.write(data);
                 bytes += data.length;
                 return true;
@@ -249,13 +306,13 @@ public final class MoyunActivity extends Activity {
         }
         @JavascriptInterface public synchronized boolean completeFile(String key, String request, boolean success) {
             if (!accepts(key) || id == null || !id.equals(request)) return false;
-            boolean ok = success && output != null && !error;
+            boolean ok = success && output != null && !error && bytes == expectedBytes;
             return close() && ok;
         }
         synchronized boolean close() {
             boolean ok = true;
             if (output != null) try { output.close(); } catch (IOException failure) { ok = false; }
-            output = null; id = null; bytes = 0; error = false;
+            output = null; id = null; bytes = expectedBytes = 0; error = false;
             return ok;
         }
     }

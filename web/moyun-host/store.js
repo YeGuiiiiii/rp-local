@@ -49,19 +49,23 @@
         if (value === undefined) return [];
         const library = typeof value === 'string' ? JSON.parse(value) : value;
         check(record(library) && Array.isArray(library.books), '旧书库格式异常，请先打开旧版小说检查存档');
-        const ids = new Set();
+        const idOf = book => typeof book?.id === 'number' ? String(book.id) : book?.id;
+        const counts = new Map();
+        for (const book of library.books) counts.set(idOf(book), (counts.get(idOf(book)) || 0) + 1);
         return library.books.map((book, index) => {
-            const id = typeof book?.id === 'number' ? String(book.id) : book?.id;
-            check(record(book) && validId(id) && !ids.has(id) && record(book.novel)
-                && Array.isArray(book.chapters) && Array.isArray(book.characters), '旧书库有异常记录，请先在旧版小说中核对');
-            ids.add(id);
-            return { id, book, title: text(book.novel.title).trim() || text(book.title).trim() || '未命名书稿 ' + (index + 1),
-                chapters: book.chapters.length, characters: book.characters.length };
+            const id = idOf(book);
+            const valid = record(book) && validId(id) && counts.get(id) === 1 && record(book.novel)
+                && Array.isArray(book.chapters) && Array.isArray(book.characters);
+            const title = text(book?.novel?.title).trim() || text(book?.title).trim() || '未命名书稿 ' + (index + 1);
+            return { id: valid ? id : null, book, title, chapters: Array.isArray(book?.chapters) ? book.chapters.length : 0,
+                characters: Array.isArray(book?.characters) ? book.characters.length : 0,
+                issue: valid ? '' : '旧版记录异常，请先在旧版核对原稿' };
         });
     }
 
     function convertLegacyBook(entry) {
         const { book, title, id } = entry;
+        check(validId(id), '此旧书无法确认来源，原稿仍在');
         const novel = { title, rpLocalLegacySource: id };
         for (const key of ['worldView', 'negativePrompt', 'synopsis', 'theme', 'outline']) {
             if (typeof book.novel[key] === 'string') novel[key] = book.novel[key];
@@ -76,6 +80,8 @@
             const chapter = { title: text(row.title) || '第 ' + (index + 1) + ' 章', content: row.content, summary: text(row.summary) };
             if (Array.isArray(row.comments)) chapter.comments = row.comments;
             if (Array.isArray(row.versions)) chapter.versions = row.versions;
+            if (Number.isSafeInteger(row.activeVersionIdx)) chapter.activeVersionIdx = row.activeVersionIdx;
+            if (Number.isFinite(row.createdAt)) chapter.createdAt = row.createdAt;
             return chapter;
         });
         return { novel, characters, chapters };
@@ -179,6 +185,7 @@
             header(store, (manifest, stamp) => done({ manifest, stamp }), abort)),
         async listLegacy() { return (await legacy()).map(({ book, ...info }) => info); },
         async readLegacy(id) {
+            check(validId(id), '旧书编号无效');
             const item = (await legacy()).find(entry => entry.id === id);
             check(item, '旧书已不在书架，请重新打开列表');
             return convertLegacyBook(item);
