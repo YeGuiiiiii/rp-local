@@ -2,7 +2,11 @@
 
 ## U146 恢复 RP-Hub 原版聊天顶栏遮罩
 
-- **U146 认领**（RFLinggg / Codex，feat/restore-upstream-chat-header，基线 1c5e0a1 / 2.9.289）：按已确认预览恢复原版独立顶栏渐变，移除聊天正文的遮罩。标准和经典布局同时核对，保留旧楼编辑定位与 U145 手势修复；本次只提交源码。
+- ~~**U146 认领**（RFLinggg / Codex，feat/restore-upstream-chat-header，基线 1c5e0a1 / 2.9.289）：按已确认预览恢复原版独立顶栏渐变，移除聊天正文的遮罩。标准和经典布局同时核对，保留旧楼编辑定位与 U145 手势修复；本次只提交源码。~~
+
+- ~~**U146 源码还原**~~：提交 f39e80b。标准和经典布局恢复 [RP-Hub 1a51cdb](https://github.com/STA1N156/RP-Hub/blob/1a51cdb061642cf624a1312a05c4d489f3fd3cef/assets/css/styles.css#L1498-L1504) 的 7rem 顶栏渐变，渐变随输入栏的显示状态切换且不拦截触摸。移除正文遮罩，保留旧楼编辑定位。
+- ~~**U146 网页验证**~~：node scripts/compile-ui.cjs 生成的模板与预览逐字节一致；node scripts/check-resources.mjs、git diff --check、test-chat-return.cjs、test-history-message-editor.cjs、test-chat-ui-panels.cjs 通过。两套布局的第一楼、第三楼编辑恢复正常；正文首次纵向滑动由聊天容器响应，宽内容仍可横向滚动。
+- **U146 Android 待验**：本次未打 APK、未合主线、未发布。下次打包后在手机上确认顶栏渐变、输入栏隐藏恢复和正文起手滚动。
 
 ## U145 / P289 末尾 HTML 正文滑动修复与 2.9.289 本地双包
 
