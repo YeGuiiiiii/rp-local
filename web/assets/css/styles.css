@@ -1371,9 +1371,12 @@ button.sortable-item-main:focus-visible { outline: 2px solid rgb(var(--primary-4
    Chat
    ========================================================================== */
 
-/* Fade only the scrolling text under the header, leaving the character cover visible. */
-.chat-view-root:not(.has-backup-export):not(:has(.rphub-zen-toggle--on)) > .chat-message-scroll {
-    mask-image: linear-gradient(transparent 2.25rem, #000 3.5rem);
+.chat-header-scrim {
+    position: absolute;
+    inset: 0 0 auto;
+    height: 7rem;
+    pointer-events: none;
+    background: linear-gradient(to bottom, rgba(0, 0, 0, 0.48), rgba(0, 0, 0, 0.28) 32%, rgba(0, 0, 0, 0.1) 62%, transparent);
 }
 
 .chat-header-button {
