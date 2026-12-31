@@ -39,6 +39,8 @@ node scripts/compile-ui.cjs
 
 私版 S 网页可先解包到独立暂存目录，并保留 web/review.html 与 web/review/index.html，再把暂存根目录作为参数运行 node scripts/apply-s-edition-overlay.cjs。该脚本把共享网页更新到当前源码，再补回 S 版审卡入口并重编译模板。compile-ui.cjs 默认编译仓库网页；需要编译隔离副本时，可设置 RPHUB_UI_ROOT 指向含有 web/ 的暂存根目录。
 
+界面用到的 Tailwind 样式由 `compile-ui.cjs` 一并生成（`web/assets/css/tailwind.css`、`tailwind-layered.css`），随源码提交；模板或脚本里用了新的样式名，也要重新运行它。`check-resources.mjs` 会检查这两个文件是否过期。
+
 ## Android 打包
 
 当前外壳使用 Apktool 与 smali，新增 Java 文件位于 `native/`，不是 Android Studio / Gradle 工程。现有打包脚本适用于 Windows PowerShell 7，另需 Node.js 和下列工具：

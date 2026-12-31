@@ -187,9 +187,9 @@ async function verify(browser, skin) {
         const findRequest = content => page.evaluate(content => nativeRequests.filter(request =>
             request.payload?.messages?.some(message => message.content === content)), content);
         await page.waitForFunction(() => nativeRequests.some(request => request.payload?.messages?.some(message => message.content === 'hold')));
-        assert.deepEqual(await page.evaluate(() => testDisconnect()), {
-            aborted: 'AbortError', dropped: '网络连接失败或中断，请检查网络和站点地址'
-        });
+        const disconnected = await page.evaluate(() => testDisconnect());
+        assert.equal(disconnected.aborted, 'AbortError');
+        assert.match(disconnected.dropped, /没有连上站点 native-connection\.test/);
         assert.equal((await findRequest('hold'))[0].cancelled, true);
         assert.equal((await findRequest('hold'))[0].noTimeout, true);
         assert.equal((await findRequest('drop')).length, 1);

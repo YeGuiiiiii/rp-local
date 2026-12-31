@@ -45,6 +45,8 @@ fs.mkdirSync(output, { recursive: true });
         assert.equal(await state(), 'chat', 'Back from settings opened in chat must return to that chat');
 
         const chatScroll = page.locator('.chat-view-root [class*="overflow-y-auto"]').first();
+        // The app puts the saved reading position back one frame after returning; scroll only after that.
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
         await chatScroll.evaluate(element => { element.scrollTop = 420; });
         const readingTop = await chatScroll.evaluate(element => element.scrollTop);
         assert.ok(readingTop > 100, 'Fixture has enough history to test reading position');

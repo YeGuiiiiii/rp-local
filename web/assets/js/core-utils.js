@@ -223,12 +223,116 @@ const getApiErrorStatus = (payload, fallbackStatus) => {
     return candidates.find(value => /^\d+$/.test(String(value))) || '';
 };
 
-const formatApiErrorMessage = (status, detail) => {
-    const lines = [];
-    if (status !== '') lines.push(`API Error: ${status}`);
-    lines.push(stringifyErrorDetail(detail).trim() || '请求失败');
-    return lines.join('\n');
+// 接口报错统一写成三行：发生了什么、可以怎么做、站点原话。
+const API_SETTINGS_PATH = '「设置 → API 与模型」';
+const httpErrorGuides = {
+    400: ['站点不接受这次请求', '常见原因是模型名不对，或站点不支持当前的参数。请核对模型，再把推理强度、工具等关掉试一次。'],
+    401: ['密钥无效或没有填写', `请到${API_SETTINGS_PATH}核对这个站点的密钥，注意不要多出空格或少了字符。`],
+    402: ['账户余额或额度不足', `请到站点充值，或在${API_SETTINGS_PATH}换一个密钥。`],
+    403: ['站点拒绝了访问', '可能是这个密钥没有权限、所在地区不支持，或被站点的防护拦下。请换一个密钥、网络或站点再试。'],
+    404: ['没有找到这个接口或模型', '请检查 API 地址是否完整（多数站点以 /v1 结尾），再核对模型名。'],
+    405: ['地址能连上，但不是模型接口', '请检查 API 地址，多数站点以 /v1 结尾。'],
+    408: ['站点等待超时', '请稍后重试，或换一个模型。'],
+    413: ['发送的内容太大', '请减少图片或保留的楼层后再试。'],
+    429: ['站点限制了请求频率或额度', '请等一会儿再试。一直出现时，可能是额度用完，或站点同时只允许少量请求。'],
+    500: ['站点内部出错', '一般是站点或上游模型的问题。请稍后重试，或换一个模型。'],
+    502: ['站点连不上上游模型', '请稍后重试，或换一个模型。'],
+    503: ['站点暂时不可用，或模型过载', '请稍后重试，或换一个模型。'],
+    504: ['站点网关超时', '上游模型太久没有回应。请稍后重试，或换一个模型。']
 };
+const apiErrorTextGuides = [
+    [/context[_ ]?length|maximum context|context window|too many tokens|prompt is too long|reduce the length|input.{0,24}too long|上下文.{0,8}(?:长|超)|超[过出].{0,10}(?:长度|上限)/i,
+        ['内容超过了这个模型能处理的长度', '请减少世界书或保留的楼层，也可以换一个上下文更长的模型。']],
+    [/insufficient[_ ]?(?:user[_ ])?(?:quota|balance|funds|credit)|exceeded your current quota|billing|余额不足|额度(?:不足|已用|用尽)|欠费|quota.{0,12}(?:exceed|exhaust)/i, httpErrorGuides[402]],
+    [/invalid[_ ]?(?:api[_ ]?)?key|incorrect api key|invalid token|无效的(?:令牌|密钥|api)|令牌(?:无效|已过期|不存在)/i, httpErrorGuides[401]],
+    [/model[_ ]?not[_ ]?found|no such model|model .{0,60}(?:does not exist|not found|is not available)|无可用(?:渠道|通道)|no available channel|模型不存在|未找到模型/i,
+        ['站点上没有这个模型，或当前密钥不能用它', `请在${API_SETTINGS_PATH}重新获取模型列表，再选一次。`]],
+    [/content[_ ]?(?:filter|policy)|responsible ai|prohibited content|内容(?:违规|审查|审核)|敏感/i,
+        ['内容被站点的审查拦下了', '请调整这一轮的措辞，或换一个模型。']],
+    [/overloaded|over capacity|负载|繁忙|过载/i, httpErrorGuides[503]],
+    [/too many requests|rate[_ ]?limit|请求(?:过于|太)频繁/i, httpErrorGuides[429]]
+];
+const joinGuide = ([title, advice], code, detail) => {
+    const original = String(detail || '').trim().replace(/^(?:\{\s*\}|\[\s*\]|null|undefined)$/, '');
+    return `${title}${code ? `（HTTP ${code}）` : ''}。\n${advice}${original ? `\n站点原话：${original}` : ''}`;
+};
+const looksLikeWebPage = text => /^\s*(?:<!doctype html|<html|<head|<body|<title)/i.test(String(text || ''));
+const describeWebPage = (text, status) => {
+    const page = String(text || ''), code = Number(status) || 0;
+    const title = (page.match(/<title[^>]*>([^<]{1,80})/i)?.[1] || '').trim();
+    if (/just a moment|attention required|checking your browser|cf-(?:chl|browser|error)|captcha|人机|安全验证/i.test(page)) {
+        return joinGuide(['站点的防护页拦下了这次请求', '软件没法替你完成网页验证。请换一个网络，或向站点要一个不带验证的接口地址。'], code, title && '网页标题“' + title + '”');
+    }
+    if (code >= 500) return joinGuide(httpErrorGuides[code] || ['站点的服务器没有回应', '可能正在维护，请稍后再试。'], code, title && '网页标题“' + title + '”');
+    return joinGuide(['站点返回的是网页，不是接口数据', `多半是 API 地址填错了。请到${API_SETTINGS_PATH}检查，多数站点的地址以 /v1 结尾。`],
+        code === 200 ? 0 : code, title && '网页标题“' + title + '”');
+};
+const formatApiErrorMessage = (status, detail) => {
+    const text = stringifyErrorDetail(detail).trim();
+    if (looksLikeWebPage(text)) return describeWebPage(text, status);
+    const code = Number(status) || 0;
+    const byText = apiErrorTextGuides.find(([pattern]) => pattern.test(text))?.[1];
+    const guide = byText || httpErrorGuides[code] || (code >= 520 && code <= 530
+        ? ['站点的服务器没有回应', '可能正在维护，请稍后再试；也可以换一个站点地址。']
+        : ['站点没有完成这次请求', '请稍后重试。一直出现时，把下面的站点原话发给站点客服。']);
+    return joinGuide(guide, code >= 400 ? code : 0, text);
+};
+// 200 状态里回了读不懂的内容：网页，或被截断的数据。
+const describeInvalidResponse = (text, status) => {
+    if (looksLikeWebPage(text)) return describeWebPage(text, status);
+    const start = String(text || '').trim().slice(0, 80);
+    return joinGuide(['站点返回的内容不是有效的接口数据', '可能在传输中被截断，或 API 地址填错了。请重试一次，一直出现时检查地址。'], 0, start);
+};
+const nativeErrorGuides = [
+    [/TLS/, ['和站点建立加密连接失败', '可能是站点证书有问题、手机日期不对，或网络被代理拦截。请核对手机时间，换一个网络再试。']],
+    [/超时/, ['等站点回应超时', '站点太久没有回应。请稍后重试，或换一个网络。']],
+    [/HTTPS/, ['安卓原生连接不接受这个地址或密钥', `它只支持 https 开头的模型接口，并且必须填密钥。请到${API_SETTINGS_PATH}检查，或关掉安卓原生连接再试。`]],
+    [/其他请求/, ['安卓原生连接正忙', '前面的请求还没有结束，请稍后重试。']]
+];
+// 浏览器只会说一句“Failed to fetch”。能判断出来的原因直接说，判断不出来的列出该查什么。
+const describeNetworkError = ({ url = '', nativeReason = '', receiving = false, canUseNative = false } = {}) => {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return joinGuide(['手机没有联网', '请打开网络后重试。']);
+    let target;
+    try { target = new URL(url); } catch (_) { }
+    const local = /^(?:localhost|127\.|\[::1\])/.test(target?.hostname || '');
+    if (target?.protocol === 'http:' && !local && !nativeReason && typeof location !== 'undefined' && location.protocol === 'https:') {
+        return joinGuide(['这个站点用的是 http 地址，软件连不上', '软件里只能连接 https 站点。请把地址改成 https:// 开头，或向站点要 https 地址。']);
+    }
+    const guide = nativeErrorGuides.find(([pattern]) => pattern.test(nativeReason))?.[1];
+    if (guide) return joinGuide(guide);
+    if (receiving) return joinGuide(['接收回复的途中网络断开了', '请检查网络后重试。']);
+    return joinGuide([`没有连上站点${target?.host ? ' ' + target.host : ''}`, '请检查网络和 API 地址；开着代理时，换一条线路再试。'
+        + (canUseNative ? `也可以在${API_SETTINGS_PATH}打开「安卓原生连接」。` : '')]);
+};
+// 发出去之前就能看出的填写错误。返回空字符串表示没有问题。
+const checkApiRequest = ({ url, apiKey }) => {
+    let target;
+    try { target = new URL(url); } catch (_) { }
+    if (!target || !/^https?:$/.test(target.protocol)) {
+        return joinGuide(['还没有填写 API 地址，或地址格式不对', `请到${API_SETTINGS_PATH}填写以 https:// 开头的完整地址。`]);
+    }
+    const key = String(apiKey || '');
+    const at = [...key].findIndex(char => !/^[\x20-\x7e]$/.test(char));
+    if (at < 0) return '';
+    const char = [...key][at];
+    return joinGuide([`密钥里有不能使用的字符（第 ${at + 1} 个${/^[\p{L}\p{N}\p{P}\p{S}]$/u.test(char) ? `，“${char}”` : '，看不见的字符'}）`,
+        `请求没有发出去。请到${API_SETTINGS_PATH}把密钥清空，重新复制一遍。`]);
+};
+// 提示条里偶尔会带出浏览器或系统的英文原话，常见的换成中文，其余保留原文便于排查。
+const rawErrorPhrases = [
+    [/(?:TypeError: )?(?:Failed to fetch|Load failed|NetworkError when attempting to fetch resource\.?)/gi, '没有连上网络或站点'],
+    [/(?:AbortError: )?(?:The user aborted a request\.?|signal is aborted without reason|The operation was aborted\.?)/gi, '操作已取消'],
+    [/(?:SyntaxError: )?(?:Unexpected token[^\n]*?is not valid JSON|Unexpected end of JSON input|Unexpected non-whitespace character[^\n]*|Expected [^\n]*? in JSON at position \d+[^\n]*)/gi, '内容不是有效的 JSON，可能不完整'],
+    [/(?:QuotaExceededError: ?)?(?:The quota has been exceeded\.?|Encountered full disk[^\n]*|QuotaExceededError)/gi, '存储空间不足'],
+    [/(?:write failed: )?ENOSPC(?: \(No space left on device\))?|No space left on device/gi, '手机空间已满'],
+    [/[^\n：:]*?(?:EACCES|EPERM)[^\n]*|Permission denied/g, '没有访问这个文件夹的权限'],
+    [/[^\n：:]*?ENOENT[^\n]*|No such file or directory/g, '找不到文件'],
+    [/[^\n：:]*The database connection is closing\.?/gi, '数据库正在重新连接，请稍后再试'],
+    [/Internal error opening backing store[^\n]*/gi, '数据库文件打不开，请关闭软件后重新打开'],
+    [/Maximum call stack size exceeded/gi, '内容层级太深，处理不了'],
+    [/(?:Array buffer allocation failed|Invalid (?:array|string) length|out of memory)/gi, '内容太大，内存不够']
+];
+const translateRawError = message => rawErrorPhrases.reduce((text, [pattern, value]) => text.replace(pattern, value), String(message ?? ''));
 
 const extractApiErrorMessage = (payload, fallbackStatus = '') => {
     if (!payload || typeof payload !== 'object') return '';
@@ -297,7 +401,10 @@ window.RPHubUtils = {
     createTextCache,
     clearParseCache: () => parseCotCache.clear(),
     compressImage,
+    checkApiRequest,
     defaultAvatar,
+    describeInvalidResponse,
+    describeNetworkError,
     extractApiErrorMessage,
     formatApiErrorMessage,
     generateUUID,
@@ -306,7 +413,8 @@ window.RPHubUtils = {
     getToastIcon,
     normalizeApiUsage,
     parseCot,
-    stringifyErrorDetail
+    stringifyErrorDetail,
+    translateRawError
 };
 })();
 

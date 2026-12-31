@@ -1040,6 +1040,8 @@
                     <button v-if="s.latest" type="button" class="backup-button" @click="s.viewLatest">查看文件</button>
                   </div>
                   <p class="backup-muted">备份范围：{{s.scopeText}}。角色相册可在下方单独备份。</p>
+                  <p v-if="s.mirrorText" class="shell-error" role="status">{{s.mirrorText}}</p>
+                  <p v-if="s.compactText" class="backup-muted" role="status">{{s.compactText}}</p>
                   <div class="backup-actions">
                     <button type="button" class="backup-button backup-primary" :disabled="s.exporting" @click="s.create"><icon name="Save"/>立即备份</button>
                     <label class="backup-button backup-file-picker"><icon name="Upload"/>导入备份<input type="file" accept=".json,.zip,application/json,application/zip" aria-label="选择备份文件" @change="s.importJson"></label>
@@ -1066,7 +1068,7 @@
                 </section>
                 <section v-if="s.rolling.state.available" class="backup-section" aria-label="增量自动备份">
                   <label class="backup-line backup-switch">
-                    <span><strong>增量自动备份</strong><small>应用打开时定期更新同一份副本</small></span>
+                    <span><strong>增量自动备份</strong><small>应用打开时定期更新，并保留约一天前的旧备份</small></span>
                     <span class="relative inline-flex"><input class="settings-toggle-input sr-only" type="checkbox" role="switch"
                       aria-label="增量自动备份" :checked="s.rolling.state.enabled" :disabled="!!s.rolling.state.action"
                       @click.prevent="s.rolling.setEnabled(!s.rolling.state.enabled)"><span class="settings-toggle"></span></span>

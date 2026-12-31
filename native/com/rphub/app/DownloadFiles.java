@@ -1,7 +1,10 @@
 package com.rphub.app;
 
+import android.Manifest;
+import android.app.Activity;
 import android.content.ContentValues;
 import android.content.Context;
+import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.media.MediaScannerConnection;
 import android.net.Uri;
@@ -23,7 +26,27 @@ public final class DownloadFiles {
         public File file;
         public Uri uri;
     }
+    private static final int EXPORT_PERMISSION = 7416;
     private DownloadFiles() {}
+
+    /**
+     * Android 6-9 keeps the shared Download/ and Pictures/ folders behind a runtime permission.
+     * The bridge call is synchronous and cannot wait for the dialog, so ask here and tell the player to export again.
+     */
+    public static void requireLegacyStorage(Context context) throws IOException {
+        if (Build.VERSION.SDK_INT < 23 || Build.VERSION.SDK_INT >= 29) return;
+        final String permission = Manifest.permission.WRITE_EXTERNAL_STORAGE;
+        if (context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) return;
+        if (context instanceof Activity) {
+            final Activity activity = (Activity) context;
+            activity.runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    if (!activity.isFinishing()) activity.requestPermissions(new String[] {permission}, EXPORT_PERMISSION);
+                }
+            });
+        }
+        throw new IOException("需要存储权限才能保存到手机。请在弹出的窗口点「允许」，再保存一次；没有弹窗时，请到系统设置的应用权限里打开「存储」");
+    }
 
     /** Inspect the opened backup, which may have fallen back from a tree URI to an app file. */
     public static String backupOutputInfo(OutputStream output, File file, Uri uri, String scanMime, boolean folder) {
@@ -69,6 +92,7 @@ public final class DownloadFiles {
                 target.output = context.getContentResolver().openOutputStream(target.uri);
                 if (target.output == null) throw new IOException("无法打开下载文件");
             } else {
+                requireLegacyStorage(context);
                 File dir = Environment.getExternalStoragePublicDirectory(relative);
                 if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("无法创建下载目录");
                 int dot = name.lastIndexOf('.');

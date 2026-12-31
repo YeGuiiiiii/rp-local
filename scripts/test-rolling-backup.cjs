@@ -142,7 +142,8 @@ const edited = '更新后可从复制目录恢复 😀';
         assert.ok(first.names.every(name => interrupted.names.includes(name)), 'old snapshot and all its blocks survive a failed publish');
         const writesAfterFailure = await page.evaluate(() => rollingMock.counters.get('writeStart'));
         await page.evaluate(() => { rollingMock.rejectIndex = false; rollingMock.advance(16 * 60000); });
-        await page.waitForFunction(name => rollingMock.snapshot().name !== name && rollingMock.snapshot().indexes.length === 1, first.name);
+        // The oldest copy from the last day stays next to the newest one.
+        await page.waitForFunction(name => rollingMock.snapshot().name !== name && rollingMock.snapshot().indexes.length === 2, first.name);
         await page.waitForFunction(() => !qa.backupUi.rolling.state.error);
         const latest = await page.evaluate(() => rollingMock.snapshot());
         assert.notEqual(latest.records.find(row => row[0] === 'rp_hub_novel_library')[2],
@@ -151,8 +152,24 @@ const edited = '更新后可从复制目录恢复 😀';
         assert.equal(latest.records.filter(([key, , name]) => oldParts.get(key) === name).length, 1);
         assert.equal(latest.records.some(([key]) => key === deletedKey), false);
         assert.equal(await page.evaluate(() => rollingMock.counters.get('writeStart')), writesAfterFailure + 1);
-        assert.equal(latest.names.length, latest.records.length + 1);
+        assert.equal(latest.names.length, new Set([...latest.records, ...first.records].map(row => row[2])).size + 2,
+            'both copies stay complete and share unchanged blocks');
         assert.equal(await failureAlert.count(), 0, 'a successful retry must not reopen the failure alert');
+
+        let rotated;
+        for (const hours of [5, 9, 9, 9, 9, 9, 9]) {
+            const before = await page.evaluate(() => rollingMock.snapshot().name);
+            await page.evaluate(async hours => {
+                await window.RPHubStorage.setScopedStoredValue('rolling_example', 'rotation', { hours, at: Date.now() });
+                rollingMock.advance(hours * 3600000);
+            }, hours);
+            await page.waitForFunction(name => rollingMock.snapshot().name !== name && !qa.backupUi.rolling.state.writing, before);
+            await page.waitForTimeout(250);
+            rotated = await page.evaluate(() => rollingMock.snapshot());
+            assert.ok(rotated.indexes.length <= 3, 'older copies are rotated instead of piling up: ' + rotated.indexes.length);
+        }
+        const savedTimes = rotated.indexes.map(name => Number(/^rp-s(\d+)/.exec(name)[1]));
+        assert.ok(savedTimes.at(-1) - savedTimes[0] >= 24 * 3600000, 'a copy at least one day old is still available');
 
         await toggle.evaluate(element => element.click());
         await page.waitForFunction(() => !qa.backupUi.rolling.state.enabled);
@@ -173,6 +190,16 @@ const edited = '更新后可从复制目录恢复 😀';
             await storage.deleteStoredValue('novel_library');
         });
         await restoreButton.click();
+        await page.getByRole('heading', { name: '最新的自动备份' }).waitFor();
+        await page.getByRole('button', { name: '看更早的' }).click();
+        await page.getByRole('heading', { name: '更早的自动备份' }).waitFor();
+        await page.getByRole('button', { name: '取消', exact: true }).or(page.getByRole('button', { name: '看更早的' })).first().click();
+        while (await page.getByRole('button', { name: '看更早的' }).count()) await page.getByRole('button', { name: '看更早的' }).click();
+        if (await page.getByRole('button', { name: '恢复这一份' }).count()) await page.getByRole('button', { name: '取消', exact: true }).click();
+        await page.waitForFunction(() => !qa.backupUi.rolling.state.action);
+        assert.equal(await page.getByRole('heading', { name: '选择要导入的内容' }).count(), 0, 'declining every copy restores nothing');
+        await restoreButton.click();
+        await page.getByRole('button', { name: '恢复这一份' }).click();
         await page.getByRole('heading', { name: '选择要导入的内容' }).waitFor();
         await page.getByRole('button', { name: '确认恢复所选' }).click();
         await page.waitForFunction(async ({ expected, key }) => {

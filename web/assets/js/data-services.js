@@ -139,7 +139,30 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
     const generateUUID = () => window.RPHubUtils?.generateUUID?.() ?? crypto.randomUUID();
     const initialReads = new Map();
     const pendingCardReads = new Map();
-    let pendingMirrors = 0, mirrorFailed = false, latestMirrorRevision;
+    let pendingMirrors = 0, latestMirrorRevision;
+    // 手机文件夹里的副本写失败后，只记下失败的那几条；它们下次保存时整份重写，补好就恢复平常的增量写入。
+    // 启动时的整体同步没做完则分不清缺哪些，留到下次启动重新同步（mirrorResync）。
+    let mirrorFailed = false, mirrorResync = false;
+    const staleMirrors = new Set();
+    const mirrorNeedsRepair = key => mirrorFailed && staleMirrors.has(key);
+    const announceMirror = error => {
+        try { window.dispatchEvent(new CustomEvent('rp-mirror-state', { detail: { error: error || null } })); } catch (_) {}
+    };
+    const noteMirrorFailure = (keys, error) => {
+        mirrorFailed = true;
+        const records = keys.filter(key => !isPrivateChunkKey(key));
+        // 分块只能通过它的目录找回来；单独失败的分块不知道属于谁，交给下次启动重新同步。
+        if (!records.length) mirrorResync = true;
+        records.forEach(key => staleMirrors.add(key));
+        announceMirror(error);
+    };
+    const noteMirrorSaved = keys => {
+        if (!mirrorFailed) return;
+        keys.forEach(key => staleMirrors.delete(key));
+        if (staleMirrors.size || mirrorResync) return;
+        mirrorFailed = false;
+        announceMirror(null);
+    };
     let mainDb = null;
     let legacyDb = null;
     let initPromise = null;
@@ -186,6 +209,10 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
             mainDb = await openAppDB(DB_NAME, DB_VERSION);
             reportStorageBoot('检查数据库列表');
             const dbList = await window.RPStreamImport.listDatabases();
+            // 导入大聊天时软件被关掉，会留下用完即弃的暂存库。只在启动时清，那时不会有正在进行的导入。
+            if (!window.__rpDataReady) for (const item of dbList || []) {
+                if (/^RPChatTemp238_/.test(item?.name)) { try { indexedDB.deleteDatabase(item.name); } catch (_) {} }
+            }
             reportStorageBoot('检查存储压缩记录');
             await recoverCompactionIfNeeded(dbList);
             reportStorageBoot('检查导入暂存');
@@ -209,7 +236,7 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
                 console.warn('Legacy DB check failed:', error);
             }
             reportStorageBoot('检查本机数据副本');
-            await syncLocalFiles();
+            await syncLocalFiles({ startup: true });
             return mainDb;
         })();
         try {
@@ -224,7 +251,8 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
         }
     };
 
-    const syncLocalFiles = async () => {
+    // 导入备份的收尾也走这里：副本没写成必须报错，恢复记录才会留到下次启动接着做。只有启动时可以先进去再补。
+    const syncLocalFiles = async ({ startup = false } = {}) => {
         if (!window.RPLocalStore?.available) return;
         const db = mainDb;
         const revision = await readOne(db, LOCAL_MIRROR_KEY);
@@ -239,6 +267,7 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
                 && !key.startsWith('__rp_restore_commit__:') && (!isPrivateCardKey(key) || cardKeys.has(key)))
                 .map(key => key === 'rp_hub_characters' ? { key, value } : { key });
         if (!synchronized) await dbDeleteFrom(db, LOCAL_MIRROR_KEY, LOCAL_RECOVERY_WRITE);
+        let mirrorError = null;
         await window.RPLocalStore.initialize(entries, (key, record) => dbSetTo(db, key, record, LOCAL_RECOVERY_WRITE), {
             synchronized, recoveryPending, progress: reportStorageBoot,
             readEntry: key => readOne(db, key),
@@ -248,14 +277,30 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
                 });
             }, LOCAL_RECOVERY_WRITE),
             recover: (cards, count, beforePublish) => restoreLocalCardDirectory(db, cards, count, beforePublish)
+        }).catch(error => {
+            // 数据库里有角色目录，说明存档本身是好的，只是手机文件夹里的副本没写成：照常进入，下次启动再同步。
+            // 数据库是空的、要靠副本找回时，读写失败仍然必须停下。
+            if (!startup || synchronized || !(Array.isArray(value) || isCharacterDirectory(value))) throw error;
+            mirrorError = error;
         });
         const characters = entries.find(entry => entry.key === 'rp_hub_characters');
         if (characters) initialReads.set(characters.key, characters.value);
-        if (!synchronized) {
+        if (mirrorError) {
+            console.warn('Local file copy is incomplete; continuing with the database:', mirrorError);
+            mirrorFailed = mirrorResync = true;
+            window.__rpMirrorProblem = mirrorError;
+        } else if (!synchronized) {
             const next = generateUUID();
             await dbSetTo(db, LOCAL_MIRROR_KEY, next, LOCAL_RECOVERY_WRITE);
-            await window.RPLocalStore.saveRevision(next);
-            mirrorFailed = false;
+            try {
+                await window.RPLocalStore.saveRevision(next);
+                mirrorFailed = mirrorResync = false;
+                staleMirrors.clear();
+            } catch (error) {
+                if (!startup) throw error;
+                mirrorFailed = mirrorResync = true;
+                window.__rpMirrorProblem = error;
+            }
         }
     };
 
@@ -947,7 +992,7 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
                 if (entries.some(({ i, token }) => value[i].uiTemplateBlocks === token)) required.push([part, entries]);
                 continue;
             }
-            if (!store.repairChatMirror && indexed && view.snapshot
+            if (!store.needsMirrorRepair?.(key) && indexed && view.snapshot
                 && (part !== dir.parts - 1 || value.length <= dir.length)
                 && entries.every(({ i, slot }) => i === slot.index)
                 && base + size <= view.snapshot.length
@@ -962,7 +1007,7 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
             const item = next.next();
             if (item.done) {
                 if (reflow) return writeChatIncremental(store, key, value, dir, reflow);
-                if (store.repairChatMirror || !indexed) writeChatFull(store, key, value);
+                if (store.needsMirrorRepair?.(key) || !indexed) writeChatFull(store, key, value);
                 else updateChatParts(store, key, value, dir, checked);
                 return;
             }
@@ -1024,11 +1069,12 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
                 if (chatMode) {
                     const pending = chatPanelWrites.get(value);
                     if (pending) return writeChatWithPanels(store, key, value, directory, pending);
-                    if (!store.repairChatMirror && Array.isArray(directory) && sameStorableValue(directory, value)) return;
-                    if (!store.repairChatMirror && chatDirectoryIndexed(directory)) updateChatParts(store, key, value, directory);
+                    const repair = store.needsMirrorRepair?.(key) === true;
+                    if (!repair && Array.isArray(directory) && sameStorableValue(directory, value)) return;
+                    if (!repair && chatDirectoryIndexed(directory)) updateChatParts(store, key, value, directory);
                     else writeChatFull(store, key, value);
                 } else {
-                    const plan = planMemoryWrite(directory, value);
+                    const plan = store.needsMirrorRepair && mirrorNeedsRepair(key) ? null : planMemoryWrite(directory, value);
                     if (plan) writeMemoryIncremental(store, key, value, directory, plan);
                     else writeMemoryFull(store, key, value);
                 }
@@ -1104,6 +1150,7 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
                 }
                 Promise.resolve(mirrors.size ? window.RPLocalStore.saveBatch([...mirrors]) : undefined)
                     .then(() => {
+                        noteMirrorSaved([...mirrors.keys()]);
                         if (finishMirror() && !mirrorFailed)
                             return window.RPLocalStore.saveRevision(latestMirrorRevision);
                     })
@@ -1113,8 +1160,10 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
                     },
                         error => {
                             finishMirror();
-                            mirrorFailed = true;
-                            settle(false, Object.assign(error, { committed: true }));
+                            noteMirrorFailure([...mirrors.keys()], error);
+                            // mirrorOnly：数据库已经存好，只差手机文件夹里的副本。界面据此单独提示、之后补写，
+                            // 不把整次保存算作失败，否则空间一满连切卡都会被拦住。
+                            settle(false, Object.assign(error, { committed: true, mirrorOnly: !publicationError }));
                         });
             };
             transaction.onabort = () => settle(false, failure || transaction.error || storageWriteError('AbortError', '存储事务已中止'));
@@ -1132,7 +1181,7 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
             const mirror = targetDb === mainDb && options.mirror !== false && window.RPLocalStore?.available;
             if (mirror) {
                 const put = store.put.bind(store), remove = store.delete.bind(store);
-                store.repairChatMirror = mirrorFailed || options.force === true;
+                store.needsMirrorRepair = key => options.force === true || mirrorNeedsRepair(key);
                 const markMirror = () => {
                     if (mirrorRevision) return;
                     mirrorRevision = generateUUID();
@@ -1190,6 +1239,10 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
             }, transaction, abortWith);
             if (result && typeof result.then === 'function') throw storageWriteError('InvalidStateError', '存储事务内不允许异步准备');
         } catch (error) { abortWith(error); }
+    });
+    const acceptMirrorFailure = promise => promise.catch(error => {
+        if (error?.mirrorOnly) return undefined;
+        throw error;
     });
     const dbSetTo = (targetDb, key, value, options = {}) => {
         // Prepare the payload before opening the transaction; synchronous clone errors remain errors.
@@ -1393,9 +1446,10 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
         cardBodyBaselines.delete(key);
     };
     // Directory activity is overlaid on load, so moving a card does not change its body.
-    const comparableCardBody = ({ favoriteAt, lastPlayedAt, rphubDirectoryActivityOrder, ...body }) => body;
+    // 最近几次生成用时只用来估算等待时间，跟着下一次真正的改动一起存就够了。
+    const comparableCardBody = ({ favoriteAt, lastPlayedAt, rphubDirectoryActivityOrder, recentGenerationTimes, ...body }) => body;
     const rememberCardBody = (key, source, record, epoch) => {
-        if (storageWriteEpoch !== epoch || writesPaused || mirrorFailed) return;
+        if (storageWriteEpoch !== epoch || writesPaused || mirrorNeedsRepair(key)) return;
         forgetCardBody(key);
         const bytes = estimateStorableBytes(record);
         if (bytes > CARD_BASELINE_BYTES) return;
@@ -1637,13 +1691,13 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
                             const imageKey = cardRecordKey(CARD_IMAGE_PREFIX, summaries[index]);
                             const baseline = cardBodyBaselines.get(bodyKey);
                             const snapshot = baseline?.bySource.get(sources[index]);
-                            const sameBody = snapshot && !options.force && !mirrorFailed && previousById.has(card.uuid)
+                            const sameBody = snapshot && !options.force && !mirrorNeedsRepair(bodyKey) && previousById.has(card.uuid)
                                 && baseline.epoch === options.writeEpoch
                                 && sameStorableValue(snapshot, comparableCardBody(bodies[index]));
                             if (hasLargeCardImage(card)) {
                                 const saved = characterPreviews.get(sources[index]);
                                 const image = { uuid: card.uuid, storageFolder: card.storageFolder, avatar: card.avatar };
-                                if (!saved?.imageSaved || saved.source !== card.avatar || mirrorFailed
+                                if (!saved?.imageSaved || saved.source !== card.avatar || mirrorNeedsRepair(imageKey)
                                     || previousById.get(card.uuid)?.storageFolder !== card.storageFolder) store.put(image, imageKey);
                                 else putIfMissing(imageKey, image);
                             } else if (!sameBody) store.delete(imageKey);
@@ -1657,11 +1711,11 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
                     } catch (error) { abortWith(error); }
                 };
             }, options);
-            try { await perform(); }
+            try { await acceptMirrorFailure(perform()); }
             catch (error) {
                 if (!isDatabaseClosingError(error)) throw error;
                 await reopenAfterStorageError(error);
-                await perform();
+                await acceptMirrorFailure(perform());
             }
             sources.forEach((source, index) => {
                 if (summaries[index]?.uuid && !source.uuid) source.uuid = summaries[index].uuid;
@@ -1711,11 +1765,11 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
                     } catch (error) { abortWith(error); }
                 };
             }, options);
-            try { await perform(); return true; }
+            try { await acceptMirrorFailure(perform()); return true; }
             catch (error) {
                 if (!isDatabaseClosingError(error)) throw error;
                 await reopenAfterStorageError(error);
-                await perform();
+                await acceptMirrorFailure(perform());
                 return true;
             }
         };
@@ -1781,11 +1835,11 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
                     } catch (error) { abortWith(error); }
                 };
             }, options);
-            try { await perform(); }
+            try { await acceptMirrorFailure(perform()); }
             catch (error) {
                 if (!isDatabaseClosingError(error)) throw error;
                 await reopenAfterStorageError(error);
-                await perform();
+                await acceptMirrorFailure(perform());
             }
             return preview;
         };
@@ -2238,9 +2292,9 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
         pending.pages = refreshed;
         pending.version = version;
     };
-    const chatViewUnchanged = (history, snapshot) => {
+    const chatViewUnchanged = (history, snapshot, scopeId) => {
         const view = chatDisplayViews.get(Vue.toRaw(history));
-        if (!view?.snapshot || mirrorFailed || !sameStorableValue(view.snapshot, snapshot)) return false;
+        if (!view?.snapshot || mirrorNeedsRepair(scopedStorageKey('chat', scopeId)) || !sameStorableValue(view.snapshot, snapshot)) return false;
         // 外形相同的两个延迟面板也不是同一个引用。
         return snapshot.every((row, i) => panelRef(row) === panelRef(view.snapshot[i]));
     };
@@ -2440,13 +2494,13 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
                     };
                 });
             }, options);
-            try { await perform(); }
+            try { await acceptMirrorFailure(perform()); }
             catch (error) {
                 if (!isDatabaseClosingError(error)) throw error;
                 await reopenAfterStorageError(error);
                 assertStorageWriteAllowed(options, writeEpoch);
                 // CAS repeats the persistent comparison inside the new transaction, not a blind put.
-                await perform();
+                await acceptMirrorFailure(perform());
             }
             committed = true;
             if (!changes.length) return {status: 'unchanged', committed: false, writeEpoch};
@@ -2758,7 +2812,7 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
                     try { stamp = storageContentKey(Vue.toRaw(item.value)); }
                     catch (error) { if (error?.name !== 'StorageDataError') throw error; }
                     const prior = stamps.get(item.key);
-                    if (stamp !== undefined && prior?.epoch === writeEpoch && prior.stamp === stamp)
+                    if (stamp !== undefined && prior?.epoch === writeEpoch && prior.stamp === stamp && !mirrorNeedsRepair(item.key))
                         return { key: item.key, unchanged: true };
                 }
                 const value = cloneForStorage(item.value);
@@ -2803,14 +2857,14 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
                     };
                 });
             }, options);
-            try { await perform(); }
+            try { await acceptMirrorFailure(perform()); }
             catch (error) {
                 if (!isDatabaseClosingError(error)) throw error;
                 await reopenAfterStorageError(error);
                 assertStorageWriteAllowed(options, writeEpoch);
                 // Same rule as dbSet: no blind retry without an explicit source guard.
                 if (typeof command.guard !== 'function') throw error;
-                await perform();
+                await acceptMirrorFailure(perform());
             }
             committed = true;
             const actual = await readStoredVerificationSet(changes.map(item => item.key));
@@ -2849,25 +2903,88 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
     const COMPACT_DB_NAME = 'RPHubDB_compact';
     const COMPACT_COMPLETE_KEY = '__rp_compact_complete__';
     let compactingPromise = null;
+    // 备用库写好完成标记以后，它就是唯一确定完整的一份：正式库没有逐键核对过之前，谁都不能删它。
+    // 出错、被占用、被系统杀掉都留着它，当场可以接着写回，重开时也会自动接着写回。
+    let compactPending = null;
+    const COMPACT_LAST_KEY = 'rp-compact-last';
+    const rememberCompaction = (record) => {
+        try { localStorage.setItem(COMPACT_LAST_KEY, JSON.stringify({ ...record, at: Date.now() })); } catch (_) {}
+    };
+    const lastCompaction = () => {
+        try {
+            const record = JSON.parse(localStorage.getItem(COMPACT_LAST_KEY) || 'null');
+            return record && Number.isFinite(record.at) && ['done', 'recovered'].includes(record.status) ? record : null;
+        } catch (_) { return null; }
+    };
+    const isSpaceError = error => /QuotaExceededError|ENOSPC|SQLITE_FULL|disk.?full|no space left|quota/i
+        .test((error?.name || '') + ' ' + (error?.message || error || ''));
+    const pausedCompaction = (error, retryHint) => {
+        const full = isSpaceError(error);
+        return Object.assign(storageWriteError('CompactionPausedError', '压缩存储还没有做完，剩下的数据'
+            + (full ? '因为手机空间不足写不回去。' : '没能写回（' + String(error?.message || error || '原因未知').slice(0, 80) + '）。')
+            + '你的角色和聊天都完整保存在备用库里，没有丢。' + (full ? '请先清出一些空间，再' : '请') + retryHint), { cause: error });
+    };
+    // 只补正式库缺的键，已有的不覆盖；逐键核对过才算完成。
+    const writeBackCompactCopy = async (temp, target, onProgress) => {
+        const keys = (await readAllKeys(temp)).filter(key => key !== COMPACT_COMPLETE_KEY);
+        const present = new Set(await readAllKeys(target));
+        const missing = keys.filter(key => !present.has(key));
+        await copyAllKeys(temp, target, missing, onProgress, '写回');
+        const restored = missing.length ? new Set(await readAllKeys(target)) : present;
+        const lost = keys.filter(key => !restored.has(key)).length;
+        if (lost) throw storageWriteError('StorageDataError', '写回后核对还差 ' + lost + ' 项');
+        return { total: keys.length, restored: missing.length };
+    };
+    // 正式库核对完整后才走到这里。先记下“可以直接丢弃”，再去掉完成标记、删库：
+    // 万一这次没删掉，下次启动也不会把它当成待写回的数据，把之后删除的聊天又补回来。
+    const COMPACT_DISCARD_KEY = 'rp-compact-discard';
+    const markCompactDiscard = (value) => {
+        try { value ? localStorage.setItem(COMPACT_DISCARD_KEY, '1') : localStorage.removeItem(COMPACT_DISCARD_KEY); } catch (_) {}
+    };
+    const discardCompactCopy = async (temp) => {
+        markCompactDiscard(true);
+        try { await writeOne(temp, COMPACT_COMPLETE_KEY, undefined); }
+        catch (error) { console.warn('Compaction marker could not be cleared:', error); }
+        try { temp.close(); } catch (_) {}
+        if (await deleteDbByName(COMPACT_DB_NAME)) markCompactDiscard(false);
+    };
     const recoverCompactionIfNeeded = async (dbList) => {
         if (Array.isArray(dbList) && !dbList.some(item => item?.name === COMPACT_DB_NAME)) return;
-        let temp = null;
         try {
-            temp = await openAppDB(COMPACT_DB_NAME, DB_VERSION);
+            if (localStorage.getItem(COMPACT_DISCARD_KEY) === '1') {
+                if (await deleteDbByName(COMPACT_DB_NAME)) markCompactDiscard(false);
+                return;
+            }
+        } catch (_) { /* 读不到记号就按待写回处理 */ }
+        let temp;
+        try { temp = await openAppDB(COMPACT_DB_NAME, DB_VERSION); }
+        catch (error) {
+            // 打不开就分不清里面是不是完整的一份，留着不动，正式库照常使用。
+            console.warn('Compaction copy cannot be opened; keeping it:', error);
+            window.__rpCompactNotice = { unreadable: true };
+            return;
+        }
+        try {
             const marker = await readOne(temp, COMPACT_COMPLETE_KEY);
-            if (marker && marker.completed === true) {
-                const tempKeys = (await readAllKeys(temp)).filter(key => key !== COMPACT_COMPLETE_KEY);
-                const mainKeys = await readAllKeys(mainDb);
-                if (tempKeys.length > 0 && mainKeys.length < tempKeys.length) {
-                    await copyAllKeys(temp, mainDb, tempKeys);
+            // 没有完成标记，说明复制阶段就停了，正式库没有动过。
+            if (marker?.completed === true) {
+                const result = await writeBackCompactCopy(temp, mainDb,
+                    (done, total) => reportStorageBoot('写回上次压缩没做完的数据', done, total));
+                if (result.restored) {
+                    rememberCompaction({ status: 'recovered', keys: result.total, restored: result.restored });
+                    window.__rpCompactNotice = { restored: result.restored };
                 }
             }
         } catch (error) {
-            console.warn('Compaction recovery check failed:', error);
-        } finally {
-            try { temp?.close(); } catch (_) {}
+            try { temp.close(); } catch (_) {}
+            throw pausedCompaction(error, '点「重新加载」接着写回；也可以先点「数据保护导出」存一份。');
         }
-        await deleteDbByName(COMPACT_DB_NAME);
+        await discardCompactCopy(temp);
+        if (compactPending) {
+            const { keys, prevWritesPaused } = compactPending;
+            finishCompaction(keys);
+            endCompactionPause(prevWritesPaused);
+        }
     };
     const deleteDbByName = (name) => new Promise(resolve => {
         let settled = false;
@@ -2905,77 +3022,106 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
             onProgress?.(index + 1, keys.length, label);
         }
     };
+    // 删除请求发出后撤不回来：正式库还被占用时它会排队，等占用方关闭照样执行。
+    // 所以等不到结果只能当作“还在排队”，不能当成没删，更不能去动备用库。
+    const removeMainDatabase = (onStage) => new Promise(resolve => {
+        let request;
+        const timer = setTimeout(() => resolve('waiting'), 120000);
+        const finish = result => { clearTimeout(timer); resolve(result); };
+        try { request = indexedDB.deleteDatabase(DB_NAME); } catch (_) { finish('failed'); return; }
+        request.onsuccess = () => finish('deleted');
+        request.onerror = () => finish('failed');
+        request.onblocked = () => onStage?.('旧数据库还在使用中，正在等它关闭');
+    });
+    const finishCompaction = (keys) => {
+        compactPending = null;
+        chatDirectoryBaselines.clear();
+        memoryDirectoryBaselines.clear();
+        initialReads.clear();
+        storageWriteEpoch++;
+        rememberCompaction({ status: 'done', keys });
+        return { keys };
+    };
+    const endCompactionPause = (prevWritesPaused) => {
+        if (!prevWritesPaused) writesPaused = false;
+        window.RPLocalStore?.setWebWritesPaused?.(false);
+    };
     const compactDatabase = async (options = {}) => {
         if (compactingPromise) throw storageWriteError('InvalidStateError', '存储压缩正在进行中');
         const onProgress = options.onProgress;
         const onStage = options.onStage;
-        if (!mainDb) await initDB();
-        if (!mainDb) throw storageWriteError('UnknownError', '主库未打开');
-        const prevWritesPaused = writesPaused;
+        const retryHint = '点「接着写回」再试一次；重新打开软件也会自动接着写回。';
+        if (!compactPending) {
+            if (!mainDb) await initDB();
+            if (!mainDb) throw storageWriteError('UnknownError', '主库未打开');
+        }
+        const prevWritesPaused = compactPending ? compactPending.prevWritesPaused : writesPaused;
         const runCompact = async () => {
+            let temp = null, refused = false;
             try {
-                // Pause all external writes and wait for queued character/file writes to drain.
-                if (!prevWritesPaused) {
-                    initialReads.clear();
-                    storageWriteEpoch++;
-                    writesPaused = true;
-                    const reason = storageWriteError('StoragePausedError', '存储整理期间已暂停其他写入');
-                    for (const abort of storageActiveWrites.values()) abort(reason);
-                }
-                window.RPLocalStore?.setWebWritesPaused?.(true);
-                await characterWriteQueue.catch(() => {});
-                await window.RPLocalStore?.flush?.().catch(() => {});
-                const keys = (await readAllKeys(mainDb)).filter(key => key !== COMPACT_COMPLETE_KEY);
-                if (!keys.length) throw storageWriteError('StorageDataError', '主库是空的，没有可压缩的数据');
-                onStage?.('正在创建临时库');
-                await deleteDbByName(COMPACT_DB_NAME);
-                const temp = await openAppDB(COMPACT_DB_NAME, DB_VERSION);
-                try {
-                    onStage?.('正在复制 ' + keys.length + ' 项到临时库');
-                    await copyAllKeys(mainDb, temp, keys, onProgress, '复制');
-                    const copied = await readAllKeys(temp);
-                    if (copied.length !== keys.length) {
-                        throw storageWriteError('StorageDataError', '临时库校验失败：' + copied.length + ' / ' + keys.length);
+                if (!compactPending) {
+                    // Pause all external writes and wait for queued character/file writes to drain.
+                    if (!prevWritesPaused) {
+                        initialReads.clear();
+                        storageWriteEpoch++;
+                        writesPaused = true;
+                        const reason = storageWriteError('StoragePausedError', '存储整理期间已暂停其他写入');
+                        for (const abort of storageActiveWrites.values()) abort(reason);
                     }
-                    // Mark temp complete only after every live key is verified so a mid-rebuild crash can recover.
-                    await writeOne(temp, COMPACT_COMPLETE_KEY, { completed: true, count: keys.length, at: Date.now() });
-                } catch (error) {
-                    try { temp.close(); } catch (_) {}
-                    await deleteDbByName(COMPACT_DB_NAME);
-                    throw error;
-                }
-                // 到这里临时库里已有一份完整的活数据。主库下面会被删掉重建。
-                onStage?.('正在重建主库文件');
-                try { mainDb.close(); } catch (_) {}
-                mainDb = null;
-                if (!await deleteDbByName(DB_NAME)) {
-                    // 删不掉（多半被别的页面占着）：临时库留着没用，清掉，主库原样未动。
-                    try { temp.close(); } catch (_) {}
-                    await deleteDbByName(COMPACT_DB_NAME);
-                    mainDb = await openAppDB(DB_NAME, DB_VERSION);
-                    throw storageWriteError('InvalidStateError', '无法重建主库，可能被其它页面占用，请关闭其它页面后重试');
-                }
-                mainDb = await openAppDB(DB_NAME, DB_VERSION);
-                try {
-                    onStage?.('正在写回主库');
-                    await copyAllKeys(temp, mainDb, keys, onProgress, '写回');
-                    const restored = await readAllKeys(mainDb);
-                    if (restored.length !== keys.length) {
-                        throw storageWriteError('StorageDataError', '写回校验失败：' + restored.length + ' / ' + keys.length);
+                    window.RPLocalStore?.setWebWritesPaused?.(true);
+                    await characterWriteQueue.catch(() => {});
+                    await window.RPLocalStore?.flush?.().catch(() => {});
+                    const keys = (await readAllKeys(mainDb)).filter(key => key !== COMPACT_COMPLETE_KEY);
+                    if (!keys.length) throw storageWriteError('StorageDataError', '主库是空的，没有可压缩的数据');
+                    onStage?.('正在创建备用库');
+                    if (!await deleteDbByName(COMPACT_DB_NAME)) {
+                        throw storageWriteError('InvalidStateError', '上次留下的备用库还在使用中，请重新打开软件后再压缩');
                     }
-                } finally {
-                    try { temp.close(); } catch (_) {}
+                    markCompactDiscard(false);
+                    temp = await openAppDB(COMPACT_DB_NAME, DB_VERSION);
+                    try {
+                        onStage?.('正在复制 ' + keys.length + ' 项到备用库');
+                        await copyAllKeys(mainDb, temp, keys, onProgress, '复制');
+                        const copied = await readAllKeys(temp);
+                        if (copied.length !== keys.length) {
+                            throw storageWriteError('StorageDataError', '备用库校验失败：' + copied.length + ' / ' + keys.length);
+                        }
+                        // Mark temp complete only after every live key is verified so a mid-rebuild crash can recover.
+                        await writeOne(temp, COMPACT_COMPLETE_KEY, { completed: true, count: keys.length, at: Date.now() });
+                        // 此时正式库还没动。调用方可以在这里核对剩余空间，不够就抛错停下。
+                        await options.beforeRebuild?.();
+                    } catch (error) {
+                        // 正式库还没有动过，备用库可以放心删掉。
+                        try { temp.close(); } catch (_) {}
+                        await deleteDbByName(COMPACT_DB_NAME);
+                        throw error;
+                    }
+                    // 从这里起备用库是唯一确定完整的一份，任何失败都要保留它。
+                    compactPending = { keys: keys.length, prevWritesPaused };
+                    onStage?.('正在重建主库文件');
+                    try { mainDb.close(); } catch (_) {}
+                    mainDb = null;
+                    const removed = await removeMainDatabase(onStage);
+                    if (removed === 'waiting') throw storageWriteError('InvalidStateError', '旧数据库一直没有关闭');
+                    refused = removed === 'failed';
+                } else temp = await openAppDB(COMPACT_DB_NAME, DB_VERSION);
+                if (!mainDb) mainDb = await openAppDB(DB_NAME, DB_VERSION);
+                onStage?.('正在写回主库');
+                const { total, restored } = await writeBackCompactCopy(temp, mainDb, onProgress);
+                await discardCompactCopy(temp);
+                if (refused && !restored) {
+                    compactPending = null;
+                    throw storageWriteError('InvalidStateError', '系统没有允许重建数据库文件，这次没有压缩，数据没有变化');
                 }
-                await deleteDbByName(COMPACT_DB_NAME);
-                chatDirectoryBaselines.clear();
-                memoryDirectoryBaselines.clear();
-                initialReads.clear();
-                storageWriteEpoch++;
+                const result = finishCompaction(total);
                 onStage?.('完成');
-                return { keys: keys.length };
+                return result;
+            } catch (error) {
+                try { temp?.close(); } catch (_) {}
+                throw compactPending ? pausedCompaction(error, retryHint) : error;
             } finally {
-                if (!prevWritesPaused) writesPaused = false;
-                window.RPLocalStore?.setWebWritesPaused?.(false);
+                // 没写完时继续暂停其他写入：正式库还缺数据，新内容写进去会和待写回的记录打架。
+                if (!compactPending) endCompactionPause(prevWritesPaused);
             }
         };
         compactingPromise = runCompact();
@@ -2999,6 +3145,7 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
         return compareAndWriteStoredValues({expected,changes,writeEpoch,guard,memoryPermit:memoryProtocolPermit});
     };
     window.RPHubStorage = Object.freeze({
+        acceptMirrorFailure,
         importBranchBatch,
         readMemoryState,
         verifyMemoryState,
@@ -3022,6 +3169,8 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
         resolveChatPanels,
         isPendingChatPanel: blocks => pendingChatPanels.has(Vue.toRaw(blocks)),
         compactDatabase,
+        compactionPending: () => !!compactPending,
+        lastCompaction,
         compareAndWriteStoredValues,
         putStoredRecord,
         deleteStoredRecord,
@@ -3051,7 +3200,7 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
         },
         getStorageLogicalKey,
         protectionLayout: Object.freeze({
-            main: DB_NAME, legacy: LEGACY_DB_NAME, storageKey, legacyStorageKey,
+            main: DB_NAME, compactCopy: COMPACT_DB_NAME, legacy: LEGACY_DB_NAME, storageKey, legacyStorageKey,
             cardBodyKey: card => cardRecordKey(CARD_RECORD_PREFIX, card),
             cardImageKey: card => cardRecordKey(CARD_IMAGE_PREFIX, card),
             chunkLayout(value) {

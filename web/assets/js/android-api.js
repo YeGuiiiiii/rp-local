@@ -15,6 +15,43 @@
         } catch (_) { return false; }
     };
 
+    // 安卓侧同时最多处理 4 个请求，多出来的会被直接拒绝，所以先在这里排队。
+    // 聊天固定留一个位置：配图再多也不影响发消息；其余请求最多占 3 个，前面的结束后自动补上。
+    const MAX_ACTIVE = 4, MAX_BACKGROUND = 3;
+    const waiting = [];
+    let active = 0, background = 0;
+    const admit = () => {
+        for (let i = 0; i < waiting.length && active < MAX_ACTIVE;) {
+            if (waiting[i].background && background >= MAX_BACKGROUND) { i++; continue; }
+            waiting.splice(i, 1)[0].start();
+        }
+    };
+    const takeSlot = (isBackground, signal, onQueued) => new Promise((resolve, reject) => {
+        const cancel = () => {
+            const at = waiting.indexOf(item);
+            if (at >= 0) waiting.splice(at, 1);
+            reject(abortReason(signal));
+        };
+        const item = { background: isBackground, start() {
+            signal?.removeEventListener('abort', cancel);
+            active++;
+            if (isBackground) background++;
+            let released = false;
+            resolve(() => {
+                if (released) return;
+                released = true;
+                active--;
+                if (isBackground) background--;
+                admit();
+            });
+        } };
+        signal?.addEventListener('abort', cancel, { once: true });
+        if (isBackground) waiting.push(item);
+        else waiting.unshift(item);
+        admit();
+        if (waiting.includes(item)) onQueued?.();
+    });
+
     const abortReason = signal => signal?.reason || new DOMException('请求已取消', 'AbortError');
     const getPort = signal => {
         if (signal?.aborted) return Promise.reject(abortReason(signal));
@@ -54,15 +91,19 @@
     }
     window.addEventListener('message', install);
 
-    const request = async (url, { apiKey, body, signal, operation, noTimeout }) => {
+    const request = async (url, { apiKey, body, signal, operation, noTimeout, onQueued, onStart }) => {
         const channel = await getPort(signal);
         if (signal?.aborted) throw abortReason(signal);
+        const release = await takeSlot(body === undefined || !!operation, signal, onQueued);
+        if (signal?.aborted) { release(); throw abortReason(signal); }
+        onStart?.();
         const id = String(++nextId);
         const send = (type, payload) => channel.postMessage(JSON.stringify({ type, id, ...payload }));
         return new Promise((resolve, reject) => {
             let controller;
             let finishPull;
             const cleanup = () => {
+                release();
                 pending.delete(id);
                 signal?.removeEventListener('abort', onAbort);
                 finishPull?.();
@@ -107,7 +148,8 @@
                             cleanup();
                             break;
                         case 'error':
-                            fail(new TypeError(message.error));
+                            // 浏览器断网也是 TypeError；原因另放一处，让提示能说清是哪一种。
+                            fail(Object.assign(new TypeError(message.error), { nativeReason: String(message.error || '') }));
                             break;
                     }
                 }

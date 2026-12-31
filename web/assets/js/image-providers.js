@@ -119,7 +119,7 @@
             modelsEndpoint(provider = api.current) {
                 return api.endpoint(provider).replace(/\/images\/generations$/, '/models');
             },
-            requestOpenAI(provider, url, { body, signal } = {}) {
+            requestOpenAI(provider, url, { body, signal, onQueued, onStart } = {}) {
                 const apiKey = provider.key.trim();
                 const generate = typeof body === 'string';
                 if (provider.nativeConnection === true && api.nativeAvailable) {
@@ -127,7 +127,7 @@
                     if (target.protocol !== 'https:' || target.origin !== new URL(api.endpoint(provider)).origin)
                         throw new Error('安卓原生连接需要当前站点的 HTTPS 地址');
                     if (!apiKey) throw new Error('请先填写此生图站点的 API 密钥');
-                    return window.RPHubAndroidApi.request(url, { apiKey, body, signal,
+                    return window.RPHubAndroidApi.request(url, { apiKey, body, signal, onQueued, onStart,
                         operation: generate ? 'image-generation' : undefined });
                 }
                 return fetch(url, { method: generate ? 'POST' : 'GET', body, signal, headers: {
@@ -146,7 +146,7 @@
                 try {
                     const response = await api.requestOpenAI(provider, api.modelsEndpoint(provider), { signal: controller.signal });
                     const payload = await response.json();
-                    if (!response.ok) throw new Error(payload.error?.message || 'HTTP ' + response.status);
+                    if (!response.ok) throw new Error(window.RPHubUtils.formatApiErrorMessage(response.status, payload.error?.message || payload.message || ''));
                     const models = [...new Set((Array.isArray(payload.data) ? payload.data : [])
                         .map(item => item?.id).filter(id => typeof id === 'string' && id.trim()))];
                     if (modelController === controller) {
@@ -291,8 +291,10 @@
                 });
             } else if (!response.ok || !blob.type.startsWith('image/')) {
                 let payload;
-                try { payload = JSON.parse(await blob.text()); } catch (_) { throw new Error('生图接口未返回图片，请检查地址或稍后重试'); }
-                if (!response.ok) throw new Error(String(payload.error?.message || payload.error || payload.detail || payload.message || `HTTP ${response.status}`).slice(0, 300));
+                const raw = await blob.text(), { describeInvalidResponse, formatApiErrorMessage } = window.RPHubUtils;
+                try { payload = JSON.parse(raw); }
+                catch (_) { throw new Error(response.ok ? describeInvalidResponse(raw, response.status) : formatApiErrorMessage(response.status, raw.slice(0, 2000))); }
+                if (!response.ok) throw new Error(formatApiErrorMessage(response.status, payload.error?.message || payload.error || payload.detail || payload.message || '').slice(0, 400));
                 const image = payload.data?.[0] || payload.images?.[0] || payload;
                 if (image.url) return complete(new URL(image.url, provider.endpoint).href);
                 const base64 = typeof image === 'string' ? image : image.b64_json || image.image;
@@ -305,6 +307,7 @@
             });
         } catch (error) {
             if (controller.signal.aborted && !signal?.aborted) throw new Error('生图请求超时，请稍后重试');
+            if (error?.name === 'TypeError') throw new Error(window.RPHubUtils.describeNetworkError({ url: provider.endpoint, nativeReason: error.nativeReason }));
             throw error;
         } finally {
             clearTimeout(timer);

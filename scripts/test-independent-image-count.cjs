@@ -137,6 +137,10 @@ const sourceFor = (id, count = 4) => [
                 return route.fulfill({ headers, status: 404, json: { error: { message: 'unexpected image endpoint' } } });
             }
             if (url.origin !== 'https://sta1n156.github.io') return route.abort();
+            // Saved pictures are read back from the local folder; without them every card turns into a load failure.
+            if (url.pathname.startsWith('/RP-Hub/_files/')) {
+                return route.fulfill({ path: path.join(root, 'dist/app-icon.png'), contentType: 'image/png' });
+            }
             const file = path.resolve(web, url.pathname.slice('/RP-Hub/'.length) || 'index.html');
             if (!file.startsWith(web + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
                 return route.fulfill({ status: 404, body: '' });

@@ -78,6 +78,8 @@ const root = path.resolve(__dirname, '..'), web = path.join(root, 'web');
             }
             assert.equal(await list.locator('.resource-select input:checked').count(), 2);
             assert.equal(await page.evaluate(() => __qa.showWorldInfoEditor || __qa.showRegexEditor), false);
+            // The editor fades out first; a touch during that moment lands on it instead of the list.
+            await page.locator('.app-modal-overlay').waitFor({ state: 'detached' });
             const beforeScroll = await list.evaluate(node => node.closest('.management-view').scrollTop);
             const cdp = await context.newCDPSession(page);
             await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 175, y: 650 }] });

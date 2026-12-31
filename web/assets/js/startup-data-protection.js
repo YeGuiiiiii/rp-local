@@ -14,7 +14,7 @@
     const skipPreference = key => /^(?:rphub-image-freeze::|__qa_|rphub_(?:import_trace|heap_marks|restore_peak|embedding_cache))/.test(key)
         || /^(?:rp_hub_|silly_tavern_)auto_backup_(?!config$)/.test(key)
         || ['rphub-web-error', 'roleplay_hub_update_id', 'rphub.bootAttempts', 'rphub.sessionBootPending',
-            'rphub-rolling-backup', 'rp_hub_cloud_backup'].includes(key)
+            'rphub-rolling-backup', 'rp_hub_cloud_backup', 'rp-compact-last', 'rp-compact-discard'].includes(key)
         || key === window.RPReleaseNotes?.marker || /api.?key|secret|token|password/i.test(key);
 
     function bounded(signal, start, stop) {
@@ -98,7 +98,8 @@
                 throw new Error('当前安装无法写入下载目录，请使用支持数据保护导出的安装包');
             }
             const token = String(bridge.createBackupFileToDownloads(fileName, mime) || '');
-            if (!token.startsWith('OK:') || token.length <= 3) throw new Error('无法在下载目录创建文件，请检查剩余空间后重试');
+            if (!token.startsWith('OK:') || token.length <= 3) throw new Error(token.startsWith('ERR:') && token.length > 4
+                ? token.slice(4) : '无法在下载目录创建文件，请检查剩余空间后重试');
             const id = token.slice(3), encoder = new TextEncoder();
             return {
                 write(text) {
@@ -193,11 +194,16 @@
             output = sink || await openOutput(fileName);
             progress({ message: '正在检查数据库和本机副本' });
             const emptyReader = { get: () => undefined, keys: () => [] };
+            // 已经写回并核对过、只是还没删掉的备用库是旧内容，不能把之后删除的聊天带出来。
+            let discardedCopy = false;
+            try { discardedCopy = localStorage.getItem('rp-compact-discard') === '1'; } catch (_) {}
             const opened = snapshot
-                ? [{ value: snapshot.main }, { value: emptyReader }, { value: snapshot.moments || emptyReader }]
-                : await Promise.allSettled([open(layout.main, 'store'), open(layout.legacy, 'store'), open('sf_moments_db', 'moments')]);
+                ? [{ value: snapshot.main }, { value: emptyReader }, { value: snapshot.moments || emptyReader }, { value: emptyReader }]
+                : await Promise.allSettled([open(layout.main, 'store'), open(layout.legacy, 'store'), open('sf_moments_db', 'moments'),
+                    discardedCopy ? emptyReader : open(layout.compactCopy, 'store')]);
             checkCancelled();
-            const [main, legacy, moments] = opened.map(item => {
+            // 压缩存储没做完时，正式库可能只写回了一部分，完整的一份在备用库里。
+            const [main, legacy, moments, compactCopy] = opened.map(item => {
                 if (item.status === 'rejected') throw item.reason;
                 return item.value;
             });
@@ -217,7 +223,7 @@
                     report('missing-file', key);
                 },
             };
-            const [mainKeys, oldKeys] = await Promise.all([main.keys(), legacy.keys()]);
+            const [mainKeys, oldKeys, copyKeys] = await Promise.all([main.keys(), legacy.keys(), compactCopy.keys()]);
             const byKey = new Map();
             const addKeys = (source, keys) => {
                 for (const raw of keys || []) {
@@ -231,7 +237,7 @@
                     else candidates.push(item);
                 }
             };
-            addKeys(main, mainKeys); addKeys(mirrorReader, Object.keys(inventory)); addKeys(legacy, oldKeys);
+            addKeys(main, mainKeys); addKeys(compactCopy, copyKeys); addKeys(mirrorReader, Object.keys(inventory)); addKeys(legacy, oldKeys);
 
             const preferenceNames = new Set(Object.keys(inventory).filter(key => key.startsWith(localPrefix)).map(key => key.slice(localPrefix.length)));
             const preferences = snapshot ? await snapshot.preferences() : null;

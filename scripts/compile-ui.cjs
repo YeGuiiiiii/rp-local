@@ -75,3 +75,7 @@ if (window.RPStreamImportPanel) window.RPStreamImportPanel.render = window.RPCom
 new vm.Script(result);
 fs.writeFileSync(path.join(root, 'web/assets/js/main-render.js'), result);
 console.log(`Compiled main UI and ${names.size} components with Vue ${compilerVersion}: ${Buffer.byteLength(result)} bytes`);
+// Class names come from the same templates, so the stylesheet is refreshed together with them.
+require('./build-tailwind.cjs').build().then(sizes => {
+  for (const [file, size] of Object.entries(sizes)) console.log(`Generated ${file}: ${size} bytes`);
+}).catch(error => { console.error(error); process.exitCode = 1; });

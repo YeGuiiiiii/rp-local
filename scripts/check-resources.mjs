@@ -81,6 +81,9 @@ for (const name of ['MainActivity.smali', 'PatchEngine.smali']) {
         aliases.push(relative);
     }
 }
+// 预先生成的 Tailwind 样式要和当前模板一致，否则新加的样式名在界面上不会生效。
+try { await require('./build-tailwind.cjs').build({ check: true }); }
+catch (error) { errors.push(error.message); }
 const report = {
     webFiles: files.length,
     webBytes: files.reduce((total, name) => total + fs.statSync(path.join(web, name)).size, 0),

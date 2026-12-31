@@ -530,6 +530,32 @@
             delete inventory[key];
             if (bridge) write('个人数据/文件索引.json', inventory);
         }),
+        // 角色的本机配图：图片/<文件夹>/ 里的图，和其下 .索引 里的记录。
+        imageFolderInfo: folder => {
+            if (!bridge || !folder) return { files: 0, bytes: 0 };
+            const images = call('list', '图片/' + folder).filter(item => !item.directory);
+            return { files: images.length, bytes: images.reduce((sum, item) => sum + (Number(item.bytes) || 0), 0) };
+        },
+        listImageFolders() {
+            if (!bridge) return [];
+            return call('list', '图片').filter(item => item.directory)
+                .map(item => ({ name: item.name, ...this.imageFolderInfo(item.name) })).filter(item => item.files > 0);
+        },
+        removeImageFolder: folder => {
+            if (!bridge || !albumName(folder, true)) return 0;
+            const root = '图片/' + folder + '/';
+            let removed = 0;
+            for (const item of call('list', root.slice(0, -1))) {
+                if (item.directory) continue;
+                if (call('remove', root + item.name)) removed++;
+            }
+            for (const item of call('list', root + '.索引')) if (!item.directory) call('remove', root + '.索引/' + item.name);
+            try {
+                const mark = deletionKey(root);
+                for (const key of Object.keys(localStorage)) if (key.startsWith(mark)) localStorage.removeItem(key);
+            } catch (_) {}
+            return removed;
+        },
         // [rphub 2.9.148] 角色卡文件夹的可删清单。
         //   角色卡写盘走的是 saveEntry 里的特例分支（直接 write 角色卡.json / 封面数据.json），
         //   从来没有进 inventory，所以按账本清理时永远看不到它们——删卡、重导都会把旧文件夹留下。
@@ -719,6 +745,8 @@
         'rphub_restore_peak_v1',
         'rphub.bootAttempts',
         'rphub.sessionBootPending',
+        'rp-compact-last',
+        'rp-compact-discard',
         '__qa_native_files',
         '__qa_release_native'
     ]);

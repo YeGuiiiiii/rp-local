@@ -117,22 +117,37 @@
         return { at: index.at, chain: index.chain, records, names, name };
     }
 
+    // 从新到旧。文件名里带着保存时间。
+    const indexNames = files => [...files.keys()].filter(name => indexName.test(name)).sort().reverse();
+    const savedAt = name => Number(indexName.exec(name)[1]);
+    async function readManifest(files, name, picked, signal) {
+        let index;
+        try { index = await readValue({ name, bytes: files.get(name) }, picked, signal, indexLimit); }
+        catch (error) {
+            signal?.throwIfAborted();
+            if (!(error instanceof SyntaxError)) throw error;
+            return null;
+        }
+        return unpackIndex(index, files, name);
+    }
+
     async function latest(files, picked, signal, idle = () => {}) {
-        const indexes = [...files.keys()].filter(name => indexName.test(name)).sort().reverse();
-        for (const name of indexes) {
+        for (const name of indexNames(files)) {
             await idle();
-            let index;
-            try { index = await readValue({ name, bytes: files.get(name) }, picked, signal, indexLimit); }
-            catch (error) {
-                signal?.throwIfAborted();
-                if (!(error instanceof SyntaxError)) throw error;
-                continue;
-            }
-            const manifest = unpackIndex(index, files, name);
+            const manifest = await readManifest(files, name, picked, signal);
             if (manifest) return manifest;
         }
         return null;
     }
+
+    // 只留最新一份时，误删或损坏过后半小时就会把好的那份盖掉。另外留两份旧的：
+    // 最近一份满一天的，以及不满一天里最早的（到明天由它接替前者）。没变的分块几份共用。
+    const DAY = 86400000;
+    const olderToKeep = (files, manifest) => {
+        const older = indexNames(files).filter(name => name !== manifest.name);
+        return [older.find(name => manifest.at - savedAt(name) >= DAY),
+            older.filter(name => manifest.at - savedAt(name) < DAY).at(-1)].filter(Boolean);
+    };
 
     async function writeValue(name, value, idle, limit) {
         let bytes = 0;
@@ -183,12 +198,12 @@
         return pipe.readable;
     }
 
-    function create({ blocked, preferences, restore, notify, onFailure }) {
+    function create({ blocked, preferences, restore, notify, onFailure, choose }) {
         const state = Vue.reactive({ available: !!port, enabled: config.enabled, minutes: config.minutes,
             lastAt: config.lastAt, writing: false, action: '', error: '', folder });
         let started = false, timer, job, controller;
         let due = config.lastAt ? config.lastAt + config.minutes * 60000 : Date.now();
-        const staged = new Map();
+        const staged = new Map(), keptBlocks = new Map();
 
         const save = options => {
             localStorage.setItem(preference, JSON.stringify(options));
@@ -217,14 +232,28 @@
             }
             return records;
         };
-        const trim = async (files, manifest, idle) => {
+        const trim = async (files, manifest, idle, signal) => {
+            const kept = new Map([[manifest.name, manifest.names]]);
+            let unreadable = false;
+            for (const name of olderToKeep(files, manifest)) {
+                await idle();
+                if (!keptBlocks.has(name)) {
+                    try { keptBlocks.set(name, (await readManifest(files, name, false, signal))?.names || null); }
+                    catch (_) { signal.throwIfAborted(); unreadable = true; kept.set(name, new Set()); continue; }
+                }
+                if (keptBlocks.get(name)) kept.set(name, keptBlocks.get(name));
+            }
+            for (const name of [...keptBlocks.keys()]) if (!kept.has(name)) keptBlocks.delete(name);
             // An obsolete index must disappear before any of its blocks are unlinked.
             // A failed deletion stops the pass and leaves those blocks available to that index.
-            for (const name of [...files.keys()].filter(name => indexName.test(name) && name !== manifest.name)) {
+            for (const name of [...files.keys()].filter(name => indexName.test(name) && !kept.has(name))) {
                 await idle();
                 await call('remove', { name });
             }
-            for (const name of [...files.keys()].filter(name => partName.test(name) && !manifest.names.has(name))) {
+            // 旧索引这次读不出来，分不清哪些分块是它的，先都留着。
+            if (unreadable) return;
+            const blocks = [...kept.values()];
+            for (const name of [...files.keys()].filter(name => partName.test(name) && !blocks.some(names => names.has(name)))) {
                 await idle();
                 await call('remove', { name });
             }
@@ -277,7 +306,7 @@
             staged.clear();
             state.writing = false;
             if (config.enabled && config.chain === chain && config.lastAt !== manifest.at) save({ ...config, lastAt: manifest.at });
-            await trim(files, manifest, idle);
+            await trim(files, manifest, idle, signal);
         }
         function tick() {
             if (!started || job || state.action || !config.enabled || document.hidden) return;
@@ -334,7 +363,12 @@
                 await job;
                 await call(pick ? 'pick' : 'open');
                 if (!pick) return;
-                const files = await listFiles(true), index = await latest(files, true);
+                const files = await listFiles(true), found = [];
+                for (const name of indexNames(files)) {
+                    const manifest = await readManifest(files, name, true);
+                    if (manifest) found.push(manifest);
+                }
+                let index = found[0];
                 if (!index) {
                     const names = [...files.keys()];
                     if (names.some(name => indexName.test(name))) {
@@ -345,8 +379,19 @@
                     }
                     throw new Error('所选目录没有可恢复的自动备份，请选择完整的「自动备份」文件夹');
                 }
-                if (!index.records.size) throw new Error('此自动备份没有可恢复的数据');
-                const bytes = [...index.records.values()].reduce((sum, item) => sum + item.bytes, 0);
+                if (index.name !== indexNames(files)[0]) notify('最新一份自动备份的文件不齐，接下来是更早的一份', 'warning');
+                const usable = found.filter(manifest => manifest.records.size);
+                if (!usable.length) throw new Error('此自动备份没有可恢复的数据');
+                const bytesOf = manifest => [...manifest.records.values()].reduce((sum, item) => sum + item.bytes, 0);
+                index = usable[0];
+                if (usable.length > 1 && choose) {
+                    const count = (manifest, prefix) => [...manifest.records.keys()].filter(key => key.startsWith(prefix)).length;
+                    const picked = await choose(usable.map(manifest => ({ time: manifest.at, bytes: bytesOf(manifest),
+                        cards: count(manifest, '__rp_card__:'), chats: count(manifest, 'rp_hub_chat_') })));
+                    if (picked < 0) return;
+                    index = usable[picked];
+                }
+                const bytes = bytesOf(index);
                 await restore('RP本地版-自动备份-' + new Date(index.at).toISOString().slice(0, 10) + '.json', bytes,
                     signal => restoreStream(index, signal));
             } catch (error) {

@@ -720,6 +720,11 @@
         }
     .end annotation
 
+    # Android 6-9 needs the storage permission before writing to the shared gallery.
+    iget-object v0, p0, Lcom/rphub/app/MainActivity$6;->this$0:Lcom/rphub/app/MainActivity;
+
+    invoke-static {v0}, Lcom/rphub/app/DownloadFiles;->requireLegacyStorage(Landroid/content/Context;)V
+
     if-eqz p1, :cond_a
 
     .line 656

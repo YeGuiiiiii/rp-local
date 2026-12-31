@@ -11,8 +11,8 @@ function installMock() {
         copy(omit) {
             picked = new Map(files);
             const snapshot = this.snapshot();
-            if (omit === 'index') picked.delete(snapshot.name);
-            if (omit === 'part') picked.delete(snapshot.records[0][2]);
+            if (omit === 'index') snapshot.indexes.forEach(name => picked.delete(name));
+            if (omit === 'part') snapshot.indexes.forEach(name => picked.delete(JSON.parse(files.get(name)).records[0][2]));
         },
         load(entries) { picked = new Map(entries); },
         release() { this.resumeAppend?.(); this.resumeAppend = null; },

@@ -103,6 +103,13 @@ const site = 'https://sta1n156.github.io/RP-Hub/';
             return result;
         }, measure);
         console.log(JSON.stringify(report));
+        // The list first shows 20 rows and then grows, reading one more page. Count reads only after that.
+        const readsSettled = () => page.evaluate(async () => {
+            for (let seen = -1, since = performance.now(); performance.now() - since < 500;) {
+                if (io.gets !== seen) { seen = io.gets; since = performance.now(); }
+                await new Promise(resolve => setTimeout(resolve, 30));
+            }
+        });
         assert.equal(report.total, 400);
         if (measure) return;
         assert.ok(report.parts >= 4);
@@ -127,6 +134,7 @@ const site = 'https://sta1n156.github.io/RP-Hub/';
         assert.equal(await large.locator('button[data-rphub-large-chat-ui]').count(), 0);
         await page.evaluate(() => qa.chatFind.close());
         await page.waitForFunction(() => !qa.chatHistory[2].uiTemplateBlocks.bottom[0]);
+        await readsSettled();
         const leave = await page.evaluate(async () => {
             reset();
             s.setWritesPaused(true);
@@ -220,6 +228,7 @@ const site = 'https://sta1n156.github.io/RP-Hub/';
             await qa.chatFloor.jump(349);
         });
         await page.waitForFunction(() => qa.chatHistory[348].uiTemplateBlocks.bottom[0] === panel(348));
+        await readsSettled();
         const branch = await page.evaluate(async () => {
             reset();
             await qa.createStoryBranch(2);

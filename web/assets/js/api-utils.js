@@ -1,6 +1,7 @@
 // Shared model API transport for chat, memory, templates and standalone pages.
 (function () {
-    const { extractApiErrorMessage, formatApiErrorMessage, getApiUsagePayload } = window.RPHubUtils;
+    const { checkApiRequest, describeInvalidResponse, describeNetworkError,
+        extractApiErrorMessage, formatApiErrorMessage, getApiUsagePayload } = window.RPHubUtils;
     const { extractNativeReasoning, isNativeReasoningPart } = window.RPHubCardUtils;
     const buildApiEndpoint = (baseUrl, path) => {
         const root = String(baseUrl || '').replace(/\/+$/, '');
@@ -26,7 +27,10 @@
     ];
 
     const parsePayload = (text, status) => {
-        const data = JSON.parse(text);
+        let data;
+        try { data = JSON.parse(text); }
+        // 仍是 SyntaxError：逐行解析时靠这个名字判断“事件还没收齐”。
+        catch (_) { throw new SyntaxError(describeInvalidResponse(text, status)); }
         const error = extractApiErrorMessage(data, status);
         if (error) throw new Error(error);
         return data;
@@ -256,6 +260,7 @@
         let timer;
         let expired = '';
         let waitingForNetwork = true;
+        let receiving = false;
         const stop = () => clearTimeout(timer);
         const checkDeadline = now => {
             if (unlimited || controller.signal.aborted || now < Math.min(until, totalMs)) return;
@@ -283,6 +288,7 @@
             },
             headers(response) {
                 waitingForNetwork = false;
+                receiving = true;
                 if (diagnostic) {
                     diagnostic.headersMs = elapsed();
                     diagnostic.httpStatus = response.status;
@@ -318,11 +324,10 @@
                     const message = chat ? `软件请求超时：${reason}（已等待 ${Math.round(elapsed() / 1000)} 秒）` : 'API 响应超时，请稍后重试';
                     return Object.assign(new Error(message), { name: 'TimeoutError', stage: expired });
                 }
-                if (chat && waitingForNetwork && error?.name === 'TypeError') {
-                    return Object.assign(new Error('网络连接失败或中断，请检查网络和站点地址'), { name: 'NetworkError' });
+                if (waitingForNetwork && error?.name === 'TypeError') {
+                    return Object.assign(new Error(describeNetworkError({ url: options.url, nativeReason: error.nativeReason, receiving,
+                        canUseNative: options.nativeConnection !== true && window.RPHubAndroidApi?.supported?.() === true })), { name: 'NetworkError' });
                 }
-                if (chat && error?.status === 504) error.message = '站点网关超时（HTTP 504）\n' + error.message;
-                if (chat && error?.status === 429) error.message = '站点限制了请求频率或额度（HTTP 429）\n' + error.message;
                 return error;
             },
             report(error) {
@@ -413,6 +418,8 @@
         }
     };
     const withApiResponse = async (options, read) => {
+        const invalid = checkApiRequest(options);
+        if (invalid) throw Object.assign(new Error(invalid), { name: 'ApiRequestError' });
         const body = options.body === undefined ? undefined : JSON.stringify(options.body);
         const controller = new AbortController();
         // 2.7.84：pool===false 的请求（向量嵌入）不登记进共享池，
@@ -498,7 +505,7 @@
         const logResponse = options.logResponse || options.replyInTool;
         let rawResponse = '';
         let streamResponse = null;
-        const result = { content: '', reasoning: '', toolCalls: [], assistantMessage: null, usage: null, finishReason: null, isStream: false };
+        const result = { content: '', reasoning: '', toolCalls: [], assistantMessage: null, usage: null, finishReason: null, completed: false, isStream: false };
         let receivedPayload = false;
         let pendingContent = '';
         let pendingReasoning = '';
@@ -576,8 +583,8 @@
             }
             if (!options.replyInTool) {
                 if (!result.content.trim() && !result.reasoning.trim()) {
-                    if (refusal.trim() || result.finishReason === 'content_filter') throw new Error('模型拒绝了本次回复或触发了内容过滤');
-                    throw new Error('站点已结束响应，但没有返回有效的模型输出');
+                    if (refusal.trim() || result.finishReason === 'content_filter') throw new Error('模型拒绝了这次回复，或内容被站点的审查拦下了。\n请调整这一轮的措辞，或换一个模型。' + (refusal.trim() ? '\n站点原话：' + refusal.trim().slice(0, 200) : ''));
+                    throw new Error('站点结束了这次回复，但一个字都没有写（空回）。\n可能是模型拒答、内容被审查，或站点临时故障。请重新生成，或换一个模型。');
                 }
                 return result;
             }
@@ -601,7 +608,7 @@
             // 响应结束后才选普通正文兜底，避免与稍后到来的工具正文重复。
             if (!result.content.trim()) {
                 if (!plainContent.trim()) {
-                    throw Object.assign(new Error('API 未返回抗截断输出，可能触发了空回或站点不支持，请重新尝试。'), {
+                    throw Object.assign(new Error('抗截断模式下没有收到正文。\n可能是空回，或站点不支持这种输出方式。请重新生成；一直这样时，请关掉「Gemini抗截断」。'), {
                         // 已有思考或工具调用时不算真正空回，也不重试。
                         retryableEmptyToolReply: !calls.size && !result.reasoning.trim()
                     });
@@ -792,7 +799,9 @@
                         readLine(buffer.replace(/\r$/, ''));
                         dispatch();
                     }
-                    if (!receivedPayload) throw new Error('API 未返回有效的模型响应');
+                    if (!receivedPayload) throw new Error('站点没有返回任何内容。\n可能是模型没有回应，或站点临时故障。请重试一次，或换一个模型。');
+                    // 正常结束会带结束原因或 [DONE]，两样都没有说明连接是半路断开的。
+                    result.completed = format === 'json' || done || !!result.finishReason;
                     const completed = finish();
                     clock.text(completed.content);
                     return completed;
@@ -835,7 +844,11 @@
         for (let attempt = 1; ; attempt++) {
             try { return await requestChatCompletionOnce(options, attempt); }
             catch (error) {
-                if (!error.retryableEmptyToolReply || attempt >= 3 || options.signal?.aborted) throw error;
+                if (!error.retryableEmptyToolReply || options.signal?.aborted) throw error;
+                if (attempt >= 3) {
+                    error.message += '\n已经自动重试过，一共发送了 ' + attempt + ' 次请求。';
+                    throw error;
+                }
             }
         }
     };

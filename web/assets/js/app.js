@@ -122,9 +122,8 @@ const {
     stripUiTemplateUpdateBlock
 } = window.RPHubUiTemplateUtils;
 const {
+    acceptMirrorFailure,
     cloneForStorage,
-    deleteScopedStoredValue,
-    deleteStoredValue,
     getLegacyDb,
     getMainDb,
     getScopedStoredValue,
@@ -133,10 +132,12 @@ const {
     initDB,
     isDatabaseClosingError,
     readStorageKeys,
-    setScopedStoredValue,
-    setStoredValue,
     unwrapForStorage
 } = window.RPHubStorage;
+// 数据库存好、只差手机文件夹里的副本时，界面按已保存处理；副本的问题由 rp-mirror-state 事件单独提示。
+const [deleteScopedStoredValue, deleteStoredValue, setScopedStoredValue, setStoredValue] =
+    ['deleteScopedStoredValue', 'deleteStoredValue', 'setScopedStoredValue', 'setStoredValue']
+        .map(name => (...args) => acceptMirrorFailure(window.RPHubStorage[name](...args)));
 const { prompts: BUILTIN_PROMPTS, imageCountMax, normalizeImageCount } = window.RPHubBuiltinContent;
 const {
     activeTools: activeToolConfig,
@@ -409,7 +410,8 @@ const app = createApp({
         const describeStorageFailure = (error, context, session) => {
             if (!storageOperations) return error?.message || String(error);
             storageOperations.captureFailure(error, context, session);
-            return error?.name === 'BackupReadinessError' || storageOperations.classifyError(error) === 'unknown'
+            return ['BackupReadinessError', 'CompactionPausedError'].includes(error?.name)
+                || storageOperations.classifyError(error) === 'unknown'
                 ? error?.message || String(error) : storageOperations.formatError(error, context);
         };
         // Reuse a completed analysis when available; never deep-scan data just to permit a rescue export.
@@ -801,6 +803,19 @@ const app = createApp({
         const abortController = ref(null);
         const userInput = ref('');
         const chatDrafts = new Map();
+        const DRAFT_PREFIX = 'rp-draft::';
+        const DRAFT_LIMIT = 20000;
+        const readSavedDraft = scope => {
+            try { return scope ? localStorage.getItem(DRAFT_PREFIX + scope) || '' : ''; } catch (_) { return ''; }
+        };
+        const saveDraft = (scope, text) => {
+            if (!scope) return;
+            const value = String(text || '').slice(0, DRAFT_LIMIT);
+            try {
+                if (value.trim()) { if (localStorage.getItem(DRAFT_PREFIX + scope) !== value) localStorage.setItem(DRAFT_PREFIX + scope, value); }
+                else if (localStorage.getItem(DRAFT_PREFIX + scope) !== null) localStorage.removeItem(DRAFT_PREFIX + scope);
+            } catch (_) { /* 草稿存不下不影响聊天 */ }
+        };
         const hasChatDraft = computed(() => userInput.value.trim().length > 0);
         const pendingCardInteraction = ref('');
         const pendingChatImages = ref([]);
@@ -6914,6 +6929,8 @@ const app = createApp({
             'rphub.bootAttempts',
             'rphub.sessionBootPending',
             'rphub-rolling-backup',
+            'rp-compact-last',
+            'rp-compact-discard',
             '__qa_native_files',
             '__qa_release_native'
         ]);
@@ -7380,6 +7397,22 @@ const app = createApp({
                         });
                     }
                 } catch (error) { /* 本机文件不可用就跳过 */ }
+                try {
+                    const inUse = new Set(characters.value.map(card => card?.storageFolder).filter(Boolean));
+                    const unused = (window.RPLocalStore?.listImageFolders?.() || []).filter(folder => !inUse.has(folder.name));
+                    if (unused.length) {
+                        items.push({
+                            id: 'orphan-image-folders',
+                            label: '已删除角色的配图',
+                            detail: '这些配图所属的角色卡已不在列表里（' + unused.length + ' 个角色）。清理后不能恢复，当前角色的图片不受影响。',
+                            bytes: unused.reduce((sum, folder) => sum + folder.bytes, 0),
+                            count: unused.reduce((sum, folder) => sum + folder.files, 0),
+                            cleanable: true,
+                            action: 'purge-image-folders',
+                            folders: unused.map(folder => folder.name)
+                        });
+                    }
+                } catch (error) { /* 图片目录不可用就跳过 */ }
                 if (duplicateImageCount > 0) {
                     items.push({
                         id: 'duplicate-images',
@@ -7524,6 +7557,49 @@ const app = createApp({
         //   两步都有键数校验；第一步失败主库一个字节都没动，第二步的临时库在重建前已校验完整。
         const isCompactingStorage = ref(false);
         const compactStorageNote = ref('');
+        // 数据库是主档，手机文件夹里还有一份副本。副本写不进去时照常使用，但要让玩家知道为什么、该怎么办。
+        const mirrorProblem = ref('');
+        let mirrorNoticeAt = 0;
+        const describeMirrorProblem = error => {
+            const kind = storageOperations?.classifyError(error);
+            const reason = kind === 'space' || kind === 'quota' ? '手机空间已满' : kind === 'permission' ? '没有写入文件夹的权限'
+                : window.RPHubUtils.translateRawError(error?.message || error).slice(0, 80);
+            return `手机文件夹里的存档副本没有写成（${reason}）。角色和聊天都已存进软件的数据库，没有丢；`
+                + (kind === 'space' || kind === 'quota' ? '请清出一些空间，之后会自动补上。' : '之后会自动再试。');
+        };
+        const showMirrorState = error => {
+            if (!error) { mirrorProblem.value = ''; return; }
+            mirrorProblem.value = describeMirrorProblem(error);
+            if (Date.now() - mirrorNoticeAt < 10 * 60000) return;
+            mirrorNoticeAt = Date.now();
+            showToast(mirrorProblem.value, 'warning', 9000);
+        };
+        const onMirrorState = event => showMirrorState(event.detail?.error);
+        window.addEventListener('rp-mirror-state', onMirrorState);
+        onBeforeUnmount(() => window.removeEventListener('rp-mirror-state', onMirrorState));
+        const compactLast = ref(window.RPHubStorage.lastCompaction());
+        const compactLastText = computed(() => {
+            const record = compactLast.value;
+            if (!record) return '';
+            const time = new Date(record.at).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+            return record.status === 'done' ? `上次压缩：${time} 完成，共整理 ${record.keys} 项数据。`
+                : `上次压缩没有做完，${time} 启动时已写回剩下的 ${record.restored} 项，角色和聊天都在。`;
+        });
+        // 压缩停在半路时，正式库还缺数据，不能让玩家带着它继续聊天：要么接着写回，要么重开由启动流程写回。
+        const runCompaction = async (options) => {
+            while (true) {
+                try { return await window.RPHubStorage.compactDatabase(options); }
+                catch (error) {
+                    if (error?.name !== 'CompactionPausedError') throw error;
+                    storageOperations?.captureFailure(error, { operation: 'compact', stage: 'write-back', kind: 'store' });
+                    const again = await showVueConfirmModal('压缩还没有做完，数据没有丢', error.message,
+                        { confirmText: '接着写回', cancelText: '重新打开软件' });
+                    if (!again) { location.reload(); await new Promise(() => {}); }
+                    // 等待期间已经由重新连接补完时，不要再从头压缩一遍。
+                    if (!window.RPHubStorage.compactionPending()) return { keys: window.RPHubStorage.lastCompaction()?.keys || 0 };
+                }
+            }
+        };
         const compactStorage = async () => {
             if (isCompactingStorage.value) return;
             if (storageOperations?.current()) { showToast(storageOperations.busyMessage(), 'info', 4000); return; }
@@ -7532,7 +7608,7 @@ const app = createApp({
                 return;
             }
             const confirmText = '压缩会重建整个数据库文件：先把现有数据复制一份做校验，再删库重建并写回。\n\n'
-                + '过程中请不要关闭应用；数据量大时需要一两分钟。建议先做一次备份再继续。';
+                + '过程中请不要关闭应用；数据量大时需要一两分钟。中途出错也不会丢数据，软件会留着完整副本接着写回。\n\n建议先做一次备份再继续。';
             confirmAction(confirmText, async () => {
                 if (isConversationBusy.value || isClassicBatchExtracting.value || isAutoBackingUp.value) {
                     showToast('请等待当前对话、记忆补录或备份完成后再整理存储', 'warning', 4000);
@@ -7549,7 +7625,17 @@ const app = createApp({
                     await flushPendingChatHistorySave();
                     await inspectOperationSpace(failureContext, 'database', dataHealthResult.value?.totalBytes || undefined);
                     failureContext.stage = 'rebuild';
-                    const result = await window.RPHubStorage.compactDatabase({
+                    // 备用库写完、正式库还没动时再量一次空间：备用库用掉多少，写回大约还要多少。
+                    const roomOf = space => space?.native?.volumes?.database?.known
+                        ? space.native.volumes.database.availableBytes : space?.quota?.availableBytes;
+                    const roomBefore = roomOf(failureContext.snapshot);
+                    const result = await runCompaction({
+                        beforeRebuild: async () => {
+                            const room = roomOf(await storageOperations?.readSpace());
+                            if (!Number.isFinite(room) || !Number.isFinite(roomBefore)) return;
+                            const needed = Math.max(0, roomBefore - room) + 16 * 1048576;
+                            if (room < needed) throw new Error(`手机空间不够，数据没有变化。写回还需要约 ${fmtMB(needed)}，现在只剩约 ${fmtMB(room)}，请先清理手机空间。`);
+                        },
                         onStage: stage => { compactStorageNote.value = stage; },
                         onProgress: (done, total, label) => {
                             if (done % 5 === 0 || done === total) {
@@ -7557,12 +7643,14 @@ const app = createApp({
                             }
                         }
                     });
-                    compactStorageNote.value = '已压缩 ' + result.keys + ' 项，数据库文件已重建';
+                    compactStorageNote.value = '';
+                    compactLast.value = window.RPHubStorage.lastCompaction();
                     showToast('存储已压缩，空闲空间已释放', 'success', 4000);
                 } catch (error) {
-                    compactStorageNote.value = '';
                     console.error('compress storage failed:', error);
-                    showToast('压缩失败：' + describeStorageFailure(error, failureContext), 'error', 6000);
+                    // 提示条几秒就消失，按钮旁边留一份，玩家回头还能看到为什么没压缩成。
+                    compactStorageNote.value = '这次没有压缩：' + describeStorageFailure(error, failureContext);
+                    showToast(compactStorageNote.value, 'error', 8000);
                 } finally {
                     isCompactingStorage.value = false;
                     releaseStorageOperation(operationToken);
@@ -7576,6 +7664,9 @@ const app = createApp({
         };
         const cleanDataHealthItem = async (item) => {
             if (!item?.cleanable || isCleaningDataHealth.value) return;
+            if (item.action === 'purge-image-folders' && !await showVueConfirmModal('清理这些配图？',
+                `共 ${item.count} 张，约 ${fmtMB(item.bytes)}，属于已经删除的角色：${item.folders.slice(0, 6).join('、')}${item.folders.length > 6 ? ' 等' : ''}。\n清理后不能恢复。`,
+                { confirmText: '清理', cancelText: '保留' })) return;
             const operationToken = acquireStorageOperation('health');
             if (!operationToken) return;
             isCleaningDataHealth.value = true;
@@ -7611,6 +7702,10 @@ const app = createApp({
                         if (!logical.startsWith('chat_')) continue;
                         await deleteScopedStoredValue('chat', logical.slice('chat_'.length));
                     }
+                } else if (item.action === 'purge-image-folders') {
+                    // 体检之后可能又导入了同名角色，清理前再核对一次。
+                    const inUse = new Set(characters.value.map(card => card?.storageFolder).filter(Boolean));
+                    removeCharacterImages(item.folders.filter(folder => !inUse.has(folder)));
                 } else if (item.action === 'purge-card-folders') {
                     // 只删文件夹里的文件，不删目录：目录删除的语义在桥上没有保证。
                     for (const folder of item.folders || []) {
@@ -9945,7 +10040,7 @@ const app = createApp({
                     try {
                         if (!guard()) throw Object.assign(new Error('聊天写入意图已过期'), { name: 'StorageConflictError' });
                         if (history === chatHistory.value) storage.refreshQueuedChatPanels(historyToSave);
-                        if (!explicitChange && storage.chatViewUnchanged(history, historyToSave)) {
+                        if (!explicitChange && storage.chatViewUnchanged(history, historyToSave, storyScopeId)) {
                             await storage.verifyChatView(storyScopeId, history);
                             return guard();
                         }
@@ -10090,9 +10185,28 @@ const app = createApp({
             }, delay);
         };
 
+        // 回复往往要写几十秒到几分钟。途中每隔几秒存一次已收到的正文，
+        // 软件被系统关掉或页面崩溃时，最多少最后这几秒。只会重写聊天的最后一块。
+        // 聊天很大或手机很慢时，按上一次保存花掉的时间放宽间隔，不拖慢正在显示的文字。
+        const STREAM_SAVE_INTERVAL_MS = 5000, STREAM_SAVE_INTERVAL_MAX_MS = 30000;
+        let streamSaveTimer = null, streamSaveDelay = STREAM_SAVE_INTERVAL_MS;
+        const cancelStreamSave = () => { clearTimeout(streamSaveTimer); streamSaveTimer = null; };
+        const scheduleStreamSave = () => {
+            if (streamSaveTimer) return;
+            const scopeId = getCurrentStoryBranchScopeId();
+            streamSaveTimer = setTimeout(async () => {
+                streamSaveTimer = null;
+                if (!isGenerating.value || scopeId !== getCurrentStoryBranchScopeId()) return;
+                const startedAt = performance.now();
+                try { await saveChatHistoryNow(); } catch (_) { /* 写完后还会再存一次，那时失败会提示 */ }
+                streamSaveDelay = Math.min(STREAM_SAVE_INTERVAL_MAX_MS, Math.max(STREAM_SAVE_INTERVAL_MS, (performance.now() - startedAt) * 20));
+            }, streamSaveDelay);
+        };
+
         const flushPendingChatHistorySave = async () => {
             if (_chatDeletionPending) throw new Error('删除尚未完成，请稍后重试');
-            let saved = chatHistorySaveTimer ? await saveChatHistoryNow() : await chatHistorySaveQueue;
+            // 正在接收的正文没有排队中的保存，切到后台时也要立刻存下来。
+            let saved = chatHistorySaveTimer || isGenerating.value ? await saveChatHistoryNow() : await chatHistorySaveQueue;
             if (saved !== true) saved = await saveChatHistoryNow();
             if (saved !== true) throw Object.assign(new Error('聊天记录未保存，已停止后续操作'), { name: 'ChatSaveError' });
             return true;
@@ -10863,7 +10977,7 @@ const app = createApp({
                 return true;
             } catch (e) {
                 console.error('Failed to load saved data', e);
-                window.__rpDataErrorDetail = String(e?.message || '读取中断，请重试').slice(0, 160);
+                window.__rpDataErrorDetail = String(e?.message || '读取中断，请重试').slice(0, 300);
                 window.__rpBootErrorName = /^[A-Za-z]{1,45}Error$/.test(e?.name) ? e.name : 'Error';
                 // 大 try 一旦在中途抛错，排在后面的键全部读不到。active_tools 排在读取序列末尾附近、
                 // 又没有独立兜底 ⇒ 每次冷启动都回默认（三个工具全关），表现为「工具设置不保存」。
@@ -11970,15 +12084,22 @@ const app = createApp({
             if (outer?.aborted) throw new DOMException('请求已取消', 'AbortError');
             outer?.addEventListener('abort', onOuterAbort, { once: true });
             let timedOut = false;
-            const timer = setTimeout(() => { timedOut = true; try { controller.abort(); } catch (_) { } }, timeoutMs);
+            let timer;
+            // 安卓原生连接可能要先排队，排队的时间不算进这次请求的时限。
+            const startTimer = () => {
+                clearTimeout(timer);
+                timer = setTimeout(() => { timedOut = true; try { controller.abort(); } catch (_) { } }, timeoutMs);
+            };
+            startTimer();
             try {
-                const response = await request(url, { ...options, signal: controller.signal });
+                const response = await request(url, { ...options, signal: controller.signal,
+                    ...(request === fetch ? {} : { onQueued: () => clearTimeout(timer), onStart: startTimer }) });
                 const text = await readImageJobBody(response, bodyLimit);
                 if (controller.signal.aborted) throw new DOMException('请求已取消', 'AbortError');
                 let payload = {};
                 try { payload = text ? JSON.parse(text) : {}; } catch { /* 交给下方统一报错 */ }
                 if (!response.ok) {
-                    const detail = String(payload.error?.message || payload.error || text || `HTTP ${response.status}`);
+                    const detail = window.RPHubUtils.formatApiErrorMessage(response.status, payload.error?.message || payload.error || payload.message || text);
                     throw new Error(detail.length > IMAGE_JOB_MESSAGE_LIMIT
                         ? detail.slice(0, IMAGE_JOB_MESSAGE_LIMIT) + '…'
                         : detail);
@@ -11988,6 +12109,7 @@ const app = createApp({
                 // 超时必须换成明确文案：裸 AbortError 的 message 是
                 // "The user aborted a request."，直接显示到卡片上等于没说。
                 if (timedOut) throw new Error(`生图任务请求超时（${Math.round(timeoutMs / 1000)} 秒无响应）`);
+                if (error?.name === 'TypeError') throw new Error(window.RPHubUtils.describeNetworkError({ url, nativeReason: error.nativeReason }));
                 throw error;
             } finally {
                 clearTimeout(timer);
@@ -12027,7 +12149,9 @@ const app = createApp({
                     prompt: [params.tag, params.artist].filter(Boolean).join(', ') };
                 const payload = await fetchImageJobJson(endpoint, {
                     method: 'POST', signal, timeoutMs: 180000, bodyLimit: 32 * 1024 * 1024,
-                    request: (url, init) => imageApi.requestOpenAI(provider, url, init),
+                    request: (url, init) => imageApi.requestOpenAI(provider, url, { ...init,
+                        onQueued: () => { init.onQueued?.(); publish({ status: 'queued' }); },
+                        onStart: () => { init.onStart?.(); publish({ status: 'submitting' }); } }),
                     body: JSON.stringify(body)
                 });
                 const image = payload.data?.[0];
@@ -12714,8 +12838,7 @@ const app = createApp({
             char?.favoriteAt,
             char?.worldInfo,
             char?.regexScripts,
-            char?.uiTemplates,
-            char?.recentGenerationTimes
+            char?.uiTemplates
         ]), () => {
             if (_initComplete && !suspendCharacterAutoSave && !_isApplyingCharacterScopedData) debouncedCharacterSave();
         });
@@ -12738,6 +12861,13 @@ const app = createApp({
         const currentCharacter = computed(() => {
             return currentCharacterIndex.value >= 0 ? characters.value[currentCharacterIndex.value] : null;
         });
+        // 停笔一会儿就存草稿。发送后输入框清空，草稿也随之删掉。
+        let draftTimer = null;
+        watch(userInput, () => {
+            clearTimeout(draftTimer);
+            const scope = getCurrentStoryBranchScopeId();
+            draftTimer = setTimeout(() => { if (scope === getCurrentStoryBranchScopeId()) saveDraft(scope, userInput.value); }, 1200);
+        });
         // 一次切卡会依次更换角色和分支，等同步赋值合并后再交接文字，避免写到中间组合。
         watch(getCurrentStoryBranchScopeId, (scope, previous) => {
             const field = inputBox.value;
@@ -12748,7 +12878,8 @@ const app = createApp({
                 isChatInputComposing = false;
             }
             if (previous && userInput.value) chatDrafts.set(previous, userInput.value);
-            userInput.value = chatDrafts.get(scope) || '';
+            if (previous) saveDraft(previous, userInput.value);
+            userInput.value = chatDrafts.get(scope) || readSavedDraft(scope);
             chatDrafts.delete(scope);
         });
         const profileBoundToCard = cardId => {
@@ -14074,7 +14205,7 @@ const app = createApp({
                     index,
                     staticHistory: history.length > CHAT_RENDER_INITIAL_LIMIT && target < 0 && index < history.length - 2
                         && index !== lastAssistant && !msg.isEditing_Message && !msg.isTriggered
-                        && (revealed || !msg.shouldAnimate) && !msg.responseError
+                        && (revealed || !msg.shouldAnimate) && !msg.responseError && !msg.replyNotice
                         && !msg.reasoning && !msg.toolCalls?.length && !msg.imageAttachments?.length
                         && !messageHasUiTemplateBlocks(msg) && !messageHasPendingUiTemplate(msg),
                     measurePlain: items.length >= 32,
@@ -14551,6 +14682,11 @@ const app = createApp({
         };
         const showToast = (message, type = 'info', duration = 2000) => {
             const id = `${Date.now()}-${toastIdSeed++}`;
+            if (type === 'error' || type === 'warning') {
+                message = window.RPHubUtils.translateRawError(message);
+                // 说明写得长，停留也要够读完。
+                duration = Math.max(duration, Math.min(12000, 1500 + String(message).length * 90));
+            }
             if (type === 'error' && window.RP_LOCAL_VERSION && !String(message).includes(window.RP_LOCAL_VERSION))
                 message = `${message} · ${window.RP_LOCAL_VERSION}`;
             toasts.value.push({ id, message, type, icon: getToastIcon(message, type) });
@@ -14877,6 +15013,22 @@ const app = createApp({
         };
 
         // API & Models
+        // 密钥只在同一个站点内通用。选了别的站点又没填密钥时，提示玩家去填，
+        // 不能拿聊天站点的密钥顶上：那会把密钥和聊天内容一起发给别家。
+        const keyForSite = (url, key) => {
+            const own = String(key || '').trim();
+            if (own) return own;
+            try { return new URL(url).origin === new URL(settings.apiUrl).origin ? String(settings.apiKey || '').trim() : ''; }
+            catch (_) { return ''; }
+        };
+        const siteKeyProblem = (label, providerId, manualUrl, endpoint, key) => {
+            const channel = resolveChannelApi(providerId);
+            // 自定义站点可能是不需要密钥的本地服务，照常发送，由站点自己判断。
+            if (endpoint && (key || (channel.selected && isCustomApiProviderId(providerId)))) return '';
+            const site = channel.selected ? channel.name || channel.url : String(manualUrl || '').trim();
+            return site ? `${label}选的站点「${site}」还没有填密钥，请求没有发出去。\n聊天站点的密钥不会发给别的站点。请到「设置 → API 与模型」选中这个站点填好密钥，或把${label}改成跟随聊天站点。`
+                : `还没有填 API 地址或密钥，${label}没法工作。\n请到「设置 → API 与模型」填好后再试。`;
+        };
         const getMemoryApiEndpoint = (path) => {
             const channel = resolveChannelApi(memorySettings.memoryApiProviderId);
             const configured = String((channel.selected ? channel.url : memorySettings.memoryApiUrl) || '').trim().replace(/\/+$/, '');
@@ -14892,19 +15044,25 @@ const app = createApp({
         };
         const getMemoryApiKey = () => {
             const channel = resolveChannelApi(memorySettings.memoryApiProviderId);
-            if (channel.selected) return channel.key || String(settings.apiKey || '').trim();
+            if (channel.selected) return keyForSite(channel.url, channel.key);
             const url = String(memorySettings.memoryApiUrl || '').trim();
-            return url ? String(memorySettings.memoryApiKey || '').trim() : String(settings.apiKey || '').trim();
+            return url ? keyForSite(url, memorySettings.memoryApiKey) : String(settings.apiKey || '').trim();
         };
-        const requestMemoryJson = (options) => requestTrackedChatCompletion({
-            ...options,
-            url: getMemoryApiEndpoint(options.path || 'chat/completions'),
-            apiKey: getMemoryApiKey()
-        }, 'summary');
+        const memoryKeyProblem = () => siteKeyProblem('记忆系统', memorySettings.memoryApiProviderId,
+            memorySettings.memoryApiUrl, getMemoryApiEndpoint('chat/completions'), getMemoryApiKey());
+        const requestMemoryJson = async (options) => {
+            const problem = memoryKeyProblem();
+            if (problem) throw new Error(problem);
+            return requestTrackedChatCompletion({
+                ...options,
+                url: getMemoryApiEndpoint(options.path || 'chat/completions'),
+                apiKey: getMemoryApiKey()
+            }, 'summary');
+        };
         const fetchMemoryModels = async (isManual = false) => {
-            const apiKey = getMemoryApiKey();
-            if (!apiKey) {
-                if (isManual) showToast('请先填写 API Key（聊天或记忆专用）', 'info');
+            const apiKey = getMemoryApiKey(), problem = memoryKeyProblem();
+            if (problem) {
+                if (isManual) showToast(problem, 'warning');
                 return;
             }
             try {
@@ -15018,29 +15176,28 @@ const app = createApp({
             );
         };
         // 2.7.87：原来只要填了专用 URL 就完全用专用 Key，Key 留空必然 401。
-        // 改为「专用 Key 优先，留空回退聊天 Key」——多数中转站同一把 Key 通用。
+        // 改为「专用 Key 优先，留空时同一站点回退聊天 Key」；换了站点就不再借用，见 keyForSite。
         const getUiTemplateApiKey = () => {
             const channel = resolveChannelApi(settings.uiTemplateProviderId);
-            if (channel.selected) return String(channel.key || settings.apiKey || '').trim();
-            return String(
-                settings.uiTemplateApiUrl
-                    ? (settings.uiTemplateApiKey || settings.apiKey || '')
-                    : (settings.apiKey || '')
-            ).trim();
+            if (channel.selected) return keyForSite(channel.url, channel.key);
+            const url = String(settings.uiTemplateApiUrl || '').trim();
+            return url ? keyForSite(url, settings.uiTemplateApiKey) : String(settings.apiKey || '').trim();
         };
+        const uiTemplateKeyProblem = () => siteKeyProblem('UI 模板分析', settings.uiTemplateProviderId,
+            settings.uiTemplateApiUrl, getUiTemplateApiEndpoint('chat/completions'), getUiTemplateApiKey());
         const fetchUiTemplateModels = async (isManual = false) => {
-            const apiKey = getUiTemplateApiKey();
+            const apiKey = getUiTemplateApiKey(), problem = uiTemplateKeyProblem();
 // 2.7.87：原来专用 URL 为空时直接拿聊天站列表冒充模板站列表，还提示「成功」，
             // 用户会以为专用站已生效。改为手动获取时明确区分两者。
-            if (!settings.uiTemplateApiUrl && availableModels.value.length) {
+            if (!settings.uiTemplateApiUrl && !resolveChannelApi(settings.uiTemplateProviderId).selected && availableModels.value.length) {
                 uiTemplateAvailableModels.value = availableModels.value;
                 if (isManual) {
                     showToast('未填写模板专用 API，以下是聊天站模型（副模型分析也会走聊天站）', 'info');
                 }
                 return;
             }
-            if (!apiKey) {
-                if (isManual) showToast('请先填写 API Key', 'info');
+            if (problem) {
+                if (isManual) showToast(problem, 'warning');
                 return;
             }
             try {
@@ -15495,6 +15652,8 @@ const app = createApp({
             clearPendingCardInteraction();
             clearPendingChatImages();
 
+            regenerateNotice.value = '';
+            dropReplacedReply();
             let finalContent = content;
             if (cardInteraction) {
                 chatHistory.value.push({
@@ -16744,6 +16903,8 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 await Promise.all(templates.map(async (template) => {
                     const model = fallbackModel;
                     try {
+                        const problem = uiTemplateKeyProblem();
+                        if (problem) throw new Error(problem);
                         const currentVariableJson = JSON.stringify(template.variableState || {}, null, 2);
                         const variableSchemaText = stringifyUiSchema(template.variableSchema).trim();
                         const result = await requestTrackedChatCompletion({
@@ -17014,6 +17175,113 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             });
         };
 
+        // 重新生成时，旧回复和“去掉旧回复”在同一次写入里收到前一条消息上（replacedReply）。
+        // 新回复完整写完才丢掉它；失败、停止、软件被关都能换回来。
+        const REPLACED_REPLY_SCAN = 4;
+        // 约 4MB，与聊天分块的上限一致。更大的内容塞进一条消息里，手机可能存不动。
+        const REPLACED_REPLY_CHARS = 2 * 1048576;
+        const regenerateNotice = ref('');
+        // 换回时要连同那一楼的记忆一起恢复。整份清单只留在内存，不写进聊天记录。
+        let regenerationMemories = null;
+        const replyHasText = row => row?.role === 'assistant'
+            && (String(row.content || '').trim() || String(row.reasoning || '').trim() || row.toolCalls?.length);
+        const findReplacedReply = () => {
+            const rows = chatHistory.value;
+            for (let at = rows.length - 1; at >= Math.max(0, rows.length - REPLACED_REPLY_SCAN); at--) {
+                if (rows[at]?.replacedReply?.rows?.length) return at;
+            }
+            return -1;
+        };
+        const withoutReplacedReply = row => {
+            const { replacedReply, ...rest } = Vue.toRaw(row);
+            return rest;
+        };
+        // 取出将被换掉的消息。还没展开的界面面板要先读出来，换回来时才完整；太大留不下时返回 null。
+        const takeReplacedRows = async (scopeId, index) => {
+            const rows = chatHistory.value.slice(index).map(row => ({ ...Vue.toRaw(row) }));
+            let size = 0;
+            for (let start = 0; start < rows.length; start += 16) {
+                const batch = rows.slice(start, start + 16);
+                await window.RPHubStorage.resolveChatPanels(scopeId, batch);
+                size += batch.reduce((sum, row) => sum + JSON.stringify(row).length, 0);
+                if (size > REPLACED_REPLY_CHARS) return null;
+            }
+            return rows;
+        };
+        const holdReplacedReply = (nextHistory, rows, uiDrafts) => {
+            const at = nextHistory.length - 1;
+            // 上一次重新生成留下的好回复还在时，继续保留那一份，不拿没写完的内容顶替。
+            if (nextHistory[at]?.replacedReply || !rows?.some(replyHasText)) return nextHistory;
+            const ui = (uiDrafts || []).map(({ template }) => ({ id: template.id,
+                changeLog: Vue.toRaw(template.changeLog), variableState: Vue.toRaw(template.variableState) }));
+            nextHistory[at] = { ...Vue.toRaw(nextHistory[at]), replacedReply: { rows, ui } };
+            return nextHistory;
+        };
+        const dropReplacedReply = () => {
+            regenerationMemories = null;
+            const at = findReplacedReply();
+            if (at < 0) return false;
+            chatHistory.value[at] = withoutReplacedReply(chatHistory.value[at]);
+            return true;
+        };
+        const keepCurrentReply = () => {
+            regenerateNotice.value = '';
+            if (dropReplacedReply()) void saveChatHistoryNow();
+        };
+        const restoreReplacedReply = async () => {
+            const at = findReplacedReply();
+            if (at < 0 || _chatDeletionPending || isConversationBusy.value) return false;
+            const scopeId = getCurrentStoryBranchScopeId();
+            const { rows, ui } = Vue.toRaw(chatHistory.value[at]).replacedReply;
+            const history = [...chatHistory.value.slice(0, at).map(row => Vue.toRaw(row)), withoutReplacedReply(chatHistory.value[at]), ...rows];
+            const uiDrafts = (ui || []).map(({ id, changeLog, variableState }) => ({
+                template: currentUiTemplates.value.find(template => template.id === id), changeLog, variableState
+            })).filter(draft => draft.template);
+            let committed;
+            try {
+                const intent = await tryBeginMemoryIntent('换回原来的回复');
+                const saved = regenerationMemories?.scopeId === scopeId ? regenerationMemories.list : null;
+                committed = await commitConversationState({ storyScopeId: scopeId, history, intent,
+                    memories: intent ? saved || intent.source : [], uiDrafts: uiDrafts.length ? uiDrafts : null });
+            } catch (error) { committed = { ok: false, error }; }
+            if (committed.published && committed.committed) {
+                chatHistory.value = history;
+                regenerationMemories = null;
+            }
+            if (!committed.committed) showToast('原来的回复暂时没能换回来，它还留着，可以稍后再试', 'warning', 6000);
+            return !!committed.committed;
+        };
+        const whenConversationIdle = () => new Promise(resolve => {
+            if (!isConversationBusy.value) { resolve(); return; }
+            const stop = watch(isConversationBusy, busy => { if (!busy) { stop(); resolve(); } }, { flush: 'sync' });
+        });
+        const settleRegeneration = async (scopeId) => {
+            await whenConversationIdle();
+            if (scopeId !== getCurrentStoryBranchScopeId()) return;
+            const at = findReplacedReply();
+            if (at < 0) return;
+            const rows = chatHistory.value.slice(at + 1);
+            const reply = rows.filter(replyHasText).at(-1);
+            // 写到一半才出错的，两份都留着，由玩家选；完全没写出来的直接换回旧的。
+            if (reply) {
+                if (!reply.responseError && dropReplacedReply()) await saveChatHistoryNow();
+                return;
+            }
+            const reason = rows.map(row => row.responseError || (row.role === 'system' ? row.content : '')).filter(Boolean).at(-1) || '';
+            if (!await restoreReplacedReply()) return;
+            regenerateNotice.value = reason === '生成已中止' ? '已停止重新生成，原来的回复没有变。'
+                : '这次重新生成没有成功，已换回原来的回复。' + (reason ? '\n' + reason : '');
+            if (currentView.value === 'chat') await scrollChatToBottom();
+        };
+        const replyRestore = computed(() => {
+            if (isConversationBusy.value || _chatDeletionPending || !currentCharacter.value) return null;
+            const at = findReplacedReply();
+            if (at < 0) return regenerateNotice.value ? { text: regenerateNotice.value } : null;
+            const partial = chatHistory.value.slice(at + 1).some(replyHasText);
+            return { canRestore: true, partial, text: partial ? '这次重新生成没有写完，原来的回复还留着。' : '上次重新生成没有完成，原来的回复还留着。' };
+        });
+        watch(getCurrentStoryBranchScopeId, () => { regenerateNotice.value = ''; regenerationMemories = null; });
+
         const regenerateMessage = async (index) => {
             if (!canStartChatGeneration()) return;
             if (_chatDeletionPending) { showToast('请等待删除完成', 'warning'); return; }
@@ -17066,13 +17334,18 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                     }
                     await saveMemorySettingsNow();
                     handedOff = true;
+                    regenerateNotice.value = '';
+                    const scopeId = getCurrentStoryBranchScopeId();
                     await generateResponse(startTime, { reuseGeneratingState: true, beforeRequestStartedAt });
+                    await settleRegeneration(scopeId);
                 } finally {
                     if (!handedOff) stopRegenerationStatus();
                 }
             } else {
                 // 如果是 AI 消息，删除它（及之后）然后重新生成
-                confirmAction('确定要重新生成这条消息吗？该楼层的记忆将被清除。', async () => {
+                const later = chatHistory.value.slice(index + 1).filter(row => row.role !== 'system').length;
+                confirmAction('确定要重新生成这条回复吗？' + (later ? `\n它后面的 ${later} 条消息也会一起去掉。` : '')
+                    + `\n新回复写完之前会一直留着原来的，没写成会自动换回来；写完后，原来的回复${later ? '、后面的消息' : ''}和对应的记忆会被替换。`, async () => {
                     if (!stillCurrent()) return;
                     const beforeRequestStartedAt = performance.now();
                     if (needsGenerationMemoryRead() && (!await prepareGenerationMemories() || !stillCurrent())) return;
@@ -17088,10 +17361,23 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                             showToast('第 1 条消息前没有内容，已取消重建，请新建分支。', 'warning');
                             return;
                         }
+                        const scopeId = getCurrentStoryBranchScopeId();
+                        let replacedRows;
+                        try { replacedRows = await takeReplacedRows(scopeId, index); }
+                        catch (error) {
+                            console.error('Regenerate could not read the current reply:', error);
+                            showToast('原来的回复没有读完整，为免丢失，没有重新生成。请重新进入会话后再试。', 'warning', 6000);
+                            return;
+                        }
+                        if (!replacedRows && !await showVueConfirmModal('内容太多，没法先留着', `从这条开始共有 ${later + 1} 条消息，超过了能暂存的大小。继续的话会直接删除它们，这次没写成也换不回来。\n想保留的话，请先取消，新建一个分支再重新生成。`,
+                            { confirmText: '仍然继续', cancelText: '取消' })) return;
                         const uiDrafts = prepareUiCleanup(turnAtIndex, nextHistory);
+                        holdReplacedReply(nextHistory, replacedRows, uiDrafts);
+                        regenerateNotice.value = '';
                         let committed;
                         try {
                             const intent = await tryBeginMemoryIntent('重新生成消息');
+                            if (intent && regenerationMemories?.scopeId !== scopeId) regenerationMemories = { scopeId, list: intent.source };
                             let nextMemories = intent ? intent.source : [];
                             if (intent) {
                                 const bound = syncMemoryConversationBindings(snapshot, { backfill: true }, nextMemories);
@@ -17118,6 +17404,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                         await saveMemorySettingsNow();
                         handedOff = true;
                         await generateResponse(startTime, { reuseGeneratingState: true, beforeRequestStartedAt });
+                        await settleRegeneration(scopeId);
                     } finally {
                         if (!handedOff) stopRegenerationStatus();
                     }
@@ -17263,6 +17550,25 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 ? `(${BUILTIN_PROMPTS.replyToolInstruction.replace(/。$/, '')})` : '';
             target.content = `${String(target.content || '').trimEnd()}${replyToolReminder}\n\n${prompt}`;
         };
+        // 站点说“写完了”但其实没写完的几种情况。正常结束返回空字符串。
+        const describeReplyFinish = ({ finishReason, completed }, message) => {
+            const main = messageCot(message).main.trim();
+            const reason = String(finishReason || '').toLowerCase();
+            const outOfLength = /^(?:length|max_tokens|max_output_tokens)$/.test(reason);
+            if (!main) {
+                if (!String(message.reasoning || '').trim() && !messageCot(message).cot) return '';
+                return outOfLength ? '输出额度被思考过程用完了，没有写出正文。可以调低推理强度，或换一个输出上限更高的模型，再重新生成。'
+                    : '模型只给出了思考过程，没有写正文。可以重新生成一次；经常这样时，请调低推理强度或换一个模型。';
+            }
+            if (outOfLength) return '回复达到了站点的输出长度上限，后面没有写完。可以发送「继续」让它接着写。';
+            if (/content_filter|safety|prohibited|blocklist/.test(reason)) return '站点的内容审查中断了这条回复，后面没有写完。可以调整措辞后重新生成，或换一个模型。';
+            // 有些站点从不带结束标记。只有同时停在半句上，才提醒可能不完整。
+            if (!completed && !/[。！？!?….~～”’」』）)\]】》>*_`"'—♪♥]$/.test(main)) {
+                return '站点没有正常结束就断开了，这条回复可能不完整。可以重新生成，或发送「继续」让它接着写。';
+            }
+            return '';
+        };
+
         const generateResponse = async (startTime = null, options = {}) => {
             if (!canStartChatGeneration()) return;
             const beforeRequestStartedAt = options.beforeRequestStartedAt ?? performance.now();
@@ -17735,6 +18041,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 }
 
                 assistantMessage = createAssistantMessage(content, reasoning);
+                assistantMessage.receiving = true;
                 chatHistory.value.push(assistantMessage);
                 isReceiving.value = true;
                 return assistantMessage;
@@ -17868,6 +18175,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                             collapseNativeReasoning(assistantMessage);
                         }
                         if (!toolApi && toolCalls?.length) syncNativeActiveToolUis(assistantMessage, toolCalls, requestToolUis, requestTools);
+                        scheduleStreamSave();
                     }
                 }, activeToolDepth > 0 ? 'tool_continuation' : 'chat');
                 if (requestSignal.aborted) throw createAbortReason();
@@ -17906,6 +18214,9 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 const duration = Date.now() - generationStartTime;
 
                 if (assistantMessage) {
+                    const notice = toolResponse ? '' : describeReplyFinish(responseResult, assistantMessage);
+                    if (notice) assistantMessage.replyNotice = notice;
+                    else delete assistantMessage.replyNotice;
                     generatedAssistantMessageId = assistantMessage.id;
                     if (!toolResponse && settings.uiTemplateEnabled && settings.uiTemplateMainModelAnalysis) {
                         applyMainModelUiTemplateUpdates(assistantMessage, requestModel);
@@ -17955,6 +18266,8 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                     continuationToolCall.status = 'done';
                 }
                 collapseActiveNativeReasoning();
+                cancelStreamSave();
+                if (assistantMessage) delete assistantMessage.receiving;
                 const chatSaved = await saveChatHistoryNow();
                 isThinking.value = false;
                 isGenerating.value = false;
@@ -18233,7 +18546,8 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
 
         const requestClassicMemoryCompletion = async (requestMessages, signal) => {
             const model = String(memorySettings.classicModel || '').trim();
-            if (!getMemoryApiEndpoint('chat/completions') || !getMemoryApiKey()) throw new Error('请先配置 API 地址和 Key');
+            const problem = memoryKeyProblem();
+            if (problem) throw new Error(problem);
             if (!model) throw new Error('请先选择总结模型');
 
             const result = await requestMemoryJson({
@@ -19743,6 +20057,12 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 progress.message = '请先在记忆系统设置中选择总结模型。';
                 return;
             }
+            const keyProblem = memoryKeyProblem();
+            if (keyProblem) {
+                progress.status = 'error';
+                progress.message = keyProblem;
+                return;
+            }
 
             const batchController = new AbortController();
             if (!manual) automaticApiSignals.add(batchController.signal);
@@ -20311,6 +20631,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 chatDrafts.delete(scopeId);
                 try { localStorage.removeItem(IMAGE_FREEZE_LS_PREFIX + scopeId); } catch (_) {}
                 try { localStorage.removeItem('rp-reading::' + scopeId); } catch (_) {}
+                try { localStorage.removeItem(DRAFT_PREFIX + scopeId); } catch (_) {}
             });
             try {
                 const rawNight = localStorage.getItem('rp-card-night');
@@ -20382,8 +20703,26 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             releaseCharacterRuntime();
         };
 
+        // 配图单独放在手机文件夹里，删角色时默认留着；要不要一起删由玩家勾选。
+        const imageOptionFor = cards => {
+            const folders = cards.map(card => card?.storageFolder).filter(Boolean);
+            let files = 0, bytes = 0;
+            for (const folder of folders) {
+                try { const info = window.RPLocalStore?.imageFolderInfo?.(folder); files += info?.files || 0; bytes += info?.bytes || 0; }
+                catch (_) { /* 读不到图片目录就不提供这个选项 */ }
+            }
+            return { folders, label: files ? `同时删除本机配图（${files} 张，约 ${fmtMB(bytes)}），删除后不能恢复` : '' };
+        };
+        const removeCharacterImages = folders => {
+            let failed = false;
+            for (const folder of folders) {
+                try { window.RPLocalStore?.removeImageFolder?.(folder); } catch (_) { failed = true; }
+            }
+            if (failed) showToast('有配图没有删掉，可以在「数据与备份」里做一次数据体检再清理', 'warning', 6000);
+        };
         const deleteCharacter = (index) => {
-            confirmAction('确定要删除这个角色吗？此操作无法撤销。', async () => {
+            const images = imageOptionFor([characters.value[index]]);
+            confirmAction('确定要删除这个角色吗？此操作无法撤销。', async (withImages = false) => {
                 try {
                     const char = characters.value[index];
                     if (!char) return;
@@ -20401,14 +20740,15 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                         currentCharacterIndex.value--;
                     }
                     await finishCharacterDeletion();
+                    if (withImages) removeCharacterImages(images.folders);
                     showToast('角色已删除', 'success');
                 } catch (err) {
                     console.error('Failed to delete character or associated data:', err);
-                    showToast('删除角色失败', 'error');
+                    showToast('删除角色失败：' + (err?.message || '原因未知'), 'error');
                 } finally {
                     suspendCharacterAutoSave = false;
                 }
-            });
+            }, images.label);
         };
 
         const toggleCharacterFavorite = (index) => {
@@ -20445,7 +20785,8 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
         const batchDeleteCharacters = () => {
             if (selectedCharacterIndices.value.size === 0) return;
 
-            confirmAction(`确定要删除选中的 ${selectedCharacterIndices.value.size} 个角色吗？此操作无法撤销。`, async () => {
+            const images = imageOptionFor([...selectedCharacterIndices.value].map(index => characters.value[index]));
+            confirmAction(`确定要删除选中的 ${selectedCharacterIndices.value.size} 个角色吗？此操作无法撤销。`, async (withImages = false) => {
                 try {
                     const currentUUID = currentCharacter.value ? currentCharacter.value.uuid : null;
                     const indices = Array.from(selectedCharacterIndices.value).sort((a, b) => b - a);
@@ -20478,15 +20819,16 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                     }
 
                     await finishCharacterDeletion();
+                    if (withImages) removeCharacterImages(images.folders);
                     showToast('删除成功', 'success');
                     toggleBatchDeleteMode();
                 } catch (err) {
                     console.error('Batch delete failed:', err);
-                    showToast('删除失败', 'error');
+                    showToast('删除失败：' + (err?.message || '原因未知'), 'error');
                 } finally {
                     suspendCharacterAutoSave = false;
                 }
-            });
+            }, images.label);
         };
 
         const enforceSpecialRules = () => {
@@ -20585,6 +20927,12 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                     delete msg.originalCot;
                     delete msg.originalUiTemplateUpdate;
                     delete msg.originalEditMessageContent;
+                }
+                // 这个标记只在接收回复期间存在；读档时还在，说明软件是在写到一半时被关掉的。
+                if (msg.receiving) {
+                    delete msg.receiving;
+                    msg.responseError = [msg.responseError, '写到一半时软件被关闭，这里保留了已收到的部分。可以重新生成，或发送「继续」让它接着写。']
+                        .filter(Boolean).join('\n\n');
                 }
                 if (msg.isSelf === undefined) {
                     msg.isSelf = msg.role === 'user';
@@ -20932,6 +21280,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                         ]);
                         try { localStorage.removeItem(IMAGE_FREEZE_LS_PREFIX + scopeId); } catch (_) {}
                         try { localStorage.removeItem('rp-reading::' + scopeId); } catch (_) {}
+                        try { localStorage.removeItem(DRAFT_PREFIX + scopeId); } catch (_) {}
                         chatDrafts.delete(scopeId);
                         getUiTemplatesForRuntime(char).forEach(template => {
                             if (!template.runtimeByCharacter) return;
@@ -22404,6 +22753,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             // 配置提交本身包含记忆设置；只有该设置单独变化时才需要单独提交。
             try { if (!debouncedSave.flush()) debouncedMemorySettingsSave.flush(); } catch (_) {}
             try { debouncedCharacterSave.flush(); } catch (_) {}
+            saveDraft(getCurrentStoryBranchScopeId(), inputBox.value?.value ?? userInput.value);
             void flushPendingChatHistorySave().catch(error => {
                 recordConversationStorageFailure(error, 'background-chat-flush', 'chat');
             });
@@ -22708,6 +23058,17 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 }
             }
             window.__rpMemorySkipReason = '';
+            if (window.__rpMirrorProblem) {
+                showMirrorState(window.__rpMirrorProblem);
+                delete window.__rpMirrorProblem;
+            }
+            if (window.__rpCompactNotice) {
+                const notice = window.__rpCompactNotice;
+                delete window.__rpCompactNotice;
+                compactLast.value = window.RPHubStorage.lastCompaction();
+                showToast(notice.unreadable ? '上次压缩存储留下的备用库暂时读不出来，已原样保留。如果发现聊天不全，请先导出数据保护文件再加群反馈。'
+                    : `上次压缩存储没有做完，刚才已把剩下的 ${notice.restored} 项数据写回，角色和聊天都在。`, 'warning', 9000);
+            }
             if (window.__rpLocalRecoveryNotice) {
                 const notice = window.__rpLocalRecoveryNotice;
                 delete window.__rpLocalRecoveryNotice;
@@ -23048,11 +23409,22 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             preferences: () => collectLocalStorageDump(collectLocalStorageEntries()),
             restore: (name, bytes, openStream) => streamImportPanel.value?.startUrl('', name, bytes, { openStream, preview: true }),
             notify: (...args) => showToast(...args),
-            onFailure: reportAutoBackupFailure
+            onFailure: reportAutoBackupFailure,
+            // 目录里有几份时从新到旧逐份询问。
+            choose: async options => {
+                for (let at = 0; at < options.length; at++) {
+                    const { time, cards, chats, bytes } = options[at];
+                    if (await showVueConfirmModal(at ? '更早的自动备份' : '最新的自动备份',
+                        `保存时间：${formatBackupFileTime(time)}\n角色 ${cards} 张，聊天 ${chats} 个，约 ${fmtMB(bytes)}`,
+                        { confirmText: '恢复这一份', cancelText: at < options.length - 1 ? '看更早的' : '取消' })) return at;
+                }
+                return -1;
+            }
         });
         const backupUi = reactive({
             cloud: cloudBackup, openCloud: openCloudBackup, r2: r2Backup, rolling: rollingBackup, album: albumBackup,
             create: () => exportAllData('folder'), saveAsNew: () => exportAllData(true),
+            compactText: computed(() => compactStorageNote.value || compactLastText.value), mirrorText: mirrorProblem,
             canChooseFolder: computed(() => !!window.AndroidBridge?.chooseBackupFolder),
             latest: latestManagedBackup, viewLatest: async () => {
                 backupSource.value = 'all';
@@ -23190,10 +23562,11 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             backupFileName, backupFileNamePreview, buildBackupFileName,
             backupScope, backupScopeOptions, resetBackupScope,
             dataHealthResult, dataHealthError, isCheckingDataHealth, isCleaningDataHealth,
-            scanDataHealth, compactStorage, isCompactingStorage, compactStorageNote, cleanDataHealthItem, formatDataHealthSize,
+            scanDataHealth, compactStorage, isCompactingStorage, compactStorageNote, compactLastText, cleanDataHealthItem, formatDataHealthSize,
             showApiQuickSelector, quickApiProviders, toggleApiQuickSelector, selectQuickApiProvider, rphubEnterNewline, toggleRphubEnterNewline, autoResizeInput, onChatInput, flushChatInput, handleChatInputEnter, handleChatInputFocus, handleChatInputBlur, stopGeneration, clearChat, toggleChatFullscreen,
             handleConfirm, handleCancel, // Export handlers
             copyMessage, playMessageActionFeedback, canDeleteMessage, deleteMessage, regenerateMessage,
+            replyRestore, restoreReplacedReply, keepCurrentReply,
             editMessage, saveEditMessage, cancelEditMessage,
             createNewCharacter, editCharacter, saveCharacter, deleteCharacter, selectCharacter, toggleCharacterFavorite, isCharacterFavorite,
             currentUiTemplates, managedUiTemplates, activeUiTemplates, uiTemplateUpdateStatus, createUiTemplate, editUiTemplate, saveUiTemplate, deleteUiTemplate, importUiTemplates, updateUiTemplatesFromChat, renderEditingUiTemplatePreview, handleUiTemplateClick, syncChatUiPanel, removeChatUiPanel,

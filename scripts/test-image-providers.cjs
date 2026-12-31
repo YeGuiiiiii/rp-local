@@ -435,7 +435,7 @@ fs.mkdirSync(output, { recursive: true });
         await page.waitForFunction(() => document.querySelector('.generated-image-card img')?.naturalWidth > 0);
         await page.evaluate(() => { window.__denyNativeImage = true; });
         const rejected = await generate('native-rejected', b);
-        await rejected.getByText('提交生图失败 · fixture image access denied', { exact: true }).waitFor();
+        await rejected.getByText(/提交生图失败 · 站点拒绝了访问（HTTP 403）.*fixture image access denied/).waitFor();
         const nativePosts = await page.evaluate(() => __nativeImageCalls.filter(call => call.body));
         assert.equal(nativePosts.length, 2, 'Success and failure both submit once');
         for (const call of nativePosts) {
