@@ -5,7 +5,7 @@ const file = path.join(__dirname, '../web/assets/js/app-updates.js');
 assert.ok(fs.existsSync(file), 'The app needs a shared update controller');
 const { createUpdater } = require(file);
 const manifest = {
-    schema: 1, channel: 'stable', packageName: 'com.rphub.local',
+    schema: 1, channel: 'stable', packageName: 'com.rphub.local2',
     versionName: '2.9.027', versionCode: 291, size: 1234, sha256: 'a'.repeat(64),
     url: 'https://121.40.147.125/updates/stable/RP-local-2.9.027.apk', notes: '更新测试'
 };
@@ -96,7 +96,7 @@ function fixture({ automatic, wifi = true, release = manifest, failure = false, 
     assert.equal(f.downloads.length, 0, 'An older server release is not an upgrade');
     f.updater.stop();
 
-    for (const changes of [{ channel: 'beta' }, { packageName: 'other.app' },
+    for (const changes of [{ channel: 'beta' }, { packageName: 'com.rphub.local' },
         { sha256: '' }, { url: 'http://example.com/app.apk' }, { versionCode: 0 }]) {
         f = fixture({ release: { ...manifest, ...changes } });
         await f.updater.check();
