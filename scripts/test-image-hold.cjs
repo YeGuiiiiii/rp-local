@@ -3,8 +3,8 @@ const path = require('node:path');
 const assert = require('node:assert/strict');
 const { chromium } = require('./playwright.cjs');
 const installFiles = require('./mock-files.cjs');
-const root = path.resolve(__dirname, '..'), web = path.join(root, 'web');
-const output = path.join(root, '.impeccable/review/image-hold-2.9.013');
+const root = path.resolve(__dirname, '..'), web = path.resolve(process.argv[2] || path.join(root, 'web'));
+const output = process.env.RPHUB_TEST_OUTPUT_DIR || path.join(root, 'verification/image-hold');
 fs.mkdirSync(output, { recursive: true });
 
 (async () => {

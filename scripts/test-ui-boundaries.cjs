@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const { chromium } = require('./playwright.cjs');
 const installFileBridge = require('./mock-files.cjs');
 const root = path.resolve(__dirname, '..');
-const web = path.join(root, 'web');
+const web = path.resolve(process.argv[2] || path.join(root, 'web'));
 const evidence = process.env.RPHUB_TEST_OUTPUT_DIR || path.join(root, 'verification');
 fs.mkdirSync(evidence, { recursive: true });
 
@@ -84,10 +84,26 @@ fs.mkdirSync(evidence, { recursive: true });
         { id: 'story-message', role: 'assistant', shouldAnimate: false,
           content: '剧情插图 ![故事图片](https://story.test/assets/story.png)\n\n界面素材 ![界面](assets/images/chenyue/welcome.webp)' },
         { id: 'upload-message', role: 'user', content: '上传图片', imageAttachments: [{ dataUrl: 'data:image/png;base64,' + base64 }] },
+        { id: 'card-ui-message', role: 'assistant', shouldAnimate: false,
+          content: '<div class="fixture-card-ui"><span class="fixture-image-slot"><img src="https://story.test/assets/card-decoration.png" alt="卡片装饰"></span>'
+            + '<button type="button">卡片自带按钮</button></div>' },
       ];
     }, { base64: fixture.toString('base64') });
-    await page.waitForFunction(() => document.querySelectorAll('.message-content-wrapper .rphub-image-save-btn').length === 2);
-    assert.equal(await page.locator('img[src*="/chenyue/"] + .rphub-image-save-wrap').count(), 0);
+    for (const image of [page.getByAltText('故事图片', { exact: true }),
+        page.getByAltText('用户发送的图片 1', { exact: true }), page.getByAltText('卡片装饰', { exact: true })]) {
+      await image.waitFor();
+      await image.evaluate(element => element.decode());
+    }
+    await page.waitForTimeout(250); // Let the old, delayed image scan run on a baseline candidate.
+    assert.equal(await page.locator('.message-content-wrapper .rphub-image-save-wrap').count(), 0,
+      'The app must not add a download corner to narrative, uploaded or card UI images');
+    const authorPanel = page.locator('.fixture-card-ui');
+    assert.equal(await authorPanel.locator('.fixture-image-slot').evaluate(slot => slot.style.position), '',
+      'The app must not reposition an ordinary image parent');
+    const authorButton = authorPanel.getByRole('button', { name: '卡片自带按钮', exact: true });
+    await authorButton.evaluate(button => button.addEventListener('click', () => { button.dataset.clicked = 'yes'; }));
+    await authorButton.click();
+    assert.equal(await authorButton.getAttribute('data-clicked'), 'yes');
     await page.evaluate(async () => {
       const card = document.createElement('div');
       card.id = 'generated-fixture';
@@ -153,7 +169,7 @@ fs.mkdirSync(evidence, { recursive: true });
     assert.deepEqual(errors, []);
     const report = {
       embeddedViews: ['square', 'lighthouse', 'generator', 'novel'], themedReturnClicks: true,
-      softwareArtAndAvatarsExcluded: true, narrativeAndUploadSaveButtons: true, generatedImageConfirmation: true,
+      softwareArtAndAvatarsExcluded: true, noInjectedImageCorners: true, cardAuthoredButtonWorks: true, generatedImageConfirmation: true,
       smallGeneratedImageSaveExecuted: true, optOutUpdatesRemoveAndRestoreAction: true,
       softwareArtExcludedFromLegacyGallery: true, externalAssetsImagePreserved: true,
       widths: [360, 390, 1280], nightReturn: true, errors,

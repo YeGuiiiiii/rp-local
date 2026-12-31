@@ -1153,130 +1153,19 @@
     window.RPHubComposables = Object.freeze({ useTokenUsage });
 })();
 
-// --- Image saving: hold generated images; retain native buttons for other content. ---
+// --- Generated images: open the download sheet on hold or keyboard activation. ---
 (function () {
-    const STYLE_ID = 'rphub-image-save-style';
-    const BTN_CLASS = 'rphub-image-save-btn';
-    const WRAP_CLASS = 'rphub-image-save-wrap';
-    const ATTACHED_FLAG = '__rphubSaveAttached';
+    const imageSelector = '.generated-image-card img';
 
     if (window.__RPHubImageSaveInstalled) return;
     window.__RPHubImageSaveInstalled = true;
-
-    const isNativeApp = () => {
-        try {
-            return !!(window.AndroidBridge
-                && typeof window.AndroidBridge.isNativeApp === 'function'
-                && window.AndroidBridge.isNativeApp());
-        } catch (error) {
-            return false;
-        }
-    };
-
-    const injectStyle = () => {
-        if (document.getElementById(STYLE_ID)) return;
-        const style = document.createElement('style');
-        style.id = STYLE_ID;
-        style.textContent = [
-            '.' + WRAP_CLASS + '{position:absolute;top:6px;right:6px;z-index:20;pointer-events:auto;}',
-            '.' + BTN_CLASS + '{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;',
-            'padding:0;border:0;border-radius:9999px;background:rgba(15,23,42,.52);color:#fff;cursor:pointer;',
-            'box-shadow:0 2px 8px rgba(15,23,42,.28);backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px);',
-            'transition:background .12s ease,transform .12s ease,box-shadow .12s ease;',
-            'touch-action:manipulation;-webkit-tap-highlight-color:transparent;}',
-            '.' + BTN_CLASS + ' svg{width:18px;height:18px;display:block;}',
-            '.' + BTN_CLASS + ':active,' + '.' + BTN_CLASS + '.rphub-btn-pressed{',
-            'background:rgba(244,63,94,.92)!important;transform:scale(.92)!important;',
-            'box-shadow:0 0 0 3px rgba(244,63,94,.28)!important;}'
-        ].join('');
-        (document.head || document.documentElement).appendChild(style);
-    };
-
-    const guessName = image => {
-        const source = String(image.currentSrc || image.src || '');
-        let name = '';
-        try {
-            const parsed = new URL(source, location.href);
-            const last = parsed.pathname.split('/').filter(Boolean).pop();
-            if (last && last.indexOf('.') > 0) name = decodeURIComponent(last);
-        } catch (error) {
-        }
-        if (!/\.(png|jpe?g|webp|gif|bmp)$/i.test(name)) name += '.png';
-        // 相册里同名文件累计到 33 个后，MediaStore 会直接抛
-        // "Failed to build unique file: <路径>" 而保存失败 —— 同一张图反复保存、
-        // 或站点给的图片地址末段没有扩展名（如 /api/jobs/xxx/content）都会撞上，
-        // 因为那时所有图片都叫同一个名字。这里固定追加到秒的时间戳来保证唯一。
-        let base = name.replace(/\.[^.]*$/, '').replace(/[\\/:*?"<>|]+/g, '_').trim().slice(0, 60);
-        if (!base) base = 'rphub-image';
-        const ext = (/\.(png|jpe?g|webp|gif|bmp)$/i.exec(name) || ['.png'])[0].toLowerCase();
-        const now = new Date();
-        const pad = value => (value < 10 ? '0' + value : '' + value);
-        const stamp = '' + now.getFullYear() + pad(now.getMonth() + 1) + pad(now.getDate())
-            + '-' + pad(now.getHours()) + pad(now.getMinutes()) + pad(now.getSeconds());
-        return base + '_' + stamp + ext;
-    };
-
-    const guessMime = image => {
-        const source = String(image.currentSrc || image.src || '');
-        const match = /^data:(image\/[a-z0-9.+-]+)/i.exec(source);
-        if (match) return match[1];
-        if (/\.jpe?g$/i.test(source)) return 'image/jpeg';
-        if (/\.webp$/i.test(source)) return 'image/webp';
-        if (/\.gif$/i.test(source)) return 'image/gif';
-        if (/\.bmp$/i.test(source)) return 'image/bmp';
-        return 'image/png';
-    };
-
-    const notifyImageSave = (message, type = 'error') => {
-        if (typeof window.toast === 'function') {
-            window.toast(message, type);
-            return;
-        }
-        window.dispatchEvent(new CustomEvent('rp:notice', { detail: { message, type } }));
-    };
-
-    const saveImage = image => {
-        const bridge = window.AndroidBridge;
-        if (!bridge) {
-            if (window.RPImageDownload) {
-                window.RPImageDownload.run(image, { name: guessName(image).replace(/\.[^.]+$/, '') }).catch(() => {});
-                return;
-            }
-            notifyImageSave('当前环境不支持保存到相册', 'error');
-            return;
-        }
-        const source = String(image.currentSrc || image.src || '');
-        const name = guessName(image);
-        const mime = guessMime(image);
-        if (source.startsWith('data:image/')) {
-            if (typeof bridge.saveImageToGallery !== 'function') {
-                notifyImageSave('当前版本不支持保存该图片', 'error');
-                return;
-            }
-            bridge.saveImageToGallery(source.split(',')[1] || '', name, mime);
-            return;
-        }
-        if (window.RPImageDownload) {
-            window.RPImageDownload.run(image, { name: name.replace(/\.[^.]+$/, '') }).catch(() => {});
-            return;
-        }
-        if (!/^https?:/i.test(source)) {
-            notifyImageSave('图片地址不受支持', 'error');
-            return;
-        }
-        if (typeof bridge.saveImageFromUrl === 'function') {
-            bridge.saveImageFromUrl(source, name, mime);
-            return;
-        }
-        notifyImageSave('当前版本不支持保存网络图片', 'error');
-    };
 
     const isSaveableImage = image => {
         return window.RPImagePolicy?.isContentImage(image)
             && image.complete && image.naturalWidth > 0;
     };
     const generatedImage = target => {
-        const image = target?.closest?.('.generated-image-card img');
+        const image = target?.closest?.(imageSelector);
         return image && isSaveableImage(image)
             && !image.closest('.is-generating, .is-rerolling, .is-generation-error') ? image : null;
     };
@@ -1322,100 +1211,27 @@
         }
     });
 
-    const pressFeedback = button => {
-        button.classList.add('rphub-btn-pressed');
-        try {
-            if (navigator.vibrate) navigator.vibrate(10);
-        } catch (error) {
+    const updateGeneratedImageAction = image => {
+        image.draggable = false;
+        if (isSaveableImage(image)) {
+            image.tabIndex = 0;
+            image.setAttribute('role', 'button');
+            image.setAttribute('aria-label', '图片操作');
+            image.setAttribute('aria-haspopup', 'dialog');
+        } else {
+            ['tabindex', 'role', 'aria-label', 'aria-haspopup'].forEach(name => image.removeAttribute(name));
         }
-        setTimeout(() => button.classList.remove('rphub-btn-pressed'), 340);
     };
 
-    const makeButton = image => {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.className = BTN_CLASS;
-        button.setAttribute('aria-label', '保存到相册');
-        button.setAttribute('title', '保存到相册');
-        button.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">'
-            + '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v12m0 0l-4-4m4 4l4-4M5 21h14"/></svg>';
-        let firedAt = 0;
-        const run = event => {
-            if (event) {
-                event.preventDefault();
-                event.stopPropagation();
-            }
-            const now = Date.now();
-            if (now - firedAt < 500) return;
-            firedAt = now;
-            if (!isSaveableImage(image)) return;
-            pressFeedback(button);
-            saveImage(image);
-        };
-        button.addEventListener('pointerdown', run);
-        button.addEventListener('click', run);
-        button.addEventListener('touchend', run, { passive: false });
-        return button;
+    const scanGeneratedImages = root => {
+        if (root.matches?.(imageSelector)) updateGeneratedImageAction(root);
+        root.querySelectorAll(imageSelector).forEach(updateGeneratedImageAction);
     };
 
-    const attachButton = image => {
-        if (image.closest('.generated-image-card')) {
-            image[ATTACHED_FLAG]?.remove();
-            image[ATTACHED_FLAG] = null;
-            image.parentElement.querySelector('.' + WRAP_CLASS)?.remove();
-            image.draggable = false;
-            if (isSaveableImage(image)) {
-                image.tabIndex = 0;
-                image.setAttribute('role', 'button');
-                image.setAttribute('aria-label', '图片操作');
-                image.setAttribute('aria-haspopup', 'dialog');
-            } else {
-                ['tabindex', 'role', 'aria-label', 'aria-haspopup'].forEach(name => image.removeAttribute(name));
-            }
-            return;
-        }
-        if (!isNativeApp()) return;
-        const previous = image[ATTACHED_FLAG];
-        if (previous && (!isSaveableImage(image) || previous.parentElement !== image.parentElement)) {
-            const anchor = previous.parentElement;
-            previous.remove();
-            image[ATTACHED_FLAG] = null;
-            if (anchor?.dataset.rphubSavePos && !anchor.querySelector('.' + WRAP_CLASS)) {
-                anchor.style.removeProperty('position');
-                delete anchor.dataset.rphubSavePos;
-            }
-        }
-        if (!isSaveableImage(image) || image[ATTACHED_FLAG]) return;
-        const parent = image.parentElement;
-        if (!parent) return;
-
-        // Ensure the image container can anchor the absolute-positioned button.
-        let anchor = parent;
-        const parentStyle = window.getComputedStyle(parent);
-        if (parentStyle.position === 'static') {
-            parent.dataset.rphubSavePos = '1';
-            parent.style.position = 'relative';
-            anchor = parent;
-        }
-
-        const wrap = document.createElement('span');
-        wrap.className = WRAP_CLASS;
-        image[ATTACHED_FLAG] = wrap;
-        wrap.appendChild(makeButton(image));
-        anchor.appendChild(wrap);
-    };
-
-    const scan = root => {
-        const scope = root && root.querySelectorAll ? root : document;
-        scope.querySelectorAll('img').forEach(attachButton);
-        if (root && root.tagName === 'IMG') attachButton(root);
-    };
-
-    injectStyle();
     const init = () => {
-        scan(document);
+        scanGeneratedImages(document);
         document.addEventListener('load', event => {
-            if (event.target.tagName === 'IMG') attachButton(event.target);
+            if (event.target.matches?.(imageSelector)) updateGeneratedImageAction(event.target);
         }, true);
         try {
             const pendingRoots = new Set();
@@ -1424,12 +1240,12 @@
                 scanTimer = null;
                 const roots = Array.from(pendingRoots);
                 pendingRoots.clear();
-                roots.forEach(node => { if (node && node.isConnected) scan(node); });
+                roots.forEach(node => { if (node && node.isConnected) scanGeneratedImages(node); });
             };
             const observer = new MutationObserver(records => {
                 records.forEach(record => {
                     if (record.type === 'attributes') {
-                        if (record.target && record.target.tagName === 'IMG') pendingRoots.add(record.target);
+                        if (record.target.matches(imageSelector)) pendingRoots.add(record.target);
                         return;
                     }
                     record.addedNodes.forEach(node => {
