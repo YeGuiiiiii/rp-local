@@ -9878,6 +9878,10 @@ const app = createApp({
         //   修法：把这句 watch 挪到 currentCharacter 声明之后（见本文件下方 2.8.92 那条规则）。
         const chatWriteIntents = new Map();
 
+        const recordConversationStorageFailure = (error, stage, kind) => {
+            void storageOperations?.captureFailure(error, { operation: 'conversation-save', stage, kind, target: 'database' });
+        };
+        const conversationStorageIsFull = error => ['quota', 'space'].includes(storageOperations?.classifyError(error));
         const notifyChatSaveFailure = (error) => {
             console.error('Failed to save chat history after retries:', error);
             const now = Date.now();
@@ -10099,8 +10103,11 @@ const app = createApp({
             const store = window.RPHubStorage;
             const saved = await store.commitStoredValueBatch({ configDelta: true,
                 writes: [{ key: store.storageKeyFor('memory_settings'), value: memorySettings }] });
-            if (saved.status !== 'committed' && saved.status !== 'unchanged')
-                throw saved.error || Object.assign(new Error('记忆设置未提交'), { name: saved.status });
+            if (saved.status !== 'committed' && saved.status !== 'unchanged') {
+                throw Object.assign(new Error(saved.error?.message || '记忆设置未提交'), {
+                    name: saved.error?.name || saved.status, cause: saved.error, committed: saved.committed === true
+                });
+            }
         };
 
         // B1 memory coordinator: only adopted, committed state may be used as a new intent baseline.
@@ -20670,12 +20677,26 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             }, { clone: false });
         };
 
-        const saveStoryBranchesAndRuntime = (char, branchState) => Promise.all([
-            saveStoryBranchesForCharacter(char, branchState),
-            saveMemorySettingsNow(),
-            setStoredValue('global_ui_templates', globalUiTemplates.value),
-            saveCharactersNow()
-        ]);
+        const saveStoryBranchesAndRuntime = async (char, branchState) => {
+            const tasks = [
+                ['branch-summary', 'chat', '分支记录', () => saveStoryBranchesForCharacter(char, branchState)],
+                ['memory-settings', 'settings', '记忆设置', saveMemorySettingsNow],
+                ['global-templates', 'settings', '全局面板状态', () => setStoredValue('global_ui_templates', globalUiTemplates.value)],
+                ['character-library', 'card', '角色卡设置', saveCharactersNow]
+            ];
+            // 等同一批写入都结束再交还切换按钮，重试不会与上一次尚未结束的保存叠加。
+            const results = await Promise.allSettled(tasks.map(async ([, , , save]) => save()));
+            let failure = null;
+            results.forEach((result, index) => {
+                if (result.status !== 'rejected') return;
+                const [stage, kind, label] = tasks[index], cause = result.reason;
+                recordConversationStorageFailure(cause, stage, kind);
+                failure ||= Object.assign(new Error(cause?.message || '存储未完成'), {
+                    name: cause?.name || 'Error', cause, storageLabel: label, committed: cause?.committed === true
+                });
+            });
+            if (failure) throw failure;
+        };
 
         const readStoryBranchesForCharacter = async (char) => {
             if (!getMainDb()) await initDB();
@@ -20805,8 +20826,14 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                         && (stored.revision !== baseline.revision || (needsReload && stored.sameStoredBody(baseline)))
                         && viewMatches();
                     if (!canKeepStoredMemory) {
-                        console.warn('[切卡] 记忆保存失败，取消切换', memoryError);
-                        showToast(memoryError?.committed ? '记忆已提交但未完成核对，请重新载入' : '记忆未保存，已取消切换，请检查存储后重试', 'error', 6000);
+                        console.warn('[切卡] 记忆核对失败，取消切换', memoryError);
+                        recordConversationStorageFailure(memoryError, 'memory-check', 'memory');
+                        let message = '旧卡记忆暂时无法核对，已保留当前角色，请重试切换';
+                        if (memoryError?.committed) message = '记忆已提交但未完成核对，请重新读取';
+                        else if (!viewMatches()) message = '当前记忆有未保存的内容，已保留当前角色';
+                        else if (memoryError?.name === 'StoragePausedError') message = '正在维护存档，请等操作完成后切换角色卡';
+                        else if (conversationStorageIsFull(memoryError)) message = '存储空间或配额不足，无法核对旧卡记忆，请检查后重试';
+                        showToast(message, 'error', 6000);
                         return false;
                     }
                     console.warn('[切卡] 已核对库内记忆，保留库内记录');
@@ -21339,7 +21366,14 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                     previousSaved = await saveCurrentStoryBranchState(switchEpoch);
                 } catch (previousError) {
                     console.warn('[切卡] 旧卡状态保存失败，取消切换:', previousError);
-                    if (isLatestSwitch()) showToast('旧卡状态未保存，已取消切换，请重试', 'error', 5000);
+                    if (!previousError?.storageLabel) recordConversationStorageFailure(previousError, 'old-card', 'store');
+                    if (isLatestSwitch()) {
+                        const label = previousError?.storageLabel || '旧卡状态';
+                        const detail = previousError?.name === 'StoragePausedError' ? '请等存档操作完成后重试'
+                            : conversationStorageIsFull(previousError) ? '请检查剩余存储空间后重试' : '请重试切换';
+                        const state = previousError?.committed ? '保存未完成核对' : '未保存';
+                        showToast(label + state + '，已保留当前角色，' + detail, 'error', 6000);
+                    }
                     return;
                 }
                 if (!previousSaved) return;
@@ -22370,7 +22404,9 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             // 配置提交本身包含记忆设置；只有该设置单独变化时才需要单独提交。
             try { if (!debouncedSave.flush()) debouncedMemorySettingsSave.flush(); } catch (_) {}
             try { debouncedCharacterSave.flush(); } catch (_) {}
-            try { flushPendingChatHistorySave(); } catch (_) {}
+            void flushPendingChatHistorySave().catch(error => {
+                recordConversationStorageFailure(error, 'background-chat-flush', 'chat');
+            });
         };
         const handleDocumentVisibilityChange = () => {
             autoBackupFailureForeground.value = !document.hidden;

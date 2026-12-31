@@ -2,7 +2,7 @@
     'use strict';
     const MiB = 1048576;
     const labels = Object.freeze({ export: '导出备份', backup: '每日备份', import: '导入备份',
-        health: '数据体检', compact: '压缩存储', recovery: '恢复数据' });
+        health: '数据体检', compact: '压缩存储', recovery: '恢复数据', 'conversation-save': '会话保存' });
     const volumeNames = ['database', 'mirror', 'downloads', 'appBackups'];
     const recordKinds = new Set(['card', 'chat', 'memory', 'settings', 'store', 'output', 'quota', 'bridge', 'unknown']);
     let active = null, serial = 0;

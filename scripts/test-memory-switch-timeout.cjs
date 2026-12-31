@@ -8,7 +8,7 @@ fs.mkdirSync(output, { recursive: true });
 (async () => {
     const browser = await chromium.launch({ channel: 'msedge', headless: true });
     try {
-        for (const scenario of (process.argv[2] ? [process.argv[2]] : ['boot-skipped', 'boot-timeout', 'target-timeout', 'target-late', 'stale-readiness'])) {
+        for (const scenario of (process.argv[2] ? [process.argv[2]] : ['boot-skipped', 'boot-timeout', 'target-timeout', 'target-late', 'stale-readiness', 'readonly-retry'])) {
             const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
             const page = await context.newPage();
             await context.addInitScript(() => {
@@ -99,6 +99,32 @@ fs.mkdirSync(output, { recursive: true });
                     });
                     await page.evaluate(() => __qa.chatHistory.push({ id: 'edited-a', role: 'user', content: 'A still saves' }));
                 }
+                if (scenario === 'readonly-retry') {
+                    const failures = await page.evaluate(async () => {
+                        const get = IDBObjectStore.prototype.get;
+                        window.__checkProbe = { read: 0, write: 0, aborts: Infinity };
+                        IDBObjectStore.prototype.get = function (key) {
+                            const request = get.apply(this, arguments);
+                            if (key !== 'rp_hub_classic_memories_timeout-a') return request;
+                            const read = this.transaction.mode === 'readonly';
+                            if (read) __checkProbe.read++;
+                            else __checkProbe.write++;
+                            if (!read || __checkProbe.aborts-- > 0) request.addEventListener('success', () => {
+                                this.transaction.abort();
+                            }, { once: true });
+                            return request;
+                        };
+                        const switched = (await __qa.selectCharacter(1)) === true;
+                        const diagnostic = RPStorageOperations.diagnostics().at(-1);
+                        const result = { switched, active: __qa.currentCharacter.uuid, read: __checkProbe.read, write: __checkProbe.write,
+                            diagnostic: [diagnostic?.kind, diagnostic?.stage, diagnostic?.name] };
+                        Object.assign(__checkProbe, { read: 0, write: 0, aborts: 1 });
+                        return result;
+                    });
+                    assert.deepEqual(failures, { switched: false, active: 'timeout-a', read: 2, write: 0,
+                        diagnostic: ['memory', 'memory-check', 'AbortError'] },
+                    'Persistent interruption still stops the switch and reports the actual stage');
+                }
                 const delayedTarget = scenario === 'target-timeout' || scenario === 'target-late';
                 if (delayedTarget) {
                     await page.evaluate(() => {
@@ -123,6 +149,10 @@ fs.mkdirSync(output, { recursive: true });
                 assert.equal(switched.value, true, scenario + ': switching must finish even when memories are unavailable: ' + JSON.stringify(switched));
                 assert.equal(switched.active, 'timeout-b');
                 assert.equal(switched.switching, -1);
+                if (scenario === 'readonly-retry') {
+                    const modes = await page.evaluate(() => [__checkProbe.read, __checkProbe.write]);
+                    assert.deepEqual(modes, [2, 0], 'One interrupted read retries once; verification does not open a write transaction');
+                }
                 if (delayedTarget) {
                     assert.deepEqual(await page.evaluate(() => __qa.displayedClassicMemories.map(item => item.summary)), [],
                         'A timed-out card must not inherit the previous card memories');

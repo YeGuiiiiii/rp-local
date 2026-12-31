@@ -2566,19 +2566,36 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
         if (migrated.status !== 'committed') throw Object.assign(migrated.error || new Error('旧记忆迁移未完成'), { committed: migrated.committed });
         return migrated.state;
     };
-    // 离开未编辑的视图时也要在事务中比较原始目录和版本，不能直接假报保存成功。
+    // 未编辑的视图只读核对目录、版本和分块键，不占用写入事务，也不改存档。
     const verifyMemoryState = async (state, guard) => {
         const captured = memoryStates.get(state);
         if (!captured) throw storageWriteError('MemoryProtocolError', '缺少真实读取的记忆基线');
         const { scopeId, rawData, metadata, writeEpoch } = captured;
         if (metadata?.deleted) throw storageWriteError('MemoryDeletedError', '作用域已删除，不能由旧任务复活');
-        const result = await compareAndWriteStoredValues({
-            expected: [{ key: scopedStorageKey('classic_memories', scopeId), value: rawData },
-                { key: memoryStateKey(scopeId), value: metadata }],
-            changes: [], guard, writeEpoch
-        });
-        if (result.status === 'unchanged') result.state = state;
-        return result;
+        const dataKey = scopedStorageKey('classic_memories', scopeId), metaKey = memoryStateKey(scopeId);
+        const verify = async () => {
+            assertStorageWriteAllowed({ guard }, writeEpoch);
+            const [data, meta] = await readStoredVerificationSet([dataKey, metaKey]);
+            assertStorageWriteAllowed({ guard }, writeEpoch);
+            if (storageComparisonKey(dataKey, data.value) !== storageComparisonKey(dataKey, rawData)
+                || storageContentKey(meta.value) !== storageContentKey(metadata)) {
+                throw storageWriteError('StorageConflictError', '基线已被其他操作修改，未覆盖新数据');
+            }
+            return { status: 'unchanged', committed: false, writeEpoch, state };
+        };
+        try {
+            try { return await verify(); }
+            catch (error) {
+                if (isDatabaseClosingError(error)) await reopenAfterStorageError(error);
+                else if (error?.name !== 'AbortError') throw error;
+                // 只读事务中断可重试一次，每次都以原作用域和维护代次为准。
+                return await verify();
+            }
+        } catch (error) {
+            const status = error?.name === 'StorageConflictError' ? 'conflict'
+                : error?.name === 'StoragePausedError' ? 'paused' : 'error';
+            return { status, committed: false, writeEpoch, error };
+        }
     };
     const commitMemoryState = async (state, nextList, options = {}) => {
         const captured = memoryStates.get(state);
