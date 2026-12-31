@@ -8,6 +8,78 @@ const web = path.resolve(process.argv.slice(2).find(value => !value.startsWith('
 const baseline = process.argv.includes('--baseline');
 const site = 'https://sta1n156.github.io/RP-Hub/';
 
+async function verifyProseBeforeHtml(page) {
+    await page.evaluate(() => {
+        const spacer = '<section style="height:1100px">相邻楼层</section>';
+        const post = '<section style="background:#fff7ef;line-height:24px">' + '<p>正文段落</p>'.repeat(8)
+            + '<p id="prose-swipe" style="height:32px">从正文起手</p>'
+            + '<p>末尾还有一个面板</p>'.repeat(5)
+            + '<div style="width:760px;max-width:none">可横向滚动的宽内容</div></section>'
+            + '<!doctype html><html><body><main id="prose-footer" style="height:120px">底部面板</main></body></html>';
+        qa.chatHistory = [spacer, post, spacer].map((content, i) => ({
+            id: 'prose-swipe-' + i, role: 'assistant', skipReveal: true, content
+        }));
+    });
+    const row = page.locator('[data-chat-index="1"]');
+    const prose = row.locator('#prose-swipe');
+    const place = (direction) => prose.evaluate(async (el, direction) => {
+        const box = qa.chatContainer, body = el.closest('.markdown-body');
+        body.scrollTop = direction < 0 ? body.scrollHeight : 0;
+        body.scrollLeft = 0;
+        const view = box.getBoundingClientRect();
+        box.scrollTop += el.getBoundingClientRect().top - (view.top + view.height * 0.51);
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    }, direction);
+    await place(1);
+    await row.frameLocator('.html-card-container iframe').locator('#prose-footer').waitFor({ state: 'attached' });
+    const size = await prose.evaluate(el => {
+        const body = el.closest('.markdown-body');
+        return { width: body.scrollWidth - body.clientWidth, height: body.scrollHeight - body.clientHeight,
+            custom: body.matches('.card-prose'), footerLast: body.lastElementChild.matches('.html-card-container') };
+    });
+    assert.ok(size.custom && size.footerLast && size.width > 180, JSON.stringify(size));
+    const cdp = await page.context().newCDPSession(page);
+    const readScroll = () => prose.evaluate(el => {
+        const body = el.closest('.markdown-body');
+        return { inner: body.scrollTop, outer: qa.chatContainer.scrollTop, sideways: body.scrollLeft };
+    });
+    const stroke = async (axis, direction) => {
+        await place(direction);
+        const point = await prose.evaluate((el, axis) => {
+            const rect = el.getBoundingClientRect();
+            const x = Math.round(rect.right - (axis === 'x' ? 36 : rect.width / 2));
+            const y = Math.round(rect.top + rect.height / 2);
+            if (!el.contains(document.elementFromPoint(x, y))) throw new Error('Swipe must start on prose');
+            return { x, y, id: 1 };
+        }, axis);
+        const start = await readScroll();
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
+        let moving;
+        try {
+            for (let i = 1; i <= 8; i++) {
+                await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove',
+                    touchPoints: [{ ...point, [axis]: point[axis] - direction * i * 15 }] });
+                await new Promise(resolve => setTimeout(resolve, 25));
+            }
+            moving = await readScroll();
+        } finally {
+            await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        }
+        await new Promise(resolve => setTimeout(resolve, 350));
+        return { inner: moving.inner - start.inner, outer: moving.outer - start.outer, sideways: moving.sideways - start.sideways };
+    };
+    try {
+        const towardEnd = await stroke('y', 1);
+        const towardStart = await stroke('y', -1);
+        const horizontal = await stroke('x', 1);
+        const measured = { size, towardEnd, towardStart, horizontal };
+        assert.ok(!size.height && !towardEnd.inner && !towardStart.inner
+            && towardEnd.outer > 60 && towardStart.outer < -60, 'First vertical swipe must scroll the chat: ' + JSON.stringify(measured));
+        assert.ok(horizontal.sideways > 60 && !horizontal.outer, 'Wide prose must still scroll sideways: ' + JSON.stringify(measured));
+        return measured;
+    } finally { await cdp.detach(); }
+}
+
 async function verifyReadingFrames(page) {
     const host = await page.evaluateHandle(() => {
         const host = document.createElement('div');
@@ -367,9 +439,10 @@ async function test(browser, skin) {
         const mountFrames = await verifyVisiblePanelBudget(page);
         await verifyPanelWaitsForGesture(page);
         const readingFrames = await verifyReadingFrames(page);
+        const proseBeforeHtml = await verifyProseBeforeHtml(page);
         assert.deepEqual(errors, []);
         console.log(JSON.stringify({ skin, restored: restored.length, automaticLargeLatest: 2,
-            recoveryInHistoryWindow: true, liveAfterScroll, retainedRows, mountFrames, heavyPanelWaitedForTouchEnd: true, readingFrames }));
+            recoveryInHistoryWindow: true, liveAfterScroll, retainedRows, mountFrames, heavyPanelWaitedForTouchEnd: true, readingFrames, proseBeforeHtml }));
     } finally { await context.close(); }
 }
 

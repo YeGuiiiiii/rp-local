@@ -877,7 +877,7 @@
                 container.className = 'html-card-container';
                 container.style.margin = '0';
                 container.style.paddingBottom = '0';
-                container.style.marginBottom = '-1px';
+                // A negative bottom margin turns the card prose wrapper into a 1px vertical scroller.
                 container.appendChild(createIframe(htmlContent));
                 const result = [
                     preText.trim() ? isolateInlineMessageCss(decorateHtml(sanitizeMarkdown(preText), role)) : '',
