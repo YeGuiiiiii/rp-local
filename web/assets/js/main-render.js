@@ -1143,258 +1143,241 @@ const _hoisted_620 = {
   key: 0,
   class: "tavern-preset-options"
 }
-const _hoisted_621 = { class: "relative inline-flex" }
-const _hoisted_622 = ["checked", "onChange"]
+const _hoisted_621 = { class: "tavern-history" }
+const _hoisted_622 = { key: 0 }
 const _hoisted_623 = { key: 0 }
-const _hoisted_624 = { class: "relative inline-flex" }
-const _hoisted_625 = ["checked", "onChange"]
-const _hoisted_626 = { key: 1 }
+const _hoisted_624 = { key: 1 }
+const _hoisted_625 = ["onClick"]
+const _hoisted_626 = { key: 0 }
 const _hoisted_627 = { class: "relative inline-flex" }
 const _hoisted_628 = ["checked", "onChange"]
-const _hoisted_629 = { class: "preset-group-toolbar" }
-const _hoisted_630 = {
+const _hoisted_629 = { key: 1 }
+const _hoisted_630 = { key: 2 }
+const _hoisted_631 = { key: 3 }
+const _hoisted_632 = { class: "relative inline-flex" }
+const _hoisted_633 = ["checked", "onChange"]
+const _hoisted_634 = { key: 4 }
+const _hoisted_635 = { class: "relative inline-flex" }
+const _hoisted_636 = ["checked", "onChange"]
+const _hoisted_637 = { class: "preset-group-toolbar" }
+const _hoisted_638 = {
   key: 0,
   class: "settings-action preset-group-import",
   title: "导入到此分组"
 }
-const _hoisted_631 = ["aria-label", "onChange"]
-const _hoisted_632 = ["onClick"]
-const _hoisted_633 = ["onKeydown"]
-const _hoisted_634 = ["aria-label"]
-const _hoisted_635 = ["onClick"]
-const _hoisted_636 = ["onClick"]
-const _hoisted_637 = ["onClick"]
-const _hoisted_638 = ["onClick"]
-const _hoisted_639 = ["onClick"]
-const _hoisted_640 = ["onClick", "disabled"]
-const _hoisted_641 = ["onClick"]
-const _hoisted_642 = {
+const _hoisted_639 = ["aria-label", "onChange"]
+const _hoisted_640 = ["onClick"]
+const _hoisted_641 = ["onKeydown"]
+const _hoisted_642 = ["aria-label"]
+const _hoisted_643 = ["onClick"]
+const _hoisted_644 = ["onClick"]
+const _hoisted_645 = ["onClick"]
+const _hoisted_646 = ["onClick"]
+const _hoisted_647 = ["onClick"]
+const _hoisted_648 = ["onClick", "disabled"]
+const _hoisted_649 = ["onClick"]
+const _hoisted_650 = {
   key: 2,
   class: "preset-group-empty"
 }
-const _hoisted_643 = ["data-preset-group"]
-const _hoisted_644 = ["data-preset-index", "onClick"]
-const _hoisted_645 = { class: "sortable-item-main" }
-const _hoisted_646 = ["onClick"]
-const _hoisted_647 = ["checked", "onChange"]
-const _hoisted_648 = {
+const _hoisted_651 = ["data-preset-group"]
+const _hoisted_652 = ["data-preset-index", "onClick"]
+const _hoisted_653 = { class: "sortable-item-main" }
+const _hoisted_654 = ["onClick"]
+const _hoisted_655 = ["checked", "onChange"]
+const _hoisted_656 = {
   key: 1,
   class: "sortable-list-handle",
   title: "拖动排序"
 }
-const _hoisted_649 = { class: "flex-1 min-w-0" }
-const _hoisted_650 = { class: "sortable-item-heading" }
-const _hoisted_651 = { class: "truncate" }
-const _hoisted_652 = { class: "sortable-item-actions" }
-const _hoisted_653 = ["title"]
-const _hoisted_654 = ["checked", "disabled", "onChange"]
-const _hoisted_655 = { class: "sortable-item-buttons" }
-const _hoisted_656 = ["onClick"]
-const _hoisted_657 = ["onClick"]
-const _hoisted_658 = {
+const _hoisted_657 = { class: "flex-1 min-w-0" }
+const _hoisted_658 = { class: "sortable-item-heading" }
+const _hoisted_659 = { class: "truncate" }
+const _hoisted_660 = { class: "sortable-item-actions" }
+const _hoisted_661 = ["title"]
+const _hoisted_662 = ["checked", "disabled", "onChange"]
+const _hoisted_663 = { class: "sortable-item-buttons" }
+const _hoisted_664 = ["onClick"]
+const _hoisted_665 = ["onClick"]
+const _hoisted_666 = {
   key: 0,
   class: "fixed bottom-4 left-3 right-3 md:left-auto md:right-8 md:w-96 z-40 bg-white/95 dark:bg-gray-800/95 backdrop-blur-md rounded-2xl border border-gray-200/90 dark:border-gray-700/80 shadow-2xl p-3 flex flex-col gap-2.5"
 }
-const _hoisted_659 = { class: "flex items-center justify-between px-1" }
-const _hoisted_660 = { class: "text-xs font-bold text-gray-700 dark:text-gray-200" }
-const _hoisted_661 = { class: "text-primary-600 font-mono text-sm" }
-const _hoisted_662 = { class: "flex items-center gap-2" }
-const _hoisted_663 = ["onClick"]
-const _hoisted_664 = ["onClick"]
-const _hoisted_665 = { class: "grid grid-cols-2 gap-2" }
-const _hoisted_666 = ["onClick", "disabled"]
-const _hoisted_667 = ["onClick", "disabled"]
-const _hoisted_668 = ["onClick", "disabled"]
-const _hoisted_669 = ["onClick", "disabled"]
-const _hoisted_670 = { class: "flex shrink-0 items-center justify-between border-b border-gray-100 dark:border-gray-700 pb-3" }
-const _hoisted_671 = { class: "font-bold text-gray-800 dark:text-gray-100 text-base" }
+const _hoisted_667 = { class: "flex items-center justify-between px-1" }
+const _hoisted_668 = { class: "text-xs font-bold text-gray-700 dark:text-gray-200" }
+const _hoisted_669 = { class: "text-primary-600 font-mono text-sm" }
+const _hoisted_670 = { class: "flex items-center gap-2" }
+const _hoisted_671 = ["onClick"]
 const _hoisted_672 = ["onClick"]
-const _hoisted_673 = { class: "space-y-3 min-h-0 overflow-y-auto" }
-const _hoisted_674 = { class: "grid grid-cols-2 gap-2 max-h-48 overflow-y-auto p-1 custom-scrollbar" }
-const _hoisted_675 = ["onClick"]
-const _hoisted_676 = ["onUpdate:modelValue"]
-const _hoisted_677 = { class: "flex shrink-0 gap-2.5 pt-2 border-t border-gray-100 dark:border-gray-700" }
-const _hoisted_678 = ["onClick"]
-const _hoisted_679 = ["onClick"]
-const _hoisted_680 = {
+const _hoisted_673 = { class: "grid grid-cols-2 gap-2" }
+const _hoisted_674 = ["onClick", "disabled"]
+const _hoisted_675 = ["onClick", "disabled"]
+const _hoisted_676 = ["onClick", "disabled"]
+const _hoisted_677 = ["onClick", "disabled"]
+const _hoisted_678 = { class: "flex shrink-0 items-center justify-between border-b border-gray-100 dark:border-gray-700 pb-3" }
+const _hoisted_679 = { class: "font-bold text-gray-800 dark:text-gray-100 text-base" }
+const _hoisted_680 = ["onClick"]
+const _hoisted_681 = { class: "space-y-3 min-h-0 overflow-y-auto" }
+const _hoisted_682 = { class: "grid grid-cols-2 gap-2 max-h-48 overflow-y-auto p-1 custom-scrollbar" }
+const _hoisted_683 = ["onClick"]
+const _hoisted_684 = ["onUpdate:modelValue"]
+const _hoisted_685 = { class: "flex shrink-0 gap-2.5 pt-2 border-t border-gray-100 dark:border-gray-700" }
+const _hoisted_686 = ["onClick"]
+const _hoisted_687 = ["onClick"]
+const _hoisted_688 = {
   key: 19,
   class: "management-view resource-management"
 }
-const _hoisted_681 = ["onClick"]
-const _hoisted_682 = {
+const _hoisted_689 = ["onClick"]
+const _hoisted_690 = {
   class: "settings-icon-button cursor-pointer",
   title: "导入"
 }
-const _hoisted_683 = ["onChange"]
-const _hoisted_684 = ["onClick"]
-const _hoisted_685 = {
+const _hoisted_691 = ["onChange"]
+const _hoisted_692 = ["onClick"]
+const _hoisted_693 = {
   key: 0,
   class: "resource-batch-status",
   role: "status"
 }
-const _hoisted_686 = ["disabled", "onClick"]
-const _hoisted_687 = ["onPointerdownCapture", "onPointermoveCapturePassive", "onPointercancelCapture", "onClickCapture"]
-const _hoisted_688 = ["data-resource-index"]
-const _hoisted_689 = { class: "sortable-item-main" }
-const _hoisted_690 = {
+const _hoisted_694 = ["disabled", "onClick"]
+const _hoisted_695 = ["onPointerdownCapture", "onPointermoveCapturePassive", "onPointercancelCapture", "onClickCapture"]
+const _hoisted_696 = ["data-resource-index"]
+const _hoisted_697 = { class: "sortable-item-main" }
+const _hoisted_698 = {
   key: 0,
   class: "resource-select"
 }
-const _hoisted_691 = ["aria-label", "checked", "onChange"]
-const _hoisted_692 = {
+const _hoisted_699 = ["aria-label", "checked", "onChange"]
+const _hoisted_700 = {
   key: 1,
   class: "sortable-list-handle",
   title: "拖动排序"
 }
-const _hoisted_693 = { class: "min-w-0" }
-const _hoisted_694 = { class: "sortable-item-heading" }
-const _hoisted_695 = { class: "truncate" }
-const _hoisted_696 = ["aria-label", "onClick"]
-const _hoisted_697 = { class: "sortable-item-actions" }
-const _hoisted_698 = { class: "relative inline-flex items-center cursor-pointer" }
-const _hoisted_699 = ["onUpdate:modelValue", "onChange", "true-value", "false-value"]
-const _hoisted_700 = { class: "sortable-item-buttons" }
-const _hoisted_701 = ["onClick"]
-const _hoisted_702 = ["onClick"]
-const _hoisted_703 = {
+const _hoisted_701 = { class: "min-w-0" }
+const _hoisted_702 = { class: "sortable-item-heading" }
+const _hoisted_703 = { class: "truncate" }
+const _hoisted_704 = ["aria-label", "onClick"]
+const _hoisted_705 = { class: "sortable-item-actions" }
+const _hoisted_706 = { class: "relative inline-flex items-center cursor-pointer" }
+const _hoisted_707 = ["onUpdate:modelValue", "onChange", "true-value", "false-value"]
+const _hoisted_708 = { class: "sortable-item-buttons" }
+const _hoisted_709 = ["onClick"]
+const _hoisted_710 = ["onClick"]
+const _hoisted_711 = {
   key: 20,
   class: "management-view"
 }
-const _hoisted_704 = { class: "bg-white/70 backdrop-blur-sm p-1 rounded-2xl border border-gray-200 shadow-sm mb-4 overflow-hidden" }
-const _hoisted_705 = ["onClick", "aria-expanded"]
-const _hoisted_706 = { class: "flex items-center min-w-0" }
-const _hoisted_707 = { class: "flex items-center flex-shrink-0" }
-const _hoisted_708 = ["aria-hidden", "inert"]
-const _hoisted_709 = { class: "settings-collapse__inner" }
-const _hoisted_710 = { class: "settings-collapse__content px-4 pb-4 pt-3 border-t border-gray-100" }
-const _hoisted_711 = {
+const _hoisted_712 = { class: "bg-white/70 backdrop-blur-sm p-1 rounded-2xl border border-gray-200 shadow-sm mb-4 overflow-hidden" }
+const _hoisted_713 = ["onClick", "aria-expanded"]
+const _hoisted_714 = { class: "flex items-center min-w-0" }
+const _hoisted_715 = { class: "flex items-center flex-shrink-0" }
+const _hoisted_716 = ["aria-hidden", "inert"]
+const _hoisted_717 = { class: "settings-collapse__inner" }
+const _hoisted_718 = { class: "settings-collapse__content px-4 pb-4 pt-3 border-t border-gray-100" }
+const _hoisted_719 = {
   class: "segmented-switch segmented-switch--compact w-full",
   role: "group",
   "aria-label": "工具调用策略"
 }
-const _hoisted_712 = ["onClick", "aria-pressed"]
-const _hoisted_713 = { class: "settings-field mt-3 space-y-2" }
-const _hoisted_714 = ["onUpdate:modelValue", "onChange"]
-const _hoisted_715 = ["value"]
-const _hoisted_716 = ["value"]
-const _hoisted_717 = { class: "flex gap-2" }
-const _hoisted_718 = ["onUpdate:modelValue"]
-const _hoisted_719 = ["onClick", "disabled"]
-const _hoisted_720 = {
+const _hoisted_720 = ["onClick", "aria-pressed"]
+const _hoisted_721 = { class: "settings-field mt-3 space-y-2" }
+const _hoisted_722 = ["onUpdate:modelValue", "onChange"]
+const _hoisted_723 = ["value"]
+const _hoisted_724 = ["value"]
+const _hoisted_725 = { class: "flex gap-2" }
+const _hoisted_726 = ["onUpdate:modelValue"]
+const _hoisted_727 = ["onClick", "disabled"]
+const _hoisted_728 = {
   key: 1,
   class: "text-xs text-gray-500"
 }
-const _hoisted_721 = {
+const _hoisted_729 = {
   id: "active-tools-list",
   class: "sortable-list"
 }
-const _hoisted_722 = ["onClick"]
-const _hoisted_723 = { class: "min-w-0" }
-const _hoisted_724 = { class: "sortable-item-heading" }
-const _hoisted_725 = { class: "truncate" }
-const _hoisted_726 = { class: "text-xs leading-relaxed text-gray-500 mt-1 tool-description-preview" }
-const _hoisted_727 = {
+const _hoisted_730 = ["onClick"]
+const _hoisted_731 = { class: "min-w-0" }
+const _hoisted_732 = { class: "sortable-item-heading" }
+const _hoisted_733 = { class: "truncate" }
+const _hoisted_734 = { class: "text-xs leading-relaxed text-gray-500 mt-1 tool-description-preview" }
+const _hoisted_735 = {
   key: 0,
   class: "mt-1 text-[11px] font-bold text-amber-600"
 }
-const _hoisted_728 = { class: "sortable-item-actions" }
-const _hoisted_729 = ["onClick"]
-const _hoisted_730 = ["onUpdate:modelValue", "onChange"]
-const _hoisted_731 = { class: "sortable-item-buttons" }
-const _hoisted_732 = ["onClick"]
-const _hoisted_733 = {
+const _hoisted_736 = { class: "sortable-item-actions" }
+const _hoisted_737 = ["onClick"]
+const _hoisted_738 = ["onUpdate:modelValue", "onChange"]
+const _hoisted_739 = { class: "sortable-item-buttons" }
+const _hoisted_740 = ["onClick"]
+const _hoisted_741 = {
   key: 21,
   class: "management-view"
 }
-const _hoisted_734 = {
+const _hoisted_742 = {
   key: 0,
   class: "ml-2 inline-flex items-center justify-center text-primary-600 bg-primary-50 w-6 h-6 rounded-full border border-primary-200",
   title: "正在处理记忆"
 }
-const _hoisted_735 = ["onClick"]
-const _hoisted_736 = ["onClick"]
-const _hoisted_737 = { class: "bg-white/70 backdrop-blur-sm p-1 rounded-2xl border border-gray-200 shadow-sm mb-4 overflow-hidden" }
-const _hoisted_738 = ["onClick", "aria-expanded"]
-const _hoisted_739 = { class: "flex items-center" }
-const _hoisted_740 = { class: "flex items-center flex-shrink-0" }
-const _hoisted_741 = ["aria-hidden", "inert"]
-const _hoisted_742 = { class: "settings-collapse__inner" }
-const _hoisted_743 = { class: "settings-collapse__content px-4 pb-4 pt-3 border-t border-gray-100" }
-const _hoisted_744 = { class: "flex items-center justify-between mb-3" }
-const _hoisted_745 = { class: "flex items-center space-x-3" }
-const _hoisted_746 = { class: "relative inline-flex items-center cursor-pointer" }
-const _hoisted_747 = ["onUpdate:modelValue"]
-const _hoisted_748 = { class: "flex items-center gap-2" }
-const _hoisted_749 = ["onClick", "disabled"]
-const _hoisted_750 = {
+const _hoisted_743 = ["onClick"]
+const _hoisted_744 = ["onClick"]
+const _hoisted_745 = { class: "bg-white/70 backdrop-blur-sm p-1 rounded-2xl border border-gray-200 shadow-sm mb-4 overflow-hidden" }
+const _hoisted_746 = ["onClick", "aria-expanded"]
+const _hoisted_747 = { class: "flex items-center" }
+const _hoisted_748 = { class: "flex items-center flex-shrink-0" }
+const _hoisted_749 = ["aria-hidden", "inert"]
+const _hoisted_750 = { class: "settings-collapse__inner" }
+const _hoisted_751 = { class: "settings-collapse__content px-4 pb-4 pt-3 border-t border-gray-100" }
+const _hoisted_752 = { class: "flex items-center justify-between mb-3" }
+const _hoisted_753 = { class: "flex items-center space-x-3" }
+const _hoisted_754 = { class: "relative inline-flex items-center cursor-pointer" }
+const _hoisted_755 = ["onUpdate:modelValue"]
+const _hoisted_756 = { class: "flex items-center gap-2" }
+const _hoisted_757 = ["onClick", "disabled"]
+const _hoisted_758 = {
   key: 0,
   class: "mb-3 animate-fade-in"
 }
-const _hoisted_751 = { class: "segmented-switch segmented-switch--compact w-full" }
-const _hoisted_752 = ["onClick"]
-const _hoisted_753 = ["onClick"]
-const _hoisted_754 = {
+const _hoisted_759 = { class: "segmented-switch segmented-switch--compact w-full" }
+const _hoisted_760 = ["onClick"]
+const _hoisted_761 = ["onClick"]
+const _hoisted_762 = {
   key: 1,
   class: "settings-fields animate-fade-in"
 }
-const _hoisted_755 = { class: "settings-field" }
-const _hoisted_756 = { class: "flex items-center justify-between gap-2" }
-const _hoisted_757 = ["onClick", "disabled"]
-const _hoisted_758 = ["onUpdate:modelValue"]
-const _hoisted_759 = ["value"]
-const _hoisted_760 = ["onUpdate:modelValue"]
-const _hoisted_761 = ["onUpdate:modelValue"]
-const _hoisted_762 = { class: "settings-field" }
-const _hoisted_763 = { class: "relative mb-2 flex items-center" }
-const _hoisted_764 = ["onClick", "title"]
-const _hoisted_765 = {
+const _hoisted_763 = { class: "settings-field" }
+const _hoisted_764 = { class: "flex items-center justify-between gap-2" }
+const _hoisted_765 = ["onClick", "disabled"]
+const _hoisted_766 = ["onUpdate:modelValue"]
+const _hoisted_767 = ["value"]
+const _hoisted_768 = ["onUpdate:modelValue"]
+const _hoisted_769 = ["onUpdate:modelValue"]
+const _hoisted_770 = { class: "settings-field" }
+const _hoisted_771 = { class: "relative mb-2 flex items-center" }
+const _hoisted_772 = ["onClick", "title"]
+const _hoisted_773 = {
   key: 0,
   class: "settings-field"
 }
-const _hoisted_766 = ["onUpdate:modelValue"]
-const _hoisted_767 = ["value", "disabled"]
-const _hoisted_768 = {
+const _hoisted_774 = ["onUpdate:modelValue"]
+const _hoisted_775 = ["value", "disabled"]
+const _hoisted_776 = {
   key: 0,
   role: "status",
   class: "mt-1.5 text-xs text-amber-700 leading-relaxed"
 }
-const _hoisted_769 = {
+const _hoisted_777 = {
   key: 1,
   class: "settings-field"
 }
-const _hoisted_770 = { class: "relative mb-2 flex items-center" }
-const _hoisted_771 = ["onClick", "title"]
-const _hoisted_772 = { class: "settings-field" }
-const _hoisted_773 = { class: "flex justify-between items-center mb-2" }
-const _hoisted_774 = { class: "relative flex items-center" }
-const _hoisted_775 = { class: "text-xs font-mono font-bold text-gray-600 bg-gray-50 border border-gray-200 rounded-lg px-2.5 py-1 whitespace-nowrap" }
-const _hoisted_776 = ["onClick", "aria-pressed", "title"]
-const _hoisted_777 = {
-  key: 0,
-  class: "w-3.5 h-3.5",
-  fill: "none",
-  stroke: "currentColor",
-  "stroke-width": "2",
-  viewBox: "0 0 24 24",
-  "aria-hidden": "true"
-}
-const _hoisted_778 = {
-  key: 1,
-  class: "w-3.5 h-3.5",
-  fill: "none",
-  stroke: "currentColor",
-  "stroke-width": "2",
-  viewBox: "0 0 24 24",
-  "aria-hidden": "true"
-}
-const _hoisted_779 = ["onUpdate:modelValue", "disabled"]
+const _hoisted_778 = { class: "relative mb-2 flex items-center" }
+const _hoisted_779 = ["onClick", "title"]
 const _hoisted_780 = { class: "settings-field" }
-const _hoisted_781 = { class: "relative" }
-const _hoisted_782 = { class: "flex justify-between items-center mb-2" }
-const _hoisted_783 = { class: "relative flex items-center" }
-const _hoisted_784 = { class: "text-xs font-mono font-bold text-gray-600 bg-gray-50 border border-gray-200 rounded-lg px-2.5 py-1 whitespace-nowrap" }
-const _hoisted_785 = ["onClick", "aria-pressed", "title"]
-const _hoisted_786 = {
+const _hoisted_781 = { class: "flex justify-between items-center mb-2" }
+const _hoisted_782 = { class: "relative flex items-center" }
+const _hoisted_783 = { class: "text-xs font-mono font-bold text-gray-600 bg-gray-50 border border-gray-200 rounded-lg px-2.5 py-1 whitespace-nowrap" }
+const _hoisted_784 = ["onClick", "aria-pressed", "title"]
+const _hoisted_785 = {
   key: 0,
   class: "w-3.5 h-3.5",
   fill: "none",
@@ -1403,7 +1386,7 @@ const _hoisted_786 = {
   viewBox: "0 0 24 24",
   "aria-hidden": "true"
 }
-const _hoisted_787 = {
+const _hoisted_786 = {
   key: 1,
   class: "w-3.5 h-3.5",
   fill: "none",
@@ -1412,438 +1395,463 @@ const _hoisted_787 = {
   viewBox: "0 0 24 24",
   "aria-hidden": "true"
 }
-const _hoisted_788 = ["onUpdate:modelValue", "min", "max", "disabled"]
-const _hoisted_789 = {
+const _hoisted_787 = ["onUpdate:modelValue", "disabled"]
+const _hoisted_788 = { class: "settings-field" }
+const _hoisted_789 = { class: "relative" }
+const _hoisted_790 = { class: "flex justify-between items-center mb-2" }
+const _hoisted_791 = { class: "relative flex items-center" }
+const _hoisted_792 = { class: "text-xs font-mono font-bold text-gray-600 bg-gray-50 border border-gray-200 rounded-lg px-2.5 py-1 whitespace-nowrap" }
+const _hoisted_793 = ["onClick", "aria-pressed", "title"]
+const _hoisted_794 = {
+  key: 0,
+  class: "w-3.5 h-3.5",
+  fill: "none",
+  stroke: "currentColor",
+  "stroke-width": "2",
+  viewBox: "0 0 24 24",
+  "aria-hidden": "true"
+}
+const _hoisted_795 = {
+  key: 1,
+  class: "w-3.5 h-3.5",
+  fill: "none",
+  stroke: "currentColor",
+  "stroke-width": "2",
+  viewBox: "0 0 24 24",
+  "aria-hidden": "true"
+}
+const _hoisted_796 = ["onUpdate:modelValue", "min", "max", "disabled"]
+const _hoisted_797 = {
   key: 0,
   class: "mt-2 flex items-start gap-1.5 text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5"
 }
-const _hoisted_790 = {
+const _hoisted_798 = {
   key: 0,
   class: "empty-state",
   role: "status"
 }
-const _hoisted_791 = { key: 0 }
-const _hoisted_792 = ["onClick"]
-const _hoisted_793 = { class: "list-card" }
-const _hoisted_794 = { class: "memory-browse" }
-const _hoisted_795 = { class: "memory-browse__head" }
-const _hoisted_796 = { key: 0 }
-const _hoisted_797 = { key: 1 }
-const _hoisted_798 = ["aria-label"]
-const _hoisted_799 = {
+const _hoisted_799 = { key: 0 }
+const _hoisted_800 = ["onClick"]
+const _hoisted_801 = { class: "list-card" }
+const _hoisted_802 = { class: "memory-browse" }
+const _hoisted_803 = { class: "memory-browse__head" }
+const _hoisted_804 = { key: 0 }
+const _hoisted_805 = { key: 1 }
+const _hoisted_806 = ["aria-label"]
+const _hoisted_807 = {
   class: "memory-compression__labels",
   "aria-hidden": "true"
 }
-const _hoisted_800 = { class: "memory-timeline" }
-const _hoisted_801 = { class: "memory-item__head" }
-const _hoisted_802 = { class: "memory-item__turn" }
-const _hoisted_803 = {
+const _hoisted_808 = { class: "memory-timeline" }
+const _hoisted_809 = { class: "memory-item__head" }
+const _hoisted_810 = { class: "memory-item__turn" }
+const _hoisted_811 = {
   class: "memory-item__chars",
   title: "本轮原始正文 → 使用总结后的正文"
 }
-const _hoisted_804 = ["onClick", "disabled", "title", "aria-label"]
-const _hoisted_805 = ["onClick", "disabled"]
-const _hoisted_806 = {
+const _hoisted_812 = ["onClick", "disabled", "title", "aria-label"]
+const _hoisted_813 = ["onClick", "disabled"]
+const _hoisted_814 = {
   key: 0,
   class: "memory-item__editor"
 }
-const _hoisted_807 = ["onUpdate:modelValue"]
-const _hoisted_808 = { class: "memory-item__editor-actions" }
-const _hoisted_809 = ["onClick"]
-const _hoisted_810 = ["onClick", "disabled"]
-const _hoisted_811 = {
+const _hoisted_815 = ["onUpdate:modelValue"]
+const _hoisted_816 = { class: "memory-item__editor-actions" }
+const _hoisted_817 = ["onClick"]
+const _hoisted_818 = ["onClick", "disabled"]
+const _hoisted_819 = {
   key: 1,
   class: "memory-item__text"
 }
-const _hoisted_812 = {
+const _hoisted_820 = {
   key: 2,
   class: "empty-state"
 }
-const _hoisted_813 = {
+const _hoisted_821 = {
   key: 1,
   class: "empty-state"
 }
-const _hoisted_814 = ["onScrollPassive"]
-const _hoisted_815 = ["onClick"]
-const _hoisted_816 = {
+const _hoisted_822 = ["onScrollPassive"]
+const _hoisted_823 = ["onClick"]
+const _hoisted_824 = {
   class: "settings-icon-button cursor-pointer",
   title: "导入"
 }
-const _hoisted_817 = ["onChange"]
-const _hoisted_818 = ["onClick"]
-const _hoisted_819 = {
+const _hoisted_825 = ["onChange"]
+const _hoisted_826 = ["onClick"]
+const _hoisted_827 = {
   key: 0,
   class: "resource-batch-status",
   role: "status"
 }
-const _hoisted_820 = ["disabled", "onClick"]
-const _hoisted_821 = { class: "bg-white/70 backdrop-blur-sm p-1 rounded-2xl border border-gray-200 shadow-sm mb-4 overflow-hidden" }
-const _hoisted_822 = ["onClick", "aria-expanded"]
-const _hoisted_823 = { class: "flex items-center" }
-const _hoisted_824 = ["aria-hidden", "inert"]
-const _hoisted_825 = { class: "settings-collapse__inner" }
-const _hoisted_826 = { class: "settings-collapse__content px-4 pb-4 pt-3 border-t border-gray-100" }
-const _hoisted_827 = { class: "grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-4 text-sm" }
-const _hoisted_828 = { class: "flex justify-between items-center mb-2" }
-const _hoisted_829 = { class: "text-xs font-mono font-bold text-gray-600 bg-gray-50 border border-gray-200 rounded-lg px-2.5 py-1 whitespace-nowrap" }
-const _hoisted_830 = ["onChange", "onUpdate:modelValue"]
-const _hoisted_831 = { class: "flex justify-between items-center mb-2" }
-const _hoisted_832 = { class: "text-xs font-mono font-bold text-gray-600 bg-gray-50 border border-gray-200 rounded-lg px-2.5 py-1 whitespace-nowrap" }
-const _hoisted_833 = ["onChange", "onUpdate:modelValue"]
-const _hoisted_834 = {
+const _hoisted_828 = ["disabled", "onClick"]
+const _hoisted_829 = { class: "bg-white/70 backdrop-blur-sm p-1 rounded-2xl border border-gray-200 shadow-sm mb-4 overflow-hidden" }
+const _hoisted_830 = ["onClick", "aria-expanded"]
+const _hoisted_831 = { class: "flex items-center" }
+const _hoisted_832 = ["aria-hidden", "inert"]
+const _hoisted_833 = { class: "settings-collapse__inner" }
+const _hoisted_834 = { class: "settings-collapse__content px-4 pb-4 pt-3 border-t border-gray-100" }
+const _hoisted_835 = { class: "grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-4 text-sm" }
+const _hoisted_836 = { class: "flex justify-between items-center mb-2" }
+const _hoisted_837 = { class: "text-xs font-mono font-bold text-gray-600 bg-gray-50 border border-gray-200 rounded-lg px-2.5 py-1 whitespace-nowrap" }
+const _hoisted_838 = ["onChange", "onUpdate:modelValue"]
+const _hoisted_839 = { class: "flex justify-between items-center mb-2" }
+const _hoisted_840 = { class: "text-xs font-mono font-bold text-gray-600 bg-gray-50 border border-gray-200 rounded-lg px-2.5 py-1 whitespace-nowrap" }
+const _hoisted_841 = ["onChange", "onUpdate:modelValue"]
+const _hoisted_842 = {
   key: 1,
   class: "worldinfo-pager worldinfo-pager--top"
 }
-const _hoisted_835 = ["disabled", "onClick"]
-const _hoisted_836 = { class: "worldinfo-pager-info" }
-const _hoisted_837 = ["disabled", "onClick"]
-const _hoisted_838 = ["onPointerdownCapture", "onPointermoveCapturePassive", "onPointercancelCapture", "onClickCapture"]
-const _hoisted_839 = ["data-resource-index"]
-const _hoisted_840 = { class: "sortable-item-main" }
-const _hoisted_841 = {
+const _hoisted_843 = ["disabled", "onClick"]
+const _hoisted_844 = { class: "worldinfo-pager-info" }
+const _hoisted_845 = ["disabled", "onClick"]
+const _hoisted_846 = ["onPointerdownCapture", "onPointermoveCapturePassive", "onPointercancelCapture", "onClickCapture"]
+const _hoisted_847 = ["data-resource-index"]
+const _hoisted_848 = { class: "sortable-item-main" }
+const _hoisted_849 = {
   key: 0,
   class: "resource-select"
 }
-const _hoisted_842 = ["aria-label", "checked", "onChange"]
-const _hoisted_843 = {
+const _hoisted_850 = ["aria-label", "checked", "onChange"]
+const _hoisted_851 = {
   key: 1,
   class: "sortable-list-handle",
   title: "拖动排序"
 }
-const _hoisted_844 = { class: "min-w-0" }
-const _hoisted_845 = { class: "sortable-item-heading" }
-const _hoisted_846 = { class: "truncate" }
-const _hoisted_847 = ["aria-label", "onClick"]
-const _hoisted_848 = { class: "sortable-item-actions" }
-const _hoisted_849 = { class: "relative inline-flex items-center cursor-pointer" }
-const _hoisted_850 = ["checked", "onChange"]
-const _hoisted_851 = { class: "sortable-item-buttons" }
-const _hoisted_852 = ["onClick"]
-const _hoisted_853 = ["onClick"]
-const _hoisted_854 = {
+const _hoisted_852 = { class: "min-w-0" }
+const _hoisted_853 = { class: "sortable-item-heading" }
+const _hoisted_854 = { class: "truncate" }
+const _hoisted_855 = ["aria-label", "onClick"]
+const _hoisted_856 = { class: "sortable-item-actions" }
+const _hoisted_857 = { class: "relative inline-flex items-center cursor-pointer" }
+const _hoisted_858 = ["checked", "onChange"]
+const _hoisted_859 = { class: "sortable-item-buttons" }
+const _hoisted_860 = ["onClick"]
+const _hoisted_861 = ["onClick"]
+const _hoisted_862 = {
   key: 2,
   class: "worldinfo-pager worldinfo-pager--bottom"
 }
-const _hoisted_855 = ["disabled", "onClick"]
-const _hoisted_856 = { class: "worldinfo-pager-info" }
-const _hoisted_857 = ["disabled", "onClick"]
-const _hoisted_858 = ["onClick"]
-const _hoisted_859 = {
+const _hoisted_863 = ["disabled", "onClick"]
+const _hoisted_864 = { class: "worldinfo-pager-info" }
+const _hoisted_865 = ["disabled", "onClick"]
+const _hoisted_866 = ["onClick"]
+const _hoisted_867 = {
   key: 5,
   class: "fixed inset-0 z-[95] bg-gray-50 flex flex-col"
 }
-const _hoisted_860 = { class: "flex items-center gap-2 px-3 py-2.5 border-b border-gray-200 bg-white/95 backdrop-blur-sm flex-shrink-0" }
-const _hoisted_861 = ["onClick"]
-const _hoisted_862 = ["onClick", "disabled"]
-const _hoisted_863 = { class: "flex-1 overflow-y-auto custom-scrollbar px-3 py-3 space-y-3" }
-const _hoisted_864 = { class: "bg-white rounded-2xl border border-gray-200 shadow-sm p-4" }
-const _hoisted_865 = { class: "text-xs font-mono text-gray-600 break-all" }
-const _hoisted_866 = { class: "mt-3 grid grid-cols-2 gap-2" }
-const _hoisted_867 = { class: "rounded-xl bg-gray-50 px-3 py-2" }
-const _hoisted_868 = { class: "text-base font-bold text-gray-800" }
-const _hoisted_869 = { class: "rounded-xl bg-gray-50 px-3 py-2" }
-const _hoisted_870 = { class: "text-base font-bold text-gray-800" }
-const _hoisted_871 = { class: "rounded-xl bg-gray-50 px-3 py-2" }
-const _hoisted_872 = { class: "text-base font-bold text-gray-800" }
-const _hoisted_873 = { class: "rounded-xl bg-gray-50 px-3 py-2" }
-const _hoisted_874 = { class: "text-base font-bold text-gray-800" }
-const _hoisted_875 = { class: "mt-3 flex items-center gap-2 flex-wrap" }
-const _hoisted_876 = ["onUpdate:modelValue", "onChange"]
-const _hoisted_877 = ["onUpdate:modelValue", "onChange"]
-const _hoisted_878 = ["onClick"]
-const _hoisted_879 = {
+const _hoisted_868 = { class: "flex items-center gap-2 px-3 py-2.5 border-b border-gray-200 bg-white/95 backdrop-blur-sm flex-shrink-0" }
+const _hoisted_869 = ["onClick"]
+const _hoisted_870 = ["onClick", "disabled"]
+const _hoisted_871 = { class: "flex-1 overflow-y-auto custom-scrollbar px-3 py-3 space-y-3" }
+const _hoisted_872 = { class: "bg-white rounded-2xl border border-gray-200 shadow-sm p-4" }
+const _hoisted_873 = { class: "text-xs font-mono text-gray-600 break-all" }
+const _hoisted_874 = { class: "mt-3 grid grid-cols-2 gap-2" }
+const _hoisted_875 = { class: "rounded-xl bg-gray-50 px-3 py-2" }
+const _hoisted_876 = { class: "text-base font-bold text-gray-800" }
+const _hoisted_877 = { class: "rounded-xl bg-gray-50 px-3 py-2" }
+const _hoisted_878 = { class: "text-base font-bold text-gray-800" }
+const _hoisted_879 = { class: "rounded-xl bg-gray-50 px-3 py-2" }
+const _hoisted_880 = { class: "text-base font-bold text-gray-800" }
+const _hoisted_881 = { class: "rounded-xl bg-gray-50 px-3 py-2" }
+const _hoisted_882 = { class: "text-base font-bold text-gray-800" }
+const _hoisted_883 = { class: "mt-3 flex items-center gap-2 flex-wrap" }
+const _hoisted_884 = ["onUpdate:modelValue", "onChange"]
+const _hoisted_885 = ["onUpdate:modelValue", "onChange"]
+const _hoisted_886 = ["onClick"]
+const _hoisted_887 = {
   key: 0,
   class: "mt-3 text-xs font-bold text-red-600"
 }
-const _hoisted_880 = { class: "bg-white rounded-2xl border border-gray-200 shadow-sm p-4" }
-const _hoisted_881 = { class: "flex items-center justify-between gap-2 mb-2" }
-const _hoisted_882 = ["onClick", "disabled"]
-const _hoisted_883 = {
+const _hoisted_888 = { class: "bg-white rounded-2xl border border-gray-200 shadow-sm p-4" }
+const _hoisted_889 = { class: "flex items-center justify-between gap-2 mb-2" }
+const _hoisted_890 = ["onClick", "disabled"]
+const _hoisted_891 = {
   key: 0,
   class: "mt-2 text-xs font-bold text-red-600"
 }
-const _hoisted_884 = {
+const _hoisted_892 = {
   key: 1,
   class: "mt-3 text-xs text-gray-400"
 }
-const _hoisted_885 = {
+const _hoisted_893 = {
   key: 2,
   class: "mt-3 text-xs text-gray-400"
 }
-const _hoisted_886 = {
+const _hoisted_894 = {
   key: 3,
   class: "mt-3 space-y-2"
 }
-const _hoisted_887 = {
+const _hoisted_895 = {
   key: 0,
   class: "rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-[11px] font-bold text-amber-700 leading-relaxed"
 }
-const _hoisted_888 = { class: "flex-1 min-w-0" }
-const _hoisted_889 = { class: "text-xs font-bold text-gray-700 truncate" }
-const _hoisted_890 = {
+const _hoisted_896 = { class: "flex-1 min-w-0" }
+const _hoisted_897 = { class: "text-xs font-bold text-gray-700 truncate" }
+const _hoisted_898 = {
   key: 0,
   class: "text-[10px] font-bold px-1.5 py-0.5 rounded bg-primary-100 text-primary-700 mr-1"
 }
-const _hoisted_891 = { class: "text-[11px] text-gray-400 truncate" }
-const _hoisted_892 = {
+const _hoisted_899 = { class: "text-[11px] text-gray-400 truncate" }
+const _hoisted_900 = {
   key: 0,
   class: "text-amber-600"
 }
-const _hoisted_893 = ["onClick", "disabled"]
-const _hoisted_894 = ["onClick", "disabled"]
-const _hoisted_895 = ["onClick", "title"]
-const _hoisted_896 = {
+const _hoisted_901 = ["onClick", "disabled"]
+const _hoisted_902 = ["onClick", "disabled"]
+const _hoisted_903 = ["onClick", "title"]
+const _hoisted_904 = {
   key: 0,
   class: "w-full flex flex-wrap gap-2 pt-1"
 }
-const _hoisted_897 = ["onClick"]
-const _hoisted_898 = ["onClick"]
-const _hoisted_899 = ["onClick"]
-const _hoisted_900 = ["onClick"]
-const _hoisted_901 = {
+const _hoisted_905 = ["onClick"]
+const _hoisted_906 = ["onClick"]
+const _hoisted_907 = ["onClick"]
+const _hoisted_908 = ["onClick"]
+const _hoisted_909 = {
   key: 4,
   class: "mt-3 rounded-xl bg-gray-50 border border-gray-200 p-3"
 }
-const _hoisted_902 = { class: "flex items-center justify-between gap-2 mb-1" }
-const _hoisted_903 = { class: "text-xs font-bold text-gray-700" }
-const _hoisted_904 = { class: "flex gap-2" }
-const _hoisted_905 = ["onClick"]
-const _hoisted_906 = ["onClick"]
-const _hoisted_907 = { class: "text-[11px] text-gray-600 leading-relaxed whitespace-pre-wrap break-words max-h-64 overflow-y-auto custom-scrollbar" }
-const _hoisted_908 = { class: "bg-white rounded-2xl border border-gray-200 shadow-sm p-4" }
-const _hoisted_909 = { class: "flex items-center justify-between gap-2 mb-2" }
-const _hoisted_910 = ["onClick"]
-const _hoisted_911 = {
+const _hoisted_910 = { class: "flex items-center justify-between gap-2 mb-1" }
+const _hoisted_911 = { class: "text-xs font-bold text-gray-700" }
+const _hoisted_912 = { class: "flex gap-2" }
+const _hoisted_913 = ["onClick"]
+const _hoisted_914 = ["onClick"]
+const _hoisted_915 = { class: "text-[11px] text-gray-600 leading-relaxed whitespace-pre-wrap break-words max-h-64 overflow-y-auto custom-scrollbar" }
+const _hoisted_916 = { class: "bg-white rounded-2xl border border-gray-200 shadow-sm p-4" }
+const _hoisted_917 = { class: "flex items-center justify-between gap-2 mb-2" }
+const _hoisted_918 = ["onClick"]
+const _hoisted_919 = {
   key: 0,
   class: "mt-2 text-xs font-bold text-red-600"
 }
-const _hoisted_912 = {
+const _hoisted_920 = {
   key: 1,
   class: "mt-2 text-xs font-bold text-emerald-600"
 }
-const _hoisted_913 = {
+const _hoisted_921 = {
   key: 2,
   class: "mt-3 text-xs text-gray-400"
 }
-const _hoisted_914 = {
+const _hoisted_922 = {
   key: 3,
   class: "mt-3 max-h-80 overflow-y-auto custom-scrollbar space-y-1.5"
 }
-const _hoisted_915 = {
+const _hoisted_923 = {
   key: 0,
   class: "text-xs text-gray-400"
 }
-const _hoisted_916 = { class: "flex items-start gap-2" }
-const _hoisted_917 = { class: "flex-1 min-w-0" }
-const _hoisted_918 = { class: "text-xs font-bold text-gray-700" }
-const _hoisted_919 = { key: 0 }
-const _hoisted_920 = {
+const _hoisted_924 = { class: "flex items-start gap-2" }
+const _hoisted_925 = { class: "flex-1 min-w-0" }
+const _hoisted_926 = { class: "text-xs font-bold text-gray-700" }
+const _hoisted_927 = { key: 0 }
+const _hoisted_928 = {
   key: 1,
   class: "ml-1 text-[11px] font-normal text-primary-600"
 }
-const _hoisted_921 = { class: "ml-1 text-[11px] font-normal text-gray-400" }
-const _hoisted_922 = { class: "text-[11px] text-gray-500 leading-relaxed break-words" }
-const _hoisted_923 = {
+const _hoisted_929 = { class: "ml-1 text-[11px] font-normal text-gray-400" }
+const _hoisted_930 = { class: "text-[11px] text-gray-500 leading-relaxed break-words" }
+const _hoisted_931 = {
   key: 0,
   class: "mt-1.5 flex gap-1.5"
 }
-const _hoisted_924 = ["onClick"]
-const _hoisted_925 = ["onClick", "disabled"]
-const _hoisted_926 = ["onClick"]
-const _hoisted_927 = ["onClick"]
-const _hoisted_928 = ["onClick"]
-const _hoisted_929 = {
+const _hoisted_932 = ["onClick"]
+const _hoisted_933 = ["onClick", "disabled"]
+const _hoisted_934 = ["onClick"]
+const _hoisted_935 = ["onClick"]
+const _hoisted_936 = ["onClick"]
+const _hoisted_937 = {
   key: 1,
   class: "mt-1.5"
 }
-const _hoisted_930 = ["onUpdate:modelValue"]
-const _hoisted_931 = { class: "mt-1.5 flex gap-2" }
-const _hoisted_932 = ["onClick", "disabled"]
-const _hoisted_933 = ["onClick", "disabled"]
-const _hoisted_934 = { class: "bg-white rounded-2xl border border-gray-200 shadow-sm p-4" }
-const _hoisted_935 = { class: "flex items-center justify-between gap-2 mb-2" }
-const _hoisted_936 = ["onClick", "disabled"]
-const _hoisted_937 = ["onClick"]
-const _hoisted_938 = { class: "mt-3 grid grid-cols-2 gap-2" }
-const _hoisted_939 = { class: "block" }
-const _hoisted_940 = ["onUpdate:modelValue", "onChange", "disabled"]
-const _hoisted_941 = { class: "block" }
-const _hoisted_942 = ["onUpdate:modelValue", "onChange", "disabled"]
-const _hoisted_943 = { class: "mt-2 text-xs text-gray-500 leading-relaxed" }
-const _hoisted_944 = { class: "font-bold text-gray-700" }
-const _hoisted_945 = {
+const _hoisted_938 = ["onUpdate:modelValue"]
+const _hoisted_939 = { class: "mt-1.5 flex gap-2" }
+const _hoisted_940 = ["onClick", "disabled"]
+const _hoisted_941 = ["onClick", "disabled"]
+const _hoisted_942 = { class: "bg-white rounded-2xl border border-gray-200 shadow-sm p-4" }
+const _hoisted_943 = { class: "flex items-center justify-between gap-2 mb-2" }
+const _hoisted_944 = ["onClick", "disabled"]
+const _hoisted_945 = ["onClick"]
+const _hoisted_946 = { class: "mt-3 grid grid-cols-2 gap-2" }
+const _hoisted_947 = { class: "block" }
+const _hoisted_948 = ["onUpdate:modelValue", "onChange", "disabled"]
+const _hoisted_949 = { class: "block" }
+const _hoisted_950 = ["onUpdate:modelValue", "onChange", "disabled"]
+const _hoisted_951 = { class: "mt-2 text-xs text-gray-500 leading-relaxed" }
+const _hoisted_952 = { class: "font-bold text-gray-700" }
+const _hoisted_953 = {
   key: 0,
   class: "mt-2 text-xs font-bold text-primary-600"
 }
-const _hoisted_946 = { key: 0 }
-const _hoisted_947 = { key: 1 }
-const _hoisted_948 = {
+const _hoisted_954 = { key: 0 }
+const _hoisted_955 = { key: 1 }
+const _hoisted_956 = {
   key: 1,
   class: "mt-2 text-xs font-bold text-red-600"
 }
-const _hoisted_949 = {
+const _hoisted_957 = {
   key: 2,
   class: "mt-2 text-xs font-bold text-red-600"
 }
-const _hoisted_950 = {
+const _hoisted_958 = {
   key: 3,
   class: "mt-2 text-xs font-bold text-emerald-600"
 }
-const _hoisted_951 = { class: "bg-white rounded-2xl border border-gray-200 shadow-sm p-4" }
-const _hoisted_952 = { class: "flex items-center justify-between gap-2 mb-2" }
-const _hoisted_953 = ["onClick"]
-const _hoisted_954 = {
+const _hoisted_959 = { class: "bg-white rounded-2xl border border-gray-200 shadow-sm p-4" }
+const _hoisted_960 = { class: "flex items-center justify-between gap-2 mb-2" }
+const _hoisted_961 = ["onClick"]
+const _hoisted_962 = {
   key: 0,
   class: "mt-2 text-xs font-bold text-red-600"
 }
-const _hoisted_955 = {
+const _hoisted_963 = {
   key: 1,
   class: "mt-3"
 }
-const _hoisted_956 = { class: "text-xs text-gray-500 mb-2" }
-const _hoisted_957 = { key: 0 }
-const _hoisted_958 = {
+const _hoisted_964 = { class: "text-xs text-gray-500 mb-2" }
+const _hoisted_965 = { key: 0 }
+const _hoisted_966 = {
   key: 0,
   class: "mb-2 rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-700 leading-relaxed"
 }
-const _hoisted_959 = {
+const _hoisted_967 = {
   key: 1,
   class: "text-xs text-gray-400"
 }
-const _hoisted_960 = {
+const _hoisted_968 = {
   key: 2,
   class: "max-h-64 overflow-y-auto custom-scrollbar space-y-1.5"
 }
-const _hoisted_961 = ["value", "onUpdate:modelValue"]
-const _hoisted_962 = { class: "flex-1 min-w-0" }
-const _hoisted_963 = { class: "text-xs font-bold text-gray-700" }
-const _hoisted_964 = {
+const _hoisted_969 = ["value", "onUpdate:modelValue"]
+const _hoisted_970 = { class: "flex-1 min-w-0" }
+const _hoisted_971 = { class: "text-xs font-bold text-gray-700" }
+const _hoisted_972 = {
   key: 0,
   class: "ml-1 text-[11px] font-normal text-primary-600"
 }
-const _hoisted_965 = { class: "text-[11px] text-gray-400" }
-const _hoisted_966 = ["onClick", "disabled"]
-const _hoisted_967 = ["onClick"]
-const _hoisted_968 = {
+const _hoisted_973 = { class: "text-[11px] text-gray-400" }
+const _hoisted_974 = ["onClick", "disabled"]
+const _hoisted_975 = ["onClick"]
+const _hoisted_976 = {
   key: 2,
   class: "mt-3"
 }
-const _hoisted_969 = { class: "text-xs text-gray-500 mb-1" }
-const _hoisted_970 = ["onUpdate:modelValue"]
-const _hoisted_971 = { class: "mt-2 flex gap-2" }
-const _hoisted_972 = ["onClick", "disabled"]
-const _hoisted_973 = ["onClick", "disabled"]
-const _hoisted_974 = { class: "bg-white rounded-2xl border border-gray-200 shadow-sm p-4" }
-const _hoisted_975 = { class: "mt-1 flex items-center gap-2 flex-wrap" }
-const _hoisted_976 = { class: "text-[11px] text-gray-500 leading-relaxed" }
-const _hoisted_977 = ["onClick"]
-const _hoisted_978 = ["onClick", "disabled"]
-const _hoisted_979 = ["onChange"]
-const _hoisted_980 = { class: "text-xs text-gray-500 leading-relaxed" }
-const _hoisted_981 = { key: 0 }
-const _hoisted_982 = { key: 1 }
-const _hoisted_983 = { class: "mt-3 flex gap-2" }
-const _hoisted_984 = ["onClick", "disabled"]
-const _hoisted_985 = ["onClick", "disabled"]
-const _hoisted_986 = ["onClick"]
-const _hoisted_987 = {
+const _hoisted_977 = { class: "text-xs text-gray-500 mb-1" }
+const _hoisted_978 = ["onUpdate:modelValue"]
+const _hoisted_979 = { class: "mt-2 flex gap-2" }
+const _hoisted_980 = ["onClick", "disabled"]
+const _hoisted_981 = ["onClick", "disabled"]
+const _hoisted_982 = { class: "bg-white rounded-2xl border border-gray-200 shadow-sm p-4" }
+const _hoisted_983 = { class: "mt-1 flex items-center gap-2 flex-wrap" }
+const _hoisted_984 = { class: "text-[11px] text-gray-500 leading-relaxed" }
+const _hoisted_985 = ["onClick"]
+const _hoisted_986 = ["onClick", "disabled"]
+const _hoisted_987 = ["onChange"]
+const _hoisted_988 = { class: "text-xs text-gray-500 leading-relaxed" }
+const _hoisted_989 = { key: 0 }
+const _hoisted_990 = { key: 1 }
+const _hoisted_991 = { class: "mt-3 flex gap-2" }
+const _hoisted_992 = ["onClick", "disabled"]
+const _hoisted_993 = ["onClick", "disabled"]
+const _hoisted_994 = ["onClick"]
+const _hoisted_995 = {
   key: 1,
   class: "mt-2 flex gap-2"
 }
-const _hoisted_988 = ["onClick", "disabled"]
-const _hoisted_989 = ["onClick", "disabled"]
-const _hoisted_990 = {
+const _hoisted_996 = ["onClick", "disabled"]
+const _hoisted_997 = ["onClick", "disabled"]
+const _hoisted_998 = {
   key: 2,
   class: "mt-2 text-xs font-bold text-red-600"
 }
-const _hoisted_991 = {
+const _hoisted_999 = {
   key: 3,
   class: "mt-2 text-xs font-bold text-emerald-600"
 }
-const _hoisted_992 = {
+const _hoisted_1000 = {
   key: 4,
   class: "mt-3"
 }
-const _hoisted_993 = { class: "text-xs text-gray-500 mb-2" }
-const _hoisted_994 = { key: 0 }
-const _hoisted_995 = { class: "space-y-2 max-h-96 overflow-y-auto custom-scrollbar" }
-const _hoisted_996 = { class: "flex items-center gap-2 mb-1.5" }
-const _hoisted_997 = ["onUpdate:modelValue"]
-const _hoisted_998 = ["onUpdate:modelValue"]
-const _hoisted_999 = { class: "mt-1.5 flex gap-2" }
-const _hoisted_1000 = ["onClick"]
-const _hoisted_1001 = ["onClick"]
-const _hoisted_1002 = { class: "mt-2 flex gap-2" }
-const _hoisted_1003 = ["onClick"]
-const _hoisted_1004 = ["onClick"]
-const _hoisted_1005 = ["onClick"]
-const _hoisted_1006 = { class: "mt-3 rounded-xl bg-gray-50 border border-gray-200 px-3 py-2" }
-const _hoisted_1007 = { class: "mt-2" }
-const _hoisted_1008 = ["onUpdate:modelValue"]
-const _hoisted_1009 = { class: "mt-1 flex gap-2" }
-const _hoisted_1010 = ["onClick"]
+const _hoisted_1001 = { class: "text-xs text-gray-500 mb-2" }
+const _hoisted_1002 = { key: 0 }
+const _hoisted_1003 = { class: "space-y-2 max-h-96 overflow-y-auto custom-scrollbar" }
+const _hoisted_1004 = { class: "flex items-center gap-2 mb-1.5" }
+const _hoisted_1005 = ["onUpdate:modelValue"]
+const _hoisted_1006 = ["onUpdate:modelValue"]
+const _hoisted_1007 = { class: "mt-1.5 flex gap-2" }
+const _hoisted_1008 = ["onClick"]
+const _hoisted_1009 = ["onClick"]
+const _hoisted_1010 = { class: "mt-2 flex gap-2" }
 const _hoisted_1011 = ["onClick"]
-const _hoisted_1012 = { class: "mt-3" }
-const _hoisted_1013 = ["onUpdate:modelValue"]
-const _hoisted_1014 = { class: "mt-1 flex gap-2" }
-const _hoisted_1015 = ["onClick"]
-const _hoisted_1016 = ["onClick"]
-const _hoisted_1017 = { class: "bg-white rounded-2xl border border-gray-200 shadow-sm p-4" }
-const _hoisted_1018 = { class: "flex items-center justify-between gap-2 mb-2" }
+const _hoisted_1012 = ["onClick"]
+const _hoisted_1013 = ["onClick"]
+const _hoisted_1014 = { class: "mt-3 rounded-xl bg-gray-50 border border-gray-200 px-3 py-2" }
+const _hoisted_1015 = { class: "mt-2" }
+const _hoisted_1016 = ["onUpdate:modelValue"]
+const _hoisted_1017 = { class: "mt-1 flex gap-2" }
+const _hoisted_1018 = ["onClick"]
 const _hoisted_1019 = ["onClick"]
-const _hoisted_1020 = {
+const _hoisted_1020 = { class: "mt-3" }
+const _hoisted_1021 = ["onUpdate:modelValue"]
+const _hoisted_1022 = { class: "mt-1 flex gap-2" }
+const _hoisted_1023 = ["onClick"]
+const _hoisted_1024 = ["onClick"]
+const _hoisted_1025 = { class: "bg-white rounded-2xl border border-gray-200 shadow-sm p-4" }
+const _hoisted_1026 = { class: "flex items-center justify-between gap-2 mb-2" }
+const _hoisted_1027 = ["onClick"]
+const _hoisted_1028 = {
   key: 0,
   class: "mt-3"
 }
-const _hoisted_1021 = {
+const _hoisted_1029 = {
   key: 0,
   class: "space-y-2 max-h-96 overflow-y-auto custom-scrollbar mb-2"
 }
-const _hoisted_1022 = { class: "text-[11px] font-bold text-gray-500 mb-1" }
-const _hoisted_1023 = { class: "text-xs text-gray-700 leading-relaxed whitespace-pre-wrap break-words" }
-const _hoisted_1024 = ["onClick"]
-const _hoisted_1025 = ["onUpdate:modelValue", "disabled"]
-const _hoisted_1026 = { class: "mt-2 flex gap-2" }
-const _hoisted_1027 = ["onClick", "disabled"]
-const _hoisted_1028 = ["onClick"]
-const _hoisted_1029 = ["onClick"]
-const _hoisted_1030 = {
+const _hoisted_1030 = { class: "text-[11px] font-bold text-gray-500 mb-1" }
+const _hoisted_1031 = { class: "text-xs text-gray-700 leading-relaxed whitespace-pre-wrap break-words" }
+const _hoisted_1032 = ["onClick"]
+const _hoisted_1033 = ["onUpdate:modelValue", "disabled"]
+const _hoisted_1034 = { class: "mt-2 flex gap-2" }
+const _hoisted_1035 = ["onClick", "disabled"]
+const _hoisted_1036 = ["onClick"]
+const _hoisted_1037 = ["onClick"]
+const _hoisted_1038 = {
   key: 1,
   class: "mt-2 text-xs font-bold text-red-600"
 }
-const _hoisted_1031 = {
+const _hoisted_1039 = {
   key: 2,
   class: "mt-2 text-[11px] text-gray-400 leading-relaxed"
 }
-const _hoisted_1032 = {
+const _hoisted_1040 = {
   key: 0,
   class: "bg-emerald-50 border border-emerald-200 rounded-2xl p-4 text-sm font-bold text-emerald-700"
 }
-const _hoisted_1033 = { class: "flex items-center gap-2 mb-1" }
-const _hoisted_1034 = { class: "text-xs text-gray-400 truncate" }
-const _hoisted_1035 = { class: "text-sm text-gray-700 leading-relaxed" }
-const _hoisted_1036 = { class: "choice-modal" }
-const _hoisted_1037 = { class: "choice-modal__head" }
-const _hoisted_1038 = ["onClick", "disabled"]
-const _hoisted_1039 = {
+const _hoisted_1041 = { class: "flex items-center gap-2 mb-1" }
+const _hoisted_1042 = { class: "text-xs text-gray-400 truncate" }
+const _hoisted_1043 = { class: "text-sm text-gray-700 leading-relaxed" }
+const _hoisted_1044 = { class: "choice-modal" }
+const _hoisted_1045 = { class: "choice-modal__head" }
+const _hoisted_1046 = ["onClick", "disabled"]
+const _hoisted_1047 = {
   key: 0,
   class: "mt-5 rounded-xl border border-gray-200 bg-gray-50 px-4 py-4 text-center"
 }
-const _hoisted_1040 = { class: "mt-1 font-mono text-xl font-bold tracking-widest text-gray-900 select-all" }
-const _hoisted_1041 = { class: "mt-1 text-xs text-gray-400" }
-const _hoisted_1042 = ["onClick"]
-const _hoisted_1043 = ["onUpdate:modelValue", "disabled", "onKeydown"]
-const _hoisted_1044 = {
+const _hoisted_1048 = { class: "mt-1 font-mono text-xl font-bold tracking-widest text-gray-900 select-all" }
+const _hoisted_1049 = { class: "mt-1 text-xs text-gray-400" }
+const _hoisted_1050 = ["onClick"]
+const _hoisted_1051 = ["onUpdate:modelValue", "disabled", "onKeydown"]
+const _hoisted_1052 = {
   key: 2,
   class: "mt-5"
 }
-const _hoisted_1045 = { class: "mb-2 flex items-center justify-between gap-3 text-xs font-semibold text-gray-600" }
-const _hoisted_1046 = { class: "tabular-nums" }
-const _hoisted_1047 = { class: "h-2 overflow-hidden rounded-full bg-primary-50" }
-const _hoisted_1048 = { class: "mt-2 h-4 text-xs tabular-nums text-gray-400" }
-const _hoisted_1049 = { class: "mt-5 flex gap-2" }
-const _hoisted_1050 = ["onClick", "disabled"]
-const _hoisted_1051 = ["onClick", "disabled"]
+const _hoisted_1053 = { class: "mb-2 flex items-center justify-between gap-3 text-xs font-semibold text-gray-600" }
+const _hoisted_1054 = { class: "tabular-nums" }
+const _hoisted_1055 = { class: "h-2 overflow-hidden rounded-full bg-primary-50" }
+const _hoisted_1056 = { class: "mt-2 h-4 text-xs tabular-nums text-gray-400" }
+const _hoisted_1057 = { class: "mt-5 flex gap-2" }
+const _hoisted_1058 = ["onClick", "disabled"]
+const _hoisted_1059 = ["onClick", "disabled"]
 
 return function render(_ctx, _cache) {
   with (_ctx) {
@@ -6812,7 +6820,7 @@ return function render(_ctx, _cache) {
                 ? (_openBlock(), _createElementBlock("section", _hoisted_611, [
                     _createElementVNode("div", null, [
                       _createElementVNode("strong", null, "正在使用酒馆预设「" + _toDisplayString(activeTavernPreset.name) + "」", 1 /* TEXT */),
-                      _cache[229] || (_cache[229] = _createElementVNode("p", null, "按酒馆的顺序和参数发送，软件自带的预设暂时停用，换回来后保持原样。", -1 /* CACHED */))
+                      _cache[229] || (_cache[229] = _createElementVNode("p", null, "按酒馆条目顺序发送。软件自带的预设已暂停，换回后恢复原设置。", -1 /* CACHED */))
                     ]),
                     _createElementVNode("button", {
                       type: "button",
@@ -6867,30 +6875,57 @@ return function render(_ctx, _cache) {
                         }, [
                           (group.tavern)
                             ? (_openBlock(), _createElementBlock("div", _hoisted_620, [
-                                _createElementVNode("label", null, [
-                                  _createElementVNode("span", null, [
-                                    _cache[231] || (_cache[231] = _createElementVNode("strong", null, "照用这套预设的参数", -1 /* CACHED */)),
-                                    _createElementVNode("small", null, _toDisplayString(tavernSamplerText(group.tavern) || '这套预设没有带参数'), 1 /* TEXT */)
-                                  ]),
-                                  _createElementVNode("span", _hoisted_621, [
-                                    _createElementVNode("input", {
-                                      type: "checkbox",
-                                      role: "switch",
-                                      class: "settings-toggle-input sr-only",
-                                      checked: group.tavern.useParams !== false,
-                                      onChange: $event => (setTavernOption(group.key, 'useParams', $event.target.checked)),
-                                      "aria-label": "照用这套预设的参数"
-                                    }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_622),
-                                    _cache[232] || (_cache[232] = _createElementVNode("div", { class: "settings-toggle settings-toggle--compact" }, null, -1 /* CACHED */))
-                                  ])
+                                _createElementVNode("div", _hoisted_621, [
+                                  (group.tavernInfo.history)
+                                    ? (_openBlock(), _createElementBlock("div", _hoisted_622, [
+                                        _createElementVNode("strong", null, "聊天历史 · " + _toDisplayString(memorySettings.enabled ? '最近 ' + activeKeepFloors + ' 楼保留原文' : '全部可见对话'), 1 /* TEXT */),
+                                        _createElementVNode("small", null, _toDisplayString(memorySettings.enabled ? '一条消息算一楼。更早的回复有总结才会被替换。' : '记忆已关闭。开启后按本机设置保留最近 ' + activeKeepFloors + ' 楼原文。'), 1 /* TEXT */),
+                                        (group.tavern.raw.openai_max_context)
+                                          ? (_openBlock(), _createElementBlock("small", _hoisted_623, "预设的上下文长度不会更改保留楼层。"))
+                                          : _createCommentVNode("v-if", true)
+                                      ]))
+                                    : (_openBlock(), _createElementBlock("div", _hoisted_624, [...(_cache[231] || (_cache[231] = [
+                                        _createElementVNode("strong", null, "未启用「聊天记录」", -1 /* CACHED */),
+                                        _createElementVNode("small", null, "模型收不到对话和本次输入。请检查预设里的「聊天记录」条目。", -1 /* CACHED */)
+                                      ]))])),
+                                  (group.tavernInfo.history)
+                                    ? (_openBlock(), _createElementBlock("button", {
+                                        key: 2,
+                                        type: "button",
+                                        class: "settings-action",
+                                        onClick: openPresetMemorySettings
+                                      }, "记忆设置", 8 /* PROPS */, _hoisted_625))
+                                    : _createCommentVNode("v-if", true)
                                 ]),
-                                (tavernPresetInfo(group.tavern).regex)
-                                  ? (_openBlock(), _createElementBlock("label", _hoisted_623, [
+                                (group.samplerText)
+                                  ? (_openBlock(), _createElementBlock("label", _hoisted_626, [
                                       _createElementVNode("span", null, [
-                                        _cache[233] || (_cache[233] = _createElementVNode("strong", null, "启用自带的正则", -1 /* CACHED */)),
-                                        _createElementVNode("small", null, "共 " + _toDisplayString(tavernPresetInfo(group.tavern).regex) + " 条，只在使用这套预设时生效", 1 /* TEXT */)
+                                        _cache[232] || (_cache[232] = _createElementVNode("strong", null, "照用这套预设的参数", -1 /* CACHED */)),
+                                        _createElementVNode("small", null, _toDisplayString(group.tavern.useParams === false ? '已关闭，使用本机参数。' : group.samplerText), 1 /* TEXT */)
                                       ]),
-                                      _createElementVNode("span", _hoisted_624, [
+                                      _createElementVNode("span", _hoisted_627, [
+                                        _createElementVNode("input", {
+                                          type: "checkbox",
+                                          role: "switch",
+                                          class: "settings-toggle-input sr-only",
+                                          checked: group.tavern.useParams !== false,
+                                          onChange: $event => (setTavernOption(group.key, 'useParams', $event.target.checked)),
+                                          "aria-label": "照用这套预设的参数"
+                                        }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_628),
+                                        _cache[233] || (_cache[233] = _createElementVNode("div", { class: "settings-toggle settings-toggle--compact" }, null, -1 /* CACHED */))
+                                      ])
+                                    ]))
+                                  : (_openBlock(), _createElementBlock("p", _hoisted_629, "使用本机参数。这套预设没有可用的采样参数或回复上限。")),
+                                (group.tavernInfo.shortReply)
+                                  ? (_openBlock(), _createElementBlock("p", _hoisted_630, "预设的回复上限为 " + _toDisplayString(group.tavern.raw.openai_max_tokens) + " tokens，过低，已忽略。", 1 /* TEXT */))
+                                  : _createCommentVNode("v-if", true),
+                                (group.tavernInfo.regex)
+                                  ? (_openBlock(), _createElementBlock("label", _hoisted_631, [
+                                      _createElementVNode("span", null, [
+                                        _cache[234] || (_cache[234] = _createElementVNode("strong", null, "启用自带的正则", -1 /* CACHED */)),
+                                        _createElementVNode("small", null, "共 " + _toDisplayString(group.tavernInfo.regex) + " 条，只在使用这套预设时生效", 1 /* TEXT */)
+                                      ]),
+                                      _createElementVNode("span", _hoisted_632, [
                                         _createElementVNode("input", {
                                           type: "checkbox",
                                           role: "switch",
@@ -6898,18 +6933,18 @@ return function render(_ctx, _cache) {
                                           checked: group.tavern.useRegex !== false,
                                           onChange: $event => (setTavernOption(group.key, 'useRegex', $event.target.checked)),
                                           "aria-label": "启用自带的正则"
-                                        }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_625),
-                                        _cache[234] || (_cache[234] = _createElementVNode("div", { class: "settings-toggle settings-toggle--compact" }, null, -1 /* CACHED */))
+                                        }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_633),
+                                        _cache[235] || (_cache[235] = _createElementVNode("div", { class: "settings-toggle settings-toggle--compact" }, null, -1 /* CACHED */))
                                       ])
                                     ]))
                                   : _createCommentVNode("v-if", true),
-                                (tavernPresetInfo(group.tavern).scripts || tavernPresetInfo(group.tavern).templates)
-                                  ? (_openBlock(), _createElementBlock("label", _hoisted_626, [
+                                (group.tavernInfo.scripts || group.tavernInfo.templates)
+                                  ? (_openBlock(), _createElementBlock("label", _hoisted_634, [
                                       _createElementVNode("span", null, [
-                                        _cache[235] || (_cache[235] = _createElementVNode("strong", null, "运行自带的脚本", -1 /* CACHED */)),
-                                        _createElementVNode("small", null, _toDisplayString(tavernPresetScriptText(group.tavern)), 1 /* TEXT */)
+                                        _cache[236] || (_cache[236] = _createElementVNode("strong", null, "运行自带的脚本", -1 /* CACHED */)),
+                                        _createElementVNode("small", null, _toDisplayString(tavernPresetScriptText(group.tavernInfo)), 1 /* TEXT */)
                                       ]),
-                                      _createElementVNode("span", _hoisted_627, [
+                                      _createElementVNode("span", _hoisted_635, [
                                         _createElementVNode("input", {
                                           type: "checkbox",
                                           role: "switch",
@@ -6917,25 +6952,25 @@ return function render(_ctx, _cache) {
                                           checked: tavernScripts.isPresetAllowed(group.key),
                                           onChange: $event => (tavernScripts.allowPreset(group.key, $event.target.checked)),
                                           "aria-label": "运行自带的脚本"
-                                        }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_628),
-                                        _cache[236] || (_cache[236] = _createElementVNode("div", { class: "settings-toggle settings-toggle--compact" }, null, -1 /* CACHED */))
+                                        }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_636),
+                                        _cache[237] || (_cache[237] = _createElementVNode("div", { class: "settings-toggle settings-toggle--compact" }, null, -1 /* CACHED */))
                                       ])
                                     ]))
                                   : _createCommentVNode("v-if", true)
                               ]))
                             : _createCommentVNode("v-if", true),
-                          _createElementVNode("div", _hoisted_629, [
+                          _createElementVNode("div", _hoisted_637, [
                             (!group.tavern)
-                              ? (_openBlock(), _createElementBlock("label", _hoisted_630, [
+                              ? (_openBlock(), _createElementBlock("label", _hoisted_638, [
                                   _createVNode(_component_shell_icon, { name: "Upload" }),
-                                  _cache[237] || (_cache[237] = _createElementVNode("span", null, "导入预设", -1 /* CACHED */)),
+                                  _cache[238] || (_cache[238] = _createElementVNode("span", null, "导入预设", -1 /* CACHED */)),
                                   _createElementVNode("input", {
                                     type: "file",
                                     accept: ".json",
                                     class: "sr-only",
                                     "aria-label": '导入到分组：' + group.label,
                                     onChange: $event => (importPresets($event, group.key))
-                                  }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_631)
+                                  }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_639)
                                 ]))
                               : _createCommentVNode("v-if", true),
                             _createElementVNode("button", {
@@ -6946,7 +6981,7 @@ return function render(_ctx, _cache) {
                               "aria-label": "新建预设"
                             }, [
                               _createVNode(_component_shell_icon, { name: "Plus" })
-                            ], 8 /* PROPS */, _hoisted_632),
+                            ], 8 /* PROPS */, _hoisted_640),
                             _createElementVNode("details", {
                               class: "preset-group-menu",
                               onKeydown: _withKeys(_withModifiers($event => ($event.currentTarget.open = false), ["stop"]), ["esc"])
@@ -6957,7 +6992,7 @@ return function render(_ctx, _cache) {
                                 "aria-label": '更多分组操作：' + group.label
                               }, [
                                 _createVNode(_component_shell_icon, { name: "MoreHorizontal" })
-                              ], 8 /* PROPS */, _hoisted_634),
+                              ], 8 /* PROPS */, _hoisted_642),
                               _createElementVNode("div", {
                                 onClick: $event => ($event.currentTarget.parentElement.open = false)
                               }, [
@@ -6967,21 +7002,21 @@ return function render(_ctx, _cache) {
                                 }, [
                                   _createVNode(_component_shell_icon, { name: "Check" }),
                                   _createTextVNode(_toDisplayString(isPresetBatchManaging ? '退出批量管理' : '批量管理'), 1 /* TEXT */)
-                                ], 8 /* PROPS */, _hoisted_636),
+                                ], 8 /* PROPS */, _hoisted_644),
                                 _createElementVNode("button", {
                                   type: "button",
                                   onClick: $event => (openExportModal('presets'))
                                 }, [
                                   _createVNode(_component_shell_icon, { name: "Download" }),
-                                  _cache[238] || (_cache[238] = _createTextVNode("导出组内预设", -1 /* CACHED */))
-                                ], 8 /* PROPS */, _hoisted_637),
+                                  _cache[239] || (_cache[239] = _createTextVNode("导出组内预设", -1 /* CACHED */))
+                                ], 8 /* PROPS */, _hoisted_645),
                                 _createElementVNode("button", {
                                   type: "button",
                                   onClick: $event => (exportPresetGroups(group.key))
                                 }, [
                                   _createVNode(_component_shell_icon, { name: "FolderOpen" }),
                                   _createTextVNode(_toDisplayString(group.tavern ? '导出成酒馆格式' : '导出整个分组'), 1 /* TEXT */)
-                                ], 8 /* PROPS */, _hoisted_638),
+                                ], 8 /* PROPS */, _hoisted_646),
                                 (group.key !== 'STA1N官方分组')
                                   ? (_openBlock(), _createElementBlock("button", {
                                       key: 0,
@@ -6989,8 +7024,8 @@ return function render(_ctx, _cache) {
                                       onClick: $event => (openPresetGroupForm(true))
                                     }, [
                                       _createVNode(_component_shell_icon, { name: "NotebookPen" }),
-                                      _cache[239] || (_cache[239] = _createTextVNode("重命名分组", -1 /* CACHED */))
-                                    ], 8 /* PROPS */, _hoisted_639))
+                                      _cache[240] || (_cache[240] = _createTextVNode("重命名分组", -1 /* CACHED */))
+                                    ], 8 /* PROPS */, _hoisted_647))
                                   : _createCommentVNode("v-if", true),
                                 _createElementVNode("button", {
                                   type: "button",
@@ -6999,9 +7034,9 @@ return function render(_ctx, _cache) {
                                 }, [
                                   _createVNode(_component_shell_icon, { name: "Trash2" }),
                                   _createTextVNode(_toDisplayString(group.key !== 'STA1N官方分组' && !group.items.length ? '删除空分组' : '删除组内预设'), 1 /* TEXT */)
-                                ], 8 /* PROPS */, _hoisted_640)
-                              ], 8 /* PROPS */, _hoisted_635)
-                            ], 40 /* PROPS, NEED_HYDRATION */, _hoisted_633)
+                                ], 8 /* PROPS */, _hoisted_648)
+                              ], 8 /* PROPS */, _hoisted_643)
+                            ], 40 /* PROPS, NEED_HYDRATION */, _hoisted_641)
                           ]),
                           isPresetBatchManaging
                             ? (_openBlock(), _createElementBlock("button", {
@@ -7009,10 +7044,10 @@ return function render(_ctx, _cache) {
                                 type: "button",
                                 onClick: $event => (toggleSelectGroupPresets(group)),
                                 class: "shell-text-link"
-                              }, _toDisplayString(isPresetGroupAllSelected(group) ? '取消本组' : '全选本组'), 9 /* TEXT, PROPS */, _hoisted_641))
+                              }, _toDisplayString(isPresetGroupAllSelected(group) ? '取消本组' : '全选本组'), 9 /* TEXT, PROPS */, _hoisted_649))
                             : _createCommentVNode("v-if", true),
                           (!group.items.length)
-                            ? (_openBlock(), _createElementBlock("div", _hoisted_642, [...(_cache[240] || (_cache[240] = [
+                            ? (_openBlock(), _createElementBlock("div", _hoisted_650, [...(_cache[241] || (_cache[241] = [
                                 _createElementVNode("p", null, "这个分组还没有预设", -1 /* CACHED */)
                               ]))]))
                             : _createCommentVNode("v-if", true),
@@ -7027,7 +7062,7 @@ return function render(_ctx, _cache) {
                                 class: _normalizeClass(["sortable-list-item group", { 'is-off': !isPresetEnabled(entry.preset), 'ring-2 ring-primary-500 bg-primary-50/40': isPresetBatchManaging && isPresetSelected(entry.index) }]),
                                 onClick: $event => (isPresetBatchManaging ? toggleSelectPreset(entry.index) : null)
                               }, [
-                                _createElementVNode("div", _hoisted_645, [
+                                _createElementVNode("div", _hoisted_653, [
                                   isPresetBatchManaging
                                     ? (_openBlock(), _createElementBlock("div", {
                                         key: 0,
@@ -7039,9 +7074,9 @@ return function render(_ctx, _cache) {
                                           checked: isPresetSelected(entry.index),
                                           onChange: $event => (toggleSelectPreset(entry.index)),
                                           class: "w-4 h-4 rounded border-gray-300 text-primary-600 focus:ring-primary-500 accent-primary-600 cursor-pointer"
-                                        }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_647)
-                                      ], 8 /* PROPS */, _hoisted_646))
-                                    : (_openBlock(), _createElementBlock("div", _hoisted_648, [...(_cache[241] || (_cache[241] = [
+                                        }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_655)
+                                      ], 8 /* PROPS */, _hoisted_654))
+                                    : (_openBlock(), _createElementBlock("div", _hoisted_656, [...(_cache[242] || (_cache[242] = [
                                         _createElementVNode("svg", {
                                           class: "w-6 h-6",
                                           fill: "none",
@@ -7056,16 +7091,16 @@ return function render(_ctx, _cache) {
                                           })
                                         ], -1 /* CACHED */)
                                       ]))])),
-                                  _createElementVNode("div", _hoisted_649, [
-                                    _createElementVNode("div", _hoisted_650, [
-                                      _createElementVNode("h3", _hoisted_651, _toDisplayString(entry.preset.name), 1 /* TEXT */),
+                                  _createElementVNode("div", _hoisted_657, [
+                                    _createElementVNode("div", _hoisted_658, [
+                                      _createElementVNode("h3", _hoisted_659, _toDisplayString(entry.preset.name), 1 /* TEXT */),
                                       _createElementVNode("span", {
                                         class: _normalizeClass(["meta-badge", [getPresetRoleBadgeClass(entry.preset), entry.preset.tavern?.marker || entry.preset.tavern?.inChat ? '' : 'meta-badge--desktop']])
                                       }, _toDisplayString(getPresetRoleDisplayLabel(entry.preset)), 3 /* TEXT, CLASS */)
                                     ])
                                   ])
                                 ]),
-                                _createElementVNode("div", _hoisted_652, [
+                                _createElementVNode("div", _hoisted_660, [
                                   _createElementVNode("label", {
                                     class: _normalizeClass(["relative inline-flex items-center", entry.preset.name === 'COT' && isTruncationEnabled ? 'cursor-not-allowed' : 'cursor-pointer']),
                                     title: entry.preset.name === 'COT' && isTruncationEnabled ? 'Gemini抗截断已临时关闭 COT，关闭抗截断或切换模型后恢复原设置' : null
@@ -7076,17 +7111,17 @@ return function render(_ctx, _cache) {
                                       disabled: entry.preset.name === 'COT' && isTruncationEnabled,
                                       onChange: $event => (entry.preset.enabled = $event.target.checked),
                                       class: "settings-toggle-input sr-only"
-                                    }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_654),
-                                    _cache[242] || (_cache[242] = _createElementVNode("div", { class: "settings-toggle" }, null, -1 /* CACHED */))
-                                  ], 10 /* CLASS, PROPS */, _hoisted_653),
-                                  _createElementVNode("div", _hoisted_655, [
+                                    }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_662),
+                                    _cache[243] || (_cache[243] = _createElementVNode("div", { class: "settings-toggle" }, null, -1 /* CACHED */))
+                                  ], 10 /* CLASS, PROPS */, _hoisted_661),
+                                  _createElementVNode("div", _hoisted_663, [
                                     (!entry.preset.tavern?.marker)
                                       ? (_openBlock(), _createElementBlock("button", {
                                           key: 0,
                                           onClick: $event => (editPreset(entry.index)),
                                           class: "item-action-button item-action-button--edit",
                                           title: "编辑"
-                                        }, [...(_cache[243] || (_cache[243] = [
+                                        }, [...(_cache[244] || (_cache[244] = [
                                           _createElementVNode("svg", {
                                             class: "w-5 h-5",
                                             fill: "none",
@@ -7094,13 +7129,13 @@ return function render(_ctx, _cache) {
                                           }, [
                                             _createElementVNode("use", { href: "#icon-edit" })
                                           ], -1 /* CACHED */)
-                                        ]))], 8 /* PROPS */, _hoisted_656))
+                                        ]))], 8 /* PROPS */, _hoisted_664))
                                       : _createCommentVNode("v-if", true),
                                     _createElementVNode("button", {
                                       onClick: $event => (deletePreset(entry.index)),
                                       class: "item-action-button item-action-button--delete",
                                       title: "删除"
-                                    }, [...(_cache[244] || (_cache[244] = [
+                                    }, [...(_cache[245] || (_cache[245] = [
                                       _createElementVNode("svg", {
                                         class: "w-5 h-5",
                                         fill: "none",
@@ -7108,12 +7143,12 @@ return function render(_ctx, _cache) {
                                       }, [
                                         _createElementVNode("use", { href: "#icon-delete" })
                                       ], -1 /* CACHED */)
-                                    ]))], 8 /* PROPS */, _hoisted_657)
+                                    ]))], 8 /* PROPS */, _hoisted_665)
                                   ])
                                 ])
-                              ], 10 /* CLASS, PROPS */, _hoisted_644))
+                              ], 10 /* CLASS, PROPS */, _hoisted_652))
                             }), 128 /* KEYED_FRAGMENT */))
-                          ], 8 /* PROPS */, _hoisted_643)
+                          ], 8 /* PROPS */, _hoisted_651)
                         ], 8 /* PROPS */, _hoisted_619))
                       : _createCommentVNode("v-if", true)
                   ], 2 /* CLASS */))
@@ -7130,34 +7165,34 @@ return function render(_ctx, _cache) {
               }, {
                 default: _withCtx(() => [
                   isPresetBatchManaging
-                    ? (_openBlock(), _createElementBlock("div", _hoisted_658, [
-                        _createElementVNode("div", _hoisted_659, [
-                          _createElementVNode("span", _hoisted_660, [
-                            _cache[245] || (_cache[245] = _createTextVNode(" 已选 ", -1 /* CACHED */)),
-                            _createElementVNode("span", _hoisted_661, _toDisplayString(selectedPresetIndices.length), 1 /* TEXT */),
-                            _cache[246] || (_cache[246] = _createTextVNode(" 项 ", -1 /* CACHED */))
+                    ? (_openBlock(), _createElementBlock("div", _hoisted_666, [
+                        _createElementVNode("div", _hoisted_667, [
+                          _createElementVNode("span", _hoisted_668, [
+                            _cache[246] || (_cache[246] = _createTextVNode(" 已选 ", -1 /* CACHED */)),
+                            _createElementVNode("span", _hoisted_669, _toDisplayString(selectedPresetIndices.length), 1 /* TEXT */),
+                            _cache[247] || (_cache[247] = _createTextVNode(" 项 ", -1 /* CACHED */))
                           ]),
-                          _createElementVNode("div", _hoisted_662, [
+                          _createElementVNode("div", _hoisted_670, [
                             _createElementVNode("button", {
                               type: "button",
                               onClick: selectAllPresets,
                               class: "text-xs text-primary-600 hover:underline font-semibold"
-                            }, "全选本组", 8 /* PROPS */, _hoisted_663),
-                            _cache[247] || (_cache[247] = _createElementVNode("span", { class: "text-gray-300" }, "|", -1 /* CACHED */)),
+                            }, "全选本组", 8 /* PROPS */, _hoisted_671),
+                            _cache[248] || (_cache[248] = _createElementVNode("span", { class: "text-gray-300" }, "|", -1 /* CACHED */)),
                             _createElementVNode("button", {
                               type: "button",
                               onClick: clearSelectedPresets,
                               class: "text-xs text-gray-500 hover:text-gray-700 font-semibold"
-                            }, "清空", 8 /* PROPS */, _hoisted_664)
+                            }, "清空", 8 /* PROPS */, _hoisted_672)
                           ])
                         ]),
-                        _createElementVNode("div", _hoisted_665, [
+                        _createElementVNode("div", _hoisted_673, [
                           _createElementVNode("button", {
                             type: "button",
                             onClick: openPresetBatchMoveModal,
                             disabled: !selectedPresetIndices.length,
                             class: "py-2 px-2 bg-primary-600 hover:bg-primary-700 text-white rounded-xl text-xs font-bold shadow-sm transition-all disabled:opacity-40 disabled:pointer-events-none flex items-center justify-center gap-1 active:scale-95"
-                          }, [...(_cache[248] || (_cache[248] = [
+                          }, [...(_cache[249] || (_cache[249] = [
                             _createElementVNode("svg", {
                               class: "w-3.5 h-3.5 flex-shrink-0",
                               fill: "none",
@@ -7172,25 +7207,25 @@ return function render(_ctx, _cache) {
                               })
                             ], -1 /* CACHED */),
                             _createTextVNode(" 移动分组 ", -1 /* CACHED */)
-                          ]))], 8 /* PROPS */, _hoisted_666),
+                          ]))], 8 /* PROPS */, _hoisted_674),
                           _createElementVNode("button", {
                             type: "button",
                             onClick: $event => (batchTogglePresetsEnabled(true)),
                             disabled: !selectedPresetIndices.length,
                             class: "py-2 px-2 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 rounded-xl text-xs font-bold transition-all disabled:opacity-40 disabled:pointer-events-none active:scale-95"
-                          }, " 批量开启 ", 8 /* PROPS */, _hoisted_667),
+                          }, " 批量开启 ", 8 /* PROPS */, _hoisted_675),
                           _createElementVNode("button", {
                             type: "button",
                             onClick: $event => (batchTogglePresetsEnabled(false)),
                             disabled: !selectedPresetIndices.length,
                             class: "py-2 px-2 bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 rounded-xl text-xs font-bold transition-all disabled:opacity-40 disabled:pointer-events-none active:scale-95"
-                          }, " 批量关闭 ", 8 /* PROPS */, _hoisted_668),
+                          }, " 批量关闭 ", 8 /* PROPS */, _hoisted_676),
                           _createElementVNode("button", {
                             type: "button",
                             onClick: batchDeletePresets,
                             disabled: !selectedPresetIndices.length,
                             class: "py-2 px-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold shadow-sm transition-all disabled:opacity-40 disabled:pointer-events-none active:scale-95"
-                          }, " 删除选中 ", 8 /* PROPS */, _hoisted_669)
+                          }, " 删除选中 ", 8 /* PROPS */, _hoisted_677)
                         ])
                       ]))
                     : _createCommentVNode("v-if", true)
@@ -7206,51 +7241,51 @@ return function render(_ctx, _cache) {
                 "panel-class": "bg-white dark:bg-gray-800 w-full md:max-w-md rounded-t-2xl md:rounded-2xl p-5 shadow-2xl flex flex-col gap-4 overflow-hidden"
               }, {
                 default: _withCtx(() => [
-                  _createElementVNode("div", _hoisted_670, [
-                    _createElementVNode("h3", _hoisted_671, "批量调整分组（共 " + _toDisplayString(selectedPresetIndices.length) + " 项）", 1 /* TEXT */),
+                  _createElementVNode("div", _hoisted_678, [
+                    _createElementVNode("h3", _hoisted_679, "批量调整分组（共 " + _toDisplayString(selectedPresetIndices.length) + " 项）", 1 /* TEXT */),
                     _createElementVNode("button", {
                       type: "button",
                       onClick: $event => (showPresetBatchMoveModal = false),
                       class: "text-gray-400 hover:text-gray-600 text-xl leading-none"
-                    }, "×", 8 /* PROPS */, _hoisted_672)
+                    }, "×", 8 /* PROPS */, _hoisted_680)
                   ]),
-                  _createElementVNode("div", _hoisted_673, [
+                  _createElementVNode("div", _hoisted_681, [
                     _createElementVNode("div", null, [
-                      _cache[249] || (_cache[249] = _createElementVNode("label", { class: "block text-xs font-bold text-gray-500 mb-1.5 uppercase" }, "选择现有分组", -1 /* CACHED */)),
-                      _createElementVNode("div", _hoisted_674, [
+                      _cache[250] || (_cache[250] = _createElementVNode("label", { class: "block text-xs font-bold text-gray-500 mb-1.5 uppercase" }, "选择现有分组", -1 /* CACHED */)),
+                      _createElementVNode("div", _hoisted_682, [
                         (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(presetGroups, (g) => {
                           return (_openBlock(), _createElementBlock("button", {
                             key: g.key,
                             type: "button",
                             onClick: $event => (presetBatchTargetGroup = g.label),
                             class: _normalizeClass(["px-3 py-2 rounded-xl text-xs font-bold text-left border transition-all truncate", presetBatchTargetGroup === g.label ? 'bg-primary-50 text-primary-700 border-primary-300 ring-1 ring-primary-300' : 'bg-gray-50 text-gray-700 border-gray-200 hover:bg-gray-100'])
-                          }, _toDisplayString(g.label), 11 /* TEXT, CLASS, PROPS */, _hoisted_675))
+                          }, _toDisplayString(g.label), 11 /* TEXT, CLASS, PROPS */, _hoisted_683))
                         }), 128 /* KEYED_FRAGMENT */))
                       ])
                     ]),
                     _createElementVNode("div", null, [
-                      _cache[250] || (_cache[250] = _createElementVNode("label", { class: "block text-xs font-bold text-gray-500 mb-1.5 uppercase" }, "或输入新分组名称", -1 /* CACHED */)),
+                      _cache[251] || (_cache[251] = _createElementVNode("label", { class: "block text-xs font-bold text-gray-500 mb-1.5 uppercase" }, "或输入新分组名称", -1 /* CACHED */)),
                       _withDirectives(_createElementVNode("input", {
                         "onUpdate:modelValue": $event => ((presetBatchTargetGroup) = $event),
                         type: "text",
                         placeholder: "输入分组名称（留空即默认分组）",
                         class: "w-full bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-xl px-3.5 py-2.5 text-sm text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-primary-500/30 focus:border-primary-500"
-                      }, null, 8 /* PROPS */, _hoisted_676), [
+                      }, null, 8 /* PROPS */, _hoisted_684), [
                         [_vModelText, presetBatchTargetGroup]
                       ])
                     ])
                   ]),
-                  _createElementVNode("div", _hoisted_677, [
+                  _createElementVNode("div", _hoisted_685, [
                     _createElementVNode("button", {
                       type: "button",
                       onClick: $event => (showPresetBatchMoveModal = false),
                       class: "flex-1 py-2.5 px-4 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl text-sm font-semibold transition-all"
-                    }, "取消", 8 /* PROPS */, _hoisted_678),
+                    }, "取消", 8 /* PROPS */, _hoisted_686),
                     _createElementVNode("button", {
                       type: "button",
                       onClick: applyPresetBatchMove,
                       class: "flex-1 py-2.5 px-4 bg-primary-600 hover:bg-primary-700 text-white rounded-xl text-sm font-bold shadow-md transition-all active:scale-95"
-                    }, "确认移动", 8 /* PROPS */, _hoisted_679)
+                    }, "确认移动", 8 /* PROPS */, _hoisted_687)
                   ])
                 ]),
                 _: 1 /* STABLE */
@@ -7284,12 +7319,12 @@ return function render(_ctx, _cache) {
         }, null, 8 /* PROPS */, ["show", "templates", "channel-provider-options", "has-character", "show-settings", "settings", "update-status", "help-topic", "analysis-depth", "onMenu", "onExport", "onImport", "onCreate", "onUpdate:showSettings", "onUpdate:helpTopic", "onAnalyze", "onSelectModel", "onUpdate:analysisDepth", "is-fetching-ui-template-models", "onFetchModels", "onEdit", "onDelete"]),
         _createCommentVNode(" Regex View "),
         (currentView === 'regex')
-          ? (_openBlock(), _createElementBlock("div", _hoisted_680, [
+          ? (_openBlock(), _createElementBlock("div", _hoisted_688, [
               _createVNode(_component_settings_page_header, {
                 title: "正则脚本",
                 onMenu: shellGoBack
               }, {
-                icon: _withCtx(() => [...(_cache[251] || (_cache[251] = [
+                icon: _withCtx(() => [...(_cache[252] || (_cache[252] = [
                   _createElementVNode("svg", {
                     class: "w-6 h-6 md:w-7 md:h-7 mr-2 text-primary-600",
                     fill: "none",
@@ -7315,7 +7350,7 @@ return function render(_ctx, _cache) {
                           onClick: $event => (openExportModal('regex')),
                           class: "settings-icon-button",
                           title: "导出"
-                        }, [...(_cache[252] || (_cache[252] = [
+                        }, [...(_cache[253] || (_cache[253] = [
                           _createElementVNode("svg", {
                             class: "w-5 h-5",
                             fill: "none",
@@ -7323,9 +7358,9 @@ return function render(_ctx, _cache) {
                           }, [
                             _createElementVNode("use", { href: "#icon-export" })
                           ], -1 /* CACHED */)
-                        ]))], 8 /* PROPS */, _hoisted_681),
-                        _createElementVNode("label", _hoisted_682, [
-                          _cache[253] || (_cache[253] = _createElementVNode("svg", {
+                        ]))], 8 /* PROPS */, _hoisted_689),
+                        _createElementVNode("label", _hoisted_690, [
+                          _cache[254] || (_cache[254] = _createElementVNode("svg", {
                             class: "w-5 h-5",
                             fill: "none",
                             stroke: "currentColor",
@@ -7338,13 +7373,13 @@ return function render(_ctx, _cache) {
                             accept: ".json",
                             onChange: importRegex,
                             class: "hidden"
-                          }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_683)
+                          }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_691)
                         ]),
                         _createElementVNode("button", {
                           onClick: createRegex,
                           class: "settings-create-button",
                           title: "新建脚本"
-                        }, [...(_cache[254] || (_cache[254] = [
+                        }, [...(_cache[255] || (_cache[255] = [
                           _createElementVNode("svg", {
                             class: "w-5 h-5",
                             fill: "none",
@@ -7358,21 +7393,21 @@ return function render(_ctx, _cache) {
                               d: "M12 4v16m8-8H4"
                             })
                           ], -1 /* CACHED */)
-                        ]))], 8 /* PROPS */, _hoisted_684)
+                        ]))], 8 /* PROPS */, _hoisted_692)
                       ], 64 /* STABLE_FRAGMENT */))
                     : _createCommentVNode("v-if", true)
                 ]),
                 _: 1 /* STABLE */
               }, 8 /* PROPS */, ["onMenu"]),
               (resourceBatch.active)
-                ? (_openBlock(), _createElementBlock("div", _hoisted_685, [
+                ? (_openBlock(), _createElementBlock("div", _hoisted_693, [
                     _createElementVNode("span", null, "已选 " + _toDisplayString(resourceBatch.count) + " / " + _toDisplayString(resourceBatch.total) + " 条", 1 /* TEXT */),
                     _createElementVNode("button", {
                       type: "button",
                       class: "resource-batch-remove",
                       disabled: !resourceBatch.count,
                       onClick: $event => (resourceBatch.remove())
-                    }, "删除所选", 8 /* PROPS */, _hoisted_686)
+                    }, "删除所选", 8 /* PROPS */, _hoisted_694)
                   ]))
                 : _createCommentVNode("v-if", true),
               _createElementVNode("div", {
@@ -7389,17 +7424,17 @@ return function render(_ctx, _cache) {
                     "data-resource-index": index,
                     class: _normalizeClass(["sortable-list-item group", { 'is-off': script.enabled !== true }])
                   }, [
-                    _createElementVNode("div", _hoisted_689, [
+                    _createElementVNode("div", _hoisted_697, [
                       (resourceBatch.active)
-                        ? (_openBlock(), _createElementBlock("label", _hoisted_690, [
+                        ? (_openBlock(), _createElementBlock("label", _hoisted_698, [
                             _createElementVNode("input", {
                               type: "checkbox",
                               "aria-label": '选择正则：'+script.name,
                               checked: resourceBatch.selected.has(script),
                               onChange: $event => (resourceBatch.toggle(script))
-                            }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_691)
+                            }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_699)
                           ]))
-                        : (_openBlock(), _createElementBlock("div", _hoisted_692, [...(_cache[255] || (_cache[255] = [
+                        : (_openBlock(), _createElementBlock("div", _hoisted_700, [...(_cache[256] || (_cache[256] = [
                             _createElementVNode("svg", {
                               class: "w-6 h-6",
                               fill: "none",
@@ -7414,15 +7449,15 @@ return function render(_ctx, _cache) {
                               })
                             ], -1 /* CACHED */)
                           ]))])),
-                      _createElementVNode("div", _hoisted_693, [
-                        _createElementVNode("div", _hoisted_694, [
-                          _createElementVNode("h3", _hoisted_695, [
+                      _createElementVNode("div", _hoisted_701, [
+                        _createElementVNode("div", _hoisted_702, [
+                          _createElementVNode("h3", _hoisted_703, [
                             _createElementVNode("button", {
                               type: "button",
                               class: "resource-open",
                               "aria-label": '查看'+script.name,
                               onClick: $event => (editRegex(index))
-                            }, _toDisplayString(script.name), 9 /* TEXT, PROPS */, _hoisted_696)
+                            }, _toDisplayString(script.name), 9 /* TEXT, PROPS */, _hoisted_704)
                           ]),
                           _createElementVNode("span", {
                             class: _normalizeClass(["meta-badge meta-badge--desktop", script.scope === 'global' ? 'meta-badge--global' : 'meta-badge--bound'])
@@ -7430,8 +7465,8 @@ return function render(_ctx, _cache) {
                         ])
                       ])
                     ]),
-                    _createElementVNode("div", _hoisted_697, [
-                      _createElementVNode("label", _hoisted_698, [
+                    _createElementVNode("div", _hoisted_705, [
+                      _createElementVNode("label", _hoisted_706, [
                         _withDirectives(_createElementVNode("input", {
                           type: "checkbox",
                           "onUpdate:modelValue": $event => ((script.enabled) = $event),
@@ -7439,17 +7474,17 @@ return function render(_ctx, _cache) {
                           class: "settings-toggle-input sr-only",
                           "true-value": true,
                           "false-value": false
-                        }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_699), [
+                        }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_707), [
                           [_vModelCheckbox, script.enabled]
                         ]),
-                        _cache[256] || (_cache[256] = _createElementVNode("div", { class: "settings-toggle" }, null, -1 /* CACHED */))
+                        _cache[257] || (_cache[257] = _createElementVNode("div", { class: "settings-toggle" }, null, -1 /* CACHED */))
                       ]),
-                      _createElementVNode("div", _hoisted_700, [
+                      _createElementVNode("div", _hoisted_708, [
                         _createElementVNode("button", {
                           onClick: $event => (editRegex(index)),
                           class: "item-action-button item-action-button--edit",
                           title: "编辑"
-                        }, [...(_cache[257] || (_cache[257] = [
+                        }, [...(_cache[258] || (_cache[258] = [
                           _createElementVNode("svg", {
                             class: "w-5 h-5",
                             fill: "none",
@@ -7457,12 +7492,12 @@ return function render(_ctx, _cache) {
                           }, [
                             _createElementVNode("use", { href: "#icon-edit" })
                           ], -1 /* CACHED */)
-                        ]))], 8 /* PROPS */, _hoisted_701),
+                        ]))], 8 /* PROPS */, _hoisted_709),
                         _createElementVNode("button", {
                           onClick: $event => (deleteRegex(index)),
                           class: "item-action-button item-action-button--delete",
                           title: "删除"
-                        }, [...(_cache[258] || (_cache[258] = [
+                        }, [...(_cache[259] || (_cache[259] = [
                           _createElementVNode("svg", {
                             class: "w-5 h-5",
                             fill: "none",
@@ -7476,22 +7511,22 @@ return function render(_ctx, _cache) {
                               d: "M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
                             })
                           ], -1 /* CACHED */)
-                        ]))], 8 /* PROPS */, _hoisted_702)
+                        ]))], 8 /* PROPS */, _hoisted_710)
                       ])
                     ])
-                  ], 10 /* CLASS, PROPS */, _hoisted_688))
+                  ], 10 /* CLASS, PROPS */, _hoisted_696))
                 }), 128 /* KEYED_FRAGMENT */))
-              ], 40 /* PROPS, NEED_HYDRATION */, _hoisted_687)
+              ], 40 /* PROPS, NEED_HYDRATION */, _hoisted_695)
             ]))
           : _createCommentVNode("v-if", true),
         _createCommentVNode(" Tools View "),
         (currentView === 'tools')
-          ? (_openBlock(), _createElementBlock("div", _hoisted_703, [
+          ? (_openBlock(), _createElementBlock("div", _hoisted_711, [
               _createVNode(_component_settings_page_header, {
                 title: "工具",
                 onMenu: shellGoBack
               }, {
-                icon: _withCtx(() => [...(_cache[259] || (_cache[259] = [
+                icon: _withCtx(() => [...(_cache[260] || (_cache[260] = [
                   _createElementVNode("svg", {
                     class: "w-6 h-6 md:w-7 md:h-7 mr-2 text-primary-600",
                     fill: "none",
@@ -7508,7 +7543,7 @@ return function render(_ctx, _cache) {
                 ]))]),
                 _: 1 /* STABLE */
               }, 8 /* PROPS */, ["onMenu"]),
-              _createElementVNode("div", _hoisted_704, [
+              _createElementVNode("div", _hoisted_712, [
                 _createElementVNode("button", {
                   onClick: $event => (showActiveToolSettings = !showActiveToolSettings),
                   class: _normalizeClass(["settings-collapse-trigger", ['w-full flex justify-between items-center px-4 py-3 rounded-xl text-sm font-semibold',
@@ -7516,10 +7551,10 @@ return function render(_ctx, _cache) {
                   "aria-controls": "active-tool-settings-panel",
                   "aria-expanded": showActiveToolSettings
                 }, [
-                  _createElementVNode("span", _hoisted_706, [
+                  _createElementVNode("span", _hoisted_714, [
                     _createElementVNode("div", {
                       class: _normalizeClass(['p-1.5 rounded-lg mr-3 transition-colors', showActiveToolSettings ? 'bg-primary-100 text-primary-600' : 'bg-gray-100 text-gray-500'])
-                    }, [...(_cache[260] || (_cache[260] = [
+                    }, [...(_cache[261] || (_cache[261] = [
                       _createElementVNode("svg", {
                         class: "w-4 h-4",
                         fill: "none",
@@ -7534,15 +7569,15 @@ return function render(_ctx, _cache) {
                         })
                       ], -1 /* CACHED */)
                     ]))], 2 /* CLASS */),
-                    _cache[261] || (_cache[261] = _createElementVNode("span", { class: "truncate" }, "工具全局设置", -1 /* CACHED */))
+                    _cache[262] || (_cache[262] = _createElementVNode("span", { class: "truncate" }, "工具全局设置", -1 /* CACHED */))
                   ]),
-                  _createElementVNode("span", _hoisted_707, [
+                  _createElementVNode("span", _hoisted_715, [
                     (_openBlock(), _createElementBlock("svg", {
                       class: _normalizeClass([{'transform rotate-180': showActiveToolSettings}, "settings-collapse-chevron w-5 h-5"]),
                       fill: "none",
                       stroke: "currentColor",
                       viewBox: "0 0 24 24"
-                    }, [...(_cache[262] || (_cache[262] = [
+                    }, [...(_cache[263] || (_cache[263] = [
                       _createElementVNode("path", {
                         "stroke-linecap": "round",
                         "stroke-linejoin": "round",
@@ -7551,16 +7586,16 @@ return function render(_ctx, _cache) {
                       }, null, -1 /* CACHED */)
                     ]))], 2 /* CLASS */))
                   ])
-                ], 10 /* CLASS, PROPS */, _hoisted_705),
+                ], 10 /* CLASS, PROPS */, _hoisted_713),
                 _createElementVNode("div", {
                   id: "active-tool-settings-panel",
                   class: _normalizeClass(["settings-collapse", { 'is-open': showActiveToolSettings }]),
                   "aria-hidden": !showActiveToolSettings,
                   inert: !showActiveToolSettings
                 }, [
-                  _createElementVNode("div", _hoisted_709, [
-                    _createElementVNode("div", _hoisted_710, [
-                      _createElementVNode("div", _hoisted_711, [
+                  _createElementVNode("div", _hoisted_717, [
+                    _createElementVNode("div", _hoisted_718, [
+                      _createElementVNode("div", _hoisted_719, [
                         _createElementVNode("div", {
                           class: _normalizeClass(["segmented-switch__indicator", { 'is-right': settings.activeToolAggressiveness === 'adaptive' }]),
                           "aria-hidden": "true"
@@ -7572,11 +7607,11 @@ return function render(_ctx, _cache) {
                             onClick: $event => (settings.activeToolAggressiveness = option.value),
                             class: _normalizeClass(["segmented-switch__option", { 'is-active': settings.activeToolAggressiveness === option.value }]),
                             "aria-pressed": settings.activeToolAggressiveness === option.value
-                          }, _toDisplayString(option.label), 11 /* TEXT, CLASS, PROPS */, _hoisted_712))
+                          }, _toDisplayString(option.label), 11 /* TEXT, CLASS, PROPS */, _hoisted_720))
                         }), 128 /* KEYED_FRAGMENT */))
                       ]),
-                      _createElementVNode("div", _hoisted_713, [
-                        _cache[265] || (_cache[265] = _createElementVNode("label", {
+                      _createElementVNode("div", _hoisted_721, [
+                        _cache[266] || (_cache[266] = _createElementVNode("label", {
                           for: "active-tool-provider",
                           class: "text-sm font-semibold text-gray-700"
                         }, "工具调用 API", -1 /* CACHED */)),
@@ -7591,24 +7626,24 @@ return function render(_ctx, _cache) {
                                 key: 0,
                                 value: settings.activeToolProviderId,
                                 disabled: ""
-                              }, "站点已失效", 8 /* PROPS */, _hoisted_715))
+                              }, "站点已失效", 8 /* PROPS */, _hoisted_723))
                             : _createCommentVNode("v-if", true),
                           (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(channelProviderOptions, (option) => {
                             return (_openBlock(), _createElementBlock("option", {
                               key: option.value,
                               value: option.value
-                            }, _toDisplayString(option.value ? option.label : '跟随聊天 API'), 9 /* TEXT, PROPS */, _hoisted_716))
+                            }, _toDisplayString(option.value ? option.label : '跟随聊天 API'), 9 /* TEXT, PROPS */, _hoisted_724))
                           }), 128 /* KEYED_FRAGMENT */))
-                        ], 40 /* PROPS, NEED_HYDRATION */, _hoisted_714), [
+                        ], 40 /* PROPS, NEED_HYDRATION */, _hoisted_722), [
                           [_vModelSelect, settings.activeToolProviderId]
                         ]),
                         (settings.activeToolProviderId)
                           ? (_openBlock(), _createElementBlock(_Fragment, { key: 0 }, [
-                              _cache[263] || (_cache[263] = _createElementVNode("label", {
+                              _cache[264] || (_cache[264] = _createElementVNode("label", {
                                 for: "active-tool-model",
                                 class: "text-xs font-semibold text-gray-700"
                               }, "工具专用模型", -1 /* CACHED */)),
-                              _createElementVNode("div", _hoisted_717, [
+                              _createElementVNode("div", _hoisted_725, [
                                 _withDirectives(_createElementVNode("input", {
                                   id: "active-tool-model",
                                   "onUpdate:modelValue": $event => ((settings.activeToolModel) = $event),
@@ -7617,7 +7652,7 @@ return function render(_ctx, _cache) {
                                   spellcheck: "false",
                                   placeholder: "填写模型 ID",
                                   class: "min-w-0 flex-1 h-10 bg-gray-50 border border-gray-200 rounded-xl px-3 text-sm text-gray-800"
-                                }, null, 8 /* PROPS */, _hoisted_718), [
+                                }, null, 8 /* PROPS */, _hoisted_726), [
                                   [
                                     _vModelText,
                                     settings.activeToolModel,
@@ -7630,17 +7665,17 @@ return function render(_ctx, _cache) {
                                   onClick: chooseActiveToolModel,
                                   disabled: isFetchingActiveToolModels,
                                   class: "shrink-0 h-10 rounded-xl border border-gray-200 px-3 text-xs font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-50"
-                                }, _toDisplayString(isFetchingActiveToolModels ? '获取中…' : '选模型'), 9 /* TEXT, PROPS */, _hoisted_719)
+                                }, _toDisplayString(isFetchingActiveToolModels ? '获取中…' : '选模型'), 9 /* TEXT, PROPS */, _hoisted_727)
                               ]),
-                              _cache[264] || (_cache[264] = _createElementVNode("p", { class: "text-xs leading-relaxed text-gray-500" }, "开启工具后，所选站点会收到最近最多 8 条对话的文字，由支持工具调用的模型判断是否使用工具。", -1 /* CACHED */))
+                              _cache[265] || (_cache[265] = _createElementVNode("p", { class: "text-xs leading-relaxed text-gray-500" }, "开启工具后，所选站点会收到最近最多 8 条对话的文字，由支持工具调用的模型判断是否使用工具。", -1 /* CACHED */))
                             ], 64 /* STABLE_FRAGMENT */))
-                          : (_openBlock(), _createElementBlock("p", _hoisted_720, "可选用「API 与模型」中保存的站点。"))
+                          : (_openBlock(), _createElementBlock("p", _hoisted_728, "可选用「API 与模型」中保存的站点。"))
                       ])
                     ])
                   ])
-                ], 10 /* CLASS, PROPS */, _hoisted_708)
+                ], 10 /* CLASS, PROPS */, _hoisted_716)
               ]),
-              _createElementVNode("div", _hoisted_721, [
+              _createElementVNode("div", _hoisted_729, [
                 (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(activeTools, (tool, index) => {
                   return (_openBlock(), _createElementBlock("div", {
                     key: tool.id || index,
@@ -7651,7 +7686,7 @@ return function render(_ctx, _cache) {
                       onClick: $event => (editActiveTool(index)),
                       class: "sortable-item-main text-left"
                     }, [
-                      _cache[266] || (_cache[266] = _createElementVNode("div", { class: "text-primary-600 bg-primary-50 mr-2.5 rounded-lg w-8 h-8 md:w-9 md:h-9 flex items-center justify-center flex-shrink-0" }, [
+                      _cache[267] || (_cache[267] = _createElementVNode("div", { class: "text-primary-600 bg-primary-50 mr-2.5 rounded-lg w-8 h-8 md:w-9 md:h-9 flex items-center justify-center flex-shrink-0" }, [
                         _createElementVNode("svg", {
                           class: "w-5 h-5",
                           fill: "none",
@@ -7666,17 +7701,17 @@ return function render(_ctx, _cache) {
                           })
                         ])
                       ], -1 /* CACHED */)),
-                      _createElementVNode("div", _hoisted_723, [
-                        _createElementVNode("div", _hoisted_724, [
-                          _createElementVNode("h3", _hoisted_725, _toDisplayString(tool.name || '未命名工具'), 1 /* TEXT */)
+                      _createElementVNode("div", _hoisted_731, [
+                        _createElementVNode("div", _hoisted_732, [
+                          _createElementVNode("h3", _hoisted_733, _toDisplayString(tool.name || '未命名工具'), 1 /* TEXT */)
                         ]),
-                        _createElementVNode("div", _hoisted_726, _toDisplayString(getActiveToolDisplayDescription(tool)), 1 /* TEXT */),
+                        _createElementVNode("div", _hoisted_734, _toDisplayString(getActiveToolDisplayDescription(tool)), 1 /* TEXT */),
                         (isWebActiveTool(tool) && tool.enabled && !tool.tavilyApiKey)
-                          ? (_openBlock(), _createElementBlock("div", _hoisted_727, " 需要填写 Tavily API Key "))
+                          ? (_openBlock(), _createElementBlock("div", _hoisted_735, " 需要填写 Tavily API Key "))
                           : _createCommentVNode("v-if", true)
                       ])
-                    ], 8 /* PROPS */, _hoisted_722),
-                    _createElementVNode("div", _hoisted_728, [
+                    ], 8 /* PROPS */, _hoisted_730),
+                    _createElementVNode("div", _hoisted_736, [
                       _createElementVNode("label", {
                         class: "relative inline-flex items-center cursor-pointer",
                         onClick: _withModifiers(() => {}, ["stop"])
@@ -7686,17 +7721,17 @@ return function render(_ctx, _cache) {
                           "onUpdate:modelValue": $event => ((tool.enabled) = $event),
                           onChange: $event => (normalizeActiveTools()),
                           class: "settings-toggle-input sr-only"
-                        }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_730), [
+                        }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_738), [
                           [_vModelCheckbox, tool.enabled]
                         ]),
-                        _cache[267] || (_cache[267] = _createElementVNode("div", { class: "settings-toggle" }, null, -1 /* CACHED */))
-                      ], 8 /* PROPS */, _hoisted_729),
-                      _createElementVNode("div", _hoisted_731, [
+                        _cache[268] || (_cache[268] = _createElementVNode("div", { class: "settings-toggle" }, null, -1 /* CACHED */))
+                      ], 8 /* PROPS */, _hoisted_737),
+                      _createElementVNode("div", _hoisted_739, [
                         _createElementVNode("button", {
                           onClick: $event => (editActiveTool(index)),
                           class: "item-action-button item-action-button--edit",
                           title: "编辑"
-                        }, [...(_cache[268] || (_cache[268] = [
+                        }, [...(_cache[269] || (_cache[269] = [
                           _createElementVNode("svg", {
                             class: "w-5 h-5",
                             fill: "none",
@@ -7704,7 +7739,7 @@ return function render(_ctx, _cache) {
                           }, [
                             _createElementVNode("use", { href: "#icon-edit" })
                           ], -1 /* CACHED */)
-                        ]))], 8 /* PROPS */, _hoisted_732)
+                        ]))], 8 /* PROPS */, _hoisted_740)
                       ])
                     ])
                   ], 2 /* CLASS */))
@@ -7741,12 +7776,12 @@ return function render(_ctx, _cache) {
         }, null, 8 /* PROPS */, ["show", "history-length", "filter", "time-filter", "show-time-filter", "time-filter-label", "time-filter-options", "stats", "filtered-count", "records", "page", "page-count", "help-topic", "format-aggregate", "format-count", "format-time", "get-category", "get-uncached-input", "onMenu", "onClear", "onUpdate:filter", "onUpdate:timeFilter", "onUpdate:showTimeFilter", "onUpdate:page", "onUpdate:helpTopic"]),
         _createCommentVNode(" Memory View "),
         (currentView === 'memory')
-          ? (_openBlock(), _createElementBlock("div", _hoisted_733, [
+          ? (_openBlock(), _createElementBlock("div", _hoisted_741, [
               _createVNode(_component_settings_page_header, {
                 title: "记忆系统",
                 onMenu: shellGoBack
               }, {
-                icon: _withCtx(() => [...(_cache[269] || (_cache[269] = [
+                icon: _withCtx(() => [...(_cache[270] || (_cache[270] = [
                   _createElementVNode("svg", {
                     class: "w-6 h-6 md:w-7 md:h-7 mr-2 text-primary-600",
                     fill: "none",
@@ -7763,7 +7798,7 @@ return function render(_ctx, _cache) {
                 ]))]),
                 "title-extra": _withCtx(() => [
                   isActiveBatchExtracting
-                    ? (_openBlock(), _createElementBlock("span", _hoisted_734, [...(_cache[270] || (_cache[270] = [
+                    ? (_openBlock(), _createElementBlock("span", _hoisted_742, [...(_cache[271] || (_cache[271] = [
                         _createElementVNode("svg", {
                           class: "w-3.5 h-3.5 animate-spin",
                           fill: "none",
@@ -7792,7 +7827,7 @@ return function render(_ctx, _cache) {
                     onClick: $event => (openMemTools()),
                     class: "p-2.5 bg-white text-primary-600 rounded-xl border border-gray-200 shadow-sm active:scale-95 transition-all",
                     title: "记忆工具"
-                  }, [...(_cache[271] || (_cache[271] = [
+                  }, [...(_cache[272] || (_cache[272] = [
                     _createElementVNode("svg", {
                       class: "w-5 h-5",
                       fill: "none",
@@ -7806,14 +7841,14 @@ return function render(_ctx, _cache) {
                         d: "M9.594 3.94c.09-.542.56-.94 1.11-.94h2.593c.55 0 1.02.398 1.11.94l.213 1.281c.063.374.313.686.645.87.074.04.147.083.22.127.324.196.72.257 1.075.124l1.217-.456a1.125 1.125 0 011.37.49l1.296 2.247a1.125 1.125 0 01-.26 1.431l-1.003.827c-.293.24-.438.613-.431.992a6.759 6.759 0 010 .255c-.007.378.138.75.43.99l1.005.828c.424.35.534.954.26 1.43l-1.298 2.247a1.125 1.125 0 01-1.369.491l-1.217-.456c-.355-.133-.75-.072-1.076.124a6.57 6.57 0 01-.22.128c-.331.183-.581.495-.644.869l-.213 1.28c-.09.543-.56.941-1.11.941h-2.594c-.55 0-1.02-.398-1.11-.94l-.213-1.281c-.062-.374-.312-.686-.644-.87a6.52 6.52 0 01-.22-.127c-.325-.196-.72-.257-1.076-.124l-1.217.456a1.125 1.125 0 01-1.369-.49l-1.297-2.247a1.125 1.125 0 01.26-1.431l1.004-.827c.292-.24.437-.613.43-.992a6.932 6.932 0 010-.255c.007-.378-.138-.75-.43-.99l-1.004-.828a1.125 1.125 0 01-.26-1.43l1.297-2.247a1.125 1.125 0 011.37-.491l1.216.456c.356.133.751.072 1.076-.124.072-.044.146-.087.22-.128.332-.183.582-.495.644-.869l.214-1.281z M15 12a3 3 0 11-6 0 3 3 0 016 0z"
                       })
                     ], -1 /* CACHED */)
-                  ]))], 8 /* PROPS */, _hoisted_735),
+                  ]))], 8 /* PROPS */, _hoisted_743),
                   (memoryStats.activeTotal > 0)
                     ? (_openBlock(), _createElementBlock("button", {
                         key: 0,
                         onClick: $event => (clearAllMemories()),
                         class: "p-2.5 bg-white text-red-600 rounded-xl border border-gray-200 shadow-sm active:scale-95 transition-all",
                         title: "清空当前模式记忆"
-                      }, [...(_cache[272] || (_cache[272] = [
+                      }, [...(_cache[273] || (_cache[273] = [
                         _createElementVNode("svg", {
                           class: "w-5 h-5",
                           fill: "none",
@@ -7821,13 +7856,13 @@ return function render(_ctx, _cache) {
                         }, [
                           _createElementVNode("use", { href: "#icon-delete" })
                         ], -1 /* CACHED */)
-                      ]))], 8 /* PROPS */, _hoisted_736))
+                      ]))], 8 /* PROPS */, _hoisted_744))
                     : _createCommentVNode("v-if", true)
                 ]),
                 _: 1 /* STABLE */
               }, 8 /* PROPS */, ["onMenu"]),
               _createCommentVNode(" Memory Settings (Collapsible like World Info) "),
-              _createElementVNode("div", _hoisted_737, [
+              _createElementVNode("div", _hoisted_745, [
                 _createElementVNode("button", {
                   onClick: $event => {showMemorySettings = !showMemorySettings; settingsHelpTopic = ''},
                   class: _normalizeClass(["settings-collapse-trigger", ['w-full flex justify-between items-center px-4 py-3 rounded-xl font-bold',
@@ -7835,10 +7870,10 @@ return function render(_ctx, _cache) {
                   "aria-controls": "memory-settings-panel",
                   "aria-expanded": showMemorySettings
                 }, [
-                  _createElementVNode("span", _hoisted_739, [
+                  _createElementVNode("span", _hoisted_747, [
                     _createElementVNode("div", {
                       class: _normalizeClass(['p-1.5 rounded-lg mr-3 transition-colors', showMemorySettings ? 'bg-primary-100 text-primary-600' : 'bg-gray-100 text-gray-500'])
-                    }, [...(_cache[273] || (_cache[273] = [
+                    }, [...(_cache[274] || (_cache[274] = [
                       _createElementVNode("svg", {
                         class: "w-4 h-4",
                         fill: "none",
@@ -7853,15 +7888,15 @@ return function render(_ctx, _cache) {
                         })
                       ], -1 /* CACHED */)
                     ]))], 2 /* CLASS */),
-                    _cache[274] || (_cache[274] = _createTextVNode(" 记忆系统设置 ", -1 /* CACHED */))
+                    _cache[275] || (_cache[275] = _createTextVNode(" 记忆系统设置 ", -1 /* CACHED */))
                   ]),
-                  _createElementVNode("span", _hoisted_740, [
+                  _createElementVNode("span", _hoisted_748, [
                     (_openBlock(), _createElementBlock("svg", {
                       class: _normalizeClass([{'transform rotate-180': showMemorySettings}, "settings-collapse-chevron w-5 h-5"]),
                       fill: "none",
                       stroke: "currentColor",
                       viewBox: "0 0 24 24"
-                    }, [...(_cache[275] || (_cache[275] = [
+                    }, [...(_cache[276] || (_cache[276] = [
                       _createElementVNode("path", {
                         "stroke-linecap": "round",
                         "stroke-linejoin": "round",
@@ -7870,38 +7905,38 @@ return function render(_ctx, _cache) {
                       }, null, -1 /* CACHED */)
                     ]))], 2 /* CLASS */))
                   ])
-                ], 10 /* CLASS, PROPS */, _hoisted_738),
+                ], 10 /* CLASS, PROPS */, _hoisted_746),
                 _createElementVNode("div", {
                   id: "memory-settings-panel",
                   class: _normalizeClass(["settings-collapse", { 'is-open': showMemorySettings }]),
                   "aria-hidden": !showMemorySettings,
                   inert: !showMemorySettings
                 }, [
-                  _createElementVNode("div", _hoisted_742, [
-                    _createElementVNode("div", _hoisted_743, [
+                  _createElementVNode("div", _hoisted_750, [
+                    _createElementVNode("div", _hoisted_751, [
                       _createCommentVNode(" System Toggle & Extract "),
-                      _createElementVNode("div", _hoisted_744, [
-                        _createElementVNode("div", _hoisted_745, [
-                          _cache[277] || (_cache[277] = _createElementVNode("span", { class: "text-sm font-bold text-gray-700" }, "记忆系统", -1 /* CACHED */)),
-                          _createElementVNode("label", _hoisted_746, [
+                      _createElementVNode("div", _hoisted_752, [
+                        _createElementVNode("div", _hoisted_753, [
+                          _cache[278] || (_cache[278] = _createElementVNode("span", { class: "text-sm font-bold text-gray-700" }, "记忆系统", -1 /* CACHED */)),
+                          _createElementVNode("label", _hoisted_754, [
                             _withDirectives(_createElementVNode("input", {
                               type: "checkbox",
                               "onUpdate:modelValue": $event => ((memorySettings.enabled) = $event),
                               "aria-label": "启用记忆系统",
                               class: "settings-toggle-input sr-only"
-                            }, null, 8 /* PROPS */, _hoisted_747), [
+                            }, null, 8 /* PROPS */, _hoisted_755), [
                               [_vModelCheckbox, memorySettings.enabled]
                             ]),
-                            _cache[276] || (_cache[276] = _createElementVNode("div", { class: "settings-toggle settings-toggle--compact" }, null, -1 /* CACHED */))
+                            _cache[277] || (_cache[277] = _createElementVNode("div", { class: "settings-toggle settings-toggle--compact" }, null, -1 /* CACHED */))
                           ])
                         ]),
-                        _createElementVNode("div", _hoisted_748, [
+                        _createElementVNode("div", _hoisted_756, [
                           _createElementVNode("button", {
                             onClick: $event => (startBatchMemoryExtraction()),
                             disabled: !memorySettings.enabled && !isActiveBatchExtracting,
                             class: "inline-flex items-center text-xs px-3 py-1.5 bg-white hover:bg-primary-50 text-primary-700 rounded-lg border border-primary-200 transition-all disabled:opacity-40 disabled:cursor-not-allowed font-medium active:scale-95"
                           }, [
-                            _cache[278] || (_cache[278] = _createElementVNode("svg", {
+                            _cache[279] || (_cache[279] = _createElementVNode("svg", {
                               class: "w-3.5 h-3.5 mr-1.5",
                               fill: "none",
                               stroke: "currentColor",
@@ -7915,12 +7950,12 @@ return function render(_ctx, _cache) {
                               })
                             ], -1 /* CACHED */)),
                             _createElementVNode("span", null, _toDisplayString(isActiveBatchExtracting ? '补录进度' : '补录记忆'), 1 /* TEXT */)
-                          ], 8 /* PROPS */, _hoisted_749)
+                          ], 8 /* PROPS */, _hoisted_757)
                         ])
                       ]),
                       (memorySettings.enabled)
-                        ? (_openBlock(), _createElementBlock("div", _hoisted_750, [
-                            _createElementVNode("div", _hoisted_751, [
+                        ? (_openBlock(), _createElementBlock("div", _hoisted_758, [
+                            _createElementVNode("div", _hoisted_759, [
                               _createElementVNode("div", {
                                 class: _normalizeClass(["segmented-switch__indicator", { 'is-right': memorySettings.mode !== 'classic' }])
                               }, null, 2 /* CLASS */),
@@ -7932,8 +7967,8 @@ return function render(_ctx, _cache) {
                                   onClick: $event => {memorySettings.mode = 'classic'; settingsHelpTopic = ''},
                                   class: "absolute inset-0 w-full h-full rounded-lg",
                                   "aria-label": "切换到基础模式"
-                                }, null, 8 /* PROPS */, _hoisted_752),
-                                _cache[280] || (_cache[280] = _createElementVNode("span", { class: "relative z-10 pointer-events-none" }, "基础模式", -1 /* CACHED */)),
+                                }, null, 8 /* PROPS */, _hoisted_760),
+                                _cache[281] || (_cache[281] = _createElementVNode("span", { class: "relative z-10 pointer-events-none" }, "基础模式", -1 /* CACHED */)),
                                 _createVNode(_component_settings_help, {
                                   topic: "summaryMode",
                                   "open-topic": settingsHelpTopic,
@@ -7942,7 +7977,7 @@ return function render(_ctx, _cache) {
                                   "icon-class": "",
                                   onToggle: $event => (settingsHelpTopic = $event)
                                 }, {
-                                  default: _withCtx(() => [...(_cache[279] || (_cache[279] = [
+                                  default: _withCtx(() => [...(_cache[280] || (_cache[280] = [
                                     _createTextVNode(" 使用总结模型为每轮对话生成第三人称的高密度记忆。超过保留楼层后，AI 原文会由对应的本轮记忆替代。 ", -1 /* CACHED */)
                                   ]))]),
                                   _: 1 /* STABLE */
@@ -7956,8 +7991,8 @@ return function render(_ctx, _cache) {
                                   onClick: $event => {memorySettings.mode = 'enhanced'; settingsHelpTopic = ''},
                                   class: "absolute inset-0 w-full h-full rounded-lg",
                                   "aria-label": "切换到增强模式"
-                                }, null, 8 /* PROPS */, _hoisted_753),
-                                _cache[282] || (_cache[282] = _createElementVNode("span", { class: "relative z-10 pointer-events-none" }, "增强模式", -1 /* CACHED */)),
+                                }, null, 8 /* PROPS */, _hoisted_761),
+                                _cache[283] || (_cache[283] = _createElementVNode("span", { class: "relative z-10 pointer-events-none" }, "增强模式", -1 /* CACHED */)),
                                 _createVNode(_component_settings_help, {
                                   topic: "enhancedMode",
                                   "open-topic": settingsHelpTopic,
@@ -7966,7 +8001,7 @@ return function render(_ctx, _cache) {
                                   "icon-class": "",
                                   onToggle: $event => (settingsHelpTopic = $event)
                                 }, {
-                                  default: _withCtx(() => [...(_cache[281] || (_cache[281] = [
+                                  default: _withCtx(() => [...(_cache[282] || (_cache[282] = [
                                     _createTextVNode(" 先使用总结模型为每轮对话生成第三人称的高密度记忆，再将用户原输入与对应总结生成向量；按最新输入召回增强记忆。 ", -1 /* CACHED */)
                                   ]))]),
                                   _: 1 /* STABLE */
@@ -7977,16 +8012,16 @@ return function render(_ctx, _cache) {
                         : _createCommentVNode("v-if", true),
                       _createCommentVNode(" Expandable Settings "),
                       (memorySettings.enabled)
-                        ? (_openBlock(), _createElementBlock("div", _hoisted_754, [
-                            _createElementVNode("div", _hoisted_755, [
-                              _createElementVNode("div", _hoisted_756, [
-                                _cache[283] || (_cache[283] = _createElementVNode("label", { class: "text-sm font-semibold text-gray-700" }, "记忆专用 API（可选）", -1 /* CACHED */)),
+                        ? (_openBlock(), _createElementBlock("div", _hoisted_762, [
+                            _createElementVNode("div", _hoisted_763, [
+                              _createElementVNode("div", _hoisted_764, [
+                                _cache[284] || (_cache[284] = _createElementVNode("label", { class: "text-sm font-semibold text-gray-700" }, "记忆专用 API（可选）", -1 /* CACHED */)),
                                 _createElementVNode("button", {
                                   type: "button",
                                   onClick: $event => (fetchMemoryModels(true)),
                                   disabled: isFetchingMemoryModels,
                                   class: "text-xs px-3 py-1.5 rounded-lg border border-gray-200 text-gray-600 bg-white disabled:opacity-50"
-                                }, _toDisplayString(isFetchingMemoryModels ? '获取中...' : '获取模型'), 9 /* TEXT, PROPS */, _hoisted_757)
+                                }, _toDisplayString(isFetchingMemoryModels ? '获取中...' : '获取模型'), 9 /* TEXT, PROPS */, _hoisted_765)
                               ]),
                               _withDirectives(_createElementVNode("select", {
                                 "onUpdate:modelValue": $event => ((memorySettings.memoryApiProviderId) = $event),
@@ -7997,9 +8032,9 @@ return function render(_ctx, _cache) {
                                   return (_openBlock(), _createElementBlock("option", {
                                     key: 'memory-provider-' + option.value,
                                     value: option.value
-                                  }, _toDisplayString(option.label), 9 /* TEXT, PROPS */, _hoisted_759))
+                                  }, _toDisplayString(option.label), 9 /* TEXT, PROPS */, _hoisted_767))
                                 }), 128 /* KEYED_FRAGMENT */))
-                              ], 8 /* PROPS */, _hoisted_758), [
+                              ], 8 /* PROPS */, _hoisted_766), [
                                 [_vModelSelect, memorySettings.memoryApiProviderId]
                               ]),
                               (!memorySettings.memoryApiProviderId)
@@ -8009,7 +8044,7 @@ return function render(_ctx, _cache) {
                                       type: "url",
                                       placeholder: "https://api.example.com/v1",
                                       class: "w-full mt-2 bg-gray-50/60 border border-gray-200 rounded-lg px-3 py-2 text-sm text-gray-700 focus:bg-white focus:border-primary-400 focus:outline-none"
-                                    }, null, 8 /* PROPS */, _hoisted_760), [
+                                    }, null, 8 /* PROPS */, _hoisted_768), [
                                       [_vModelText, memorySettings.memoryApiUrl]
                                     ]),
                                     _withDirectives(_createElementVNode("input", {
@@ -8017,23 +8052,23 @@ return function render(_ctx, _cache) {
                                       type: "password",
                                       placeholder: "记忆站 API Key（可选）",
                                       class: "w-full mt-2 bg-gray-50/60 border border-gray-200 rounded-lg px-3 py-2 text-sm text-gray-700 focus:bg-white focus:border-primary-400 focus:outline-none"
-                                    }, null, 8 /* PROPS */, _hoisted_761), [
+                                    }, null, 8 /* PROPS */, _hoisted_769), [
                                       [_vModelText, memorySettings.memoryApiKey]
                                     ])
                                   ], 64 /* STABLE_FRAGMENT */))
                                 : _createCommentVNode("v-if", true),
-                              _cache[284] || (_cache[284] = _createElementVNode("p", { class: "mt-1.5 text-[11px] text-gray-400 leading-relaxed" }, "选一个已保存的站点即可，地址与密钥直接取「API 连接与服务」里的那一条；选「跟随主 API」或留空则用聊天站。也可以展开手动填写。", -1 /* CACHED */))
+                              _cache[285] || (_cache[285] = _createElementVNode("p", { class: "mt-1.5 text-[11px] text-gray-400 leading-relaxed" }, "选一个已保存的站点即可，地址与密钥直接取「API 连接与服务」里的那一条；选「跟随主 API」或留空则用聊天站。也可以展开手动填写。", -1 /* CACHED */))
                             ]),
-                            _createElementVNode("div", _hoisted_762, [
-                              _createElementVNode("div", _hoisted_763, [
-                                _cache[286] || (_cache[286] = _createElementVNode("label", { class: "text-sm font-semibold text-gray-700" }, "总结模型", -1 /* CACHED */)),
+                            _createElementVNode("div", _hoisted_770, [
+                              _createElementVNode("div", _hoisted_771, [
+                                _cache[287] || (_cache[287] = _createElementVNode("label", { class: "text-sm font-semibold text-gray-700" }, "总结模型", -1 /* CACHED */)),
                                 _createVNode(_component_settings_help, {
                                   topic: "classicModel",
                                   "open-topic": settingsHelpTopic,
                                   label: "查看总结模型说明",
                                   onToggle: $event => (settingsHelpTopic = $event)
                                 }, {
-                                  default: _withCtx(() => [...(_cache[285] || (_cache[285] = [
+                                  default: _withCtx(() => [...(_cache[286] || (_cache[286] = [
                                     _createTextVNode(" 使用普通聊天模型在后台整理逐轮记忆。它会读取最近四轮对话作为背景，但只整理明确标记的最新一轮；生成的记忆内容用于替换非保留楼层中的 AI 原文，不会改动聊天界面。 ", -1 /* CACHED */)
                                   ]))]),
                                   _: 1 /* STABLE */
@@ -8048,11 +8083,11 @@ return function render(_ctx, _cache) {
                                 _createElementVNode("span", {
                                   class: _normalizeClass(memorySettings.classicModel ? 'text-gray-700' : 'text-gray-400')
                                 }, _toDisplayString(memorySettings.classicModel || '请选择总结模型'), 3 /* TEXT, CLASS */)
-                              ], 8 /* PROPS */, _hoisted_764)
+                              ], 8 /* PROPS */, _hoisted_772)
                             ]),
                             (memorySettings.mode === 'enhanced')
-                              ? (_openBlock(), _createElementBlock("div", _hoisted_765, [
-                                  _cache[287] || (_cache[287] = _createElementVNode("label", {
+                              ? (_openBlock(), _createElementBlock("div", _hoisted_773, [
+                                  _cache[288] || (_cache[288] = _createElementVNode("label", {
                                     class: "text-sm font-semibold text-gray-700",
                                     for: "memory-embedding-api-provider"
                                   }, "向量 API 站点", -1 /* CACHED */)),
@@ -8067,31 +8102,31 @@ return function render(_ctx, _cache) {
                                         key: option.value,
                                         value: option.value,
                                         disabled: option.disabled
-                                      }, _toDisplayString(option.label), 9 /* TEXT, PROPS */, _hoisted_767))
+                                      }, _toDisplayString(option.label), 9 /* TEXT, PROPS */, _hoisted_775))
                                     }), 128 /* KEYED_FRAGMENT */))
-                                  ], 8 /* PROPS */, _hoisted_766), [
+                                  ], 8 /* PROPS */, _hoisted_774), [
                                     [_vModelSelect, memorySettings.embeddingApiProviderId]
                                   ]),
-                                  _cache[288] || (_cache[288] = _createElementVNode("p", {
+                                  _cache[289] || (_cache[289] = _createElementVNode("p", {
                                     id: "memory-embedding-api-note",
                                     class: "mt-1.5 text-xs text-gray-500 leading-relaxed"
                                   }, "仅用于向量补录和召回。可在「API 与模型」添加站点；换站后可手动补录旧向量。", -1 /* CACHED */)),
                                   (memorySettings.embeddingApiProviderId && memoryEmbeddingConnectionError)
-                                    ? (_openBlock(), _createElementBlock("p", _hoisted_768, _toDisplayString(memoryEmbeddingConnectionError), 1 /* TEXT */))
+                                    ? (_openBlock(), _createElementBlock("p", _hoisted_776, _toDisplayString(memoryEmbeddingConnectionError), 1 /* TEXT */))
                                     : _createCommentVNode("v-if", true)
                                 ]))
                               : _createCommentVNode("v-if", true),
                             (memorySettings.mode === 'enhanced')
-                              ? (_openBlock(), _createElementBlock("div", _hoisted_769, [
-                                  _createElementVNode("div", _hoisted_770, [
-                                    _cache[290] || (_cache[290] = _createElementVNode("label", { class: "text-sm font-semibold text-gray-700" }, "向量模型", -1 /* CACHED */)),
+                              ? (_openBlock(), _createElementBlock("div", _hoisted_777, [
+                                  _createElementVNode("div", _hoisted_778, [
+                                    _cache[291] || (_cache[291] = _createElementVNode("label", { class: "text-sm font-semibold text-gray-700" }, "向量模型", -1 /* CACHED */)),
                                     _createVNode(_component_settings_help, {
                                       topic: "embeddingModel",
                                       "open-topic": settingsHelpTopic,
                                       label: "查看向量模型说明",
                                       onToggle: $event => (settingsHelpTopic = $event)
                                     }, {
-                                      default: _withCtx(() => [...(_cache[289] || (_cache[289] = [
+                                      default: _withCtx(() => [...(_cache[290] || (_cache[290] = [
                                         _createTextVNode(" 将用户原输入与对应总结生成向量坐标，再按最新输入召回增强记忆。 ", -1 /* CACHED */)
                                       ]))]),
                                       _: 1 /* STABLE */
@@ -8106,26 +8141,26 @@ return function render(_ctx, _cache) {
                                     _createElementVNode("span", {
                                       class: _normalizeClass(memorySettings.embeddingModel ? 'text-gray-700' : 'text-gray-400')
                                     }, _toDisplayString(memorySettings.embeddingModel || '请选择向量模型'), 3 /* TEXT, CLASS */)
-                                  ], 8 /* PROPS */, _hoisted_771)
+                                  ], 8 /* PROPS */, _hoisted_779)
                                 ]))
                               : _createCommentVNode("v-if", true),
-                            _createElementVNode("div", _hoisted_772, [
-                              _createElementVNode("div", _hoisted_773, [
-                                _createElementVNode("div", _hoisted_774, [
-                                  _cache[292] || (_cache[292] = _createElementVNode("label", { class: "text-sm font-semibold text-gray-700" }, "补录并发数", -1 /* CACHED */)),
+                            _createElementVNode("div", _hoisted_780, [
+                              _createElementVNode("div", _hoisted_781, [
+                                _createElementVNode("div", _hoisted_782, [
+                                  _cache[293] || (_cache[293] = _createElementVNode("label", { class: "text-sm font-semibold text-gray-700" }, "补录并发数", -1 /* CACHED */)),
                                   _createVNode(_component_settings_help, {
                                     topic: "classicConcurrency",
                                     "open-topic": settingsHelpTopic,
                                     label: "查看补录并发数说明",
                                     onToggle: $event => (settingsHelpTopic = $event)
                                   }, {
-                                    default: _withCtx(() => [...(_cache[291] || (_cache[291] = [
+                                    default: _withCtx(() => [...(_cache[292] || (_cache[292] = [
                                       _createTextVNode(" 控制手动补录时同时发送的总结请求数。自动补录和模板自动分析在同一站点一次只发一个请求，聊天期间暂缓发起新的同站后台请求。 ", -1 /* CACHED */)
                                     ]))]),
                                     _: 1 /* STABLE */
                                   }, 8 /* PROPS */, ["open-topic", "onToggle"])
                                 ]),
-                                _createElementVNode("span", _hoisted_775, _toDisplayString(memorySettings.classicConcurrency) + " 并发 ", 1 /* TEXT */),
+                                _createElementVNode("span", _hoisted_783, _toDisplayString(memorySettings.classicConcurrency) + " 并发 ", 1 /* TEXT */),
                                 _createElementVNode("button", {
                                   type: "button",
                                   onClick: $event => (toggleMemorySettingLock('concurrencyLocked')),
@@ -8136,7 +8171,7 @@ return function render(_ctx, _cache) {
                                   "aria-label": "锁定补录并发数"
                                 }, [
                                   (memorySettings.concurrencyLocked)
-                                    ? (_openBlock(), _createElementBlock("svg", _hoisted_777, [...(_cache[293] || (_cache[293] = [
+                                    ? (_openBlock(), _createElementBlock("svg", _hoisted_785, [...(_cache[294] || (_cache[294] = [
                                         _createElementVNode("rect", {
                                           x: "4",
                                           y: "11",
@@ -8146,7 +8181,7 @@ return function render(_ctx, _cache) {
                                         }, null, -1 /* CACHED */),
                                         _createElementVNode("path", { d: "M8 11V7a4 4 0 018 0v4" }, null, -1 /* CACHED */)
                                       ]))]))
-                                    : (_openBlock(), _createElementBlock("svg", _hoisted_778, [...(_cache[294] || (_cache[294] = [
+                                    : (_openBlock(), _createElementBlock("svg", _hoisted_786, [...(_cache[295] || (_cache[295] = [
                                         _createElementVNode("rect", {
                                           x: "4",
                                           y: "11",
@@ -8156,7 +8191,7 @@ return function render(_ctx, _cache) {
                                         }, null, -1 /* CACHED */),
                                         _createElementVNode("path", { d: "M8 11V7a4 4 0 017.5-2" }, null, -1 /* CACHED */)
                                       ]))]))
-                                ], 10 /* CLASS, PROPS */, _hoisted_776)
+                                ], 10 /* CLASS, PROPS */, _hoisted_784)
                               ]),
                               _withDirectives(_createElementVNode("input", {
                                 type: "range",
@@ -8168,7 +8203,7 @@ return function render(_ctx, _cache) {
                                 disabled: memorySettings.concurrencyLocked,
                                 class: _normalizeClass(['compact-range w-full h-1.5 bg-primary-100 rounded-lg appearance-none accent-primary-500',
                                         memorySettings.concurrencyLocked ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'])
-                              }, null, 10 /* CLASS, PROPS */, _hoisted_779), [
+                              }, null, 10 /* CLASS, PROPS */, _hoisted_787), [
                                 [
                                   _vModelText,
                                   memorySettings.classicConcurrency,
@@ -8178,24 +8213,24 @@ return function render(_ctx, _cache) {
                               ])
                             ]),
                             _createCommentVNode(" Context Compression Settings "),
-                            _createElementVNode("div", _hoisted_780, [
-                              _createElementVNode("div", _hoisted_781, [
-                                _createElementVNode("div", _hoisted_782, [
-                                  _createElementVNode("div", _hoisted_783, [
-                                    _cache[296] || (_cache[296] = _createElementVNode("label", { class: "text-sm font-semibold text-gray-700" }, "保留最近楼层", -1 /* CACHED */)),
+                            _createElementVNode("div", _hoisted_788, [
+                              _createElementVNode("div", _hoisted_789, [
+                                _createElementVNode("div", _hoisted_790, [
+                                  _createElementVNode("div", _hoisted_791, [
+                                    _cache[297] || (_cache[297] = _createElementVNode("label", { class: "text-sm font-semibold text-gray-700" }, "保留最近楼层", -1 /* CACHED */)),
                                     _createVNode(_component_settings_help, {
                                       topic: "keepFloors",
                                       "open-topic": settingsHelpTopic,
                                       label: "查看保留最近楼层说明",
                                       onToggle: $event => (settingsHelpTopic = $event)
                                     }, {
-                                      default: _withCtx(() => [...(_cache[295] || (_cache[295] = [
+                                      default: _withCtx(() => [...(_cache[296] || (_cache[296] = [
                                         _createTextVNode(" 决定最近多少楼原始对话保留在上下文中，更早的内容会由记忆引擎替代。数值越大，保留的原文越多、上下文占用也越高。 ", -1 /* CACHED */)
                                       ]))]),
                                       _: 1 /* STABLE */
                                     }, 8 /* PROPS */, ["open-topic", "onToggle"])
                                   ]),
-                                  _createElementVNode("span", _hoisted_784, _toDisplayString(activeKeepFloors + ' 楼'), 1 /* TEXT */),
+                                  _createElementVNode("span", _hoisted_792, _toDisplayString(activeKeepFloors + ' 楼'), 1 /* TEXT */),
                                   _createElementVNode("button", {
                                     type: "button",
                                     onClick: $event => (toggleMemorySettingLock('keepFloorsLocked')),
@@ -8206,7 +8241,7 @@ return function render(_ctx, _cache) {
                                     "aria-label": "锁定保留最近楼层"
                                   }, [
                                     (memorySettings.keepFloorsLocked)
-                                      ? (_openBlock(), _createElementBlock("svg", _hoisted_786, [...(_cache[297] || (_cache[297] = [
+                                      ? (_openBlock(), _createElementBlock("svg", _hoisted_794, [...(_cache[298] || (_cache[298] = [
                                           _createElementVNode("rect", {
                                             x: "4",
                                             y: "11",
@@ -8216,7 +8251,7 @@ return function render(_ctx, _cache) {
                                           }, null, -1 /* CACHED */),
                                           _createElementVNode("path", { d: "M8 11V7a4 4 0 018 0v4" }, null, -1 /* CACHED */)
                                         ]))]))
-                                      : (_openBlock(), _createElementBlock("svg", _hoisted_787, [...(_cache[298] || (_cache[298] = [
+                                      : (_openBlock(), _createElementBlock("svg", _hoisted_795, [...(_cache[299] || (_cache[299] = [
                                           _createElementVNode("rect", {
                                             x: "4",
                                             y: "11",
@@ -8226,9 +8261,10 @@ return function render(_ctx, _cache) {
                                           }, null, -1 /* CACHED */),
                                           _createElementVNode("path", { d: "M8 11V7a4 4 0 017.5-2" }, null, -1 /* CACHED */)
                                         ]))]))
-                                  ], 10 /* CLASS, PROPS */, _hoisted_785)
+                                  ], 10 /* CLASS, PROPS */, _hoisted_793)
                                 ]),
                                 _withDirectives(_createElementVNode("input", {
+                                  id: "memory-keep-floors",
                                   type: "range",
                                   "onUpdate:modelValue": $event => ((keepFloorsSlider) = $event),
                                   "aria-label": "保留最近楼层",
@@ -8238,7 +8274,7 @@ return function render(_ctx, _cache) {
                                   disabled: memorySettings.keepFloorsLocked,
                                   class: _normalizeClass(['compact-range w-full h-1.5 bg-primary-100 rounded-lg appearance-none accent-primary-500',
                                             memorySettings.keepFloorsLocked ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'])
-                                }, null, 10 /* CLASS, PROPS */, _hoisted_788), [
+                                }, null, 10 /* CLASS, PROPS */, _hoisted_796), [
                                   [
                                     _vModelText,
                                     keepFloorsSlider,
@@ -8247,8 +8283,8 @@ return function render(_ctx, _cache) {
                                   ]
                                 ]),
                                 keepFloorsNoCompressionWarning
-                                  ? (_openBlock(), _createElementBlock("p", _hoisted_789, [
-                                      _cache[299] || (_cache[299] = _createElementVNode("svg", {
+                                  ? (_openBlock(), _createElementBlock("p", _hoisted_797, [
+                                      _cache[300] || (_cache[300] = _createElementVNode("svg", {
                                         class: "w-3.5 h-3.5 shrink-0 mt-px",
                                         fill: "none",
                                         stroke: "currentColor",
@@ -8267,16 +8303,16 @@ return function render(_ctx, _cache) {
                         : _createCommentVNode("v-if", true)
                     ])
                   ])
-                ], 10 /* CLASS, PROPS */, _hoisted_741)
+                ], 10 /* CLASS, PROPS */, _hoisted_749)
               ]),
               _createCommentVNode(" Memory overview and timeline "),
               (memorySettings.enabled)
                 ? (_openBlock(), _createElementBlock(_Fragment, { key: 0 }, [
                     (currentCharacter && classicMemoryLoad.status !== 'ready')
-                      ? (_openBlock(), _createElementBlock("div", _hoisted_790, [
+                      ? (_openBlock(), _createElementBlock("div", _hoisted_798, [
                           _createElementVNode("p", null, _toDisplayString(classicMemoryLoad.status === 'loading' ? '正在读取记忆…' : '记忆尚未读取成功'), 1 /* TEXT */),
                           (classicMemoryLoad.error)
-                            ? (_openBlock(), _createElementBlock("small", _hoisted_791, _toDisplayString(classicMemoryLoad.error), 1 /* TEXT */))
+                            ? (_openBlock(), _createElementBlock("small", _hoisted_799, _toDisplayString(classicMemoryLoad.error), 1 /* TEXT */))
                             : _createCommentVNode("v-if", true),
                           (classicMemoryLoad.status !== 'loading')
                             ? (_openBlock(), _createElementBlock("button", {
@@ -8284,19 +8320,19 @@ return function render(_ctx, _cache) {
                                 type: "button",
                                 class: "rphub-composer-btn mt-3",
                                 onClick: $event => (ensureCurrentCharacterMemories())
-                              }, "重新读取记忆", 8 /* PROPS */, _hoisted_792))
+                              }, "重新读取记忆", 8 /* PROPS */, _hoisted_800))
                             : _createCommentVNode("v-if", true)
                         ]))
                       : (displayedClassicMemories.length)
                         ? (_openBlock(), _createElementBlock(_Fragment, { key: 1 }, [
-                            _createElementVNode("div", _hoisted_793, [
-                              _createElementVNode("header", _hoisted_794, [
-                                _createElementVNode("div", _hoisted_795, [
-                                  _cache[301] || (_cache[301] = _createElementVNode("h3", null, "记忆浏览", -1 /* CACHED */)),
+                            _createElementVNode("div", _hoisted_801, [
+                              _createElementVNode("header", _hoisted_802, [
+                                _createElementVNode("div", _hoisted_803, [
+                                  _cache[302] || (_cache[302] = _createElementVNode("h3", null, "记忆浏览", -1 /* CACHED */)),
                                   (summaryCompressionRate === null)
-                                    ? (_openBlock(), _createElementBlock("span", _hoisted_796, "未压缩"))
-                                    : (_openBlock(), _createElementBlock("span", _hoisted_797, [
-                                        _cache[300] || (_cache[300] = _createTextVNode("压缩率", -1 /* CACHED */)),
+                                    ? (_openBlock(), _createElementBlock("span", _hoisted_804, "未压缩"))
+                                    : (_openBlock(), _createElementBlock("span", _hoisted_805, [
+                                        _cache[301] || (_cache[301] = _createTextVNode("压缩率", -1 /* CACHED */)),
                                         _createElementVNode("b", null, _toDisplayString(summaryCompressionRate) + "%", 1 /* TEXT */)
                                       ]))
                                 ]),
@@ -8310,42 +8346,42 @@ return function render(_ctx, _cache) {
                                       title: "按当前对话正文统计，压缩后包含保留的原文",
                                       style: _normalizeStyle({ '--summary-retained': Math.min(100, summaryCompressedBodyLength / conversationBodyLength * 100) + '%' })
                                     }, [
-                                      _cache[307] || (_cache[307] = _createElementVNode("div", {
+                                      _cache[308] || (_cache[308] = _createElementVNode("div", {
                                         class: "memory-compression__track",
                                         "aria-hidden": "true"
                                       }, [
                                         _createElementVNode("div", { class: "memory-compression__fill" })
                                       ], -1 /* CACHED */)),
-                                      _createElementVNode("div", _hoisted_799, [
+                                      _createElementVNode("div", _hoisted_807, [
                                         _createElementVNode("span", null, [
-                                          _cache[302] || (_cache[302] = _createElementVNode("i", { class: "is-kept" }, null, -1 /* CACHED */)),
-                                          _cache[303] || (_cache[303] = _createTextVNode("后 ", -1 /* CACHED */)),
+                                          _cache[303] || (_cache[303] = _createElementVNode("i", { class: "is-kept" }, null, -1 /* CACHED */)),
+                                          _cache[304] || (_cache[304] = _createTextVNode("后 ", -1 /* CACHED */)),
                                           _createElementVNode("strong", null, _toDisplayString(summaryCompressedBodyLength.toLocaleString()), 1 /* TEXT */),
-                                          _cache[304] || (_cache[304] = _createTextVNode(" 字", -1 /* CACHED */))
+                                          _cache[305] || (_cache[305] = _createTextVNode(" 字", -1 /* CACHED */))
                                         ]),
                                         _createElementVNode("span", null, [
-                                          _cache[305] || (_cache[305] = _createTextVNode("原 ", -1 /* CACHED */)),
+                                          _cache[306] || (_cache[306] = _createTextVNode("原 ", -1 /* CACHED */)),
                                           _createElementVNode("strong", null, _toDisplayString(conversationBodyLength.toLocaleString()), 1 /* TEXT */),
-                                          _cache[306] || (_cache[306] = _createTextVNode(" 字", -1 /* CACHED */))
+                                          _cache[307] || (_cache[307] = _createTextVNode(" 字", -1 /* CACHED */))
                                         ])
                                       ])
-                                    ], 12 /* STYLE, PROPS */, _hoisted_798))
+                                    ], 12 /* STYLE, PROPS */, _hoisted_806))
                                   : _createCommentVNode("v-if", true)
                               ]),
-                              _createElementVNode("ol", _hoisted_800, [
+                              _createElementVNode("ol", _hoisted_808, [
                                 (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(displayedClassicMemories, (memory) => {
                                   return (_openBlock(), _createElementBlock("li", {
                                     key: memory.id,
                                     class: "memory-item"
                                   }, [
-                                    _createElementVNode("div", _hoisted_801, [
-                                      _createElementVNode("span", _hoisted_802, "第 " + _toDisplayString(memory.displayTurnStart === memory.displayTurnEnd
+                                    _createElementVNode("div", _hoisted_809, [
+                                      _createElementVNode("span", _hoisted_810, "第 " + _toDisplayString(memory.displayTurnStart === memory.displayTurnEnd
                                             ? memory.displayTurnStart
                                             : memory.displayTurnStart + '-' + memory.displayTurnEnd) + " 轮", 1 /* TEXT */),
-                                      _createElementVNode("span", _hoisted_803, [
+                                      _createElementVNode("span", _hoisted_811, [
                                         _createTextVNode(_toDisplayString(Number(memory.originalChars || 0).toLocaleString()) + " → ", 1 /* TEXT */),
                                         _createElementVNode("b", null, _toDisplayString(Number(memory.compressedChars || 0).toLocaleString()), 1 /* TEXT */),
-                                        _cache[308] || (_cache[308] = _createTextVNode(" 字", -1 /* CACHED */))
+                                        _cache[309] || (_cache[309] = _createTextVNode(" 字", -1 /* CACHED */))
                                       ]),
                                       _createElementVNode("button", {
                                         type: "button",
@@ -8361,7 +8397,7 @@ return function render(_ctx, _cache) {
                                           stroke: "currentColor",
                                           viewBox: "0 0 24 24",
                                           "aria-hidden": "true"
-                                        }, [...(_cache[309] || (_cache[309] = [
+                                        }, [...(_cache[310] || (_cache[310] = [
                                           _createElementVNode("path", {
                                             "stroke-linecap": "round",
                                             "stroke-linejoin": "round",
@@ -8369,7 +8405,7 @@ return function render(_ctx, _cache) {
                                             d: "M4 4v6h6M20 20v-6h-6M5.1 15a7 7 0 0011.3 2.4L20 14M4 10l3.6-3.4A7 7 0 0118.9 9"
                                           }, null, -1 /* CACHED */)
                                         ]))], 2 /* CLASS */))
-                                      ], 8 /* PROPS */, _hoisted_804),
+                                      ], 8 /* PROPS */, _hoisted_812),
                                       _createCommentVNode(" [rphub 2.8.65] 编辑这条总结 "),
                                       _createElementVNode("button", {
                                         type: "button",
@@ -8378,7 +8414,7 @@ return function render(_ctx, _cache) {
                                         class: "memory-item__retry",
                                         title: "编辑这条总结",
                                         "aria-label": "编辑这条总结"
-                                      }, [...(_cache[310] || (_cache[310] = [
+                                      }, [...(_cache[311] || (_cache[311] = [
                                         _createElementVNode("svg", {
                                           class: "w-4 h-4",
                                           fill: "none",
@@ -8392,33 +8428,33 @@ return function render(_ctx, _cache) {
                                             d: "M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"
                                           })
                                         ], -1 /* CACHED */)
-                                      ]))], 8 /* PROPS */, _hoisted_805)
+                                      ]))], 8 /* PROPS */, _hoisted_813)
                                     ]),
                                     (editingClassicMemoryId === memory.id)
-                                      ? (_openBlock(), _createElementBlock("div", _hoisted_806, [
+                                      ? (_openBlock(), _createElementBlock("div", _hoisted_814, [
                                           _withDirectives(_createElementVNode("textarea", {
                                             "onUpdate:modelValue": $event => ((editingClassicMemoryText) = $event),
                                             rows: "6",
                                             class: "memory-item__editor-input",
                                             placeholder: "这条总结的正文"
-                                          }, null, 8 /* PROPS */, _hoisted_807), [
+                                          }, null, 8 /* PROPS */, _hoisted_815), [
                                             [_vModelText, editingClassicMemoryText]
                                           ]),
-                                          _createElementVNode("div", _hoisted_808, [
+                                          _createElementVNode("div", _hoisted_816, [
                                             _createElementVNode("button", {
                                               type: "button",
                                               onClick: $event => (cancelEditClassicMemory()),
                                               class: "rphub-composer-btn"
-                                            }, "取消", 8 /* PROPS */, _hoisted_809),
+                                            }, "取消", 8 /* PROPS */, _hoisted_817),
                                             _createElementVNode("button", {
                                               type: "button",
                                               onClick: $event => (saveEditClassicMemory()),
                                               disabled: savingClassicMemoryId === memory.id,
                                               class: "rphub-composer-btn rphub-composer-btn--primary"
-                                            }, "保存", 8 /* PROPS */, _hoisted_810)
+                                            }, "保存", 8 /* PROPS */, _hoisted_818)
                                           ])
                                         ]))
-                                      : (_openBlock(), _createElementBlock("p", _hoisted_811, _toDisplayString(memory.summary), 1 /* TEXT */))
+                                      : (_openBlock(), _createElementBlock("p", _hoisted_819, _toDisplayString(memory.summary), 1 /* TEXT */))
                                   ]))
                                 }), 128 /* KEYED_FRAGMENT */))
                               ])
@@ -8431,7 +8467,7 @@ return function render(_ctx, _cache) {
                               onChange: $event => (classicMemoryPage = $event)
                             }, null, 8 /* PROPS */, ["current", "total", "onChange"])
                           ], 64 /* STABLE_FRAGMENT */))
-                        : (_openBlock(), _createElementBlock("div", _hoisted_812, [...(_cache[311] || (_cache[311] = [
+                        : (_openBlock(), _createElementBlock("div", _hoisted_820, [...(_cache[312] || (_cache[312] = [
                             _createElementVNode("svg", {
                               fill: "none",
                               stroke: "currentColor",
@@ -8447,7 +8483,7 @@ return function render(_ctx, _cache) {
                             _createElementVNode("small", null, "继续对话会自动生成，也可以在上方设置里点\"补录记忆\"", -1 /* CACHED */)
                           ]))]))
                   ], 64 /* STABLE_FRAGMENT */))
-                : (_openBlock(), _createElementBlock("div", _hoisted_813, [...(_cache[312] || (_cache[312] = [
+                : (_openBlock(), _createElementBlock("div", _hoisted_821, [...(_cache[313] || (_cache[313] = [
                     _createElementVNode("svg", {
                       fill: "none",
                       stroke: "currentColor",
@@ -8476,7 +8512,7 @@ return function render(_ctx, _cache) {
                 title: "世界书",
                 onMenu: shellGoBack
               }, {
-                icon: _withCtx(() => [...(_cache[313] || (_cache[313] = [
+                icon: _withCtx(() => [...(_cache[314] || (_cache[314] = [
                   _createElementVNode("svg", {
                     class: "w-6 h-6 md:w-7 md:h-7 mr-2 text-primary-600",
                     fill: "none",
@@ -8502,7 +8538,7 @@ return function render(_ctx, _cache) {
                           onClick: $event => (openExportModal('worldinfo')),
                           class: "settings-icon-button",
                           title: "导出"
-                        }, [...(_cache[314] || (_cache[314] = [
+                        }, [...(_cache[315] || (_cache[315] = [
                           _createElementVNode("svg", {
                             class: "w-5 h-5",
                             fill: "none",
@@ -8510,9 +8546,9 @@ return function render(_ctx, _cache) {
                           }, [
                             _createElementVNode("use", { href: "#icon-export" })
                           ], -1 /* CACHED */)
-                        ]))], 8 /* PROPS */, _hoisted_815),
-                        _createElementVNode("label", _hoisted_816, [
-                          _cache[315] || (_cache[315] = _createElementVNode("svg", {
+                        ]))], 8 /* PROPS */, _hoisted_823),
+                        _createElementVNode("label", _hoisted_824, [
+                          _cache[316] || (_cache[316] = _createElementVNode("svg", {
                             class: "w-5 h-5",
                             fill: "none",
                             stroke: "currentColor",
@@ -8525,13 +8561,13 @@ return function render(_ctx, _cache) {
                             accept: ".json",
                             onChange: importWorldInfo,
                             class: "hidden"
-                          }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_817)
+                          }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_825)
                         ]),
                         _createElementVNode("button", {
                           onClick: createWorldInfo,
                           class: "settings-create-button",
                           title: "新建条目"
-                        }, [...(_cache[316] || (_cache[316] = [
+                        }, [...(_cache[317] || (_cache[317] = [
                           _createElementVNode("svg", {
                             class: "w-5 h-5",
                             fill: "none",
@@ -8545,25 +8581,25 @@ return function render(_ctx, _cache) {
                               d: "M12 4v16m8-8H4"
                             })
                           ], -1 /* CACHED */)
-                        ]))], 8 /* PROPS */, _hoisted_818)
+                        ]))], 8 /* PROPS */, _hoisted_826)
                       ], 64 /* STABLE_FRAGMENT */))
                     : _createCommentVNode("v-if", true)
                 ]),
                 _: 1 /* STABLE */
               }, 8 /* PROPS */, ["onMenu"]),
               (resourceBatch.active)
-                ? (_openBlock(), _createElementBlock("div", _hoisted_819, [
+                ? (_openBlock(), _createElementBlock("div", _hoisted_827, [
                     _createElementVNode("span", null, "已选 " + _toDisplayString(resourceBatch.count) + " / " + _toDisplayString(resourceBatch.total) + " 条", 1 /* TEXT */),
                     _createElementVNode("button", {
                       type: "button",
                       class: "resource-batch-remove",
                       disabled: !resourceBatch.count,
                       onClick: $event => (resourceBatch.remove())
-                    }, "删除所选", 8 /* PROPS */, _hoisted_820)
+                    }, "删除所选", 8 /* PROPS */, _hoisted_828)
                   ]))
                 : _createCommentVNode("v-if", true),
               _createCommentVNode(" Activation Settings "),
-              _createElementVNode("div", _hoisted_821, [
+              _createElementVNode("div", _hoisted_829, [
                 _createElementVNode("button", {
                   onClick: $event => (showWorldInfoSettings = !showWorldInfoSettings),
                   class: _normalizeClass(["settings-collapse-trigger", ['w-full flex justify-between items-center px-4 py-3 rounded-xl font-bold',
@@ -8571,10 +8607,10 @@ return function render(_ctx, _cache) {
                   "aria-controls": "worldinfo-settings-panel",
                   "aria-expanded": showWorldInfoSettings
                 }, [
-                  _createElementVNode("span", _hoisted_823, [
+                  _createElementVNode("span", _hoisted_831, [
                     _createElementVNode("div", {
                       class: _normalizeClass(['p-1.5 rounded-lg mr-3 transition-colors', showWorldInfoSettings ? 'bg-primary-100 text-primary-600' : 'bg-gray-100 text-gray-500'])
-                    }, [...(_cache[317] || (_cache[317] = [
+                    }, [...(_cache[318] || (_cache[318] = [
                       _createElementVNode("svg", {
                         class: "w-4 h-4",
                         fill: "none",
@@ -8589,14 +8625,14 @@ return function render(_ctx, _cache) {
                         })
                       ], -1 /* CACHED */)
                     ]))], 2 /* CLASS */),
-                    _cache[318] || (_cache[318] = _createTextVNode(" 全局设置 ", -1 /* CACHED */))
+                    _cache[319] || (_cache[319] = _createTextVNode(" 全局设置 ", -1 /* CACHED */))
                   ]),
                   (_openBlock(), _createElementBlock("svg", {
                     class: _normalizeClass([{'transform rotate-180': showWorldInfoSettings}, "settings-collapse-chevron w-5 h-5"]),
                     fill: "none",
                     stroke: "currentColor",
                     viewBox: "0 0 24 24"
-                  }, [...(_cache[319] || (_cache[319] = [
+                  }, [...(_cache[320] || (_cache[320] = [
                     _createElementVNode("path", {
                       "stroke-linecap": "round",
                       "stroke-linejoin": "round",
@@ -8604,24 +8640,24 @@ return function render(_ctx, _cache) {
                       d: "M19 9l-7 7-7-7"
                     }, null, -1 /* CACHED */)
                   ]))], 2 /* CLASS */))
-                ], 10 /* CLASS, PROPS */, _hoisted_822),
+                ], 10 /* CLASS, PROPS */, _hoisted_830),
                 _createElementVNode("div", {
                   id: "worldinfo-settings-panel",
                   class: _normalizeClass(["settings-collapse", { 'is-open': showWorldInfoSettings }]),
                   "aria-hidden": !showWorldInfoSettings,
                   inert: !showWorldInfoSettings
                 }, [
-                  _createElementVNode("div", _hoisted_825, [
-                    _createElementVNode("div", _hoisted_826, [
-                      _createElementVNode("div", _hoisted_827, [
+                  _createElementVNode("div", _hoisted_833, [
+                    _createElementVNode("div", _hoisted_834, [
+                      _createElementVNode("div", _hoisted_835, [
                         _createCommentVNode(" Scan Depth "),
                         _createElementVNode("div", null, [
-                          _createElementVNode("div", _hoisted_828, [
-                            _cache[320] || (_cache[320] = _createElementVNode("label", {
+                          _createElementVNode("div", _hoisted_836, [
+                            _cache[321] || (_cache[321] = _createElementVNode("label", {
                               for: "worldinfo-scan-depth",
                               class: "font-semibold text-gray-700"
                             }, "扫描深度", -1 /* CACHED */)),
-                            _createElementVNode("span", _hoisted_829, _toDisplayString(worldInfoSettings.scanDepth), 1 /* TEXT */)
+                            _createElementVNode("span", _hoisted_837, _toDisplayString(worldInfoSettings.scanDepth), 1 /* TEXT */)
                           ]),
                           _withDirectives(_createElementVNode("input", {
                             id: "worldinfo-scan-depth",
@@ -8632,7 +8668,7 @@ return function render(_ctx, _cache) {
                             max: "20",
                             step: "1",
                             class: "compact-range w-full h-1.5 bg-primary-100 rounded-lg appearance-none cursor-pointer accent-primary-500"
-                          }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_830), [
+                          }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_838), [
                             [
                               _vModelText,
                               worldInfoSettings.scanDepth,
@@ -8643,12 +8679,12 @@ return function render(_ctx, _cache) {
                         ]),
                         _createCommentVNode(" Max Scan Depth "),
                         _createElementVNode("div", null, [
-                          _createElementVNode("div", _hoisted_831, [
-                            _cache[321] || (_cache[321] = _createElementVNode("label", {
+                          _createElementVNode("div", _hoisted_839, [
+                            _cache[322] || (_cache[322] = _createElementVNode("label", {
                               for: "worldinfo-max-depth",
                               class: "font-semibold text-gray-700"
                             }, "最大扫描深度", -1 /* CACHED */)),
-                            _createElementVNode("span", _hoisted_832, _toDisplayString(worldInfoSettings.maxDepth), 1 /* TEXT */)
+                            _createElementVNode("span", _hoisted_840, _toDisplayString(worldInfoSettings.maxDepth), 1 /* TEXT */)
                           ]),
                           _withDirectives(_createElementVNode("input", {
                             id: "worldinfo-max-depth",
@@ -8659,7 +8695,7 @@ return function render(_ctx, _cache) {
                             max: "50",
                             step: "1",
                             class: "compact-range w-full h-1.5 bg-primary-100 rounded-lg appearance-none cursor-pointer accent-primary-500"
-                          }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_833), [
+                          }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_841), [
                             [
                               _vModelText,
                               worldInfoSettings.maxDepth,
@@ -8671,29 +8707,29 @@ return function render(_ctx, _cache) {
                       ])
                     ])
                   ])
-                ], 10 /* CLASS, PROPS */, _hoisted_824)
+                ], 10 /* CLASS, PROPS */, _hoisted_832)
               ]),
               (worldInfoPageCount > 1)
-                ? (_openBlock(), _createElementBlock("div", _hoisted_834, [
+                ? (_openBlock(), _createElementBlock("div", _hoisted_842, [
                     _createElementVNode("button", {
                       type: "button",
                       class: "worldinfo-pager-btn",
                       disabled: worldInfoPage <= 1,
                       onClick: $event => (setWorldInfoPage(worldInfoPage - 1))
-                    }, [...(_cache[322] || (_cache[322] = [
+                    }, [...(_cache[323] || (_cache[323] = [
                       _createElementVNode("span", { "aria-hidden": "true" }, "‹", -1 /* CACHED */),
                       _createTextVNode(" 上一页", -1 /* CACHED */)
-                    ]))], 8 /* PROPS */, _hoisted_835),
-                    _createElementVNode("span", _hoisted_836, _toDisplayString(worldInfoPage) + " / " + _toDisplayString(worldInfoPageCount), 1 /* TEXT */),
+                    ]))], 8 /* PROPS */, _hoisted_843),
+                    _createElementVNode("span", _hoisted_844, _toDisplayString(worldInfoPage) + " / " + _toDisplayString(worldInfoPageCount), 1 /* TEXT */),
                     _createElementVNode("button", {
                       type: "button",
                       class: "worldinfo-pager-btn",
                       disabled: worldInfoPage >= worldInfoPageCount,
                       onClick: $event => (setWorldInfoPage(worldInfoPage + 1))
-                    }, [...(_cache[323] || (_cache[323] = [
+                    }, [...(_cache[324] || (_cache[324] = [
                       _createTextVNode("下一页 ", -1 /* CACHED */),
                       _createElementVNode("span", { "aria-hidden": "true" }, "›", -1 /* CACHED */)
-                    ]))], 8 /* PROPS */, _hoisted_837)
+                    ]))], 8 /* PROPS */, _hoisted_845)
                   ]))
                 : _createCommentVNode("v-if", true),
               _createElementVNode("div", {
@@ -8710,17 +8746,17 @@ return function render(_ctx, _cache) {
                     "data-resource-index": index,
                     class: _normalizeClass(["sortable-list-item", { 'is-off': !entry.enabled }])
                   }, [
-                    _createElementVNode("div", _hoisted_840, [
+                    _createElementVNode("div", _hoisted_848, [
                       (resourceBatch.active)
-                        ? (_openBlock(), _createElementBlock("label", _hoisted_841, [
+                        ? (_openBlock(), _createElementBlock("label", _hoisted_849, [
                             _createElementVNode("input", {
                               type: "checkbox",
                               "aria-label": '选择世界书：'+(entry.comment || '未命名条目'),
                               checked: resourceBatch.selected.has(entry),
                               onChange: $event => (resourceBatch.toggle(entry))
-                            }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_842)
+                            }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_850)
                           ]))
-                        : (_openBlock(), _createElementBlock("div", _hoisted_843, [...(_cache[324] || (_cache[324] = [
+                        : (_openBlock(), _createElementBlock("div", _hoisted_851, [...(_cache[325] || (_cache[325] = [
                             _createElementVNode("svg", {
                               class: "w-6 h-6",
                               fill: "none",
@@ -8735,15 +8771,15 @@ return function render(_ctx, _cache) {
                               })
                             ], -1 /* CACHED */)
                           ]))])),
-                      _createElementVNode("div", _hoisted_844, [
-                        _createElementVNode("div", _hoisted_845, [
-                          _createElementVNode("h3", _hoisted_846, [
+                      _createElementVNode("div", _hoisted_852, [
+                        _createElementVNode("div", _hoisted_853, [
+                          _createElementVNode("h3", _hoisted_854, [
                             _createElementVNode("button", {
                               type: "button",
                               class: "resource-open",
                               "aria-label": '查看'+(entry.comment || '未命名条目'),
                               onClick: $event => (editWorldInfo(index))
-                            }, _toDisplayString(entry.comment || '未命名条目'), 9 /* TEXT, PROPS */, _hoisted_847)
+                            }, _toDisplayString(entry.comment || '未命名条目'), 9 /* TEXT, PROPS */, _hoisted_855)
                           ]),
                           _createElementVNode("span", {
                             class: _normalizeClass(["meta-badge meta-badge--desktop", entry.scope === 'global' ? 'meta-badge--global' : 'meta-badge--bound'])
@@ -8751,22 +8787,22 @@ return function render(_ctx, _cache) {
                         ])
                       ])
                     ]),
-                    _createElementVNode("div", _hoisted_848, [
-                      _createElementVNode("label", _hoisted_849, [
+                    _createElementVNode("div", _hoisted_856, [
+                      _createElementVNode("label", _hoisted_857, [
                         _createElementVNode("input", {
                           type: "checkbox",
                           checked: entry.enabled,
                           onChange: $event => (setWorldInfoEnabled(entry, $event.target.checked, $event)),
                           class: "settings-toggle-input sr-only"
-                        }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_850),
-                        _cache[325] || (_cache[325] = _createElementVNode("div", { class: "settings-toggle" }, null, -1 /* CACHED */))
+                        }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_858),
+                        _cache[326] || (_cache[326] = _createElementVNode("div", { class: "settings-toggle" }, null, -1 /* CACHED */))
                       ]),
-                      _createElementVNode("div", _hoisted_851, [
+                      _createElementVNode("div", _hoisted_859, [
                         _createElementVNode("button", {
                           onClick: $event => (editWorldInfo(index)),
                           class: "item-action-button item-action-button--edit",
                           title: "编辑"
-                        }, [...(_cache[326] || (_cache[326] = [
+                        }, [...(_cache[327] || (_cache[327] = [
                           _createElementVNode("svg", {
                             class: "w-5 h-5",
                             fill: "none",
@@ -8774,12 +8810,12 @@ return function render(_ctx, _cache) {
                           }, [
                             _createElementVNode("use", { href: "#icon-edit" })
                           ], -1 /* CACHED */)
-                        ]))], 8 /* PROPS */, _hoisted_852),
+                        ]))], 8 /* PROPS */, _hoisted_860),
                         _createElementVNode("button", {
                           onClick: $event => (deleteWorldInfo(index)),
                           class: "item-action-button item-action-button--delete",
                           title: "删除"
-                        }, [...(_cache[327] || (_cache[327] = [
+                        }, [...(_cache[328] || (_cache[328] = [
                           _createElementVNode("svg", {
                             class: "w-5 h-5",
                             fill: "none",
@@ -8793,36 +8829,36 @@ return function render(_ctx, _cache) {
                               d: "M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
                             })
                           ], -1 /* CACHED */)
-                        ]))], 8 /* PROPS */, _hoisted_853)
+                        ]))], 8 /* PROPS */, _hoisted_861)
                       ])
                     ])
-                  ], 10 /* CLASS, PROPS */, _hoisted_839))
+                  ], 10 /* CLASS, PROPS */, _hoisted_847))
                 }), 128 /* KEYED_FRAGMENT */))
-              ], 40 /* PROPS, NEED_HYDRATION */, _hoisted_838),
+              ], 40 /* PROPS, NEED_HYDRATION */, _hoisted_846),
               (worldInfoPageCount > 1)
-                ? (_openBlock(), _createElementBlock("div", _hoisted_854, [
+                ? (_openBlock(), _createElementBlock("div", _hoisted_862, [
                     _createElementVNode("button", {
                       type: "button",
                       class: "worldinfo-pager-btn",
                       disabled: worldInfoPage <= 1,
                       onClick: $event => (setWorldInfoPage(worldInfoPage - 1))
-                    }, [...(_cache[328] || (_cache[328] = [
+                    }, [...(_cache[329] || (_cache[329] = [
                       _createElementVNode("span", { "aria-hidden": "true" }, "‹", -1 /* CACHED */),
                       _createTextVNode(" 上一页", -1 /* CACHED */)
-                    ]))], 8 /* PROPS */, _hoisted_855),
-                    _createElementVNode("span", _hoisted_856, _toDisplayString(worldInfoPage) + " / " + _toDisplayString(worldInfoPageCount), 1 /* TEXT */),
+                    ]))], 8 /* PROPS */, _hoisted_863),
+                    _createElementVNode("span", _hoisted_864, _toDisplayString(worldInfoPage) + " / " + _toDisplayString(worldInfoPageCount), 1 /* TEXT */),
                     _createElementVNode("button", {
                       type: "button",
                       class: "worldinfo-pager-btn",
                       disabled: worldInfoPage >= worldInfoPageCount,
                       onClick: $event => (setWorldInfoPage(worldInfoPage + 1))
-                    }, [...(_cache[329] || (_cache[329] = [
+                    }, [...(_cache[330] || (_cache[330] = [
                       _createTextVNode("下一页 ", -1 /* CACHED */),
                       _createElementVNode("span", { "aria-hidden": "true" }, "›", -1 /* CACHED */)
-                    ]))], 8 /* PROPS */, _hoisted_857)
+                    ]))], 8 /* PROPS */, _hoisted_865)
                   ]))
                 : _createCommentVNode("v-if", true)
-            ], 40 /* PROPS, NEED_HYDRATION */, _hoisted_814))
+            ], 40 /* PROPS, NEED_HYDRATION */, _hoisted_822))
           : _createCommentVNode("v-if", true)
       ], 42 /* CLASS, PROPS, NEED_HYDRATION */, _hoisted_6),
       (currentView === 'worldinfo' && worldInfoScrolled)
@@ -8835,7 +8871,7 @@ return function render(_ctx, _cache) {
             onClick: scrollWorldInfoTop
           }, [
             _createVNode(_component_shell_icon, { name: "ChevronUp" })
-          ], 8 /* PROPS */, _hoisted_858))
+          ], 8 /* PROPS */, _hoisted_866))
         : _createCommentVNode("v-if", true),
       _createCommentVNode(" Modals "),
       _createVNode(_component_memory_backfill_modal, {
@@ -9068,14 +9104,14 @@ return function render(_ctx, _cache) {
       _createVNode(_component_retry_confirm_modal, { state: globalConfirmModal.show ? globalConfirmModal : autoBackupFailureModal }, null, 8 /* PROPS */, ["state"]),
       _createCommentVNode(" 记忆工具：只读审计浮层。与记忆系统主流程完全隔离，不写任何记忆数据。 "),
       showMemTools
-        ? (_openBlock(), _createElementBlock("div", _hoisted_859, [
-            _createElementVNode("div", _hoisted_860, [
+        ? (_openBlock(), _createElementBlock("div", _hoisted_867, [
+            _createElementVNode("div", _hoisted_868, [
               _createElementVNode("button", {
                 type: "button",
                 onClick: closeMemTools,
                 class: "p-2 text-gray-500 rounded-xl hover:bg-gray-100 active:scale-95 transition-all",
                 title: "返回"
-              }, [...(_cache[330] || (_cache[330] = [
+              }, [...(_cache[331] || (_cache[331] = [
                 _createElementVNode("svg", {
                   class: "w-5 h-5",
                   fill: "none",
@@ -9089,39 +9125,39 @@ return function render(_ctx, _cache) {
                     d: "M15 19l-7-7 7-7"
                   })
                 ], -1 /* CACHED */)
-              ]))], 8 /* PROPS */, _hoisted_861),
-              _cache[331] || (_cache[331] = _createElementVNode("h2", { class: "text-base font-bold text-gray-800 flex-1 min-w-0 truncate" }, "记忆工具", -1 /* CACHED */)),
+              ]))], 8 /* PROPS */, _hoisted_869),
+              _cache[332] || (_cache[332] = _createElementVNode("h2", { class: "text-base font-bold text-gray-800 flex-1 min-w-0 truncate" }, "记忆工具", -1 /* CACHED */)),
               _createElementVNode("button", {
                 type: "button",
                 onClick: runMemToolsAudit,
                 disabled: memToolsAudit.loading,
                 class: "px-3 py-1.5 rounded-xl text-xs font-bold bg-primary-600 text-white active:scale-95 transition-all disabled:opacity-50"
-              }, _toDisplayString(memToolsAudit.loading ? '检查中' : '重新检查'), 9 /* TEXT, PROPS */, _hoisted_862)
+              }, _toDisplayString(memToolsAudit.loading ? '检查中' : '重新检查'), 9 /* TEXT, PROPS */, _hoisted_870)
             ]),
-            _createElementVNode("div", _hoisted_863, [
-              _createElementVNode("div", _hoisted_864, [
-                _cache[338] || (_cache[338] = _createElementVNode("div", { class: "text-xs text-gray-500 mb-1" }, "当前作用域", -1 /* CACHED */)),
-                _createElementVNode("div", _hoisted_865, _toDisplayString(memToolsScopeId || '未选择角色'), 1 /* TEXT */),
-                _createElementVNode("div", _hoisted_866, [
-                  _createElementVNode("div", _hoisted_867, [
-                    _cache[332] || (_cache[332] = _createElementVNode("div", { class: "text-xs text-gray-500" }, "记忆条数", -1 /* CACHED */)),
-                    _createElementVNode("div", _hoisted_868, _toDisplayString(memToolsAudit.memoryCount), 1 /* TEXT */)
+            _createElementVNode("div", _hoisted_871, [
+              _createElementVNode("div", _hoisted_872, [
+                _cache[339] || (_cache[339] = _createElementVNode("div", { class: "text-xs text-gray-500 mb-1" }, "当前作用域", -1 /* CACHED */)),
+                _createElementVNode("div", _hoisted_873, _toDisplayString(memToolsScopeId || '未选择角色'), 1 /* TEXT */),
+                _createElementVNode("div", _hoisted_874, [
+                  _createElementVNode("div", _hoisted_875, [
+                    _cache[333] || (_cache[333] = _createElementVNode("div", { class: "text-xs text-gray-500" }, "记忆条数", -1 /* CACHED */)),
+                    _createElementVNode("div", _hoisted_876, _toDisplayString(memToolsAudit.memoryCount), 1 /* TEXT */)
                   ]),
-                  _createElementVNode("div", _hoisted_869, [
-                    _cache[333] || (_cache[333] = _createElementVNode("div", { class: "text-xs text-gray-500" }, "库内条数", -1 /* CACHED */)),
-                    _createElementVNode("div", _hoisted_870, _toDisplayString(memToolsAudit.storedCount < 0 ? '读不到' : memToolsAudit.storedCount), 1 /* TEXT */)
+                  _createElementVNode("div", _hoisted_877, [
+                    _cache[334] || (_cache[334] = _createElementVNode("div", { class: "text-xs text-gray-500" }, "库内条数", -1 /* CACHED */)),
+                    _createElementVNode("div", _hoisted_878, _toDisplayString(memToolsAudit.storedCount < 0 ? '读不到' : memToolsAudit.storedCount), 1 /* TEXT */)
                   ]),
-                  _createElementVNode("div", _hoisted_871, [
-                    _cache[334] || (_cache[334] = _createElementVNode("div", { class: "text-xs text-gray-500" }, "已覆盖轮次", -1 /* CACHED */)),
-                    _createElementVNode("div", _hoisted_872, _toDisplayString(memToolsAudit.coveredTurns), 1 /* TEXT */)
+                  _createElementVNode("div", _hoisted_879, [
+                    _cache[335] || (_cache[335] = _createElementVNode("div", { class: "text-xs text-gray-500" }, "已覆盖轮次", -1 /* CACHED */)),
+                    _createElementVNode("div", _hoisted_880, _toDisplayString(memToolsAudit.coveredTurns), 1 /* TEXT */)
                   ]),
-                  _createElementVNode("div", _hoisted_873, [
-                    _cache[335] || (_cache[335] = _createElementVNode("div", { class: "text-xs text-gray-500" }, "应覆盖到", -1 /* CACHED */)),
-                    _createElementVNode("div", _hoisted_874, _toDisplayString(memToolsAudit.auditableMaxTurn), 1 /* TEXT */)
+                  _createElementVNode("div", _hoisted_881, [
+                    _cache[336] || (_cache[336] = _createElementVNode("div", { class: "text-xs text-gray-500" }, "应覆盖到", -1 /* CACHED */)),
+                    _createElementVNode("div", _hoisted_882, _toDisplayString(memToolsAudit.auditableMaxTurn), 1 /* TEXT */)
                   ])
                 ]),
-                _createElementVNode("div", _hoisted_875, [
-                  _cache[336] || (_cache[336] = _createElementVNode("label", { class: "text-xs text-gray-500 flex-shrink-0" }, "字数下限", -1 /* CACHED */)),
+                _createElementVNode("div", _hoisted_883, [
+                  _cache[337] || (_cache[337] = _createElementVNode("label", { class: "text-xs text-gray-500 flex-shrink-0" }, "字数下限", -1 /* CACHED */)),
                   _withDirectives(_createElementVNode("input", {
                     "onUpdate:modelValue": $event => ((memToolsConfig.minChars) = $event),
                     type: "number",
@@ -9129,7 +9165,7 @@ return function render(_ctx, _cache) {
                     step: "10",
                     onChange: $event => {saveMemToolsConfig(); runMemToolsAudit()},
                     class: "w-20 bg-gray-50 border border-gray-200 rounded-lg px-2 py-1 text-xs text-gray-700"
-                  }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_876), [
+                  }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_884), [
                     [
                       _vModelText,
                       memToolsConfig.minChars,
@@ -9137,7 +9173,7 @@ return function render(_ctx, _cache) {
                       { number: true }
                     ]
                   ]),
-                  _cache[337] || (_cache[337] = _createElementVNode("label", { class: "text-xs text-gray-500 flex-shrink-0 ml-2" }, "保留楼层", -1 /* CACHED */)),
+                  _cache[338] || (_cache[338] = _createElementVNode("label", { class: "text-xs text-gray-500 flex-shrink-0 ml-2" }, "保留楼层", -1 /* CACHED */)),
                   _withDirectives(_createElementVNode("input", {
                     "onUpdate:modelValue": $event => ((memToolsConfig.keepFloors) = $event),
                     type: "number",
@@ -9145,7 +9181,7 @@ return function render(_ctx, _cache) {
                     step: "1",
                     onChange: $event => {saveMemToolsConfig(); runMemToolsAudit()},
                     class: "w-20 bg-gray-50 border border-gray-200 rounded-lg px-2 py-1 text-xs text-gray-700"
-                  }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_877), [
+                  }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_885), [
                     [
                       _vModelText,
                       memToolsConfig.keepFloors,
@@ -9158,32 +9194,32 @@ return function render(_ctx, _cache) {
                   type: "button",
                   onClick: $event => (memToolsExportConversation()),
                   class: "mt-3 w-full py-1.5 rounded-lg text-[11px] font-bold bg-white text-primary-600 border border-gray-200 active:scale-95"
-                }, " 导出当前记忆 TXT ", 8 /* PROPS */, _hoisted_878),
+                }, " 导出当前记忆 TXT ", 8 /* PROPS */, _hoisted_886),
                 (memToolsAudit.error)
-                  ? (_openBlock(), _createElementBlock("div", _hoisted_879, _toDisplayString(memToolsAudit.error), 1 /* TEXT */))
+                  ? (_openBlock(), _createElementBlock("div", _hoisted_887, _toDisplayString(memToolsAudit.error), 1 /* TEXT */))
                   : _createCommentVNode("v-if", true)
               ]),
-              _createElementVNode("div", _hoisted_880, [
-                _createElementVNode("div", _hoisted_881, [
-                  _cache[339] || (_cache[339] = _createElementVNode("div", { class: "text-sm font-bold text-gray-800" }, "存档与回滚", -1 /* CACHED */)),
+              _createElementVNode("div", _hoisted_888, [
+                _createElementVNode("div", _hoisted_889, [
+                  _cache[340] || (_cache[340] = _createElementVNode("div", { class: "text-sm font-bold text-gray-800" }, "存档与回滚", -1 /* CACHED */)),
                   _createElementVNode("button", {
                     type: "button",
                     onClick: $event => (saveMemToolsSnapshot()),
                     disabled: memToolsVersions.saving,
                     class: "px-3 py-1.5 rounded-xl text-xs font-bold bg-primary-600 text-white active:scale-95 transition-all disabled:opacity-50"
-                  }, _toDisplayString(memToolsVersions.saving ? '存档中' : '立即存档'), 9 /* TEXT, PROPS */, _hoisted_882)
+                  }, _toDisplayString(memToolsVersions.saving ? '存档中' : '立即存档'), 9 /* TEXT, PROPS */, _hoisted_890)
                 ]),
-                _cache[340] || (_cache[340] = _createElementVNode("div", { class: "text-xs text-gray-500 leading-relaxed" }, " 存档只写自己的存储键，不动记忆本身。回滚前会自动先存一份当前状态。 ", -1 /* CACHED */)),
+                _cache[341] || (_cache[341] = _createElementVNode("div", { class: "text-xs text-gray-500 leading-relaxed" }, " 存档只写自己的存储键，不动记忆本身。回滚前会自动先存一份当前状态。 ", -1 /* CACHED */)),
                 (memToolsVersions.error)
-                  ? (_openBlock(), _createElementBlock("div", _hoisted_883, _toDisplayString(memToolsVersions.error), 1 /* TEXT */))
+                  ? (_openBlock(), _createElementBlock("div", _hoisted_891, _toDisplayString(memToolsVersions.error), 1 /* TEXT */))
                   : _createCommentVNode("v-if", true),
                 (memToolsVersions.loading)
-                  ? (_openBlock(), _createElementBlock("div", _hoisted_884, "读取中"))
+                  ? (_openBlock(), _createElementBlock("div", _hoisted_892, "读取中"))
                   : (!memToolsVersions.list.length)
-                    ? (_openBlock(), _createElementBlock("div", _hoisted_885, "还没有存档"))
-                    : (_openBlock(), _createElementBlock("div", _hoisted_886, [
+                    ? (_openBlock(), _createElementBlock("div", _hoisted_893, "还没有存档"))
+                    : (_openBlock(), _createElementBlock("div", _hoisted_894, [
                         memToolsVersionsDrifted
-                          ? (_openBlock(), _createElementBlock("div", _hoisted_887, " 当前记忆和「当前」那一版已经不一样了，再存档会从它分出一条新支。 "))
+                          ? (_openBlock(), _createElementBlock("div", _hoisted_895, " 当前记忆和「当前」那一版已经不一样了，再存档会从它分出一条新支。 "))
                           : _createCommentVNode("v-if", true),
                         (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(memToolsVersions.list, (version) => {
                           return (_openBlock(), _createElementBlock("div", {
@@ -9191,17 +9227,17 @@ return function render(_ctx, _cache) {
                             class: _normalizeClass(["flex items-center gap-2 flex-wrap rounded-xl bg-gray-50 px-3 py-2", String(version.versionId || version.id) === String(memToolsVersionsCurrentId) ? 'ring-1 ring-primary-300' : '']),
                             style: _normalizeStyle({ marginLeft: Math.min(memToolsNodeDepth(version), 5) * 12 + 'px' })
                           }, [
-                            _createElementVNode("div", _hoisted_888, [
-                              _createElementVNode("div", _hoisted_889, [
+                            _createElementVNode("div", _hoisted_896, [
+                              _createElementVNode("div", _hoisted_897, [
                                 (String(version.versionId || version.id) === String(memToolsVersionsCurrentId))
-                                  ? (_openBlock(), _createElementBlock("span", _hoisted_890, "当前"))
+                                  ? (_openBlock(), _createElementBlock("span", _hoisted_898, "当前"))
                                   : _createCommentVNode("v-if", true),
                                 _createTextVNode(" " + _toDisplayString(memToolsTimeText(version.createdAt)) + " · " + _toDisplayString(version.count) + " 条 · " + _toDisplayString(version.chars) + " 字 ", 1 /* TEXT */)
                               ]),
-                              _createElementVNode("div", _hoisted_891, [
+                              _createElementVNode("div", _hoisted_899, [
                                 _createTextVNode(_toDisplayString(version.label), 1 /* TEXT */),
                                 (version.rebasedFromVersionId)
-                                  ? (_openBlock(), _createElementBlock("span", _hoisted_892, " · 已重挂"))
+                                  ? (_openBlock(), _createElementBlock("span", _hoisted_900, " · 已重挂"))
                                   : _createCommentVNode("v-if", true)
                               ])
                             ]),
@@ -9210,175 +9246,175 @@ return function render(_ctx, _cache) {
                               onClick: $event => (restoreMemToolsSnapshot(version.id)),
                               disabled: !!memToolsVersions.restoring,
                               class: "px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white text-primary-600 border border-gray-200 active:scale-95 disabled:opacity-50"
-                            }, _toDisplayString(memToolsVersions.restoring === version.id ? '回滚中' : '回滚'), 9 /* TEXT, PROPS */, _hoisted_893),
+                            }, _toDisplayString(memToolsVersions.restoring === version.id ? '回滚中' : '回滚'), 9 /* TEXT, PROPS */, _hoisted_901),
                             _createElementVNode("button", {
                               type: "button",
                               onClick: $event => (deleteMemToolsSnapshot(version.id)),
                               disabled: !!memToolsVersions.restoring,
                               class: "px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white text-red-600 border border-gray-200 active:scale-95 disabled:opacity-50"
-                            }, " 删 ", 8 /* PROPS */, _hoisted_894),
+                            }, " 删 ", 8 /* PROPS */, _hoisted_902),
                             _createElementVNode("button", {
                               type: "button",
                               onClick: $event => (toggleMemToolsVersionOpen(version.versionId || version.id)),
                               class: "px-2 py-1 rounded-lg text-[11px] font-bold bg-white text-gray-500 border border-gray-200 active:scale-95",
                               title: memToolsVersionOpenId === String(version.versionId || version.id) ? '收起' : '更多操作'
-                            }, _toDisplayString(memToolsVersionOpenId === String(version.versionId || version.id) ? '收起' : '…'), 9 /* TEXT, PROPS */, _hoisted_895),
+                            }, _toDisplayString(memToolsVersionOpenId === String(version.versionId || version.id) ? '收起' : '…'), 9 /* TEXT, PROPS */, _hoisted_903),
                             (memToolsVersionOpenId === String(version.versionId || version.id))
-                              ? (_openBlock(), _createElementBlock("div", _hoisted_896, [
+                              ? (_openBlock(), _createElementBlock("div", _hoisted_904, [
                                   _createElementVNode("button", {
                                     type: "button",
                                     onClick: $event => (copyMemToolsVersion(version)),
                                     class: "px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white text-primary-600 border border-gray-200 active:scale-95"
-                                  }, " 复制正文 ", 8 /* PROPS */, _hoisted_897),
+                                  }, " 复制正文 ", 8 /* PROPS */, _hoisted_905),
                                   _createElementVNode("button", {
                                     type: "button",
                                     onClick: $event => (openMemToolsVersionView(version.versionId || version.id, 'self')),
                                     class: "px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white text-primary-600 border border-gray-200 active:scale-95"
-                                  }, " 看这一版 ", 8 /* PROPS */, _hoisted_898),
+                                  }, " 看这一版 ", 8 /* PROPS */, _hoisted_906),
                                   (version.parentVersionId)
                                     ? (_openBlock(), _createElementBlock("button", {
                                         key: 0,
                                         type: "button",
                                         onClick: $event => (openMemToolsVersionView(version.versionId || version.id, 'parent')),
                                         class: "px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white text-primary-600 border border-gray-200 active:scale-95"
-                                      }, " 看上一版 ", 8 /* PROPS */, _hoisted_899))
+                                      }, " 看上一版 ", 8 /* PROPS */, _hoisted_907))
                                     : _createCommentVNode("v-if", true),
                                   _createElementVNode("button", {
                                     type: "button",
                                     onClick: $event => (memToolsExportVersion(version)),
                                     class: "px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white text-gray-600 border border-gray-200 active:scale-95"
-                                  }, " 导出 TXT ", 8 /* PROPS */, _hoisted_900)
+                                  }, " 导出 TXT ", 8 /* PROPS */, _hoisted_908)
                                 ]))
                               : _createCommentVNode("v-if", true)
                           ], 6 /* CLASS, STYLE */))
                         }), 128 /* KEYED_FRAGMENT */))
                       ])),
                 (memToolsVersionView.open)
-                  ? (_openBlock(), _createElementBlock("div", _hoisted_901, [
-                      _createElementVNode("div", _hoisted_902, [
-                        _createElementVNode("div", _hoisted_903, _toDisplayString(memToolsVersionView.title), 1 /* TEXT */),
-                        _createElementVNode("div", _hoisted_904, [
+                  ? (_openBlock(), _createElementBlock("div", _hoisted_909, [
+                      _createElementVNode("div", _hoisted_910, [
+                        _createElementVNode("div", _hoisted_911, _toDisplayString(memToolsVersionView.title), 1 /* TEXT */),
+                        _createElementVNode("div", _hoisted_912, [
                           _createElementVNode("button", {
                             type: "button",
                             onClick: $event => (copyMemToolsVersionView()),
                             class: "px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white text-primary-600 border border-gray-200 active:scale-95"
-                          }, " 复制 ", 8 /* PROPS */, _hoisted_905),
+                          }, " 复制 ", 8 /* PROPS */, _hoisted_913),
                           _createElementVNode("button", {
                             type: "button",
                             onClick: $event => (closeMemToolsVersionView()),
                             class: "px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white text-gray-600 border border-gray-200 active:scale-95"
-                          }, " 关闭 ", 8 /* PROPS */, _hoisted_906)
+                          }, " 关闭 ", 8 /* PROPS */, _hoisted_914)
                         ])
                       ]),
-                      _createElementVNode("pre", _hoisted_907, _toDisplayString(memToolsVersionView.text), 1 /* TEXT */)
+                      _createElementVNode("pre", _hoisted_915, _toDisplayString(memToolsVersionView.text), 1 /* TEXT */)
                     ]))
                   : _createCommentVNode("v-if", true)
               ]),
-              _createElementVNode("div", _hoisted_908, [
-                _createElementVNode("div", _hoisted_909, [
-                  _cache[341] || (_cache[341] = _createElementVNode("div", { class: "text-sm font-bold text-gray-800" }, "逐条查看与修改", -1 /* CACHED */)),
+              _createElementVNode("div", _hoisted_916, [
+                _createElementVNode("div", _hoisted_917, [
+                  _cache[342] || (_cache[342] = _createElementVNode("div", { class: "text-sm font-bold text-gray-800" }, "逐条查看与修改", -1 /* CACHED */)),
                   _createElementVNode("button", {
                     type: "button",
                     onClick: $event => (memToolsEdit.listOpen = !memToolsEdit.listOpen),
                     class: "px-3 py-1.5 rounded-xl text-xs font-bold bg-white text-primary-600 border border-gray-200 active:scale-95 transition-all"
-                  }, _toDisplayString(memToolsEdit.listOpen ? '收起列表' : '展开列表'), 9 /* TEXT, PROPS */, _hoisted_910)
+                  }, _toDisplayString(memToolsEdit.listOpen ? '收起列表' : '展开列表'), 9 /* TEXT, PROPS */, _hoisted_918)
                 ]),
-                _cache[343] || (_cache[343] = _createElementVNode("div", { class: "text-xs text-gray-500 leading-relaxed" }, " 可以改单条正文、用原文重新总结这一条、或撤销回到上一版存档。改完增强模式下会自动重建这一条的向量。 ", -1 /* CACHED */)),
+                _cache[344] || (_cache[344] = _createElementVNode("div", { class: "text-xs text-gray-500 leading-relaxed" }, " 可以改单条正文、用原文重新总结这一条、或撤销回到上一版存档。改完增强模式下会自动重建这一条的向量。 ", -1 /* CACHED */)),
                 (memToolsEdit.error)
-                  ? (_openBlock(), _createElementBlock("div", _hoisted_911, _toDisplayString(memToolsEdit.error), 1 /* TEXT */))
+                  ? (_openBlock(), _createElementBlock("div", _hoisted_919, _toDisplayString(memToolsEdit.error), 1 /* TEXT */))
                   : _createCommentVNode("v-if", true),
                 (memToolsEdit.notice)
-                  ? (_openBlock(), _createElementBlock("div", _hoisted_912, _toDisplayString(memToolsEdit.notice), 1 /* TEXT */))
+                  ? (_openBlock(), _createElementBlock("div", _hoisted_920, _toDisplayString(memToolsEdit.notice), 1 /* TEXT */))
                   : _createCommentVNode("v-if", true),
                 (!memToolsEdit.listOpen)
-                  ? (_openBlock(), _createElementBlock("div", _hoisted_913, "共 " + _toDisplayString(memToolsRows.length) + " 条", 1 /* TEXT */))
-                  : (_openBlock(), _createElementBlock("div", _hoisted_914, [
+                  ? (_openBlock(), _createElementBlock("div", _hoisted_921, "共 " + _toDisplayString(memToolsRows.length) + " 条", 1 /* TEXT */))
+                  : (_openBlock(), _createElementBlock("div", _hoisted_922, [
                       (!memToolsRows.length)
-                        ? (_openBlock(), _createElementBlock("div", _hoisted_915, "这个角色还没有记忆"))
+                        ? (_openBlock(), _createElementBlock("div", _hoisted_923, "这个角色还没有记忆"))
                         : _createCommentVNode("v-if", true),
                       (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(memToolsRows, (row) => {
                         return (_openBlock(), _createElementBlock("div", {
                           key: row.memory.id,
                           class: "rounded-xl bg-gray-50 px-3 py-2"
                         }, [
-                          _createElementVNode("div", _hoisted_916, [
-                            _createElementVNode("div", _hoisted_917, [
-                              _createElementVNode("div", _hoisted_918, [
+                          _createElementVNode("div", _hoisted_924, [
+                            _createElementVNode("div", _hoisted_925, [
+                              _createElementVNode("div", _hoisted_926, [
                                 _createTextVNode(" 第 " + _toDisplayString(row.start), 1 /* TEXT */),
                                 (row.end !== row.start)
-                                  ? (_openBlock(), _createElementBlock("span", _hoisted_919, "–" + _toDisplayString(row.end), 1 /* TEXT */))
+                                  ? (_openBlock(), _createElementBlock("span", _hoisted_927, "–" + _toDisplayString(row.end), 1 /* TEXT */))
                                   : _createCommentVNode("v-if", true),
-                                _cache[342] || (_cache[342] = _createTextVNode(" 轮 ", -1 /* CACHED */)),
+                                _cache[343] || (_cache[343] = _createTextVNode(" 轮 ", -1 /* CACHED */)),
                                 (row.memory.secondaryCompressed)
-                                  ? (_openBlock(), _createElementBlock("span", _hoisted_920, "已合并"))
+                                  ? (_openBlock(), _createElementBlock("span", _hoisted_928, "已合并"))
                                   : _createCommentVNode("v-if", true),
-                                _createElementVNode("span", _hoisted_921, _toDisplayString(row.len) + " 字", 1 /* TEXT */)
+                                _createElementVNode("span", _hoisted_929, _toDisplayString(row.len) + " 字", 1 /* TEXT */)
                               ]),
-                              _createElementVNode("div", _hoisted_922, _toDisplayString(row.preview), 1 /* TEXT */)
+                              _createElementVNode("div", _hoisted_930, _toDisplayString(row.preview), 1 /* TEXT */)
                             ])
                           ]),
                           (memToolsEdit.id !== row.memory.id)
-                            ? (_openBlock(), _createElementBlock("div", _hoisted_923, [
+                            ? (_openBlock(), _createElementBlock("div", _hoisted_931, [
                                 _createElementVNode("button", {
                                   type: "button",
                                   onClick: $event => (openMemToolsMemoryEdit(row)),
                                   class: "px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white text-primary-600 border border-gray-200 active:scale-95"
-                                }, "改", 8 /* PROPS */, _hoisted_924),
+                                }, "改", 8 /* PROPS */, _hoisted_932),
                                 _createElementVNode("button", {
                                   type: "button",
                                   onClick: $event => (retryMemToolsMemory(row)),
                                   disabled: !!memToolsEdit.running,
                                   class: "px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white text-primary-600 border border-gray-200 active:scale-95 disabled:opacity-50"
-                                }, _toDisplayString(memToolsEdit.running === row.memory.id ? '总结中' : '重试'), 9 /* TEXT, PROPS */, _hoisted_925),
+                                }, _toDisplayString(memToolsEdit.running === row.memory.id ? '总结中' : '重试'), 9 /* TEXT, PROPS */, _hoisted_933),
                                 _createElementVNode("button", {
                                   type: "button",
                                   onClick: $event => (undoMemToolsMemory(row)),
                                   class: "px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white text-red-600 border border-gray-200 active:scale-95"
-                                }, "撤销", 8 /* PROPS */, _hoisted_926),
+                                }, "撤销", 8 /* PROPS */, _hoisted_934),
                                 _createElementVNode("button", {
                                   type: "button",
                                   onClick: $event => (toggleMemToolsPin(row)),
                                   class: _normalizeClass(["px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white border border-gray-200 active:scale-95", memToolsRangePinned(row.start, row.end) ? 'text-gray-400' : 'text-primary-600'])
-                                }, _toDisplayString(memToolsRangePinned(row.start, row.end) ? '已钉住' : '钉住'), 11 /* TEXT, CLASS, PROPS */, _hoisted_927),
+                                }, _toDisplayString(memToolsRangePinned(row.start, row.end) ? '已钉住' : '钉住'), 11 /* TEXT, CLASS, PROPS */, _hoisted_935),
                                 (memToolsEdit.running === row.memory.id)
                                   ? (_openBlock(), _createElementBlock("button", {
                                       key: 0,
                                       type: "button",
                                       onClick: $event => (abortMemToolsEdit()),
                                       class: "px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white text-gray-600 border border-gray-200 active:scale-95"
-                                    }, "停止", 8 /* PROPS */, _hoisted_928))
+                                    }, "停止", 8 /* PROPS */, _hoisted_936))
                                   : _createCommentVNode("v-if", true)
                               ]))
-                            : (_openBlock(), _createElementBlock("div", _hoisted_929, [
+                            : (_openBlock(), _createElementBlock("div", _hoisted_937, [
                                 _withDirectives(_createElementVNode("textarea", {
                                   "onUpdate:modelValue": $event => ((memToolsEdit.text) = $event),
                                   rows: "6",
                                   class: "w-full bg-white border border-gray-200 rounded-xl px-3 py-2 text-xs text-gray-700 leading-relaxed focus:ring-2 focus:ring-primary-500 focus:outline-none"
-                                }, null, 8 /* PROPS */, _hoisted_930), [
+                                }, null, 8 /* PROPS */, _hoisted_938), [
                                   [_vModelText, memToolsEdit.text]
                                 ]),
-                                _createElementVNode("div", _hoisted_931, [
+                                _createElementVNode("div", _hoisted_939, [
                                   _createElementVNode("button", {
                                     type: "button",
                                     onClick: $event => (saveMemToolsMemoryEdit(row)),
                                     disabled: memToolsEdit.writing,
                                     class: "flex-1 py-1.5 rounded-lg text-[11px] font-bold bg-primary-600 text-white active:scale-95 disabled:opacity-50"
-                                  }, _toDisplayString(memToolsEdit.writing ? '保存中' : '保存'), 9 /* TEXT, PROPS */, _hoisted_932),
+                                  }, _toDisplayString(memToolsEdit.writing ? '保存中' : '保存'), 9 /* TEXT, PROPS */, _hoisted_940),
                                   _createElementVNode("button", {
                                     type: "button",
                                     onClick: $event => (cancelMemToolsMemoryEdit()),
                                     disabled: memToolsEdit.writing,
                                     class: "px-4 py-1.5 rounded-lg text-[11px] font-bold bg-white text-gray-600 border border-gray-200 active:scale-95"
-                                  }, "取消", 8 /* PROPS */, _hoisted_933)
+                                  }, "取消", 8 /* PROPS */, _hoisted_941)
                                 ])
                               ]))
                         ]))
                       }), 128 /* KEYED_FRAGMENT */))
                     ]))
               ]),
-              _createElementVNode("div", _hoisted_934, [
-                _createElementVNode("div", _hoisted_935, [
-                  _cache[344] || (_cache[344] = _createElementVNode("div", { class: "text-sm font-bold text-gray-800" }, "自动总结与批量压缩", -1 /* CACHED */)),
+              _createElementVNode("div", _hoisted_942, [
+                _createElementVNode("div", _hoisted_943, [
+                  _cache[345] || (_cache[345] = _createElementVNode("div", { class: "text-sm font-bold text-gray-800" }, "自动总结与批量压缩", -1 /* CACHED */)),
                   (!memToolsAuto.running)
                     ? (_openBlock(), _createElementBlock("button", {
                         key: 0,
@@ -9386,18 +9422,18 @@ return function render(_ctx, _cache) {
                         onClick: $event => (runMemToolsAuto()),
                         disabled: !memToolsAutoPlan.groups.length,
                         class: "px-3 py-1.5 rounded-xl text-xs font-bold bg-primary-600 text-white active:scale-95 transition-all disabled:opacity-50"
-                      }, " 开始 ", 8 /* PROPS */, _hoisted_936))
+                      }, " 开始 ", 8 /* PROPS */, _hoisted_944))
                     : (_openBlock(), _createElementBlock("button", {
                         key: 1,
                         type: "button",
                         onClick: $event => (abortMemToolsAuto()),
                         class: "px-3 py-1.5 rounded-xl text-xs font-bold bg-white text-red-600 border border-gray-200 active:scale-95"
-                      }, _toDisplayString(memToolsAuto.stopping ? '正在停止…' : '停止'), 9 /* TEXT, PROPS */, _hoisted_937))
+                      }, _toDisplayString(memToolsAuto.stopping ? '正在停止…' : '停止'), 9 /* TEXT, PROPS */, _hoisted_945))
                 ]),
-                _cache[348] || (_cache[348] = _createElementVNode("div", { class: "text-xs text-gray-500 leading-relaxed" }, " 把保留线之前的旧总结按连续性分组合并。已钉住的区间会跳过，跑完一段会自动钉住。开跑前会自动存档，停止后已保存的部分会保留。 ", -1 /* CACHED */)),
-                _createElementVNode("div", _hoisted_938, [
-                  _createElementVNode("label", _hoisted_939, [
-                    _cache[345] || (_cache[345] = _createElementVNode("span", { class: "text-[11px] font-bold text-gray-500" }, "保留最近几轮", -1 /* CACHED */)),
+                _cache[349] || (_cache[349] = _createElementVNode("div", { class: "text-xs text-gray-500 leading-relaxed" }, " 把保留线之前的旧总结按连续性分组合并。已钉住的区间会跳过，跑完一段会自动钉住。开跑前会自动存档，停止后已保存的部分会保留。 ", -1 /* CACHED */)),
+                _createElementVNode("div", _hoisted_946, [
+                  _createElementVNode("label", _hoisted_947, [
+                    _cache[346] || (_cache[346] = _createElementVNode("span", { class: "text-[11px] font-bold text-gray-500" }, "保留最近几轮", -1 /* CACHED */)),
                     _withDirectives(_createElementVNode("input", {
                       "onUpdate:modelValue": $event => ((memToolsAuto.keepTurns) = $event),
                       type: "number",
@@ -9406,7 +9442,7 @@ return function render(_ctx, _cache) {
                       onChange: $event => (saveMemToolsAuto()),
                       disabled: memToolsAuto.running,
                       class: "mt-1 w-full bg-white border border-gray-200 rounded-xl px-3 py-1.5 text-xs text-gray-700 focus:ring-2 focus:ring-primary-500 focus:outline-none disabled:opacity-50"
-                    }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_940), [
+                    }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_948), [
                       [
                         _vModelText,
                         memToolsAuto.keepTurns,
@@ -9415,8 +9451,8 @@ return function render(_ctx, _cache) {
                       ]
                     ])
                   ]),
-                  _createElementVNode("label", _hoisted_941, [
-                    _cache[346] || (_cache[346] = _createElementVNode("span", { class: "text-[11px] font-bold text-gray-500" }, "每组几条", -1 /* CACHED */)),
+                  _createElementVNode("label", _hoisted_949, [
+                    _cache[347] || (_cache[347] = _createElementVNode("span", { class: "text-[11px] font-bold text-gray-500" }, "每组几条", -1 /* CACHED */)),
                     _withDirectives(_createElementVNode("input", {
                       "onUpdate:modelValue": $event => ((memToolsAuto.groupSize) = $event),
                       type: "number",
@@ -9425,7 +9461,7 @@ return function render(_ctx, _cache) {
                       onChange: $event => (saveMemToolsAuto()),
                       disabled: memToolsAuto.running,
                       class: "mt-1 w-full bg-white border border-gray-200 rounded-xl px-3 py-1.5 text-xs text-gray-700 focus:ring-2 focus:ring-primary-500 focus:outline-none disabled:opacity-50"
-                    }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_942), [
+                    }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_950), [
                       [
                         _vModelText,
                         memToolsAuto.groupSize,
@@ -9435,59 +9471,59 @@ return function render(_ctx, _cache) {
                     ])
                   ])
                 ]),
-                _createElementVNode("div", _hoisted_943, [
+                _createElementVNode("div", _hoisted_951, [
                   _createTextVNode(" 当前对话共 " + _toDisplayString(memToolsAutoPlan.totalTurns) + " 轮，保留最近 " + _toDisplayString(memToolsAutoPlan.keep) + " 轮；可压缩 " + _toDisplayString(memToolsAutoPlan.eligibleCount) + " 条，其中 " + _toDisplayString(memToolsAutoPlan.pinnedCount) + " 条已被钉住，分成 ", 1 /* TEXT */),
-                  _createElementVNode("span", _hoisted_944, _toDisplayString(memToolsAutoPlan.groups.length), 1 /* TEXT */),
-                  _cache[347] || (_cache[347] = _createTextVNode(" 组。 ", -1 /* CACHED */))
+                  _createElementVNode("span", _hoisted_952, _toDisplayString(memToolsAutoPlan.groups.length), 1 /* TEXT */),
+                  _cache[348] || (_cache[348] = _createTextVNode(" 组。 ", -1 /* CACHED */))
                 ]),
                 (memToolsAuto.total)
-                  ? (_openBlock(), _createElementBlock("div", _hoisted_945, [
+                  ? (_openBlock(), _createElementBlock("div", _hoisted_953, [
                       _createTextVNode(" 已完成 " + _toDisplayString(memToolsAuto.done) + "/" + _toDisplayString(memToolsAuto.total) + " 段", 1 /* TEXT */),
                       (memToolsAuto.current)
-                        ? (_openBlock(), _createElementBlock("span", _hoisted_946, " · " + _toDisplayString(memToolsAuto.current), 1 /* TEXT */))
+                        ? (_openBlock(), _createElementBlock("span", _hoisted_954, " · " + _toDisplayString(memToolsAuto.current), 1 /* TEXT */))
                         : _createCommentVNode("v-if", true),
                       (memToolsAuto.retryLeft)
-                        ? (_openBlock(), _createElementBlock("span", _hoisted_947, " · " + _toDisplayString(memToolsAuto.retryLeft) + " 秒后重试", 1 /* TEXT */))
+                        ? (_openBlock(), _createElementBlock("span", _hoisted_955, " · " + _toDisplayString(memToolsAuto.retryLeft) + " 秒后重试", 1 /* TEXT */))
                         : _createCommentVNode("v-if", true)
                     ]))
                   : _createCommentVNode("v-if", true),
                 (memToolsPinned.error)
-                  ? (_openBlock(), _createElementBlock("div", _hoisted_948, _toDisplayString(memToolsPinned.error), 1 /* TEXT */))
+                  ? (_openBlock(), _createElementBlock("div", _hoisted_956, _toDisplayString(memToolsPinned.error), 1 /* TEXT */))
                   : _createCommentVNode("v-if", true),
                 (memToolsAuto.error)
-                  ? (_openBlock(), _createElementBlock("div", _hoisted_949, _toDisplayString(memToolsAuto.error), 1 /* TEXT */))
+                  ? (_openBlock(), _createElementBlock("div", _hoisted_957, _toDisplayString(memToolsAuto.error), 1 /* TEXT */))
                   : _createCommentVNode("v-if", true),
                 (memToolsAuto.notice)
-                  ? (_openBlock(), _createElementBlock("div", _hoisted_950, _toDisplayString(memToolsAuto.notice), 1 /* TEXT */))
+                  ? (_openBlock(), _createElementBlock("div", _hoisted_958, _toDisplayString(memToolsAuto.notice), 1 /* TEXT */))
                   : _createCommentVNode("v-if", true)
               ]),
-              _createElementVNode("div", _hoisted_951, [
-                _createElementVNode("div", _hoisted_952, [
-                  _cache[349] || (_cache[349] = _createElementVNode("div", { class: "text-sm font-bold text-gray-800" }, "合并记忆", -1 /* CACHED */)),
+              _createElementVNode("div", _hoisted_959, [
+                _createElementVNode("div", _hoisted_960, [
+                  _cache[350] || (_cache[350] = _createElementVNode("div", { class: "text-sm font-bold text-gray-800" }, "合并记忆", -1 /* CACHED */)),
                   _createElementVNode("button", {
                     type: "button",
                     onClick: $event => (memToolsMerge.picking ? closeMemToolsMergePick() : openMemToolsMergePick()),
                     class: "px-3 py-1.5 rounded-xl text-xs font-bold bg-white text-primary-600 border border-gray-200 active:scale-95 transition-all"
-                  }, _toDisplayString(memToolsMerge.picking ? '退出选择' : '选择记忆'), 9 /* TEXT, PROPS */, _hoisted_953)
+                  }, _toDisplayString(memToolsMerge.picking ? '退出选择' : '选择记忆'), 9 /* TEXT, PROPS */, _hoisted_961)
                 ]),
-                _cache[350] || (_cache[350] = _createElementVNode("div", { class: "text-xs text-gray-500 leading-relaxed" }, " 勾选首尾相接的两条以上，合成一条。合并前会自动存档，结果不满意可以回滚。 ", -1 /* CACHED */)),
+                _cache[351] || (_cache[351] = _createElementVNode("div", { class: "text-xs text-gray-500 leading-relaxed" }, " 勾选首尾相接的两条以上，合成一条。合并前会自动存档，结果不满意可以回滚。 ", -1 /* CACHED */)),
                 (memToolsMerge.error)
-                  ? (_openBlock(), _createElementBlock("div", _hoisted_954, _toDisplayString(memToolsMerge.error), 1 /* TEXT */))
+                  ? (_openBlock(), _createElementBlock("div", _hoisted_962, _toDisplayString(memToolsMerge.error), 1 /* TEXT */))
                   : _createCommentVNode("v-if", true),
                 (memToolsMerge.picking)
-                  ? (_openBlock(), _createElementBlock("div", _hoisted_955, [
-                      _createElementVNode("div", _hoisted_956, [
+                  ? (_openBlock(), _createElementBlock("div", _hoisted_963, [
+                      _createElementVNode("div", _hoisted_964, [
                         _createTextVNode(" 已选 " + _toDisplayString(memToolsMergePickedList.length) + " 条 ", 1 /* TEXT */),
                         (memToolsMergePickedList.length >= 2)
-                          ? (_openBlock(), _createElementBlock("span", _hoisted_957, "· 第 " + _toDisplayString(memToolsMergePickedList[0].start) + "–" + _toDisplayString(memToolsMergePickedList[memToolsMergePickedList.length - 1].end) + " 轮", 1 /* TEXT */))
+                          ? (_openBlock(), _createElementBlock("span", _hoisted_965, "· 第 " + _toDisplayString(memToolsMergePickedList[0].start) + "–" + _toDisplayString(memToolsMergePickedList[memToolsMergePickedList.length - 1].end) + " 轮", 1 /* TEXT */))
                           : _createCommentVNode("v-if", true)
                       ]),
                       memToolsMergeGap
-                        ? (_openBlock(), _createElementBlock("div", _hoisted_958, " 选中的记忆之间有空隙，第 " + _toDisplayString(memToolsMergeGap.from) + "–" + _toDisplayString(memToolsMergeGap.to) + " 轮没有被覆盖。请补齐或去掉一端。 ", 1 /* TEXT */))
+                        ? (_openBlock(), _createElementBlock("div", _hoisted_966, " 选中的记忆之间有空隙，第 " + _toDisplayString(memToolsMergeGap.from) + "–" + _toDisplayString(memToolsMergeGap.to) + " 轮没有被覆盖。请补齐或去掉一端。 ", 1 /* TEXT */))
                         : _createCommentVNode("v-if", true),
                       (!memToolsMergePickable.length)
-                        ? (_openBlock(), _createElementBlock("div", _hoisted_959, "这个角色还没有记忆"))
-                        : (_openBlock(), _createElementBlock("div", _hoisted_960, [
+                        ? (_openBlock(), _createElementBlock("div", _hoisted_967, "这个角色还没有记忆"))
+                        : (_openBlock(), _createElementBlock("div", _hoisted_968, [
                             (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(memToolsMergePickable, (item) => {
                               return (_openBlock(), _createElementBlock("label", {
                                 key: item.memory.id,
@@ -9498,17 +9534,17 @@ return function render(_ctx, _cache) {
                                   value: item.memory.id,
                                   "onUpdate:modelValue": $event => ((memToolsMerge.selected) = $event),
                                   class: "w-4 h-4 flex-shrink-0 accent-primary-600"
-                                }, null, 8 /* PROPS */, _hoisted_961), [
+                                }, null, 8 /* PROPS */, _hoisted_969), [
                                   [_vModelCheckbox, memToolsMerge.selected]
                                 ]),
-                                _createElementVNode("div", _hoisted_962, [
-                                  _createElementVNode("div", _hoisted_963, [
+                                _createElementVNode("div", _hoisted_970, [
+                                  _createElementVNode("div", _hoisted_971, [
                                     _createTextVNode(_toDisplayString(item.start === item.end ? '第 ' + item.start + ' 轮' : '第 ' + item.start + '–' + item.end + ' 轮') + " ", 1 /* TEXT */),
                                     (item.memory.secondaryCompressed)
-                                      ? (_openBlock(), _createElementBlock("span", _hoisted_964, "已合并"))
+                                      ? (_openBlock(), _createElementBlock("span", _hoisted_972, "已合并"))
                                       : _createCommentVNode("v-if", true)
                                   ]),
-                                  _createElementVNode("div", _hoisted_965, _toDisplayString(item.len) + " 字", 1 /* TEXT */)
+                                  _createElementVNode("div", _hoisted_973, _toDisplayString(item.len) + " 字", 1 /* TEXT */)
                                 ])
                               ]))
                             }), 128 /* KEYED_FRAGMENT */))
@@ -9518,89 +9554,89 @@ return function render(_ctx, _cache) {
                         onClick: $event => (runMemToolsMerge()),
                         disabled: !memToolsMergeCanRun,
                         class: "mt-3 w-full py-2 rounded-xl text-xs font-bold bg-primary-600 text-white active:scale-95 transition-all disabled:opacity-50"
-                      }, _toDisplayString(memToolsMerge.running ? '合并中' : ('合并选中的 ' + memToolsMergePickedList.length + ' 条')), 9 /* TEXT, PROPS */, _hoisted_966),
+                      }, _toDisplayString(memToolsMerge.running ? '合并中' : ('合并选中的 ' + memToolsMergePickedList.length + ' 条')), 9 /* TEXT, PROPS */, _hoisted_974),
                       (memToolsMerge.running)
                         ? (_openBlock(), _createElementBlock("button", {
                             key: 3,
                             type: "button",
                             onClick: $event => (abortMemToolsMerge()),
                             class: "mt-2 w-full py-2 rounded-xl text-xs font-bold bg-white text-red-600 border border-gray-200 active:scale-95"
-                          }, " 取消 ", 8 /* PROPS */, _hoisted_967))
+                          }, " 取消 ", 8 /* PROPS */, _hoisted_975))
                         : _createCommentVNode("v-if", true)
                     ]))
                   : _createCommentVNode("v-if", true),
                 (memToolsMerge.previewOpen)
-                  ? (_openBlock(), _createElementBlock("div", _hoisted_968, [
-                      _createElementVNode("div", _hoisted_969, " 合并结果 · " + _toDisplayString(memToolsMerge.preview.replace(/\s+/g, '').length) + " 字 · 可以改 ", 1 /* TEXT */),
+                  ? (_openBlock(), _createElementBlock("div", _hoisted_976, [
+                      _createElementVNode("div", _hoisted_977, " 合并结果 · " + _toDisplayString(memToolsMerge.preview.replace(/\s+/g, '').length) + " 字 · 可以改 ", 1 /* TEXT */),
                       _withDirectives(_createElementVNode("textarea", {
                         "onUpdate:modelValue": $event => ((memToolsMerge.preview) = $event),
                         rows: "8",
                         class: "w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-xs text-gray-700 leading-relaxed focus:ring-2 focus:ring-primary-500 focus:outline-none"
-                      }, null, 8 /* PROPS */, _hoisted_970), [
+                      }, null, 8 /* PROPS */, _hoisted_978), [
                         [_vModelText, memToolsMerge.preview]
                       ]),
-                      _createElementVNode("div", _hoisted_971, [
+                      _createElementVNode("div", _hoisted_979, [
                         _createElementVNode("button", {
                           type: "button",
                           onClick: $event => (confirmMemToolsMergeWrite()),
                           disabled: memToolsMerge.writing,
                           class: "flex-1 py-2 rounded-xl text-xs font-bold bg-primary-600 text-white active:scale-95 transition-all disabled:opacity-50"
-                        }, _toDisplayString(memToolsMerge.writing ? '写入中' : '确认写入'), 9 /* TEXT, PROPS */, _hoisted_972),
+                        }, _toDisplayString(memToolsMerge.writing ? '写入中' : '确认写入'), 9 /* TEXT, PROPS */, _hoisted_980),
                         _createElementVNode("button", {
                           type: "button",
                           onClick: $event => (cancelMemToolsMergePreview()),
                           disabled: memToolsMerge.writing,
                           class: "px-4 py-2 rounded-xl text-xs font-bold bg-white text-gray-600 border border-gray-200 active:scale-95 disabled:opacity-50"
-                        }, " 取消 ", 8 /* PROPS */, _hoisted_973)
+                        }, " 取消 ", 8 /* PROPS */, _hoisted_981)
                       ])
                     ]))
                   : _createCommentVNode("v-if", true)
               ]),
-              _createElementVNode("div", _hoisted_974, [
-                _cache[355] || (_cache[355] = _createElementVNode("div", { class: "text-sm font-bold text-gray-800 mb-2" }, "提炼人物档案 / 故事纪事", -1 /* CACHED */)),
-                _createElementVNode("div", _hoisted_975, [
-                  _createElementVNode("span", _hoisted_976, _toDisplayString(memToolsImportLabel), 1 /* TEXT */),
+              _createElementVNode("div", _hoisted_982, [
+                _cache[356] || (_cache[356] = _createElementVNode("div", { class: "text-sm font-bold text-gray-800 mb-2" }, "提炼人物档案 / 故事纪事", -1 /* CACHED */)),
+                _createElementVNode("div", _hoisted_983, [
+                  _createElementVNode("span", _hoisted_984, _toDisplayString(memToolsImportLabel), 1 /* TEXT */),
                   (memToolsImport.name && !memToolsImport.busy)
                     ? (_openBlock(), _createElementBlock("button", {
                         key: 0,
                         type: "button",
                         onClick: $event => (clearMemToolsImport()),
                         class: "px-2 py-0.5 rounded-lg text-[11px] font-bold bg-white text-red-600 border border-gray-200 active:scale-95"
-                      }, "清除", 8 /* PROPS */, _hoisted_977))
+                      }, "清除", 8 /* PROPS */, _hoisted_985))
                     : (_openBlock(), _createElementBlock("button", {
                         key: 1,
                         type: "button",
                         onClick: $event => (pickMemToolsImportFile()),
                         disabled: memToolsImport.busy,
                         class: "px-2 py-0.5 rounded-lg text-[11px] font-bold bg-white text-primary-600 border border-gray-200 active:scale-95 disabled:opacity-50"
-                      }, _toDisplayString(memToolsImport.busy ? '读取中' : '选择对话文件'), 9 /* TEXT, PROPS */, _hoisted_978)),
+                      }, _toDisplayString(memToolsImport.busy ? '读取中' : '选择对话文件'), 9 /* TEXT, PROPS */, _hoisted_986)),
                   _createElementVNode("input", {
                     id: "rphub-memtools-import-file",
                     type: "file",
                     accept: ".jsonl,.json,.txt,.html,.htm",
                     class: "hidden",
                     onChange: $event => (readMemToolsImportFile($event))
-                  }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_979)
+                  }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_987)
                 ]),
-                _createElementVNode("div", _hoisted_980, [
+                _createElementVNode("div", _hoisted_988, [
                   (memToolsImport.name)
-                    ? (_openBlock(), _createElementBlock("span", _hoisted_981, "把导入的 " + _toDisplayString(memToolsImport.turns.length) + " 轮对话原文（" + _toDisplayString(memToolsImport.chars) + " 字）发给总结模型，拆成可编辑的条目。", 1 /* TEXT */))
-                    : (_openBlock(), _createElementBlock("span", _hoisted_982, "把 " + _toDisplayString(memToolsExtractSource.count) + " 条记忆（" + _toDisplayString(memToolsExtractSource.chars) + " 字）连同最近两轮原文一起发给总结模型，拆成可编辑的条目。", 1 /* TEXT */))
+                    ? (_openBlock(), _createElementBlock("span", _hoisted_989, "把导入的 " + _toDisplayString(memToolsImport.turns.length) + " 轮对话原文（" + _toDisplayString(memToolsImport.chars) + " 字）发给总结模型，拆成可编辑的条目。", 1 /* TEXT */))
+                    : (_openBlock(), _createElementBlock("span", _hoisted_990, "把 " + _toDisplayString(memToolsExtractSource.count) + " 条记忆（" + _toDisplayString(memToolsExtractSource.chars) + " 字）连同最近两轮原文一起发给总结模型，拆成可编辑的条目。", 1 /* TEXT */))
                 ]),
-                _cache[356] || (_cache[356] = _createElementVNode("div", { class: "mt-2 rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-[11px] text-amber-700 leading-relaxed" }, " 生成可能要几分钟，字数越多越久。存下来不会自动进上下文，也不参与向量召回，要你自己复制到世界书或人设里。 ", -1 /* CACHED */)),
-                _createElementVNode("div", _hoisted_983, [
+                _cache[357] || (_cache[357] = _createElementVNode("div", { class: "mt-2 rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-[11px] text-amber-700 leading-relaxed" }, " 生成可能要几分钟，字数越多越久。存下来不会自动进上下文，也不参与向量召回，要你自己复制到世界书或人设里。 ", -1 /* CACHED */)),
+                _createElementVNode("div", _hoisted_991, [
                   _createElementVNode("button", {
                     type: "button",
                     onClick: $event => (runMemToolsExtract('character')),
                     disabled: !!memToolsExtract.running || !memToolsExtractSource.count,
                     class: "flex-1 py-2 rounded-xl text-xs font-bold bg-primary-600 text-white active:scale-95 transition-all disabled:opacity-50"
-                  }, _toDisplayString(memToolsExtract.running === 'character' ? '生成中' : '生成人物档案'), 9 /* TEXT, PROPS */, _hoisted_984),
+                  }, _toDisplayString(memToolsExtract.running === 'character' ? '生成中' : '生成人物档案'), 9 /* TEXT, PROPS */, _hoisted_992),
                   _createElementVNode("button", {
                     type: "button",
                     onClick: $event => (runMemToolsExtract('story')),
                     disabled: !!memToolsExtract.running || !memToolsExtractSource.count,
                     class: "flex-1 py-2 rounded-xl text-xs font-bold bg-white text-primary-600 border border-gray-200 active:scale-95 transition-all disabled:opacity-50"
-                  }, _toDisplayString(memToolsExtract.running === 'story' ? '生成中' : '生成故事纪事'), 9 /* TEXT, PROPS */, _hoisted_985)
+                  }, _toDisplayString(memToolsExtract.running === 'story' ? '生成中' : '生成故事纪事'), 9 /* TEXT, PROPS */, _hoisted_993)
                 ]),
                 (memToolsExtract.running)
                   ? (_openBlock(), _createElementBlock("button", {
@@ -9608,10 +9644,10 @@ return function render(_ctx, _cache) {
                       type: "button",
                       onClick: $event => (abortMemToolsExtract()),
                       class: "mt-2 w-full py-2 rounded-xl text-xs font-bold bg-white text-red-600 border border-gray-200 active:scale-95"
-                    }, " 取消 ", 8 /* PROPS */, _hoisted_986))
+                    }, " 取消 ", 8 /* PROPS */, _hoisted_994))
                   : _createCommentVNode("v-if", true),
                 (!memToolsExtract.running && (memToolsExtractNeedsContinue('character') || memToolsExtractNeedsContinue('story')))
-                  ? (_openBlock(), _createElementBlock("div", _hoisted_987, [
+                  ? (_openBlock(), _createElementBlock("div", _hoisted_995, [
                       (memToolsExtractNeedsContinue('character'))
                         ? (_openBlock(), _createElementBlock("button", {
                             key: 0,
@@ -9619,7 +9655,7 @@ return function render(_ctx, _cache) {
                             onClick: $event => (continueMemToolsExtract('character')),
                             disabled: !memToolsExtractContinueLeft('character'),
                             class: "flex-1 py-2 rounded-xl text-xs font-bold bg-amber-500 text-white active:scale-95 transition-all disabled:opacity-50"
-                          }, " 继续补写人物" + _toDisplayString(memToolsExtractContinueLeft('character') ? '' : '（已用完）'), 9 /* TEXT, PROPS */, _hoisted_988))
+                          }, " 继续补写人物" + _toDisplayString(memToolsExtractContinueLeft('character') ? '' : '（已用完）'), 9 /* TEXT, PROPS */, _hoisted_996))
                         : _createCommentVNode("v-if", true),
                       (memToolsExtractNeedsContinue('story'))
                         ? (_openBlock(), _createElementBlock("button", {
@@ -9628,31 +9664,31 @@ return function render(_ctx, _cache) {
                             onClick: $event => (continueMemToolsExtract('story')),
                             disabled: !memToolsExtractContinueLeft('story'),
                             class: "flex-1 py-2 rounded-xl text-xs font-bold bg-amber-500 text-white active:scale-95 transition-all disabled:opacity-50"
-                          }, " 继续补写故事" + _toDisplayString(memToolsExtractContinueLeft('story') ? '' : '（已用完）'), 9 /* TEXT, PROPS */, _hoisted_989))
+                          }, " 继续补写故事" + _toDisplayString(memToolsExtractContinueLeft('story') ? '' : '（已用完）'), 9 /* TEXT, PROPS */, _hoisted_997))
                         : _createCommentVNode("v-if", true)
                     ]))
                   : _createCommentVNode("v-if", true),
                 (memToolsExtract.error)
-                  ? (_openBlock(), _createElementBlock("div", _hoisted_990, _toDisplayString(memToolsExtract.error), 1 /* TEXT */))
+                  ? (_openBlock(), _createElementBlock("div", _hoisted_998, _toDisplayString(memToolsExtract.error), 1 /* TEXT */))
                   : _createCommentVNode("v-if", true),
                 (memToolsExtract.notice)
-                  ? (_openBlock(), _createElementBlock("div", _hoisted_991, _toDisplayString(memToolsExtract.notice), 1 /* TEXT */))
+                  ? (_openBlock(), _createElementBlock("div", _hoisted_999, _toDisplayString(memToolsExtract.notice), 1 /* TEXT */))
                   : _createCommentVNode("v-if", true),
                 (memToolsExtract.entries.length)
-                  ? (_openBlock(), _createElementBlock("div", _hoisted_992, [
-                      _createElementVNode("div", _hoisted_993, [
+                  ? (_openBlock(), _createElementBlock("div", _hoisted_1000, [
+                      _createElementVNode("div", _hoisted_1001, [
                         _createTextVNode(_toDisplayString(memToolsExtract.entries.length) + " 条 · " + _toDisplayString(memToolsExtractTotal) + " 字 ", 1 /* TEXT */),
                         (memToolsExtract.savedAt)
-                          ? (_openBlock(), _createElementBlock("span", _hoisted_994, "· 上次保存 " + _toDisplayString(memToolsTimeText(memToolsExtract.savedAt)), 1 /* TEXT */))
+                          ? (_openBlock(), _createElementBlock("span", _hoisted_1002, "· 上次保存 " + _toDisplayString(memToolsTimeText(memToolsExtract.savedAt)), 1 /* TEXT */))
                           : _createCommentVNode("v-if", true)
                       ]),
-                      _createElementVNode("div", _hoisted_995, [
+                      _createElementVNode("div", _hoisted_1003, [
                         (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(memToolsExtract.entries, (entry) => {
                           return (_openBlock(), _createElementBlock("div", {
                             key: entry.id,
                             class: "rounded-xl bg-gray-50 border border-gray-200 p-3"
                           }, [
-                            _createElementVNode("div", _hoisted_996, [
+                            _createElementVNode("div", _hoisted_1004, [
                               _createElementVNode("span", {
                                 class: _normalizeClass(["text-[11px] font-bold px-2 py-0.5 rounded-lg flex-shrink-0", entry.kind === 'story' ? 'bg-indigo-100 text-indigo-700' : 'bg-emerald-100 text-emerald-700'])
                               }, _toDisplayString(entry.kind === 'story' ? '故事' : '人物'), 3 /* TEXT, CLASS */),
@@ -9660,7 +9696,7 @@ return function render(_ctx, _cache) {
                                 "onUpdate:modelValue": $event => ((entry.label) = $event),
                                 type: "text",
                                 class: "flex-1 min-w-0 bg-white border border-gray-200 rounded-lg px-2 py-1 text-xs font-bold text-gray-700 focus:ring-2 focus:ring-primary-500 focus:outline-none"
-                              }, null, 8 /* PROPS */, _hoisted_997), [
+                              }, null, 8 /* PROPS */, _hoisted_1005), [
                                 [_vModelText, entry.label]
                               ])
                             ]),
@@ -9668,122 +9704,122 @@ return function render(_ctx, _cache) {
                               "onUpdate:modelValue": $event => ((entry.text) = $event),
                               rows: "6",
                               class: "w-full bg-white border border-gray-200 rounded-xl px-3 py-2 text-xs text-gray-700 leading-relaxed focus:ring-2 focus:ring-primary-500 focus:outline-none"
-                            }, null, 8 /* PROPS */, _hoisted_998), [
+                            }, null, 8 /* PROPS */, _hoisted_1006), [
                               [_vModelText, entry.text]
                             ]),
-                            _createElementVNode("div", _hoisted_999, [
+                            _createElementVNode("div", _hoisted_1007, [
                               _createElementVNode("button", {
                                 type: "button",
                                 onClick: $event => (copyMemToolsExtract(entry)),
                                 class: "flex-1 py-1.5 rounded-lg text-[11px] font-bold bg-white text-primary-600 border border-gray-200 active:scale-95"
-                              }, " 复制正文 ", 8 /* PROPS */, _hoisted_1000),
+                              }, " 复制正文 ", 8 /* PROPS */, _hoisted_1008),
                               _createElementVNode("button", {
                                 type: "button",
                                 onClick: $event => (removeMemToolsExtractEntry(entry.id)),
                                 class: "px-3 py-1.5 rounded-lg text-[11px] font-bold bg-white text-red-600 border border-gray-200 active:scale-95"
-                              }, " 删 ", 8 /* PROPS */, _hoisted_1001)
+                              }, " 删 ", 8 /* PROPS */, _hoisted_1009)
                             ])
                           ]))
                         }), 128 /* KEYED_FRAGMENT */))
                       ]),
-                      _createElementVNode("div", _hoisted_1002, [
+                      _createElementVNode("div", _hoisted_1010, [
                         _createElementVNode("button", {
                           type: "button",
                           onClick: $event => (saveMemToolsExtract()),
                           class: "flex-1 py-2 rounded-xl text-xs font-bold bg-primary-600 text-white active:scale-95 transition-all"
-                        }, " 保存到本机 ", 8 /* PROPS */, _hoisted_1003),
+                        }, " 保存到本机 ", 8 /* PROPS */, _hoisted_1011),
                         _createElementVNode("button", {
                           type: "button",
                           onClick: $event => (clearMemToolsExtract()),
                           class: "px-4 py-2 rounded-xl text-xs font-bold bg-white text-gray-600 border border-gray-200 active:scale-95"
-                        }, " 清空 ", 8 /* PROPS */, _hoisted_1004)
+                        }, " 清空 ", 8 /* PROPS */, _hoisted_1012)
                       ]),
                       _createElementVNode("button", {
                         type: "button",
                         onClick: $event => (memToolsExportEntries()),
                         class: "mt-2 w-full py-1.5 rounded-lg text-[11px] font-bold bg-white text-gray-600 border border-gray-200 active:scale-95"
-                      }, " 导出 JSON ", 8 /* PROPS */, _hoisted_1005)
+                      }, " 导出 JSON ", 8 /* PROPS */, _hoisted_1013)
                     ]))
                   : _createCommentVNode("v-if", true),
-                _createElementVNode("details", _hoisted_1006, [
-                  _cache[353] || (_cache[353] = _createElementVNode("summary", { class: "text-xs font-bold text-gray-600 cursor-pointer" }, "提示词（可以改，改完只影响以后生成）", -1 /* CACHED */)),
-                  _cache[354] || (_cache[354] = _createElementVNode("div", { class: "mt-2 text-[11px] text-gray-500 leading-relaxed" }, " 留空就用默认那一份。改坏了点「恢复默认」清掉，不会丢东西。 ", -1 /* CACHED */)),
-                  _createElementVNode("div", _hoisted_1007, [
-                    _cache[351] || (_cache[351] = _createElementVNode("div", { class: "text-[11px] font-bold text-gray-600 mb-1" }, "人物档案", -1 /* CACHED */)),
+                _createElementVNode("details", _hoisted_1014, [
+                  _cache[354] || (_cache[354] = _createElementVNode("summary", { class: "text-xs font-bold text-gray-600 cursor-pointer" }, "提示词（可以改，改完只影响以后生成）", -1 /* CACHED */)),
+                  _cache[355] || (_cache[355] = _createElementVNode("div", { class: "mt-2 text-[11px] text-gray-500 leading-relaxed" }, " 留空就用默认那一份。改坏了点「恢复默认」清掉，不会丢东西。 ", -1 /* CACHED */)),
+                  _createElementVNode("div", _hoisted_1015, [
+                    _cache[352] || (_cache[352] = _createElementVNode("div", { class: "text-[11px] font-bold text-gray-600 mb-1" }, "人物档案", -1 /* CACHED */)),
                     _withDirectives(_createElementVNode("textarea", {
                       "onUpdate:modelValue": $event => ((memToolsExtractPrompt.character) = $event),
                       rows: "4",
                       placeholder: "留空用默认提示词",
                       class: "w-full bg-white border border-gray-200 rounded-xl px-3 py-2 text-[11px] text-gray-700 leading-relaxed focus:ring-2 focus:ring-primary-500 focus:outline-none"
-                    }, null, 8 /* PROPS */, _hoisted_1008), [
+                    }, null, 8 /* PROPS */, _hoisted_1016), [
                       [_vModelText, memToolsExtractPrompt.character]
                     ]),
-                    _createElementVNode("div", _hoisted_1009, [
+                    _createElementVNode("div", _hoisted_1017, [
                       _createElementVNode("button", {
                         type: "button",
                         onClick: $event => (saveMemToolsExtractPrompt('character')),
                         class: "flex-1 py-1.5 rounded-lg text-[11px] font-bold bg-white text-primary-600 border border-gray-200 active:scale-95"
-                      }, "保存这份", 8 /* PROPS */, _hoisted_1010),
+                      }, "保存这份", 8 /* PROPS */, _hoisted_1018),
                       _createElementVNode("button", {
                         type: "button",
                         onClick: $event => (resetMemToolsExtractPrompt('character')),
                         class: "px-3 py-1.5 rounded-lg text-[11px] font-bold bg-white text-gray-600 border border-gray-200 active:scale-95"
-                      }, "恢复默认", 8 /* PROPS */, _hoisted_1011)
+                      }, "恢复默认", 8 /* PROPS */, _hoisted_1019)
                     ])
                   ]),
-                  _createElementVNode("div", _hoisted_1012, [
-                    _cache[352] || (_cache[352] = _createElementVNode("div", { class: "text-[11px] font-bold text-gray-600 mb-1" }, "故事纪事", -1 /* CACHED */)),
+                  _createElementVNode("div", _hoisted_1020, [
+                    _cache[353] || (_cache[353] = _createElementVNode("div", { class: "text-[11px] font-bold text-gray-600 mb-1" }, "故事纪事", -1 /* CACHED */)),
                     _withDirectives(_createElementVNode("textarea", {
                       "onUpdate:modelValue": $event => ((memToolsExtractPrompt.story) = $event),
                       rows: "4",
                       placeholder: "留空用默认提示词",
                       class: "w-full bg-white border border-gray-200 rounded-xl px-3 py-2 text-[11px] text-gray-700 leading-relaxed focus:ring-2 focus:ring-primary-500 focus:outline-none"
-                    }, null, 8 /* PROPS */, _hoisted_1013), [
+                    }, null, 8 /* PROPS */, _hoisted_1021), [
                       [_vModelText, memToolsExtractPrompt.story]
                     ]),
-                    _createElementVNode("div", _hoisted_1014, [
+                    _createElementVNode("div", _hoisted_1022, [
                       _createElementVNode("button", {
                         type: "button",
                         onClick: $event => (saveMemToolsExtractPrompt('story')),
                         class: "flex-1 py-1.5 rounded-lg text-[11px] font-bold bg-white text-primary-600 border border-gray-200 active:scale-95"
-                      }, "保存这份", 8 /* PROPS */, _hoisted_1015),
+                      }, "保存这份", 8 /* PROPS */, _hoisted_1023),
                       _createElementVNode("button", {
                         type: "button",
                         onClick: $event => (resetMemToolsExtractPrompt('story')),
                         class: "px-3 py-1.5 rounded-lg text-[11px] font-bold bg-white text-gray-600 border border-gray-200 active:scale-95"
-                      }, "恢复默认", 8 /* PROPS */, _hoisted_1016)
+                      }, "恢复默认", 8 /* PROPS */, _hoisted_1024)
                     ])
                   ])
                 ])
               ]),
-              _createElementVNode("div", _hoisted_1017, [
-                _createElementVNode("div", _hoisted_1018, [
-                  _cache[357] || (_cache[357] = _createElementVNode("div", { class: "text-sm font-bold text-gray-800" }, "自由提问", -1 /* CACHED */)),
+              _createElementVNode("div", _hoisted_1025, [
+                _createElementVNode("div", _hoisted_1026, [
+                  _cache[358] || (_cache[358] = _createElementVNode("div", { class: "text-sm font-bold text-gray-800" }, "自由提问", -1 /* CACHED */)),
                   _createElementVNode("button", {
                     type: "button",
                     onClick: $event => (memToolsAsk.open ? closeMemToolsAsk() : openMemToolsAsk()),
                     class: "px-3 py-1.5 rounded-xl text-xs font-bold bg-white text-primary-600 border border-gray-200 active:scale-95 transition-all"
-                  }, _toDisplayString(memToolsAsk.open ? '收起' : '展开'), 9 /* TEXT, PROPS */, _hoisted_1019)
+                  }, _toDisplayString(memToolsAsk.open ? '收起' : '展开'), 9 /* TEXT, PROPS */, _hoisted_1027)
                 ]),
-                _cache[358] || (_cache[358] = _createElementVNode("div", { class: "text-xs text-gray-500 leading-relaxed" }, " 拿现有记忆回答具体问题。只发记忆条目和最近两轮原文，不发全部对话；回答不会写进记忆。 ", -1 /* CACHED */)),
+                _cache[359] || (_cache[359] = _createElementVNode("div", { class: "text-xs text-gray-500 leading-relaxed" }, " 拿现有记忆回答具体问题。只发记忆条目和最近两轮原文，不发全部对话；回答不会写进记忆。 ", -1 /* CACHED */)),
                 (memToolsAsk.open)
-                  ? (_openBlock(), _createElementBlock("div", _hoisted_1020, [
+                  ? (_openBlock(), _createElementBlock("div", _hoisted_1028, [
                       (memToolsAsk.rounds.length)
-                        ? (_openBlock(), _createElementBlock("div", _hoisted_1021, [
+                        ? (_openBlock(), _createElementBlock("div", _hoisted_1029, [
                             (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(memToolsAsk.rounds, (item) => {
                               return (_openBlock(), _createElementBlock("div", {
                                 key: item.id,
                                 class: "rounded-xl bg-gray-50 border border-gray-200 p-3"
                               }, [
-                                _createElementVNode("div", _hoisted_1022, "问：" + _toDisplayString(item.question), 1 /* TEXT */),
-                                _createElementVNode("div", _hoisted_1023, _toDisplayString(item.pending ? '思考中…' : item.answer), 1 /* TEXT */),
+                                _createElementVNode("div", _hoisted_1030, "问：" + _toDisplayString(item.question), 1 /* TEXT */),
+                                _createElementVNode("div", _hoisted_1031, _toDisplayString(item.pending ? '思考中…' : item.answer), 1 /* TEXT */),
                                 (!item.pending)
                                   ? (_openBlock(), _createElementBlock("button", {
                                       key: 0,
                                       type: "button",
                                       onClick: $event => (copyMemToolsAskAnswer(item)),
                                       class: "mt-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white text-primary-600 border border-gray-200 active:scale-95"
-                                    }, " 复制回答 ", 8 /* PROPS */, _hoisted_1024))
+                                    }, " 复制回答 ", 8 /* PROPS */, _hoisted_1032))
                                   : _createCommentVNode("v-if", true)
                               ]))
                             }), 128 /* KEYED_FRAGMENT */))
@@ -9795,23 +9831,23 @@ return function render(_ctx, _cache) {
                         disabled: memToolsAsk.running,
                         placeholder: "例如：她左手腕上的伤是怎么来的",
                         class: "w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-xs text-gray-700 leading-relaxed focus:ring-2 focus:ring-primary-500 focus:outline-none"
-                      }, null, 8 /* PROPS */, _hoisted_1025), [
+                      }, null, 8 /* PROPS */, _hoisted_1033), [
                         [_vModelText, memToolsAsk.question]
                       ]),
-                      _createElementVNode("div", _hoisted_1026, [
+                      _createElementVNode("div", _hoisted_1034, [
                         _createElementVNode("button", {
                           type: "button",
                           onClick: $event => (runMemToolsAsk()),
                           disabled: memToolsAsk.running || !memToolsExtractSource.count,
                           class: "flex-1 py-2 rounded-xl text-xs font-bold bg-primary-600 text-white active:scale-95 transition-all disabled:opacity-50"
-                        }, _toDisplayString(memToolsAsk.running ? '生成中' : '提问'), 9 /* TEXT, PROPS */, _hoisted_1027),
+                        }, _toDisplayString(memToolsAsk.running ? '生成中' : '提问'), 9 /* TEXT, PROPS */, _hoisted_1035),
                         (memToolsAsk.running)
                           ? (_openBlock(), _createElementBlock("button", {
                               key: 0,
                               type: "button",
                               onClick: $event => (abortMemToolsAsk()),
                               class: "px-4 py-2 rounded-xl text-xs font-bold bg-white text-red-600 border border-gray-200 active:scale-95"
-                            }, " 取消 ", 8 /* PROPS */, _hoisted_1028))
+                            }, " 取消 ", 8 /* PROPS */, _hoisted_1036))
                           : _createCommentVNode("v-if", true),
                         (!memToolsAsk.running && memToolsAsk.rounds.length)
                           ? (_openBlock(), _createElementBlock("button", {
@@ -9819,33 +9855,33 @@ return function render(_ctx, _cache) {
                               type: "button",
                               onClick: $event => (clearMemToolsAsk()),
                               class: "px-4 py-2 rounded-xl text-xs font-bold bg-white text-gray-600 border border-gray-200 active:scale-95"
-                            }, " 清空 ", 8 /* PROPS */, _hoisted_1029))
+                            }, " 清空 ", 8 /* PROPS */, _hoisted_1037))
                           : _createCommentVNode("v-if", true)
                       ]),
                       (memToolsAsk.error)
-                        ? (_openBlock(), _createElementBlock("div", _hoisted_1030, _toDisplayString(memToolsAsk.error), 1 /* TEXT */))
+                        ? (_openBlock(), _createElementBlock("div", _hoisted_1038, _toDisplayString(memToolsAsk.error), 1 /* TEXT */))
                         : _createCommentVNode("v-if", true),
                       (memToolsAsk.running)
-                        ? (_openBlock(), _createElementBlock("div", _hoisted_1031, " 输入越长越久，回答也可能被模型长度上限截断；被截断就缩小问题范围重问。 "))
+                        ? (_openBlock(), _createElementBlock("div", _hoisted_1039, " 输入越长越久，回答也可能被模型长度上限截断；被截断就缩小问题范围重问。 "))
                         : _createCommentVNode("v-if", true)
                     ]))
                   : _createCommentVNode("v-if", true)
               ]),
               (!memToolsAudit.loading && !memToolsAudit.issues.length && !memToolsAudit.error)
-                ? (_openBlock(), _createElementBlock("div", _hoisted_1032, " 没发现问题 "))
+                ? (_openBlock(), _createElementBlock("div", _hoisted_1040, " 没发现问题 "))
                 : _createCommentVNode("v-if", true),
               (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(memToolsAudit.issues, (issue, idx) => {
                 return (_openBlock(), _createElementBlock("div", {
                   key: idx,
                   class: "bg-white rounded-2xl border border-gray-200 shadow-sm p-4"
                 }, [
-                  _createElementVNode("div", _hoisted_1033, [
+                  _createElementVNode("div", _hoisted_1041, [
                     _createElementVNode("span", {
                       class: _normalizeClass(["text-[11px] font-bold px-2 py-0.5 rounded-lg flex-shrink-0", issue.level === 'warn' ? 'bg-amber-100 text-amber-700' : 'bg-rose-100 text-rose-700'])
                     }, _toDisplayString(issue.tag), 3 /* TEXT, CLASS */),
-                    _createElementVNode("span", _hoisted_1034, _toDisplayString(issue.where), 1 /* TEXT */)
+                    _createElementVNode("span", _hoisted_1042, _toDisplayString(issue.where), 1 /* TEXT */)
                   ]),
-                  _createElementVNode("div", _hoisted_1035, _toDisplayString(issue.text), 1 /* TEXT */)
+                  _createElementVNode("div", _hoisted_1043, _toDisplayString(issue.text), 1 /* TEXT */)
                 ]))
               }), 128 /* KEYED_FRAGMENT */))
             ])
@@ -9860,8 +9896,8 @@ return function render(_ctx, _cache) {
         "panel-class": "compact-modal-panel"
       }, {
         default: _withCtx(() => [
-          _createElementVNode("div", _hoisted_1036, [
-            _createElementVNode("div", _hoisted_1037, [
+          _createElementVNode("div", _hoisted_1044, [
+            _createElementVNode("div", _hoisted_1045, [
               _createElementVNode("div", null, [
                 _createElementVNode("h3", null, _toDisplayString(cloudBackup.mode === 'upload' ? '上传备份' : '下载备份'), 1 /* TEXT */),
                 _createElementVNode("p", null, _toDisplayString(cloudBackup.mode === 'upload' ? '全部角色卡和对应的聊天记录' : '输入上传时得到的密钥，把角色卡和聊天合并到本机'), 1 /* TEXT */)
@@ -9872,7 +9908,7 @@ return function render(_ctx, _cache) {
                 disabled: cloudBackup.busy,
                 class: "modal-close-button disabled:opacity-40",
                 "aria-label": "关闭"
-              }, [...(_cache[359] || (_cache[359] = [
+              }, [...(_cache[360] || (_cache[360] = [
                 _createElementVNode("svg", {
                   class: "w-5 h-5",
                   fill: "none",
@@ -9887,31 +9923,31 @@ return function render(_ctx, _cache) {
                     d: "M6 18L18 6M6 6l12 12"
                   })
                 ], -1 /* CACHED */)
-              ]))], 8 /* PROPS */, _hoisted_1038)
+              ]))], 8 /* PROPS */, _hoisted_1046)
             ]),
             (cloudBackup.mode === 'upload')
               ? (_openBlock(), _createElementBlock(_Fragment, { key: 0 }, [
-                  _cache[361] || (_cache[361] = _createElementVNode("ul", { class: "mt-4 space-y-1.5 pl-4 list-disc text-[13px] leading-relaxed text-gray-500" }, [
+                  _cache[362] || (_cache[362] = _createElementVNode("ul", { class: "mt-4 space-y-1.5 pl-4 list-disc text-[13px] leading-relaxed text-gray-500" }, [
                     _createElementVNode("li", null, "上传后得到一个密钥，15 天内在其他设备点“下载备份”输入即可恢复"),
                     _createElementVNode("li", null, "单次最多 1GB，云端已有的相同内容会自动跳过"),
                     _createElementVNode("li", null, "重新上传会生成新密钥，这台设备上一次的密钥随即作废"),
                     _createElementVNode("li", null, "密钥相当于取件码，拿到的人都能下载这份备份，请勿外传")
                   ], -1 /* CACHED */)),
                   (cloudBackup.key && !cloudBackup.progress)
-                    ? (_openBlock(), _createElementBlock("div", _hoisted_1039, [
-                        _cache[360] || (_cache[360] = _createElementVNode("div", { class: "text-xs text-gray-500" }, "备份密钥", -1 /* CACHED */)),
-                        _createElementVNode("div", _hoisted_1040, _toDisplayString(cloudBackup.key), 1 /* TEXT */),
-                        _createElementVNode("div", _hoisted_1041, "有效期至 " + _toDisplayString(formatCloudBackupTime(cloudBackup.expiresAt)), 1 /* TEXT */),
+                    ? (_openBlock(), _createElementBlock("div", _hoisted_1047, [
+                        _cache[361] || (_cache[361] = _createElementVNode("div", { class: "text-xs text-gray-500" }, "备份密钥", -1 /* CACHED */)),
+                        _createElementVNode("div", _hoisted_1048, _toDisplayString(cloudBackup.key), 1 /* TEXT */),
+                        _createElementVNode("div", _hoisted_1049, "有效期至 " + _toDisplayString(formatCloudBackupTime(cloudBackup.expiresAt)), 1 /* TEXT */),
                         _createElementVNode("button", {
                           type: "button",
                           onClick: copyCloudBackupKey,
                           class: "settings-action mt-3"
-                        }, "复制密钥", 8 /* PROPS */, _hoisted_1042)
+                        }, "复制密钥", 8 /* PROPS */, _hoisted_1050)
                       ]))
                     : _createCommentVNode("v-if", true)
                 ], 64 /* STABLE_FRAGMENT */))
               : (_openBlock(), _createElementBlock(_Fragment, { key: 1 }, [
-                  _cache[362] || (_cache[362] = _createElementVNode("ul", { class: "mt-4 space-y-1.5 pl-4 list-disc text-[13px] leading-relaxed text-gray-500" }, [
+                  _cache[363] || (_cache[363] = _createElementVNode("ul", { class: "mt-4 space-y-1.5 pl-4 list-disc text-[13px] leading-relaxed text-gray-500" }, [
                     _createElementVNode("li", null, "本机没有的角色卡会新增进来"),
                     _createElementVNode("li", null, "角色卡、聊天和分支全部相同才跳过；有差异时使用云端备份"),
                     _createElementVNode("li", null, "本机已有但内容不同的角色卡，以备份为准，连同聊天一起替换"),
@@ -9927,26 +9963,26 @@ return function render(_ctx, _cache) {
                     disabled: cloudBackup.busy,
                     onKeydown: _withKeys(startCloudRestore, ["enter"]),
                     class: "mt-4 w-full bg-gray-50/60 border border-gray-300 rounded-lg px-4 py-3 text-center font-mono text-lg tracking-widest uppercase text-gray-800 focus:ring-2 focus:ring-primary-500 focus:border-primary-500 focus:outline-none transition-all"
-                  }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_1043), [
+                  }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_1051), [
                     [_vModelText, cloudBackup.restoreKey]
                   ])
                 ], 64 /* STABLE_FRAGMENT */)),
             (cloudBackup.progress)
-              ? (_openBlock(), _createElementBlock("div", _hoisted_1044, [
-                  _createElementVNode("div", _hoisted_1045, [
+              ? (_openBlock(), _createElementBlock("div", _hoisted_1052, [
+                  _createElementVNode("div", _hoisted_1053, [
                     _createElementVNode("span", null, _toDisplayString(cloudBackup.progress.label), 1 /* TEXT */),
-                    _createElementVNode("span", _hoisted_1046, _toDisplayString(Math.floor(cloudBackup.progress.percent)) + "%", 1 /* TEXT */)
+                    _createElementVNode("span", _hoisted_1054, _toDisplayString(Math.floor(cloudBackup.progress.percent)) + "%", 1 /* TEXT */)
                   ]),
-                  _createElementVNode("div", _hoisted_1047, [
+                  _createElementVNode("div", _hoisted_1055, [
                     _createElementVNode("div", {
                       class: "h-full rounded-full bg-primary-500 transition-[width] duration-300",
                       style: _normalizeStyle({ width: cloudBackup.progress.percent + '%' })
                     }, null, 4 /* STYLE */)
                   ]),
-                  _createElementVNode("p", _hoisted_1048, _toDisplayString(cloudBackup.progress.detail), 1 /* TEXT */)
+                  _createElementVNode("p", _hoisted_1056, _toDisplayString(cloudBackup.progress.detail), 1 /* TEXT */)
                 ]))
               : _createCommentVNode("v-if", true),
-            _createElementVNode("div", _hoisted_1049, [
+            _createElementVNode("div", _hoisted_1057, [
               (cloudBackup.mode === 'upload')
                 ? (_openBlock(), _createElementBlock("button", {
                     key: 0,
@@ -9954,14 +9990,14 @@ return function render(_ctx, _cache) {
                     onClick: startCloudBackup,
                     disabled: cloudBackup.busy,
                     class: "modal-primary-button flex-1 justify-center disabled:opacity-60"
-                  }, _toDisplayString(cloudBackup.busy ? '上传中...' : (cloudBackup.key ? '重新上传' : '开始上传')), 9 /* TEXT, PROPS */, _hoisted_1050))
+                  }, _toDisplayString(cloudBackup.busy ? '上传中...' : (cloudBackup.key ? '重新上传' : '开始上传')), 9 /* TEXT, PROPS */, _hoisted_1058))
                 : (_openBlock(), _createElementBlock("button", {
                     key: 1,
                     type: "button",
                     onClick: startCloudRestore,
                     disabled: cloudBackup.busy || !cloudBackup.restoreKey.trim(),
                     class: "modal-primary-button flex-1 justify-center disabled:opacity-60"
-                  }, _toDisplayString(cloudBackup.busy ? '下载中...' : '开始下载'), 9 /* TEXT, PROPS */, _hoisted_1051))
+                  }, _toDisplayString(cloudBackup.busy ? '下载中...' : '开始下载'), 9 /* TEXT, PROPS */, _hoisted_1059))
             ])
           ])
         ]),
@@ -11186,258 +11222,241 @@ const _hoisted_643 = {
   key: 0,
   class: "tavern-preset-options"
 }
-const _hoisted_644 = { class: "relative inline-flex" }
-const _hoisted_645 = ["checked", "onChange"]
+const _hoisted_644 = { class: "tavern-history" }
+const _hoisted_645 = { key: 0 }
 const _hoisted_646 = { key: 0 }
-const _hoisted_647 = { class: "relative inline-flex" }
-const _hoisted_648 = ["checked", "onChange"]
-const _hoisted_649 = { key: 1 }
+const _hoisted_647 = { key: 1 }
+const _hoisted_648 = ["onClick"]
+const _hoisted_649 = { key: 0 }
 const _hoisted_650 = { class: "relative inline-flex" }
 const _hoisted_651 = ["checked", "onChange"]
-const _hoisted_652 = { class: "preset-group-toolbar" }
-const _hoisted_653 = {
+const _hoisted_652 = { key: 1 }
+const _hoisted_653 = { key: 2 }
+const _hoisted_654 = { key: 3 }
+const _hoisted_655 = { class: "relative inline-flex" }
+const _hoisted_656 = ["checked", "onChange"]
+const _hoisted_657 = { key: 4 }
+const _hoisted_658 = { class: "relative inline-flex" }
+const _hoisted_659 = ["checked", "onChange"]
+const _hoisted_660 = { class: "preset-group-toolbar" }
+const _hoisted_661 = {
   key: 0,
   class: "settings-action preset-group-import",
   title: "导入到此分组"
 }
-const _hoisted_654 = ["aria-label", "onChange"]
-const _hoisted_655 = ["onClick"]
-const _hoisted_656 = ["onKeydown"]
-const _hoisted_657 = ["aria-label"]
-const _hoisted_658 = ["onClick"]
-const _hoisted_659 = ["onClick"]
-const _hoisted_660 = ["onClick"]
-const _hoisted_661 = ["onClick"]
-const _hoisted_662 = ["onClick"]
-const _hoisted_663 = ["onClick", "disabled"]
-const _hoisted_664 = ["onClick"]
-const _hoisted_665 = {
+const _hoisted_662 = ["aria-label", "onChange"]
+const _hoisted_663 = ["onClick"]
+const _hoisted_664 = ["onKeydown"]
+const _hoisted_665 = ["aria-label"]
+const _hoisted_666 = ["onClick"]
+const _hoisted_667 = ["onClick"]
+const _hoisted_668 = ["onClick"]
+const _hoisted_669 = ["onClick"]
+const _hoisted_670 = ["onClick"]
+const _hoisted_671 = ["onClick", "disabled"]
+const _hoisted_672 = ["onClick"]
+const _hoisted_673 = {
   key: 2,
   class: "preset-group-empty"
 }
-const _hoisted_666 = ["data-preset-group"]
-const _hoisted_667 = ["data-preset-index", "onClick"]
-const _hoisted_668 = { class: "sortable-item-main" }
-const _hoisted_669 = ["onClick"]
-const _hoisted_670 = ["checked", "onChange"]
-const _hoisted_671 = {
+const _hoisted_674 = ["data-preset-group"]
+const _hoisted_675 = ["data-preset-index", "onClick"]
+const _hoisted_676 = { class: "sortable-item-main" }
+const _hoisted_677 = ["onClick"]
+const _hoisted_678 = ["checked", "onChange"]
+const _hoisted_679 = {
   key: 1,
   class: "sortable-list-handle",
   title: "拖动排序"
 }
-const _hoisted_672 = { class: "flex-1 min-w-0" }
-const _hoisted_673 = { class: "sortable-item-heading" }
-const _hoisted_674 = { class: "truncate" }
-const _hoisted_675 = { class: "sortable-item-actions" }
-const _hoisted_676 = ["title"]
-const _hoisted_677 = ["checked", "disabled", "onChange"]
-const _hoisted_678 = { class: "sortable-item-buttons" }
-const _hoisted_679 = ["onClick"]
-const _hoisted_680 = ["onClick"]
-const _hoisted_681 = {
+const _hoisted_680 = { class: "flex-1 min-w-0" }
+const _hoisted_681 = { class: "sortable-item-heading" }
+const _hoisted_682 = { class: "truncate" }
+const _hoisted_683 = { class: "sortable-item-actions" }
+const _hoisted_684 = ["title"]
+const _hoisted_685 = ["checked", "disabled", "onChange"]
+const _hoisted_686 = { class: "sortable-item-buttons" }
+const _hoisted_687 = ["onClick"]
+const _hoisted_688 = ["onClick"]
+const _hoisted_689 = {
   key: 0,
   class: "fixed bottom-4 left-3 right-3 md:left-auto md:right-8 md:w-96 z-40 bg-white/95 dark:bg-gray-800/95 backdrop-blur-md rounded-2xl border border-gray-200/90 dark:border-gray-700/80 shadow-2xl p-3 flex flex-col gap-2.5"
 }
-const _hoisted_682 = { class: "flex items-center justify-between px-1" }
-const _hoisted_683 = { class: "text-xs font-bold text-gray-700 dark:text-gray-200" }
-const _hoisted_684 = { class: "text-primary-600 font-mono text-sm" }
-const _hoisted_685 = { class: "flex items-center gap-2" }
-const _hoisted_686 = ["onClick"]
-const _hoisted_687 = ["onClick"]
-const _hoisted_688 = { class: "grid grid-cols-2 gap-2" }
-const _hoisted_689 = ["onClick", "disabled"]
-const _hoisted_690 = ["onClick", "disabled"]
-const _hoisted_691 = ["onClick", "disabled"]
-const _hoisted_692 = ["onClick", "disabled"]
-const _hoisted_693 = { class: "flex shrink-0 items-center justify-between border-b border-gray-100 dark:border-gray-700 pb-3" }
-const _hoisted_694 = { class: "font-bold text-gray-800 dark:text-gray-100 text-base" }
+const _hoisted_690 = { class: "flex items-center justify-between px-1" }
+const _hoisted_691 = { class: "text-xs font-bold text-gray-700 dark:text-gray-200" }
+const _hoisted_692 = { class: "text-primary-600 font-mono text-sm" }
+const _hoisted_693 = { class: "flex items-center gap-2" }
+const _hoisted_694 = ["onClick"]
 const _hoisted_695 = ["onClick"]
-const _hoisted_696 = { class: "space-y-3 min-h-0 overflow-y-auto" }
-const _hoisted_697 = { class: "grid grid-cols-2 gap-2 max-h-48 overflow-y-auto p-1 custom-scrollbar" }
-const _hoisted_698 = ["onClick"]
-const _hoisted_699 = ["onUpdate:modelValue"]
-const _hoisted_700 = { class: "flex shrink-0 gap-2.5 pt-2 border-t border-gray-100 dark:border-gray-700" }
-const _hoisted_701 = ["onClick"]
-const _hoisted_702 = ["onClick"]
-const _hoisted_703 = {
+const _hoisted_696 = { class: "grid grid-cols-2 gap-2" }
+const _hoisted_697 = ["onClick", "disabled"]
+const _hoisted_698 = ["onClick", "disabled"]
+const _hoisted_699 = ["onClick", "disabled"]
+const _hoisted_700 = ["onClick", "disabled"]
+const _hoisted_701 = { class: "flex shrink-0 items-center justify-between border-b border-gray-100 dark:border-gray-700 pb-3" }
+const _hoisted_702 = { class: "font-bold text-gray-800 dark:text-gray-100 text-base" }
+const _hoisted_703 = ["onClick"]
+const _hoisted_704 = { class: "space-y-3 min-h-0 overflow-y-auto" }
+const _hoisted_705 = { class: "grid grid-cols-2 gap-2 max-h-48 overflow-y-auto p-1 custom-scrollbar" }
+const _hoisted_706 = ["onClick"]
+const _hoisted_707 = ["onUpdate:modelValue"]
+const _hoisted_708 = { class: "flex shrink-0 gap-2.5 pt-2 border-t border-gray-100 dark:border-gray-700" }
+const _hoisted_709 = ["onClick"]
+const _hoisted_710 = ["onClick"]
+const _hoisted_711 = {
   key: 14,
   class: "management-view resource-management"
 }
-const _hoisted_704 = ["onClick"]
-const _hoisted_705 = {
+const _hoisted_712 = ["onClick"]
+const _hoisted_713 = {
   class: "settings-icon-button cursor-pointer",
   title: "导入"
 }
-const _hoisted_706 = ["onChange"]
-const _hoisted_707 = ["onClick"]
-const _hoisted_708 = {
+const _hoisted_714 = ["onChange"]
+const _hoisted_715 = ["onClick"]
+const _hoisted_716 = {
   key: 0,
   class: "resource-batch-status",
   role: "status"
 }
-const _hoisted_709 = ["disabled", "onClick"]
-const _hoisted_710 = ["onPointerdownCapture", "onPointermoveCapturePassive", "onPointercancelCapture", "onClickCapture"]
-const _hoisted_711 = ["data-resource-index"]
-const _hoisted_712 = { class: "sortable-item-main" }
-const _hoisted_713 = {
+const _hoisted_717 = ["disabled", "onClick"]
+const _hoisted_718 = ["onPointerdownCapture", "onPointermoveCapturePassive", "onPointercancelCapture", "onClickCapture"]
+const _hoisted_719 = ["data-resource-index"]
+const _hoisted_720 = { class: "sortable-item-main" }
+const _hoisted_721 = {
   key: 0,
   class: "resource-select"
 }
-const _hoisted_714 = ["aria-label", "checked", "onChange"]
-const _hoisted_715 = {
+const _hoisted_722 = ["aria-label", "checked", "onChange"]
+const _hoisted_723 = {
   key: 1,
   class: "sortable-list-handle",
   title: "拖动排序"
 }
-const _hoisted_716 = { class: "min-w-0" }
-const _hoisted_717 = { class: "sortable-item-heading" }
-const _hoisted_718 = { class: "truncate" }
-const _hoisted_719 = ["aria-label", "onClick"]
-const _hoisted_720 = { class: "sortable-item-actions" }
-const _hoisted_721 = { class: "relative inline-flex items-center cursor-pointer" }
-const _hoisted_722 = ["onUpdate:modelValue", "onChange", "true-value", "false-value"]
-const _hoisted_723 = { class: "sortable-item-buttons" }
-const _hoisted_724 = ["onClick"]
-const _hoisted_725 = ["onClick"]
-const _hoisted_726 = {
+const _hoisted_724 = { class: "min-w-0" }
+const _hoisted_725 = { class: "sortable-item-heading" }
+const _hoisted_726 = { class: "truncate" }
+const _hoisted_727 = ["aria-label", "onClick"]
+const _hoisted_728 = { class: "sortable-item-actions" }
+const _hoisted_729 = { class: "relative inline-flex items-center cursor-pointer" }
+const _hoisted_730 = ["onUpdate:modelValue", "onChange", "true-value", "false-value"]
+const _hoisted_731 = { class: "sortable-item-buttons" }
+const _hoisted_732 = ["onClick"]
+const _hoisted_733 = ["onClick"]
+const _hoisted_734 = {
   key: 15,
   class: "management-view"
 }
-const _hoisted_727 = { class: "bg-white/70 backdrop-blur-sm p-1 rounded-2xl border border-gray-200 shadow-sm mb-4 overflow-hidden" }
-const _hoisted_728 = ["onClick", "aria-expanded"]
-const _hoisted_729 = { class: "flex items-center min-w-0" }
-const _hoisted_730 = { class: "flex items-center flex-shrink-0" }
-const _hoisted_731 = ["aria-hidden", "inert"]
-const _hoisted_732 = { class: "settings-collapse__inner" }
-const _hoisted_733 = { class: "settings-collapse__content px-4 pb-4 pt-3 border-t border-gray-100" }
-const _hoisted_734 = {
+const _hoisted_735 = { class: "bg-white/70 backdrop-blur-sm p-1 rounded-2xl border border-gray-200 shadow-sm mb-4 overflow-hidden" }
+const _hoisted_736 = ["onClick", "aria-expanded"]
+const _hoisted_737 = { class: "flex items-center min-w-0" }
+const _hoisted_738 = { class: "flex items-center flex-shrink-0" }
+const _hoisted_739 = ["aria-hidden", "inert"]
+const _hoisted_740 = { class: "settings-collapse__inner" }
+const _hoisted_741 = { class: "settings-collapse__content px-4 pb-4 pt-3 border-t border-gray-100" }
+const _hoisted_742 = {
   class: "segmented-switch segmented-switch--compact w-full",
   role: "group",
   "aria-label": "工具调用策略"
 }
-const _hoisted_735 = ["onClick", "aria-pressed"]
-const _hoisted_736 = { class: "settings-field mt-3 space-y-2" }
-const _hoisted_737 = ["onUpdate:modelValue", "onChange"]
-const _hoisted_738 = ["value"]
-const _hoisted_739 = ["value"]
-const _hoisted_740 = { class: "flex gap-2" }
-const _hoisted_741 = ["onUpdate:modelValue"]
-const _hoisted_742 = ["onClick", "disabled"]
-const _hoisted_743 = {
+const _hoisted_743 = ["onClick", "aria-pressed"]
+const _hoisted_744 = { class: "settings-field mt-3 space-y-2" }
+const _hoisted_745 = ["onUpdate:modelValue", "onChange"]
+const _hoisted_746 = ["value"]
+const _hoisted_747 = ["value"]
+const _hoisted_748 = { class: "flex gap-2" }
+const _hoisted_749 = ["onUpdate:modelValue"]
+const _hoisted_750 = ["onClick", "disabled"]
+const _hoisted_751 = {
   key: 1,
   class: "text-xs text-gray-500"
 }
-const _hoisted_744 = {
+const _hoisted_752 = {
   id: "active-tools-list",
   class: "sortable-list"
 }
-const _hoisted_745 = ["onClick"]
-const _hoisted_746 = { class: "min-w-0" }
-const _hoisted_747 = { class: "sortable-item-heading" }
-const _hoisted_748 = { class: "truncate" }
-const _hoisted_749 = { class: "text-xs leading-relaxed text-gray-500 mt-1 tool-description-preview" }
-const _hoisted_750 = {
+const _hoisted_753 = ["onClick"]
+const _hoisted_754 = { class: "min-w-0" }
+const _hoisted_755 = { class: "sortable-item-heading" }
+const _hoisted_756 = { class: "truncate" }
+const _hoisted_757 = { class: "text-xs leading-relaxed text-gray-500 mt-1 tool-description-preview" }
+const _hoisted_758 = {
   key: 0,
   class: "mt-1 text-[11px] font-bold text-amber-600"
 }
-const _hoisted_751 = { class: "sortable-item-actions" }
-const _hoisted_752 = ["onClick"]
-const _hoisted_753 = ["onUpdate:modelValue", "onChange"]
-const _hoisted_754 = { class: "sortable-item-buttons" }
-const _hoisted_755 = ["onClick"]
-const _hoisted_756 = {
+const _hoisted_759 = { class: "sortable-item-actions" }
+const _hoisted_760 = ["onClick"]
+const _hoisted_761 = ["onUpdate:modelValue", "onChange"]
+const _hoisted_762 = { class: "sortable-item-buttons" }
+const _hoisted_763 = ["onClick"]
+const _hoisted_764 = {
   key: 16,
   class: "management-view"
 }
-const _hoisted_757 = {
+const _hoisted_765 = {
   key: 0,
   class: "ml-2 inline-flex items-center justify-center text-primary-600 bg-primary-50 w-6 h-6 rounded-full border border-primary-200",
   title: "正在处理记忆"
 }
-const _hoisted_758 = ["onClick"]
-const _hoisted_759 = ["onClick"]
-const _hoisted_760 = { class: "bg-white/70 backdrop-blur-sm p-1 rounded-2xl border border-gray-200 shadow-sm mb-4 overflow-hidden" }
-const _hoisted_761 = ["onClick", "aria-expanded"]
-const _hoisted_762 = { class: "flex items-center" }
-const _hoisted_763 = { class: "flex items-center flex-shrink-0" }
-const _hoisted_764 = ["aria-hidden", "inert"]
-const _hoisted_765 = { class: "settings-collapse__inner" }
-const _hoisted_766 = { class: "settings-collapse__content px-4 pb-4 pt-3 border-t border-gray-100" }
-const _hoisted_767 = { class: "flex items-center justify-between mb-3" }
-const _hoisted_768 = { class: "flex items-center space-x-3" }
-const _hoisted_769 = { class: "relative inline-flex items-center cursor-pointer" }
-const _hoisted_770 = ["onUpdate:modelValue"]
-const _hoisted_771 = { class: "flex items-center gap-2" }
-const _hoisted_772 = ["onClick", "disabled"]
-const _hoisted_773 = {
+const _hoisted_766 = ["onClick"]
+const _hoisted_767 = ["onClick"]
+const _hoisted_768 = { class: "bg-white/70 backdrop-blur-sm p-1 rounded-2xl border border-gray-200 shadow-sm mb-4 overflow-hidden" }
+const _hoisted_769 = ["onClick", "aria-expanded"]
+const _hoisted_770 = { class: "flex items-center" }
+const _hoisted_771 = { class: "flex items-center flex-shrink-0" }
+const _hoisted_772 = ["aria-hidden", "inert"]
+const _hoisted_773 = { class: "settings-collapse__inner" }
+const _hoisted_774 = { class: "settings-collapse__content px-4 pb-4 pt-3 border-t border-gray-100" }
+const _hoisted_775 = { class: "flex items-center justify-between mb-3" }
+const _hoisted_776 = { class: "flex items-center space-x-3" }
+const _hoisted_777 = { class: "relative inline-flex items-center cursor-pointer" }
+const _hoisted_778 = ["onUpdate:modelValue"]
+const _hoisted_779 = { class: "flex items-center gap-2" }
+const _hoisted_780 = ["onClick", "disabled"]
+const _hoisted_781 = {
   key: 0,
   class: "mb-3 animate-fade-in"
 }
-const _hoisted_774 = { class: "segmented-switch segmented-switch--compact w-full" }
-const _hoisted_775 = ["onClick"]
-const _hoisted_776 = ["onClick"]
-const _hoisted_777 = {
+const _hoisted_782 = { class: "segmented-switch segmented-switch--compact w-full" }
+const _hoisted_783 = ["onClick"]
+const _hoisted_784 = ["onClick"]
+const _hoisted_785 = {
   key: 1,
   class: "settings-fields animate-fade-in"
 }
-const _hoisted_778 = { class: "settings-field" }
-const _hoisted_779 = { class: "flex items-center justify-between gap-2" }
-const _hoisted_780 = ["onClick", "disabled"]
-const _hoisted_781 = ["onUpdate:modelValue"]
-const _hoisted_782 = ["value"]
-const _hoisted_783 = ["onUpdate:modelValue"]
-const _hoisted_784 = ["onUpdate:modelValue"]
-const _hoisted_785 = { class: "settings-field" }
-const _hoisted_786 = { class: "relative mb-2 flex items-center" }
-const _hoisted_787 = ["onClick", "title"]
-const _hoisted_788 = {
+const _hoisted_786 = { class: "settings-field" }
+const _hoisted_787 = { class: "flex items-center justify-between gap-2" }
+const _hoisted_788 = ["onClick", "disabled"]
+const _hoisted_789 = ["onUpdate:modelValue"]
+const _hoisted_790 = ["value"]
+const _hoisted_791 = ["onUpdate:modelValue"]
+const _hoisted_792 = ["onUpdate:modelValue"]
+const _hoisted_793 = { class: "settings-field" }
+const _hoisted_794 = { class: "relative mb-2 flex items-center" }
+const _hoisted_795 = ["onClick", "title"]
+const _hoisted_796 = {
   key: 0,
   class: "settings-field"
 }
-const _hoisted_789 = ["onUpdate:modelValue"]
-const _hoisted_790 = ["value", "disabled"]
-const _hoisted_791 = {
+const _hoisted_797 = ["onUpdate:modelValue"]
+const _hoisted_798 = ["value", "disabled"]
+const _hoisted_799 = {
   key: 0,
   role: "status",
   class: "mt-1.5 text-xs text-amber-700 leading-relaxed"
 }
-const _hoisted_792 = {
+const _hoisted_800 = {
   key: 1,
   class: "settings-field"
 }
-const _hoisted_793 = { class: "relative mb-2 flex items-center" }
-const _hoisted_794 = ["onClick", "title"]
-const _hoisted_795 = { class: "settings-field" }
-const _hoisted_796 = { class: "flex justify-between items-center mb-2" }
-const _hoisted_797 = { class: "relative flex items-center" }
-const _hoisted_798 = { class: "text-xs font-mono font-bold text-gray-600 bg-gray-50 border border-gray-200 rounded-lg px-2.5 py-1 whitespace-nowrap" }
-const _hoisted_799 = ["onClick", "aria-pressed", "title"]
-const _hoisted_800 = {
-  key: 0,
-  class: "w-3.5 h-3.5",
-  fill: "none",
-  stroke: "currentColor",
-  "stroke-width": "2",
-  viewBox: "0 0 24 24",
-  "aria-hidden": "true"
-}
-const _hoisted_801 = {
-  key: 1,
-  class: "w-3.5 h-3.5",
-  fill: "none",
-  stroke: "currentColor",
-  "stroke-width": "2",
-  viewBox: "0 0 24 24",
-  "aria-hidden": "true"
-}
-const _hoisted_802 = ["onUpdate:modelValue", "disabled"]
+const _hoisted_801 = { class: "relative mb-2 flex items-center" }
+const _hoisted_802 = ["onClick", "title"]
 const _hoisted_803 = { class: "settings-field" }
-const _hoisted_804 = { class: "relative" }
-const _hoisted_805 = { class: "flex justify-between items-center mb-2" }
-const _hoisted_806 = { class: "relative flex items-center" }
-const _hoisted_807 = { class: "text-xs font-mono font-bold text-gray-600 bg-gray-50 border border-gray-200 rounded-lg px-2.5 py-1 whitespace-nowrap" }
-const _hoisted_808 = ["onClick", "aria-pressed", "title"]
-const _hoisted_809 = {
+const _hoisted_804 = { class: "flex justify-between items-center mb-2" }
+const _hoisted_805 = { class: "relative flex items-center" }
+const _hoisted_806 = { class: "text-xs font-mono font-bold text-gray-600 bg-gray-50 border border-gray-200 rounded-lg px-2.5 py-1 whitespace-nowrap" }
+const _hoisted_807 = ["onClick", "aria-pressed", "title"]
+const _hoisted_808 = {
   key: 0,
   class: "w-3.5 h-3.5",
   fill: "none",
@@ -11446,7 +11465,7 @@ const _hoisted_809 = {
   viewBox: "0 0 24 24",
   "aria-hidden": "true"
 }
-const _hoisted_810 = {
+const _hoisted_809 = {
   key: 1,
   class: "w-3.5 h-3.5",
   fill: "none",
@@ -11455,259 +11474,258 @@ const _hoisted_810 = {
   viewBox: "0 0 24 24",
   "aria-hidden": "true"
 }
-const _hoisted_811 = ["onUpdate:modelValue", "min", "max", "disabled"]
-const _hoisted_812 = {
+const _hoisted_810 = ["onUpdate:modelValue", "disabled"]
+const _hoisted_811 = { class: "settings-field" }
+const _hoisted_812 = { class: "relative" }
+const _hoisted_813 = { class: "flex justify-between items-center mb-2" }
+const _hoisted_814 = { class: "relative flex items-center" }
+const _hoisted_815 = { class: "text-xs font-mono font-bold text-gray-600 bg-gray-50 border border-gray-200 rounded-lg px-2.5 py-1 whitespace-nowrap" }
+const _hoisted_816 = ["onClick", "aria-pressed", "title"]
+const _hoisted_817 = {
+  key: 0,
+  class: "w-3.5 h-3.5",
+  fill: "none",
+  stroke: "currentColor",
+  "stroke-width": "2",
+  viewBox: "0 0 24 24",
+  "aria-hidden": "true"
+}
+const _hoisted_818 = {
+  key: 1,
+  class: "w-3.5 h-3.5",
+  fill: "none",
+  stroke: "currentColor",
+  "stroke-width": "2",
+  viewBox: "0 0 24 24",
+  "aria-hidden": "true"
+}
+const _hoisted_819 = ["onUpdate:modelValue", "min", "max", "disabled"]
+const _hoisted_820 = {
   key: 0,
   class: "mt-2 flex items-start gap-1.5 text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5"
 }
-const _hoisted_813 = {
+const _hoisted_821 = {
   key: 0,
   class: "empty-state",
   role: "status"
 }
-const _hoisted_814 = { key: 0 }
-const _hoisted_815 = ["onClick"]
-const _hoisted_816 = { class: "list-card" }
-const _hoisted_817 = { class: "memory-browse" }
-const _hoisted_818 = { class: "memory-browse__head" }
-const _hoisted_819 = { key: 0 }
-const _hoisted_820 = { key: 1 }
-const _hoisted_821 = ["aria-label"]
-const _hoisted_822 = {
+const _hoisted_822 = { key: 0 }
+const _hoisted_823 = ["onClick"]
+const _hoisted_824 = { class: "list-card" }
+const _hoisted_825 = { class: "memory-browse" }
+const _hoisted_826 = { class: "memory-browse__head" }
+const _hoisted_827 = { key: 0 }
+const _hoisted_828 = { key: 1 }
+const _hoisted_829 = ["aria-label"]
+const _hoisted_830 = {
   class: "memory-compression__labels",
   "aria-hidden": "true"
 }
-const _hoisted_823 = { class: "memory-timeline" }
-const _hoisted_824 = { class: "memory-item__head" }
-const _hoisted_825 = { class: "memory-item__turn" }
-const _hoisted_826 = {
+const _hoisted_831 = { class: "memory-timeline" }
+const _hoisted_832 = { class: "memory-item__head" }
+const _hoisted_833 = { class: "memory-item__turn" }
+const _hoisted_834 = {
   class: "memory-item__chars",
   title: "本轮原始正文 → 使用总结后的正文"
 }
-const _hoisted_827 = ["onClick", "disabled", "title", "aria-label"]
-const _hoisted_828 = ["onClick", "disabled"]
-const _hoisted_829 = {
+const _hoisted_835 = ["onClick", "disabled", "title", "aria-label"]
+const _hoisted_836 = ["onClick", "disabled"]
+const _hoisted_837 = {
   key: 0,
   class: "memory-item__editor"
 }
-const _hoisted_830 = ["onUpdate:modelValue"]
-const _hoisted_831 = { class: "memory-item__editor-actions" }
-const _hoisted_832 = ["onClick"]
-const _hoisted_833 = ["onClick", "disabled"]
-const _hoisted_834 = {
+const _hoisted_838 = ["onUpdate:modelValue"]
+const _hoisted_839 = { class: "memory-item__editor-actions" }
+const _hoisted_840 = ["onClick"]
+const _hoisted_841 = ["onClick", "disabled"]
+const _hoisted_842 = {
   key: 1,
   class: "memory-item__text"
 }
-const _hoisted_835 = {
+const _hoisted_843 = {
   key: 2,
   class: "empty-state"
 }
-const _hoisted_836 = {
+const _hoisted_844 = {
   key: 1,
   class: "empty-state"
 }
-const _hoisted_837 = ["onScrollPassive"]
-const _hoisted_838 = ["onClick"]
-const _hoisted_839 = {
+const _hoisted_845 = ["onScrollPassive"]
+const _hoisted_846 = ["onClick"]
+const _hoisted_847 = {
   class: "settings-icon-button cursor-pointer",
   title: "导入"
 }
-const _hoisted_840 = ["onChange"]
-const _hoisted_841 = ["onClick"]
-const _hoisted_842 = {
+const _hoisted_848 = ["onChange"]
+const _hoisted_849 = ["onClick"]
+const _hoisted_850 = {
   key: 0,
   class: "resource-batch-status",
   role: "status"
 }
-const _hoisted_843 = ["disabled", "onClick"]
-const _hoisted_844 = { class: "bg-white/70 backdrop-blur-sm p-1 rounded-2xl border border-gray-200 shadow-sm mb-4 overflow-hidden" }
-const _hoisted_845 = ["onClick", "aria-expanded"]
-const _hoisted_846 = { class: "flex items-center" }
-const _hoisted_847 = ["aria-hidden", "inert"]
-const _hoisted_848 = { class: "settings-collapse__inner" }
-const _hoisted_849 = { class: "settings-collapse__content px-4 pb-4 pt-3 border-t border-gray-100" }
-const _hoisted_850 = { class: "grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-4 text-sm" }
-const _hoisted_851 = { class: "flex justify-between items-center mb-2" }
-const _hoisted_852 = { class: "text-xs font-mono font-bold text-gray-600 bg-gray-50 border border-gray-200 rounded-lg px-2.5 py-1 whitespace-nowrap" }
-const _hoisted_853 = ["onChange", "onUpdate:modelValue"]
-const _hoisted_854 = { class: "flex justify-between items-center mb-2" }
-const _hoisted_855 = { class: "text-xs font-mono font-bold text-gray-600 bg-gray-50 border border-gray-200 rounded-lg px-2.5 py-1 whitespace-nowrap" }
-const _hoisted_856 = ["onChange", "onUpdate:modelValue"]
-const _hoisted_857 = { class: "worldinfo-toolbar" }
-const _hoisted_858 = { class: "worldinfo-search" }
-const _hoisted_859 = ["onUpdate:modelValue"]
-const _hoisted_860 = { class: "worldinfo-search-count" }
-const _hoisted_861 = { class: "worldinfo-pager worldinfo-pager--top" }
-const _hoisted_862 = ["disabled", "onClick"]
-const _hoisted_863 = { class: "worldinfo-pager-info" }
-const _hoisted_864 = ["disabled", "onClick"]
-const _hoisted_865 = ["onPointerdownCapture", "onPointermoveCapturePassive", "onPointercancelCapture", "onClickCapture"]
-const _hoisted_866 = ["data-resource-index"]
-const _hoisted_867 = { class: "sortable-item-main" }
-const _hoisted_868 = {
+const _hoisted_851 = ["disabled", "onClick"]
+const _hoisted_852 = { class: "bg-white/70 backdrop-blur-sm p-1 rounded-2xl border border-gray-200 shadow-sm mb-4 overflow-hidden" }
+const _hoisted_853 = ["onClick", "aria-expanded"]
+const _hoisted_854 = { class: "flex items-center" }
+const _hoisted_855 = ["aria-hidden", "inert"]
+const _hoisted_856 = { class: "settings-collapse__inner" }
+const _hoisted_857 = { class: "settings-collapse__content px-4 pb-4 pt-3 border-t border-gray-100" }
+const _hoisted_858 = { class: "grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-4 text-sm" }
+const _hoisted_859 = { class: "flex justify-between items-center mb-2" }
+const _hoisted_860 = { class: "text-xs font-mono font-bold text-gray-600 bg-gray-50 border border-gray-200 rounded-lg px-2.5 py-1 whitespace-nowrap" }
+const _hoisted_861 = ["onChange", "onUpdate:modelValue"]
+const _hoisted_862 = { class: "flex justify-between items-center mb-2" }
+const _hoisted_863 = { class: "text-xs font-mono font-bold text-gray-600 bg-gray-50 border border-gray-200 rounded-lg px-2.5 py-1 whitespace-nowrap" }
+const _hoisted_864 = ["onChange", "onUpdate:modelValue"]
+const _hoisted_865 = { class: "worldinfo-toolbar" }
+const _hoisted_866 = { class: "worldinfo-search" }
+const _hoisted_867 = ["onUpdate:modelValue"]
+const _hoisted_868 = { class: "worldinfo-search-count" }
+const _hoisted_869 = { class: "worldinfo-pager worldinfo-pager--top" }
+const _hoisted_870 = ["disabled", "onClick"]
+const _hoisted_871 = { class: "worldinfo-pager-info" }
+const _hoisted_872 = ["disabled", "onClick"]
+const _hoisted_873 = ["onPointerdownCapture", "onPointermoveCapturePassive", "onPointercancelCapture", "onClickCapture"]
+const _hoisted_874 = ["data-resource-index"]
+const _hoisted_875 = { class: "sortable-item-main" }
+const _hoisted_876 = {
   key: 0,
   class: "resource-select"
 }
-const _hoisted_869 = ["aria-label", "checked", "onChange"]
-const _hoisted_870 = {
+const _hoisted_877 = ["aria-label", "checked", "onChange"]
+const _hoisted_878 = {
   key: 1,
   class: "sortable-list-handle",
   title: "拖动排序"
 }
-const _hoisted_871 = { class: "min-w-0" }
-const _hoisted_872 = { class: "sortable-item-heading" }
-const _hoisted_873 = { class: "truncate" }
-const _hoisted_874 = ["aria-label", "onClick"]
-const _hoisted_875 = { class: "sortable-item-actions" }
-const _hoisted_876 = { class: "relative inline-flex items-center cursor-pointer" }
-const _hoisted_877 = ["checked", "onChange"]
-const _hoisted_878 = { class: "sortable-item-buttons" }
-const _hoisted_879 = ["onClick"]
-const _hoisted_880 = ["onClick"]
-const _hoisted_881 = { class: "worldinfo-pager worldinfo-pager--bottom" }
-const _hoisted_882 = ["disabled", "onClick"]
-const _hoisted_883 = { class: "worldinfo-pager-info" }
-const _hoisted_884 = ["disabled", "onClick"]
-const _hoisted_885 = ["data-section"]
-const _hoisted_886 = { class: "settings-stack" }
-const _hoisted_887 = {
+const _hoisted_879 = { class: "min-w-0" }
+const _hoisted_880 = { class: "sortable-item-heading" }
+const _hoisted_881 = { class: "truncate" }
+const _hoisted_882 = ["aria-label", "onClick"]
+const _hoisted_883 = { class: "sortable-item-actions" }
+const _hoisted_884 = { class: "relative inline-flex items-center cursor-pointer" }
+const _hoisted_885 = ["checked", "onChange"]
+const _hoisted_886 = { class: "sortable-item-buttons" }
+const _hoisted_887 = ["onClick"]
+const _hoisted_888 = ["onClick"]
+const _hoisted_889 = { class: "worldinfo-pager worldinfo-pager--bottom" }
+const _hoisted_890 = ["disabled", "onClick"]
+const _hoisted_891 = { class: "worldinfo-pager-info" }
+const _hoisted_892 = ["disabled", "onClick"]
+const _hoisted_893 = ["data-section"]
+const _hoisted_894 = { class: "settings-stack" }
+const _hoisted_895 = {
   key: 1,
   class: "settings-card"
 }
-const _hoisted_888 = { class: "settings-card__header settings-profile-toolbar" }
-const _hoisted_889 = { class: "relative profile-dropdown-container" }
-const _hoisted_890 = ["onClick"]
-const _hoisted_891 = { class: "truncate" }
-const _hoisted_892 = {
+const _hoisted_896 = { class: "settings-card__header settings-profile-toolbar" }
+const _hoisted_897 = { class: "relative profile-dropdown-container" }
+const _hoisted_898 = ["onClick"]
+const _hoisted_899 = { class: "truncate" }
+const _hoisted_900 = {
   key: 0,
   class: "absolute top-full right-0 mt-2 z-50 min-w-[220px] max-w-[280px] transform-gpu origin-top-right"
 }
-const _hoisted_893 = { class: "bg-white/95 backdrop-blur-xl border border-gray-200 shadow-2xl rounded-xl p-1.5 flex flex-col gap-0.5 ring-1 ring-black/5 max-h-[260px] overflow-y-auto custom-scrollbar" }
-const _hoisted_894 = ["onClick"]
-const _hoisted_895 = { class: "flex-1 min-w-0" }
-const _hoisted_896 = { class: "font-bold truncate text-[13px]" }
-const _hoisted_897 = { key: 0 }
-const _hoisted_898 = {
+const _hoisted_901 = { class: "bg-white/95 backdrop-blur-xl border border-gray-200 shadow-2xl rounded-xl p-1.5 flex flex-col gap-0.5 ring-1 ring-black/5 max-h-[260px] overflow-y-auto custom-scrollbar" }
+const _hoisted_902 = ["onClick"]
+const _hoisted_903 = { class: "flex-1 min-w-0" }
+const _hoisted_904 = { class: "font-bold truncate text-[13px]" }
+const _hoisted_905 = { key: 0 }
+const _hoisted_906 = {
   key: 0,
   class: "w-4 h-4 text-primary-500 flex-shrink-0",
   fill: "none",
   stroke: "currentColor",
   viewBox: "0 0 24 24"
 }
-const _hoisted_899 = ["onClick"]
-const _hoisted_900 = ["onClick"]
-const _hoisted_901 = { class: "settings-card__body" }
-const _hoisted_902 = {
+const _hoisted_907 = ["onClick"]
+const _hoisted_908 = ["onClick"]
+const _hoisted_909 = { class: "settings-card__body" }
+const _hoisted_910 = {
   key: 0,
   class: "mb-4 block min-w-0"
 }
-const _hoisted_903 = { class: "settings-label truncate" }
-const _hoisted_904 = ["value", "onChange"]
-const _hoisted_905 = { value: "" }
-const _hoisted_906 = ["value"]
-const _hoisted_907 = { class: "settings-profile-layout" }
-const _hoisted_908 = { class: "relative group mx-auto md:mx-0 flex-shrink-0" }
-const _hoisted_909 = ["onClick"]
-const _hoisted_910 = ["onClick"]
-const _hoisted_911 = ["onChange"]
-const _hoisted_912 = { class: "flex-1 min-w-0 w-full space-y-5" }
-const _hoisted_913 = { class: "grid grid-cols-1 md:grid-cols-2 gap-5" }
-const _hoisted_914 = { class: "group" }
-const _hoisted_915 = { class: "relative" }
-const _hoisted_916 = ["onUpdate:modelValue"]
-const _hoisted_917 = { class: "segmented-switch" }
+const _hoisted_911 = { class: "settings-label truncate" }
+const _hoisted_912 = ["value", "onChange"]
+const _hoisted_913 = { value: "" }
+const _hoisted_914 = ["value"]
+const _hoisted_915 = { class: "settings-profile-layout" }
+const _hoisted_916 = { class: "relative group mx-auto md:mx-0 flex-shrink-0" }
+const _hoisted_917 = ["onClick"]
 const _hoisted_918 = ["onClick"]
-const _hoisted_919 = ["onClick"]
-const _hoisted_920 = { class: "text-xs font-normal opacity-80" }
-const _hoisted_921 = { class: "group" }
-const _hoisted_922 = ["onUpdate:modelValue"]
-const _hoisted_923 = { class: "group" }
+const _hoisted_919 = ["onChange"]
+const _hoisted_920 = { class: "flex-1 min-w-0 w-full space-y-5" }
+const _hoisted_921 = { class: "grid grid-cols-1 md:grid-cols-2 gap-5" }
+const _hoisted_922 = { class: "group" }
+const _hoisted_923 = { class: "relative" }
 const _hoisted_924 = ["onUpdate:modelValue"]
-const _hoisted_925 = {
+const _hoisted_925 = { class: "segmented-switch" }
+const _hoisted_926 = ["onClick"]
+const _hoisted_927 = ["onClick"]
+const _hoisted_928 = { class: "text-xs font-normal opacity-80" }
+const _hoisted_929 = { class: "group" }
+const _hoisted_930 = ["onUpdate:modelValue"]
+const _hoisted_931 = { class: "group" }
+const _hoisted_932 = ["onUpdate:modelValue"]
+const _hoisted_933 = {
   key: 2,
   class: "settings-card shell-api-card"
 }
-const _hoisted_926 = { class: "settings-card__body space-y-6" }
-const _hoisted_927 = { class: "pb-6 border-b border-gray-100" }
-const _hoisted_928 = { class: "settings-subheading mb-3 flex items-center justify-between" }
-const _hoisted_929 = ["onClick"]
-const _hoisted_930 = { class: "grid grid-cols-1 gap-3" }
-const _hoisted_931 = {
+const _hoisted_934 = { class: "settings-card__body space-y-6" }
+const _hoisted_935 = { class: "pb-6 border-b border-gray-100" }
+const _hoisted_936 = { class: "settings-subheading mb-3 flex items-center justify-between" }
+const _hoisted_937 = ["onClick"]
+const _hoisted_938 = { class: "grid grid-cols-1 gap-3" }
+const _hoisted_939 = {
   key: 0,
   class: "model-setting-row"
 }
-const _hoisted_932 = { class: "flex-1 min-w-0" }
-const _hoisted_933 = { class: "flex justify-between items-center mb-0.5" }
-const _hoisted_934 = {
+const _hoisted_940 = { class: "flex-1 min-w-0" }
+const _hoisted_941 = { class: "flex justify-between items-center mb-0.5" }
+const _hoisted_942 = {
   key: 0,
   class: "text-xs font-mono font-medium text-primary-600"
 }
-const _hoisted_935 = {
+const _hoisted_943 = {
   key: 1,
   class: "model-setting-row"
 }
-const _hoisted_936 = { class: "flex-1 min-w-0" }
-const _hoisted_937 = { class: "flex justify-between items-center mb-0.5" }
-const _hoisted_938 = { class: "flex items-center gap-1.5 min-w-0 text-xs font-bold text-gray-700 truncate" }
-const _hoisted_939 = { class: "text-gray-500 font-medium whitespace-nowrap" }
-const _hoisted_940 = {
+const _hoisted_944 = { class: "flex-1 min-w-0" }
+const _hoisted_945 = { class: "flex justify-between items-center mb-0.5" }
+const _hoisted_946 = { class: "flex items-center gap-1.5 min-w-0 text-xs font-bold text-gray-700 truncate" }
+const _hoisted_947 = { class: "text-gray-500 font-medium whitespace-nowrap" }
+const _hoisted_948 = {
   key: 0,
   class: "text-xs font-mono font-medium text-primary-600"
 }
-const _hoisted_941 = {
+const _hoisted_949 = {
   key: 0,
   class: "grid grid-cols-1 gap-5"
 }
-const _hoisted_942 = { class: "group" }
-const _hoisted_943 = { class: "relative mb-2 api-provider-selector-container" }
-const _hoisted_944 = ["onClick"]
-const _hoisted_945 = { class: "flex items-center min-w-0" }
-const _hoisted_946 = { class: "w-7 h-7 rounded-lg bg-white border border-gray-100 shadow-sm flex items-center justify-center mr-2 shrink-0 overflow-hidden" }
-const _hoisted_947 = ["src", "alt", "onError"]
-const _hoisted_948 = {
+const _hoisted_950 = { class: "group" }
+const _hoisted_951 = { class: "relative mb-2 api-provider-selector-container" }
+const _hoisted_952 = ["onClick"]
+const _hoisted_953 = { class: "flex items-center min-w-0" }
+const _hoisted_954 = { class: "w-7 h-7 rounded-lg bg-white border border-gray-100 shadow-sm flex items-center justify-center mr-2 shrink-0 overflow-hidden" }
+const _hoisted_955 = ["src", "alt", "onError"]
+const _hoisted_956 = {
   key: 1,
   class: "w-4 h-4 text-gray-400",
   fill: "none",
   stroke: "currentColor",
   viewBox: "0 0 24 24"
 }
-const _hoisted_949 = { class: "block min-w-0 text-sm font-bold text-gray-700 truncate" }
-const _hoisted_950 = {
+const _hoisted_957 = { class: "block min-w-0 text-sm font-bold text-gray-700 truncate" }
+const _hoisted_958 = {
   key: 0,
   class: "absolute left-0 right-0 top-full z-40 mt-2 w-full max-h-96 overflow-y-auto bg-white border border-gray-200 rounded-xl shadow-xl p-2"
 }
-const _hoisted_951 = ["onClick"]
-const _hoisted_952 = { class: "w-8 h-8 rounded-lg bg-white border border-gray-100 shadow-sm flex items-center justify-center mr-3 shrink-0 overflow-hidden" }
-const _hoisted_953 = ["src", "alt", "onError"]
-const _hoisted_954 = { class: "min-w-0 flex-1" }
-const _hoisted_955 = { class: "block text-sm font-bold truncate" }
-const _hoisted_956 = { class: "block text-xs text-gray-400 font-mono truncate" }
-const _hoisted_957 = {
-  key: 0,
-  class: "w-4 h-4 ml-2 text-primary-600 shrink-0",
-  fill: "none",
-  stroke: "currentColor",
-  viewBox: "0 0 24 24"
-}
-const _hoisted_958 = ["onKeydown", "onClick"]
-const _hoisted_959 = { class: "w-8 h-8 rounded-lg bg-white border border-gray-100 shadow-sm flex items-center justify-center mr-3 shrink-0" }
-const _hoisted_960 = {
-  key: 0,
-  class: "w-5 h-5 text-primary-600",
-  fill: "none",
-  stroke: "currentColor",
-  viewBox: "0 0 24 24"
-}
-const _hoisted_961 = {
-  key: 1,
-  class: "w-5 h-5 text-gray-500",
-  fill: "none",
-  stroke: "currentColor",
-  viewBox: "0 0 24 24"
-}
+const _hoisted_959 = ["onClick"]
+const _hoisted_960 = { class: "w-8 h-8 rounded-lg bg-white border border-gray-100 shadow-sm flex items-center justify-center mr-3 shrink-0 overflow-hidden" }
+const _hoisted_961 = ["src", "alt", "onError"]
 const _hoisted_962 = { class: "min-w-0 flex-1" }
 const _hoisted_963 = { class: "block text-sm font-bold truncate" }
-const _hoisted_964 = { class: "block text-xs text-gray-400 truncate" }
+const _hoisted_964 = { class: "block text-xs text-gray-400 font-mono truncate" }
 const _hoisted_965 = {
   key: 0,
   class: "w-4 h-4 ml-2 text-primary-600 shrink-0",
@@ -11715,237 +11733,240 @@ const _hoisted_965 = {
   stroke: "currentColor",
   viewBox: "0 0 24 24"
 }
-const _hoisted_966 = ["onClick"]
-const _hoisted_967 = {
+const _hoisted_966 = ["onKeydown", "onClick"]
+const _hoisted_967 = { class: "w-8 h-8 rounded-lg bg-white border border-gray-100 shadow-sm flex items-center justify-center mr-3 shrink-0" }
+const _hoisted_968 = {
+  key: 0,
+  class: "w-5 h-5 text-primary-600",
+  fill: "none",
+  stroke: "currentColor",
+  viewBox: "0 0 24 24"
+}
+const _hoisted_969 = {
+  key: 1,
+  class: "w-5 h-5 text-gray-500",
+  fill: "none",
+  stroke: "currentColor",
+  viewBox: "0 0 24 24"
+}
+const _hoisted_970 = { class: "min-w-0 flex-1" }
+const _hoisted_971 = { class: "block text-sm font-bold truncate" }
+const _hoisted_972 = { class: "block text-xs text-gray-400 truncate" }
+const _hoisted_973 = {
+  key: 0,
+  class: "w-4 h-4 ml-2 text-primary-600 shrink-0",
+  fill: "none",
+  stroke: "currentColor",
+  viewBox: "0 0 24 24"
+}
+const _hoisted_974 = ["onClick"]
+const _hoisted_975 = {
   key: 0,
   class: "mb-2"
 }
-const _hoisted_968 = ["value", "onInput"]
-const _hoisted_969 = {
+const _hoisted_976 = ["value", "onInput"]
+const _hoisted_977 = {
   key: 1,
   class: "relative"
 }
-const _hoisted_970 = ["onUpdate:modelValue"]
-const _hoisted_971 = { class: "group" }
-const _hoisted_972 = { class: "relative" }
-const _hoisted_973 = {
+const _hoisted_978 = ["onUpdate:modelValue"]
+const _hoisted_979 = { class: "group" }
+const _hoisted_980 = { class: "relative" }
+const _hoisted_981 = {
   key: 0,
   class: "settings-toggle-row"
 }
-const _hoisted_974 = { class: "relative inline-flex flex-none" }
-const _hoisted_975 = ["onUpdate:modelValue"]
-const _hoisted_976 = { class: "grid grid-cols-1 md:grid-cols-2 gap-5" }
-const _hoisted_977 = { class: "group md:col-span-2" }
-const _hoisted_978 = { class: "flex items-center justify-between mb-1.5" }
-const _hoisted_979 = ["onClick"]
-const _hoisted_980 = { class: "relative group" }
-const _hoisted_981 = ["onClick"]
-const _hoisted_982 = { class: "truncate mr-2 text-sm" }
-const _hoisted_983 = { class: "chat-timeout-settings space-y-3" }
-const _hoisted_984 = { class: "settings-toggle-row" }
-const _hoisted_985 = { class: "relative inline-flex flex-none" }
-const _hoisted_986 = ["onUpdate:modelValue"]
-const _hoisted_987 = {
+const _hoisted_982 = { class: "relative inline-flex flex-none" }
+const _hoisted_983 = ["onUpdate:modelValue"]
+const _hoisted_984 = { class: "grid grid-cols-1 md:grid-cols-2 gap-5" }
+const _hoisted_985 = { class: "group md:col-span-2" }
+const _hoisted_986 = { class: "flex items-center justify-between mb-1.5" }
+const _hoisted_987 = ["onClick"]
+const _hoisted_988 = { class: "relative group" }
+const _hoisted_989 = ["onClick"]
+const _hoisted_990 = { class: "truncate mr-2 text-sm" }
+const _hoisted_991 = { class: "chat-timeout-settings space-y-3" }
+const _hoisted_992 = { class: "settings-toggle-row" }
+const _hoisted_993 = { class: "relative inline-flex flex-none" }
+const _hoisted_994 = ["onUpdate:modelValue"]
+const _hoisted_995 = {
   key: 0,
   class: "text-xs text-gray-500"
 }
-const _hoisted_988 = { class: "min-w-0 text-sm" }
-const _hoisted_989 = { class: "block text-gray-500" }
-const _hoisted_990 = ["aria-label", "min", "max", "value", "disabled", "onChange"]
-const _hoisted_991 = { class: "flex flex-wrap gap-2" }
-const _hoisted_992 = ["onClick"]
-const _hoisted_993 = ["disabled", "onClick"]
-const _hoisted_994 = { class: "text-xs text-gray-500" }
-const _hoisted_995 = {
+const _hoisted_996 = { class: "min-w-0 text-sm" }
+const _hoisted_997 = { class: "block text-gray-500" }
+const _hoisted_998 = ["aria-label", "min", "max", "value", "disabled", "onChange"]
+const _hoisted_999 = { class: "flex flex-wrap gap-2" }
+const _hoisted_1000 = ["onClick"]
+const _hoisted_1001 = ["disabled", "onClick"]
+const _hoisted_1002 = { class: "text-xs text-gray-500" }
+const _hoisted_1003 = {
   key: 1,
   class: "shell-image-section"
 }
-const _hoisted_996 = { class: "mb-4 flex items-center justify-end gap-3" }
-const _hoisted_997 = {
+const _hoisted_1004 = { class: "mb-4 flex items-center justify-end gap-3" }
+const _hoisted_1005 = {
   key: 0,
   href: "https://www.qianxun1688.com/links/D07F549B",
   target: "_blank",
   rel: "noopener noreferrer",
   class: "text-primary-600 hover:text-primary-700 hover:underline cursor-pointer transition-colors text-xs normal-case font-medium"
 }
-const _hoisted_998 = { class: "grid grid-cols-1 md:grid-cols-2 gap-4" }
-const _hoisted_999 = { class: "min-w-0" }
-const _hoisted_1000 = {
+const _hoisted_1006 = { class: "grid grid-cols-1 md:grid-cols-2 gap-4" }
+const _hoisted_1007 = { class: "min-w-0" }
+const _hoisted_1008 = {
   key: 0,
   class: "image-quota"
 }
-const _hoisted_1001 = {
+const _hoisted_1009 = {
   role: "status",
   "aria-live": "polite"
 }
-const _hoisted_1002 = ["disabled", "onClick"]
-const _hoisted_1003 = {
+const _hoisted_1010 = ["disabled", "onClick"]
+const _hoisted_1011 = {
   key: 0,
   class: "min-w-0"
 }
-const _hoisted_1004 = {
+const _hoisted_1012 = {
   key: 0,
   class: "mt-2 flex items-center gap-2"
 }
-const _hoisted_1005 = ["disabled", "onClick"]
-const _hoisted_1006 = {
+const _hoisted_1013 = ["disabled", "onClick"]
+const _hoisted_1014 = {
   key: 0,
   class: "min-w-0 truncate text-[11px] text-rose-600"
 }
-const _hoisted_1007 = {
+const _hoisted_1015 = {
   key: 1,
   class: "text-[11px] text-gray-400"
 }
-const _hoisted_1008 = { class: "min-w-0" }
-const _hoisted_1009 = ["aria-pressed", "onClick"]
-const _hoisted_1010 = { class: "settings-toggle-status flex-none text-xs font-bold" }
-const _hoisted_1011 = ["aria-pressed", "onClick"]
-const _hoisted_1012 = { class: "settings-toggle-status flex-none text-xs font-bold" }
-const _hoisted_1013 = ["aria-pressed", "onClick"]
-const _hoisted_1014 = { class: "settings-toggle-status flex-none text-xs font-bold" }
-const _hoisted_1015 = {
+const _hoisted_1016 = { class: "min-w-0" }
+const _hoisted_1017 = ["aria-pressed", "onClick"]
+const _hoisted_1018 = { class: "settings-toggle-status flex-none text-xs font-bold" }
+const _hoisted_1019 = ["aria-pressed", "onClick"]
+const _hoisted_1020 = { class: "settings-toggle-status flex-none text-xs font-bold" }
+const _hoisted_1021 = ["aria-pressed", "onClick"]
+const _hoisted_1022 = { class: "settings-toggle-status flex-none text-xs font-bold" }
+const _hoisted_1023 = {
   key: 1,
   class: "min-w-0"
 }
-const _hoisted_1016 = { class: "min-w-0" }
-const _hoisted_1017 = {
+const _hoisted_1024 = { class: "min-w-0" }
+const _hoisted_1025 = {
   key: 2,
   class: "col-span-1 md:col-span-2 rounded-xl border border-gray-200/80 dark:border-gray-700/70 bg-white/70 dark:bg-gray-800/50 px-3 py-2"
 }
-const _hoisted_1018 = { class: "mt-3 grid grid-cols-1 md:grid-cols-2 gap-3" }
-const _hoisted_1019 = { class: "min-w-0" }
-const _hoisted_1020 = { class: "min-w-0" }
-const _hoisted_1021 = { class: "min-w-0" }
-const _hoisted_1022 = ["value", "onChange"]
-const _hoisted_1023 = { class: "min-w-0" }
-const _hoisted_1024 = ["value", "onChange"]
-const _hoisted_1025 = { class: "min-w-0" }
-const _hoisted_1026 = ["value", "onChange"]
-const _hoisted_1027 = {
+const _hoisted_1026 = { class: "mt-3 grid grid-cols-1 md:grid-cols-2 gap-3" }
+const _hoisted_1027 = { class: "min-w-0" }
+const _hoisted_1028 = { class: "min-w-0" }
+const _hoisted_1029 = { class: "min-w-0" }
+const _hoisted_1030 = ["value", "onChange"]
+const _hoisted_1031 = { class: "min-w-0" }
+const _hoisted_1032 = ["value", "onChange"]
+const _hoisted_1033 = { class: "min-w-0" }
+const _hoisted_1034 = ["value", "onChange"]
+const _hoisted_1035 = {
   key: 0,
   class: "min-w-0"
 }
-const _hoisted_1028 = ["value", "onChange"]
-const _hoisted_1029 = { class: "min-w-0 flex items-end" }
-const _hoisted_1030 = ["onClick"]
-const _hoisted_1031 = { class: "mt-6 rounded-2xl border border-gray-200/80 bg-white/60 dark:bg-gray-800/60 overflow-hidden transition-all" }
-const _hoisted_1032 = { class: "flex cursor-pointer list-none items-center justify-between gap-3 px-3.5 py-3 hover:bg-gray-50/50 dark:hover:bg-gray-700/50 active:scale-[0.995] transition-all" }
-const _hoisted_1033 = { class: "flex min-w-0 items-center gap-2.5" }
-const _hoisted_1034 = { class: "min-w-0" }
-const _hoisted_1035 = { class: "mt-0.5 block truncate text-[11px] text-gray-400" }
-const _hoisted_1036 = { class: "border-t border-gray-100 dark:border-gray-700/60 p-3 space-y-3" }
-const _hoisted_1037 = { class: "flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-gray-200/80 bg-gray-50/60 dark:bg-gray-800/60 px-3 py-2.5" }
-const _hoisted_1038 = ["onUpdate:modelValue"]
-const _hoisted_1039 = { class: "grid grid-cols-1 md:grid-cols-2 gap-3" }
-const _hoisted_1040 = { class: "min-w-0 md:col-span-2" }
-const _hoisted_1041 = ["onUpdate:modelValue"]
-const _hoisted_1042 = ["value"]
-const _hoisted_1043 = { class: "min-w-0 md:col-span-2" }
-const _hoisted_1044 = ["onUpdate:modelValue"]
-const _hoisted_1045 = { class: "min-w-0" }
-const _hoisted_1046 = { class: "min-w-0" }
-const _hoisted_1047 = { class: "mb-1 flex items-center justify-between gap-2" }
-const _hoisted_1048 = ["onClick", "disabled"]
+const _hoisted_1036 = ["value", "onChange"]
+const _hoisted_1037 = { class: "min-w-0 flex items-end" }
+const _hoisted_1038 = ["onClick"]
+const _hoisted_1039 = { class: "mt-6 rounded-2xl border border-gray-200/80 bg-white/60 dark:bg-gray-800/60 overflow-hidden transition-all" }
+const _hoisted_1040 = { class: "flex cursor-pointer list-none items-center justify-between gap-3 px-3.5 py-3 hover:bg-gray-50/50 dark:hover:bg-gray-700/50 active:scale-[0.995] transition-all" }
+const _hoisted_1041 = { class: "flex min-w-0 items-center gap-2.5" }
+const _hoisted_1042 = { class: "min-w-0" }
+const _hoisted_1043 = { class: "mt-0.5 block truncate text-[11px] text-gray-400" }
+const _hoisted_1044 = { class: "border-t border-gray-100 dark:border-gray-700/60 p-3 space-y-3" }
+const _hoisted_1045 = { class: "flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-gray-200/80 bg-gray-50/60 dark:bg-gray-800/60 px-3 py-2.5" }
+const _hoisted_1046 = ["onUpdate:modelValue"]
+const _hoisted_1047 = { class: "grid grid-cols-1 md:grid-cols-2 gap-3" }
+const _hoisted_1048 = { class: "min-w-0 md:col-span-2" }
 const _hoisted_1049 = ["onUpdate:modelValue"]
-const _hoisted_1050 = { class: "min-w-0" }
-const _hoisted_1051 = ["onUpdate:modelValue"]
-const _hoisted_1052 = ["value"]
-const _hoisted_1053 = { class: "min-w-0 md:col-span-2" }
-const _hoisted_1054 = ["onUpdate:modelValue", "placeholder"]
-const _hoisted_1055 = {
+const _hoisted_1050 = ["value"]
+const _hoisted_1051 = { class: "min-w-0 md:col-span-2" }
+const _hoisted_1052 = ["onUpdate:modelValue"]
+const _hoisted_1053 = { class: "min-w-0" }
+const _hoisted_1054 = { class: "min-w-0" }
+const _hoisted_1055 = { class: "mb-1 flex items-center justify-between gap-2" }
+const _hoisted_1056 = ["onClick", "disabled"]
+const _hoisted_1057 = ["onUpdate:modelValue"]
+const _hoisted_1058 = { class: "min-w-0" }
+const _hoisted_1059 = ["onUpdate:modelValue"]
+const _hoisted_1060 = ["value"]
+const _hoisted_1061 = { class: "min-w-0 md:col-span-2" }
+const _hoisted_1062 = ["onUpdate:modelValue", "placeholder"]
+const _hoisted_1063 = {
   key: 3,
   class: "settings-card"
 }
-const _hoisted_1056 = { class: "settings-card__body space-y-6" }
-const _hoisted_1057 = { class: "ct-settings" }
-const _hoisted_1058 = { class: "settings-toggle-row group" }
-const _hoisted_1059 = { class: "relative inline-flex flex-none" }
-const _hoisted_1060 = ["onUpdate:modelValue"]
-const _hoisted_1061 = {
+const _hoisted_1064 = { class: "settings-card__body space-y-6" }
+const _hoisted_1065 = { class: "ct-settings" }
+const _hoisted_1066 = { class: "settings-toggle-row group" }
+const _hoisted_1067 = { class: "relative inline-flex flex-none" }
+const _hoisted_1068 = ["onUpdate:modelValue"]
+const _hoisted_1069 = {
   key: 0,
   class: "cb-shape-block"
 }
-const _hoisted_1062 = { class: "cb-shape-head" }
-const _hoisted_1063 = {
+const _hoisted_1070 = { class: "cb-shape-head" }
+const _hoisted_1071 = {
   class: "cb-shape-grid",
   role: "group",
   "aria-label": "悬浮球外形选择"
 }
-const _hoisted_1064 = ["aria-pressed", "onClick"]
-const _hoisted_1065 = {
+const _hoisted_1072 = ["aria-pressed", "onClick"]
+const _hoisted_1073 = {
   key: 1,
   viewBox: "0 0 24 24"
 }
-const _hoisted_1066 = { key: 0 }
-const _hoisted_1067 = { key: 1 }
-const _hoisted_1068 = { key: 2 }
-const _hoisted_1069 = { key: 3 }
-const _hoisted_1070 = { key: 4 }
-const _hoisted_1071 = { key: 5 }
-const _hoisted_1072 = {
+const _hoisted_1074 = { key: 0 }
+const _hoisted_1075 = { key: 1 }
+const _hoisted_1076 = { key: 2 }
+const _hoisted_1077 = { key: 3 }
+const _hoisted_1078 = { key: 4 }
+const _hoisted_1079 = { key: 5 }
+const _hoisted_1080 = {
   class: "ct-preview",
   "aria-label": "工具栏预览"
 }
-const _hoisted_1073 = { key: 0 }
-const _hoisted_1074 = { key: 1 }
-const _hoisted_1075 = { key: 2 }
-const _hoisted_1076 = { key: 3 }
-const _hoisted_1077 = { key: 4 }
-const _hoisted_1078 = { key: 5 }
-const _hoisted_1079 = { key: 6 }
-const _hoisted_1080 = { class: "ct-line" }
-const _hoisted_1081 = ["onClick"]
-const _hoisted_1082 = ["onPointermove", "onPointercancel", "onPointerup", "onLostpointercapture"]
-const _hoisted_1083 = ["data-item"]
-const _hoisted_1084 = ["onPointerdown", "onContextmenu"]
-const _hoisted_1085 = ["disabled", "onClick"]
-const _hoisted_1086 = ["disabled", "onClick"]
-const _hoisted_1087 = ["onClick"]
-const _hoisted_1088 = { key: 0 }
+const _hoisted_1081 = { key: 0 }
+const _hoisted_1082 = { key: 1 }
+const _hoisted_1083 = { key: 2 }
+const _hoisted_1084 = { key: 3 }
+const _hoisted_1085 = { key: 4 }
+const _hoisted_1086 = { key: 5 }
+const _hoisted_1087 = { key: 6 }
+const _hoisted_1088 = { class: "ct-line" }
 const _hoisted_1089 = ["onClick"]
-const _hoisted_1090 = { class: "grid grid-cols-1 md:grid-cols-2 gap-3" }
-const _hoisted_1091 = { class: "settings-toggle-row group" }
-const _hoisted_1092 = { class: "relative inline-flex flex-none items-center" }
-const _hoisted_1093 = ["onUpdate:modelValue"]
-const _hoisted_1094 = { class: "settings-toggle-row group" }
-const _hoisted_1095 = { class: "relative inline-flex flex-none items-center" }
-const _hoisted_1096 = ["onUpdate:modelValue"]
-const _hoisted_1097 = { class: "settings-toggle-row group" }
-const _hoisted_1098 = { class: "relative inline-flex flex-none items-center" }
-const _hoisted_1099 = ["onUpdate:modelValue"]
-const _hoisted_1100 = { class: "pt-5 border-t border-gray-100 mt-5" }
-const _hoisted_1101 = { class: "grid grid-cols-1 md:grid-cols-2 gap-4" }
-const _hoisted_1102 = { class: "min-w-0 md:col-span-2" }
-const _hoisted_1103 = { class: "min-w-0" }
-const _hoisted_1104 = { class: "min-w-0" }
-const _hoisted_1105 = { class: "min-w-0" }
-const _hoisted_1106 = { class: "flex justify-between items-center mb-2" }
-const _hoisted_1107 = { class: "text-xs font-mono font-bold text-gray-600 bg-gray-50 border border-gray-200 rounded-lg px-2.5 py-1 whitespace-nowrap" }
-const _hoisted_1108 = ["onClick", "aria-pressed", "title"]
-const _hoisted_1109 = {
-  key: 0,
-  class: "w-3.5 h-3.5",
-  fill: "none",
-  stroke: "currentColor",
-  "stroke-width": "2",
-  viewBox: "0 0 24 24",
-  "aria-hidden": "true"
-}
-const _hoisted_1110 = {
-  key: 1,
-  class: "w-3.5 h-3.5",
-  fill: "none",
-  stroke: "currentColor",
-  "stroke-width": "2",
-  viewBox: "0 0 24 24",
-  "aria-hidden": "true"
-}
-const _hoisted_1111 = ["onUpdate:modelValue", "disabled"]
+const _hoisted_1090 = ["onPointermove", "onPointercancel", "onPointerup", "onLostpointercapture"]
+const _hoisted_1091 = ["data-item"]
+const _hoisted_1092 = ["onPointerdown", "onContextmenu"]
+const _hoisted_1093 = ["disabled", "onClick"]
+const _hoisted_1094 = ["disabled", "onClick"]
+const _hoisted_1095 = ["onClick"]
+const _hoisted_1096 = { key: 0 }
+const _hoisted_1097 = ["onClick"]
+const _hoisted_1098 = { class: "grid grid-cols-1 md:grid-cols-2 gap-3" }
+const _hoisted_1099 = { class: "settings-toggle-row group" }
+const _hoisted_1100 = { class: "relative inline-flex flex-none items-center" }
+const _hoisted_1101 = ["onUpdate:modelValue"]
+const _hoisted_1102 = { class: "settings-toggle-row group" }
+const _hoisted_1103 = { class: "relative inline-flex flex-none items-center" }
+const _hoisted_1104 = ["onUpdate:modelValue"]
+const _hoisted_1105 = { class: "settings-toggle-row group" }
+const _hoisted_1106 = { class: "relative inline-flex flex-none items-center" }
+const _hoisted_1107 = ["onUpdate:modelValue"]
+const _hoisted_1108 = { class: "pt-5 border-t border-gray-100 mt-5" }
+const _hoisted_1109 = { class: "grid grid-cols-1 md:grid-cols-2 gap-4" }
+const _hoisted_1110 = { class: "min-w-0 md:col-span-2" }
+const _hoisted_1111 = { class: "min-w-0" }
 const _hoisted_1112 = { class: "min-w-0" }
-const _hoisted_1113 = { class: "flex justify-between items-center mb-2" }
-const _hoisted_1114 = { class: "text-xs font-mono font-bold text-gray-600 bg-gray-50 border border-gray-200 rounded-lg px-2.5 py-1 whitespace-nowrap" }
-const _hoisted_1115 = ["onClick", "aria-pressed", "title"]
-const _hoisted_1116 = {
+const _hoisted_1113 = { class: "min-w-0" }
+const _hoisted_1114 = { class: "flex justify-between items-center mb-2" }
+const _hoisted_1115 = { class: "text-xs font-mono font-bold text-gray-600 bg-gray-50 border border-gray-200 rounded-lg px-2.5 py-1 whitespace-nowrap" }
+const _hoisted_1116 = ["onClick", "aria-pressed", "title"]
+const _hoisted_1117 = {
   key: 0,
   class: "w-3.5 h-3.5",
   fill: "none",
@@ -11954,7 +11975,7 @@ const _hoisted_1116 = {
   viewBox: "0 0 24 24",
   "aria-hidden": "true"
 }
-const _hoisted_1117 = {
+const _hoisted_1118 = {
   key: 1,
   class: "w-3.5 h-3.5",
   fill: "none",
@@ -11963,373 +11984,396 @@ const _hoisted_1117 = {
   viewBox: "0 0 24 24",
   "aria-hidden": "true"
 }
-const _hoisted_1118 = ["onUpdate:modelValue", "disabled"]
-const _hoisted_1119 = { class: "min-w-0 md:col-span-2" }
-const _hoisted_1120 = { class: "settings-label" }
-const _hoisted_1121 = { class: "text-xs" }
-const _hoisted_1122 = ["onUpdate:modelValue", "disabled"]
-const _hoisted_1123 = ["disabled", "onClick"]
-const _hoisted_1124 = { class: "mt-2 text-xs leading-relaxed text-gray-500" }
+const _hoisted_1119 = ["onUpdate:modelValue", "disabled"]
+const _hoisted_1120 = { class: "min-w-0" }
+const _hoisted_1121 = { class: "flex justify-between items-center mb-2" }
+const _hoisted_1122 = { class: "text-xs font-mono font-bold text-gray-600 bg-gray-50 border border-gray-200 rounded-lg px-2.5 py-1 whitespace-nowrap" }
+const _hoisted_1123 = ["onClick", "aria-pressed", "title"]
+const _hoisted_1124 = {
+  key: 0,
+  class: "w-3.5 h-3.5",
+  fill: "none",
+  stroke: "currentColor",
+  "stroke-width": "2",
+  viewBox: "0 0 24 24",
+  "aria-hidden": "true"
+}
 const _hoisted_1125 = {
+  key: 1,
+  class: "w-3.5 h-3.5",
+  fill: "none",
+  stroke: "currentColor",
+  "stroke-width": "2",
+  viewBox: "0 0 24 24",
+  "aria-hidden": "true"
+}
+const _hoisted_1126 = ["onUpdate:modelValue", "disabled"]
+const _hoisted_1127 = { class: "min-w-0 md:col-span-2" }
+const _hoisted_1128 = { class: "settings-label" }
+const _hoisted_1129 = { class: "text-xs" }
+const _hoisted_1130 = ["onUpdate:modelValue", "disabled"]
+const _hoisted_1131 = ["disabled", "onClick"]
+const _hoisted_1132 = { class: "mt-2 text-xs leading-relaxed text-gray-500" }
+const _hoisted_1133 = {
   key: 4,
   class: "settings-card"
 }
-const _hoisted_1126 = { class: "settings-card__body" }
-const _hoisted_1127 = ["onClick"]
-const _hoisted_1128 = { class: "settings-card__body space-y-3" }
-const _hoisted_1129 = { class: "text-xs space-y-2" }
-const _hoisted_1130 = { class: "flex gap-2" }
-const _hoisted_1131 = { class: "flex-1 break-all font-mono" }
-const _hoisted_1132 = { class: "flex gap-2" }
-const _hoisted_1133 = { class: "flex-1" }
-const _hoisted_1134 = { class: "flex gap-2" }
-const _hoisted_1135 = { class: "flex-1" }
-const _hoisted_1136 = { class: "flex gap-2" }
-const _hoisted_1137 = { class: "flex-1" }
+const _hoisted_1134 = { class: "settings-card__body" }
+const _hoisted_1135 = ["onClick"]
+const _hoisted_1136 = { class: "settings-card__body space-y-3" }
+const _hoisted_1137 = { class: "text-xs space-y-2" }
 const _hoisted_1138 = { class: "flex gap-2" }
-const _hoisted_1139 = { class: "flex-1" }
+const _hoisted_1139 = { class: "flex-1 break-all font-mono" }
 const _hoisted_1140 = { class: "flex gap-2" }
 const _hoisted_1141 = { class: "flex-1" }
 const _hoisted_1142 = { class: "flex gap-2" }
 const _hoisted_1143 = { class: "flex-1" }
 const _hoisted_1144 = { class: "flex gap-2" }
-const _hoisted_1145 = { class: "flex-1 break-all font-mono text-gray-400" }
-const _hoisted_1146 = ["onClick"]
-const _hoisted_1147 = {
+const _hoisted_1145 = { class: "flex-1" }
+const _hoisted_1146 = { class: "flex gap-2" }
+const _hoisted_1147 = { class: "flex-1" }
+const _hoisted_1148 = { class: "flex gap-2" }
+const _hoisted_1149 = { class: "flex-1" }
+const _hoisted_1150 = { class: "flex gap-2" }
+const _hoisted_1151 = { class: "flex-1" }
+const _hoisted_1152 = { class: "flex gap-2" }
+const _hoisted_1153 = { class: "flex-1 break-all font-mono text-gray-400" }
+const _hoisted_1154 = ["onClick"]
+const _hoisted_1155 = {
   key: 1,
   class: "text-xs text-gray-400"
 }
-const _hoisted_1148 = {
+const _hoisted_1156 = {
   key: 19,
   class: "management-view shell-settings-detail"
 }
-const _hoisted_1149 = ["onClick"]
-const _hoisted_1150 = {
+const _hoisted_1157 = ["onClick"]
+const _hoisted_1158 = {
   key: 4,
   class: "fixed inset-0 z-[95] bg-gray-50 flex flex-col"
 }
-const _hoisted_1151 = { class: "flex items-center gap-2 px-3 py-2.5 border-b border-gray-200 bg-white/95 backdrop-blur-sm flex-shrink-0" }
-const _hoisted_1152 = ["onClick"]
-const _hoisted_1153 = ["onClick", "disabled"]
-const _hoisted_1154 = { class: "flex-1 overflow-y-auto custom-scrollbar px-3 py-3 space-y-3" }
-const _hoisted_1155 = { class: "bg-white rounded-2xl border border-gray-200 shadow-sm p-4" }
-const _hoisted_1156 = { class: "text-xs font-mono text-gray-600 break-all" }
-const _hoisted_1157 = { class: "mt-3 flex flex-wrap items-center gap-2" }
-const _hoisted_1158 = ["onClick", "disabled"]
-const _hoisted_1159 = {
+const _hoisted_1159 = { class: "flex items-center gap-2 px-3 py-2.5 border-b border-gray-200 bg-white/95 backdrop-blur-sm flex-shrink-0" }
+const _hoisted_1160 = ["onClick"]
+const _hoisted_1161 = ["onClick", "disabled"]
+const _hoisted_1162 = { class: "flex-1 overflow-y-auto custom-scrollbar px-3 py-3 space-y-3" }
+const _hoisted_1163 = { class: "bg-white rounded-2xl border border-gray-200 shadow-sm p-4" }
+const _hoisted_1164 = { class: "text-xs font-mono text-gray-600 break-all" }
+const _hoisted_1165 = { class: "mt-3 flex flex-wrap items-center gap-2" }
+const _hoisted_1166 = ["onClick", "disabled"]
+const _hoisted_1167 = {
   key: 0,
   class: "text-[11px] text-gray-500 leading-relaxed whitespace-pre-line break-all"
 }
-const _hoisted_1160 = {
+const _hoisted_1168 = {
   key: 1,
   class: "text-[11px] text-red-600 leading-relaxed"
 }
-const _hoisted_1161 = { class: "mt-3 grid grid-cols-2 gap-2" }
-const _hoisted_1162 = { class: "rounded-xl bg-gray-50 px-3 py-2" }
-const _hoisted_1163 = { class: "text-base font-bold text-gray-800" }
-const _hoisted_1164 = { class: "rounded-xl bg-gray-50 px-3 py-2" }
-const _hoisted_1165 = { class: "text-base font-bold text-gray-800" }
-const _hoisted_1166 = { class: "rounded-xl bg-gray-50 px-3 py-2" }
-const _hoisted_1167 = { class: "text-base font-bold text-gray-800" }
-const _hoisted_1168 = { class: "rounded-xl bg-gray-50 px-3 py-2" }
-const _hoisted_1169 = { class: "text-base font-bold text-gray-800" }
-const _hoisted_1170 = { class: "mt-3 flex items-center gap-2 flex-wrap" }
-const _hoisted_1171 = ["onUpdate:modelValue", "onChange"]
-const _hoisted_1172 = ["onUpdate:modelValue", "onChange"]
-const _hoisted_1173 = ["onClick"]
-const _hoisted_1174 = {
+const _hoisted_1169 = { class: "mt-3 grid grid-cols-2 gap-2" }
+const _hoisted_1170 = { class: "rounded-xl bg-gray-50 px-3 py-2" }
+const _hoisted_1171 = { class: "text-base font-bold text-gray-800" }
+const _hoisted_1172 = { class: "rounded-xl bg-gray-50 px-3 py-2" }
+const _hoisted_1173 = { class: "text-base font-bold text-gray-800" }
+const _hoisted_1174 = { class: "rounded-xl bg-gray-50 px-3 py-2" }
+const _hoisted_1175 = { class: "text-base font-bold text-gray-800" }
+const _hoisted_1176 = { class: "rounded-xl bg-gray-50 px-3 py-2" }
+const _hoisted_1177 = { class: "text-base font-bold text-gray-800" }
+const _hoisted_1178 = { class: "mt-3 flex items-center gap-2 flex-wrap" }
+const _hoisted_1179 = ["onUpdate:modelValue", "onChange"]
+const _hoisted_1180 = ["onUpdate:modelValue", "onChange"]
+const _hoisted_1181 = ["onClick"]
+const _hoisted_1182 = {
   key: 0,
   class: "mt-3 text-xs font-bold text-red-600"
 }
-const _hoisted_1175 = { class: "bg-white rounded-2xl border border-gray-200 shadow-sm p-4" }
-const _hoisted_1176 = { class: "flex items-center justify-between gap-2 mb-2" }
-const _hoisted_1177 = ["onClick", "disabled"]
-const _hoisted_1178 = {
+const _hoisted_1183 = { class: "bg-white rounded-2xl border border-gray-200 shadow-sm p-4" }
+const _hoisted_1184 = { class: "flex items-center justify-between gap-2 mb-2" }
+const _hoisted_1185 = ["onClick", "disabled"]
+const _hoisted_1186 = {
   key: 0,
   class: "mt-2 text-xs font-bold text-red-600"
 }
-const _hoisted_1179 = {
+const _hoisted_1187 = {
   key: 1,
   class: "mt-3 text-xs text-gray-400"
 }
-const _hoisted_1180 = {
+const _hoisted_1188 = {
   key: 2,
   class: "mt-3 text-xs text-gray-400"
 }
-const _hoisted_1181 = {
+const _hoisted_1189 = {
   key: 3,
   class: "mt-3 space-y-2"
 }
-const _hoisted_1182 = {
+const _hoisted_1190 = {
   key: 0,
   class: "rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-[11px] font-bold text-amber-700 leading-relaxed"
 }
-const _hoisted_1183 = { class: "flex-1 min-w-0" }
-const _hoisted_1184 = { class: "text-xs font-bold text-gray-700 truncate" }
-const _hoisted_1185 = {
+const _hoisted_1191 = { class: "flex-1 min-w-0" }
+const _hoisted_1192 = { class: "text-xs font-bold text-gray-700 truncate" }
+const _hoisted_1193 = {
   key: 0,
   class: "text-[10px] font-bold px-1.5 py-0.5 rounded bg-primary-100 text-primary-700 mr-1"
 }
-const _hoisted_1186 = { class: "text-[11px] text-gray-400 truncate" }
-const _hoisted_1187 = {
+const _hoisted_1194 = { class: "text-[11px] text-gray-400 truncate" }
+const _hoisted_1195 = {
   key: 0,
   class: "text-amber-600"
 }
-const _hoisted_1188 = ["onClick", "disabled"]
-const _hoisted_1189 = ["onClick", "disabled"]
-const _hoisted_1190 = ["onClick", "title"]
-const _hoisted_1191 = {
+const _hoisted_1196 = ["onClick", "disabled"]
+const _hoisted_1197 = ["onClick", "disabled"]
+const _hoisted_1198 = ["onClick", "title"]
+const _hoisted_1199 = {
   key: 0,
   class: "w-full flex flex-wrap gap-2 pt-1"
 }
-const _hoisted_1192 = ["onClick"]
-const _hoisted_1193 = ["onClick"]
-const _hoisted_1194 = ["onClick"]
-const _hoisted_1195 = ["onClick"]
-const _hoisted_1196 = {
+const _hoisted_1200 = ["onClick"]
+const _hoisted_1201 = ["onClick"]
+const _hoisted_1202 = ["onClick"]
+const _hoisted_1203 = ["onClick"]
+const _hoisted_1204 = {
   key: 4,
   class: "mt-3 rounded-xl bg-gray-50 border border-gray-200 p-3"
 }
-const _hoisted_1197 = { class: "flex items-center justify-between gap-2 mb-1" }
-const _hoisted_1198 = { class: "text-xs font-bold text-gray-700" }
-const _hoisted_1199 = { class: "flex gap-2" }
-const _hoisted_1200 = ["onClick"]
-const _hoisted_1201 = ["onClick"]
-const _hoisted_1202 = { class: "text-[11px] text-gray-600 leading-relaxed whitespace-pre-wrap break-words max-h-64 overflow-y-auto custom-scrollbar" }
-const _hoisted_1203 = { class: "bg-white rounded-2xl border border-gray-200 shadow-sm p-4" }
-const _hoisted_1204 = { class: "flex items-center justify-between gap-2 mb-2" }
-const _hoisted_1205 = ["onClick"]
-const _hoisted_1206 = {
+const _hoisted_1205 = { class: "flex items-center justify-between gap-2 mb-1" }
+const _hoisted_1206 = { class: "text-xs font-bold text-gray-700" }
+const _hoisted_1207 = { class: "flex gap-2" }
+const _hoisted_1208 = ["onClick"]
+const _hoisted_1209 = ["onClick"]
+const _hoisted_1210 = { class: "text-[11px] text-gray-600 leading-relaxed whitespace-pre-wrap break-words max-h-64 overflow-y-auto custom-scrollbar" }
+const _hoisted_1211 = { class: "bg-white rounded-2xl border border-gray-200 shadow-sm p-4" }
+const _hoisted_1212 = { class: "flex items-center justify-between gap-2 mb-2" }
+const _hoisted_1213 = ["onClick"]
+const _hoisted_1214 = {
   key: 0,
   class: "mt-2 text-xs font-bold text-red-600"
 }
-const _hoisted_1207 = {
+const _hoisted_1215 = {
   key: 1,
   class: "mt-2 text-xs font-bold text-emerald-600"
 }
-const _hoisted_1208 = {
+const _hoisted_1216 = {
   key: 2,
   class: "mt-3 text-xs text-gray-400"
 }
-const _hoisted_1209 = {
+const _hoisted_1217 = {
   key: 3,
   class: "mt-3 max-h-80 overflow-y-auto custom-scrollbar space-y-1.5"
 }
-const _hoisted_1210 = {
+const _hoisted_1218 = {
   key: 0,
   class: "text-xs text-gray-400"
 }
-const _hoisted_1211 = { class: "flex items-start gap-2" }
-const _hoisted_1212 = { class: "flex-1 min-w-0" }
-const _hoisted_1213 = { class: "text-xs font-bold text-gray-700" }
-const _hoisted_1214 = { key: 0 }
-const _hoisted_1215 = {
+const _hoisted_1219 = { class: "flex items-start gap-2" }
+const _hoisted_1220 = { class: "flex-1 min-w-0" }
+const _hoisted_1221 = { class: "text-xs font-bold text-gray-700" }
+const _hoisted_1222 = { key: 0 }
+const _hoisted_1223 = {
   key: 1,
   class: "ml-1 text-[11px] font-normal text-primary-600"
 }
-const _hoisted_1216 = { class: "ml-1 text-[11px] font-normal text-gray-400" }
-const _hoisted_1217 = { class: "text-[11px] text-gray-500 leading-relaxed break-words" }
-const _hoisted_1218 = {
+const _hoisted_1224 = { class: "ml-1 text-[11px] font-normal text-gray-400" }
+const _hoisted_1225 = { class: "text-[11px] text-gray-500 leading-relaxed break-words" }
+const _hoisted_1226 = {
   key: 0,
   class: "mt-1.5 flex gap-1.5"
 }
-const _hoisted_1219 = ["onClick"]
-const _hoisted_1220 = ["onClick", "disabled"]
-const _hoisted_1221 = ["onClick"]
-const _hoisted_1222 = ["onClick"]
-const _hoisted_1223 = ["onClick"]
-const _hoisted_1224 = {
+const _hoisted_1227 = ["onClick"]
+const _hoisted_1228 = ["onClick", "disabled"]
+const _hoisted_1229 = ["onClick"]
+const _hoisted_1230 = ["onClick"]
+const _hoisted_1231 = ["onClick"]
+const _hoisted_1232 = {
   key: 1,
   class: "mt-1.5"
 }
-const _hoisted_1225 = ["onUpdate:modelValue"]
-const _hoisted_1226 = { class: "mt-1.5 flex gap-2" }
-const _hoisted_1227 = ["onClick", "disabled"]
-const _hoisted_1228 = ["onClick", "disabled"]
-const _hoisted_1229 = { class: "bg-white rounded-2xl border border-gray-200 shadow-sm p-4" }
-const _hoisted_1230 = { class: "flex items-center justify-between gap-2 mb-2" }
-const _hoisted_1231 = ["onClick", "disabled"]
-const _hoisted_1232 = ["onClick"]
-const _hoisted_1233 = { class: "mt-3 grid grid-cols-2 gap-2" }
-const _hoisted_1234 = { class: "block" }
-const _hoisted_1235 = ["onUpdate:modelValue", "onChange", "disabled"]
-const _hoisted_1236 = { class: "block" }
-const _hoisted_1237 = ["onUpdate:modelValue", "onChange", "disabled"]
-const _hoisted_1238 = { class: "mt-2 text-xs text-gray-500 leading-relaxed" }
-const _hoisted_1239 = { class: "font-bold text-gray-700" }
-const _hoisted_1240 = {
+const _hoisted_1233 = ["onUpdate:modelValue"]
+const _hoisted_1234 = { class: "mt-1.5 flex gap-2" }
+const _hoisted_1235 = ["onClick", "disabled"]
+const _hoisted_1236 = ["onClick", "disabled"]
+const _hoisted_1237 = { class: "bg-white rounded-2xl border border-gray-200 shadow-sm p-4" }
+const _hoisted_1238 = { class: "flex items-center justify-between gap-2 mb-2" }
+const _hoisted_1239 = ["onClick", "disabled"]
+const _hoisted_1240 = ["onClick"]
+const _hoisted_1241 = { class: "mt-3 grid grid-cols-2 gap-2" }
+const _hoisted_1242 = { class: "block" }
+const _hoisted_1243 = ["onUpdate:modelValue", "onChange", "disabled"]
+const _hoisted_1244 = { class: "block" }
+const _hoisted_1245 = ["onUpdate:modelValue", "onChange", "disabled"]
+const _hoisted_1246 = { class: "mt-2 text-xs text-gray-500 leading-relaxed" }
+const _hoisted_1247 = { class: "font-bold text-gray-700" }
+const _hoisted_1248 = {
   key: 0,
   class: "mt-2 text-xs font-bold text-primary-600"
 }
-const _hoisted_1241 = { key: 0 }
-const _hoisted_1242 = { key: 1 }
-const _hoisted_1243 = {
+const _hoisted_1249 = { key: 0 }
+const _hoisted_1250 = { key: 1 }
+const _hoisted_1251 = {
   key: 1,
   class: "mt-2 text-xs font-bold text-red-600"
 }
-const _hoisted_1244 = {
+const _hoisted_1252 = {
   key: 2,
   class: "mt-2 text-xs font-bold text-red-600"
 }
-const _hoisted_1245 = {
+const _hoisted_1253 = {
   key: 3,
   class: "mt-2 text-xs font-bold text-emerald-600"
 }
-const _hoisted_1246 = { class: "bg-white rounded-2xl border border-gray-200 shadow-sm p-4" }
-const _hoisted_1247 = { class: "flex items-center justify-between gap-2 mb-2" }
-const _hoisted_1248 = ["onClick"]
-const _hoisted_1249 = {
+const _hoisted_1254 = { class: "bg-white rounded-2xl border border-gray-200 shadow-sm p-4" }
+const _hoisted_1255 = { class: "flex items-center justify-between gap-2 mb-2" }
+const _hoisted_1256 = ["onClick"]
+const _hoisted_1257 = {
   key: 0,
   class: "mt-2 text-xs font-bold text-red-600"
 }
-const _hoisted_1250 = {
+const _hoisted_1258 = {
   key: 1,
   class: "mt-3"
 }
-const _hoisted_1251 = { class: "text-xs text-gray-500 mb-2" }
-const _hoisted_1252 = { key: 0 }
-const _hoisted_1253 = {
+const _hoisted_1259 = { class: "text-xs text-gray-500 mb-2" }
+const _hoisted_1260 = { key: 0 }
+const _hoisted_1261 = {
   key: 0,
   class: "mb-2 rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-700 leading-relaxed"
 }
-const _hoisted_1254 = {
+const _hoisted_1262 = {
   key: 1,
   class: "text-xs text-gray-400"
 }
-const _hoisted_1255 = {
+const _hoisted_1263 = {
   key: 2,
   class: "max-h-64 overflow-y-auto custom-scrollbar space-y-1.5"
 }
-const _hoisted_1256 = ["value", "onUpdate:modelValue"]
-const _hoisted_1257 = { class: "flex-1 min-w-0" }
-const _hoisted_1258 = { class: "text-xs font-bold text-gray-700" }
-const _hoisted_1259 = {
+const _hoisted_1264 = ["value", "onUpdate:modelValue"]
+const _hoisted_1265 = { class: "flex-1 min-w-0" }
+const _hoisted_1266 = { class: "text-xs font-bold text-gray-700" }
+const _hoisted_1267 = {
   key: 0,
   class: "ml-1 text-[11px] font-normal text-primary-600"
 }
-const _hoisted_1260 = { class: "text-[11px] text-gray-400" }
-const _hoisted_1261 = ["onClick", "disabled"]
-const _hoisted_1262 = ["onClick"]
-const _hoisted_1263 = {
+const _hoisted_1268 = { class: "text-[11px] text-gray-400" }
+const _hoisted_1269 = ["onClick", "disabled"]
+const _hoisted_1270 = ["onClick"]
+const _hoisted_1271 = {
   key: 2,
   class: "mt-3"
 }
-const _hoisted_1264 = { class: "text-xs text-gray-500 mb-1" }
-const _hoisted_1265 = ["onUpdate:modelValue"]
-const _hoisted_1266 = { class: "mt-2 flex gap-2" }
-const _hoisted_1267 = ["onClick", "disabled"]
-const _hoisted_1268 = ["onClick", "disabled"]
-const _hoisted_1269 = { class: "bg-white rounded-2xl border border-gray-200 shadow-sm p-4" }
-const _hoisted_1270 = { class: "mt-1 flex items-center gap-2 flex-wrap" }
-const _hoisted_1271 = { class: "text-[11px] text-gray-500 leading-relaxed" }
-const _hoisted_1272 = ["onClick"]
-const _hoisted_1273 = ["onClick", "disabled"]
-const _hoisted_1274 = ["onChange"]
-const _hoisted_1275 = { class: "text-xs text-gray-500 leading-relaxed" }
-const _hoisted_1276 = { key: 0 }
-const _hoisted_1277 = { key: 1 }
-const _hoisted_1278 = { class: "mt-3 flex gap-2" }
-const _hoisted_1279 = ["onClick", "disabled"]
-const _hoisted_1280 = ["onClick", "disabled"]
-const _hoisted_1281 = ["onClick"]
-const _hoisted_1282 = {
+const _hoisted_1272 = { class: "text-xs text-gray-500 mb-1" }
+const _hoisted_1273 = ["onUpdate:modelValue"]
+const _hoisted_1274 = { class: "mt-2 flex gap-2" }
+const _hoisted_1275 = ["onClick", "disabled"]
+const _hoisted_1276 = ["onClick", "disabled"]
+const _hoisted_1277 = { class: "bg-white rounded-2xl border border-gray-200 shadow-sm p-4" }
+const _hoisted_1278 = { class: "mt-1 flex items-center gap-2 flex-wrap" }
+const _hoisted_1279 = { class: "text-[11px] text-gray-500 leading-relaxed" }
+const _hoisted_1280 = ["onClick"]
+const _hoisted_1281 = ["onClick", "disabled"]
+const _hoisted_1282 = ["onChange"]
+const _hoisted_1283 = { class: "text-xs text-gray-500 leading-relaxed" }
+const _hoisted_1284 = { key: 0 }
+const _hoisted_1285 = { key: 1 }
+const _hoisted_1286 = { class: "mt-3 flex gap-2" }
+const _hoisted_1287 = ["onClick", "disabled"]
+const _hoisted_1288 = ["onClick", "disabled"]
+const _hoisted_1289 = ["onClick"]
+const _hoisted_1290 = {
   key: 1,
   class: "mt-2 flex gap-2"
 }
-const _hoisted_1283 = ["onClick", "disabled"]
-const _hoisted_1284 = ["onClick", "disabled"]
-const _hoisted_1285 = {
+const _hoisted_1291 = ["onClick", "disabled"]
+const _hoisted_1292 = ["onClick", "disabled"]
+const _hoisted_1293 = {
   key: 2,
   class: "mt-2 text-xs font-bold text-red-600"
 }
-const _hoisted_1286 = {
+const _hoisted_1294 = {
   key: 3,
   class: "mt-2 text-xs font-bold text-emerald-600"
 }
-const _hoisted_1287 = {
+const _hoisted_1295 = {
   key: 4,
   class: "mt-3"
 }
-const _hoisted_1288 = { class: "text-xs text-gray-500 mb-2" }
-const _hoisted_1289 = { key: 0 }
-const _hoisted_1290 = { class: "space-y-2 max-h-96 overflow-y-auto custom-scrollbar" }
-const _hoisted_1291 = { class: "flex items-center gap-2 mb-1.5" }
-const _hoisted_1292 = ["onUpdate:modelValue"]
-const _hoisted_1293 = ["onUpdate:modelValue"]
-const _hoisted_1294 = { class: "mt-1.5 flex gap-2" }
-const _hoisted_1295 = ["onClick"]
-const _hoisted_1296 = ["onClick"]
-const _hoisted_1297 = { class: "mt-2 flex gap-2" }
-const _hoisted_1298 = ["onClick"]
-const _hoisted_1299 = ["onClick"]
-const _hoisted_1300 = ["onClick"]
-const _hoisted_1301 = { class: "mt-3 rounded-xl bg-gray-50 border border-gray-200 px-3 py-2" }
-const _hoisted_1302 = { class: "mt-2" }
-const _hoisted_1303 = ["onUpdate:modelValue"]
-const _hoisted_1304 = { class: "mt-1 flex gap-2" }
-const _hoisted_1305 = ["onClick"]
+const _hoisted_1296 = { class: "text-xs text-gray-500 mb-2" }
+const _hoisted_1297 = { key: 0 }
+const _hoisted_1298 = { class: "space-y-2 max-h-96 overflow-y-auto custom-scrollbar" }
+const _hoisted_1299 = { class: "flex items-center gap-2 mb-1.5" }
+const _hoisted_1300 = ["onUpdate:modelValue"]
+const _hoisted_1301 = ["onUpdate:modelValue"]
+const _hoisted_1302 = { class: "mt-1.5 flex gap-2" }
+const _hoisted_1303 = ["onClick"]
+const _hoisted_1304 = ["onClick"]
+const _hoisted_1305 = { class: "mt-2 flex gap-2" }
 const _hoisted_1306 = ["onClick"]
-const _hoisted_1307 = { class: "mt-3" }
-const _hoisted_1308 = ["onUpdate:modelValue"]
-const _hoisted_1309 = { class: "mt-1 flex gap-2" }
-const _hoisted_1310 = ["onClick"]
-const _hoisted_1311 = ["onClick"]
-const _hoisted_1312 = { class: "bg-white rounded-2xl border border-gray-200 shadow-sm p-4" }
-const _hoisted_1313 = { class: "flex items-center justify-between gap-2 mb-2" }
+const _hoisted_1307 = ["onClick"]
+const _hoisted_1308 = ["onClick"]
+const _hoisted_1309 = { class: "mt-3 rounded-xl bg-gray-50 border border-gray-200 px-3 py-2" }
+const _hoisted_1310 = { class: "mt-2" }
+const _hoisted_1311 = ["onUpdate:modelValue"]
+const _hoisted_1312 = { class: "mt-1 flex gap-2" }
+const _hoisted_1313 = ["onClick"]
 const _hoisted_1314 = ["onClick"]
-const _hoisted_1315 = {
+const _hoisted_1315 = { class: "mt-3" }
+const _hoisted_1316 = ["onUpdate:modelValue"]
+const _hoisted_1317 = { class: "mt-1 flex gap-2" }
+const _hoisted_1318 = ["onClick"]
+const _hoisted_1319 = ["onClick"]
+const _hoisted_1320 = { class: "bg-white rounded-2xl border border-gray-200 shadow-sm p-4" }
+const _hoisted_1321 = { class: "flex items-center justify-between gap-2 mb-2" }
+const _hoisted_1322 = ["onClick"]
+const _hoisted_1323 = {
   key: 0,
   class: "mt-3"
 }
-const _hoisted_1316 = {
+const _hoisted_1324 = {
   key: 0,
   class: "space-y-2 max-h-96 overflow-y-auto custom-scrollbar mb-2"
 }
-const _hoisted_1317 = { class: "text-[11px] font-bold text-gray-500 mb-1" }
-const _hoisted_1318 = { class: "text-xs text-gray-700 leading-relaxed whitespace-pre-wrap break-words" }
-const _hoisted_1319 = ["onClick"]
-const _hoisted_1320 = ["onUpdate:modelValue", "disabled"]
-const _hoisted_1321 = { class: "mt-2 flex gap-2" }
-const _hoisted_1322 = ["onClick", "disabled"]
-const _hoisted_1323 = ["onClick"]
-const _hoisted_1324 = ["onClick"]
-const _hoisted_1325 = {
+const _hoisted_1325 = { class: "text-[11px] font-bold text-gray-500 mb-1" }
+const _hoisted_1326 = { class: "text-xs text-gray-700 leading-relaxed whitespace-pre-wrap break-words" }
+const _hoisted_1327 = ["onClick"]
+const _hoisted_1328 = ["onUpdate:modelValue", "disabled"]
+const _hoisted_1329 = { class: "mt-2 flex gap-2" }
+const _hoisted_1330 = ["onClick", "disabled"]
+const _hoisted_1331 = ["onClick"]
+const _hoisted_1332 = ["onClick"]
+const _hoisted_1333 = {
   key: 1,
   class: "mt-2 text-xs font-bold text-red-600"
 }
-const _hoisted_1326 = {
+const _hoisted_1334 = {
   key: 2,
   class: "mt-2 text-[11px] text-gray-400 leading-relaxed"
 }
-const _hoisted_1327 = {
+const _hoisted_1335 = {
   key: 0,
   class: "bg-emerald-50 border border-emerald-200 rounded-2xl p-4 text-sm font-bold text-emerald-700"
 }
-const _hoisted_1328 = { class: "flex items-center gap-2 mb-1" }
-const _hoisted_1329 = { class: "text-xs text-gray-400 truncate" }
-const _hoisted_1330 = { class: "text-sm text-gray-700 leading-relaxed" }
-const _hoisted_1331 = { class: "choice-modal" }
-const _hoisted_1332 = { class: "choice-modal__head" }
-const _hoisted_1333 = ["onClick", "disabled"]
-const _hoisted_1334 = {
+const _hoisted_1336 = { class: "flex items-center gap-2 mb-1" }
+const _hoisted_1337 = { class: "text-xs text-gray-400 truncate" }
+const _hoisted_1338 = { class: "text-sm text-gray-700 leading-relaxed" }
+const _hoisted_1339 = { class: "choice-modal" }
+const _hoisted_1340 = { class: "choice-modal__head" }
+const _hoisted_1341 = ["onClick", "disabled"]
+const _hoisted_1342 = {
   key: 0,
   class: "mt-5 rounded-xl border border-gray-200 bg-gray-50 px-4 py-4 text-center"
 }
-const _hoisted_1335 = { class: "mt-1 font-mono text-xl font-bold tracking-widest text-gray-900 select-all" }
-const _hoisted_1336 = { class: "mt-1 text-xs text-gray-400" }
-const _hoisted_1337 = ["onClick"]
-const _hoisted_1338 = ["onUpdate:modelValue", "disabled", "onKeydown"]
-const _hoisted_1339 = {
+const _hoisted_1343 = { class: "mt-1 font-mono text-xl font-bold tracking-widest text-gray-900 select-all" }
+const _hoisted_1344 = { class: "mt-1 text-xs text-gray-400" }
+const _hoisted_1345 = ["onClick"]
+const _hoisted_1346 = ["onUpdate:modelValue", "disabled", "onKeydown"]
+const _hoisted_1347 = {
   key: 2,
   class: "mt-5"
 }
-const _hoisted_1340 = { class: "mb-2 flex items-center justify-between gap-3 text-xs font-semibold text-gray-600" }
-const _hoisted_1341 = { class: "tabular-nums" }
-const _hoisted_1342 = { class: "h-2 overflow-hidden rounded-full bg-primary-50" }
-const _hoisted_1343 = { class: "mt-2 h-4 text-xs tabular-nums text-gray-400" }
-const _hoisted_1344 = { class: "mt-5 flex gap-2" }
-const _hoisted_1345 = ["onClick", "disabled"]
-const _hoisted_1346 = ["onClick", "disabled"]
+const _hoisted_1348 = { class: "mb-2 flex items-center justify-between gap-3 text-xs font-semibold text-gray-600" }
+const _hoisted_1349 = { class: "tabular-nums" }
+const _hoisted_1350 = { class: "h-2 overflow-hidden rounded-full bg-primary-50" }
+const _hoisted_1351 = { class: "mt-2 h-4 text-xs tabular-nums text-gray-400" }
+const _hoisted_1352 = { class: "mt-5 flex gap-2" }
+const _hoisted_1353 = ["onClick", "disabled"]
+const _hoisted_1354 = ["onClick", "disabled"]
 
 return function render(_ctx, _cache) {
   with (_ctx) {
@@ -17359,7 +17403,7 @@ return function render(_ctx, _cache) {
                 ? (_openBlock(), _createElementBlock("section", _hoisted_634, [
                     _createElementVNode("div", null, [
                       _createElementVNode("strong", null, "正在使用酒馆预设「" + _toDisplayString(activeTavernPreset.name) + "」", 1 /* TEXT */),
-                      _cache[236] || (_cache[236] = _createElementVNode("p", null, "按酒馆的顺序和参数发送，软件自带的预设暂时停用，换回来后保持原样。", -1 /* CACHED */))
+                      _cache[236] || (_cache[236] = _createElementVNode("p", null, "按酒馆条目顺序发送。软件自带的预设已暂停，换回后恢复原设置。", -1 /* CACHED */))
                     ]),
                     _createElementVNode("button", {
                       type: "button",
@@ -17414,30 +17458,57 @@ return function render(_ctx, _cache) {
                         }, [
                           (group.tavern)
                             ? (_openBlock(), _createElementBlock("div", _hoisted_643, [
-                                _createElementVNode("label", null, [
-                                  _createElementVNode("span", null, [
-                                    _cache[238] || (_cache[238] = _createElementVNode("strong", null, "照用这套预设的参数", -1 /* CACHED */)),
-                                    _createElementVNode("small", null, _toDisplayString(tavernSamplerText(group.tavern) || '这套预设没有带参数'), 1 /* TEXT */)
-                                  ]),
-                                  _createElementVNode("span", _hoisted_644, [
-                                    _createElementVNode("input", {
-                                      type: "checkbox",
-                                      role: "switch",
-                                      class: "settings-toggle-input sr-only",
-                                      checked: group.tavern.useParams !== false,
-                                      onChange: $event => (setTavernOption(group.key, 'useParams', $event.target.checked)),
-                                      "aria-label": "照用这套预设的参数"
-                                    }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_645),
-                                    _cache[239] || (_cache[239] = _createElementVNode("div", { class: "settings-toggle settings-toggle--compact" }, null, -1 /* CACHED */))
-                                  ])
+                                _createElementVNode("div", _hoisted_644, [
+                                  (group.tavernInfo.history)
+                                    ? (_openBlock(), _createElementBlock("div", _hoisted_645, [
+                                        _createElementVNode("strong", null, "聊天历史 · " + _toDisplayString(memorySettings.enabled ? '最近 ' + activeKeepFloors + ' 楼保留原文' : '全部可见对话'), 1 /* TEXT */),
+                                        _createElementVNode("small", null, _toDisplayString(memorySettings.enabled ? '一条消息算一楼。更早的回复有总结才会被替换。' : '记忆已关闭。开启后按本机设置保留最近 ' + activeKeepFloors + ' 楼原文。'), 1 /* TEXT */),
+                                        (group.tavern.raw.openai_max_context)
+                                          ? (_openBlock(), _createElementBlock("small", _hoisted_646, "预设的上下文长度不会更改保留楼层。"))
+                                          : _createCommentVNode("v-if", true)
+                                      ]))
+                                    : (_openBlock(), _createElementBlock("div", _hoisted_647, [...(_cache[238] || (_cache[238] = [
+                                        _createElementVNode("strong", null, "未启用「聊天记录」", -1 /* CACHED */),
+                                        _createElementVNode("small", null, "模型收不到对话和本次输入。请检查预设里的「聊天记录」条目。", -1 /* CACHED */)
+                                      ]))])),
+                                  (group.tavernInfo.history)
+                                    ? (_openBlock(), _createElementBlock("button", {
+                                        key: 2,
+                                        type: "button",
+                                        class: "settings-action",
+                                        onClick: openPresetMemorySettings
+                                      }, "记忆设置", 8 /* PROPS */, _hoisted_648))
+                                    : _createCommentVNode("v-if", true)
                                 ]),
-                                (tavernPresetInfo(group.tavern).regex)
-                                  ? (_openBlock(), _createElementBlock("label", _hoisted_646, [
+                                (group.samplerText)
+                                  ? (_openBlock(), _createElementBlock("label", _hoisted_649, [
                                       _createElementVNode("span", null, [
-                                        _cache[240] || (_cache[240] = _createElementVNode("strong", null, "启用自带的正则", -1 /* CACHED */)),
-                                        _createElementVNode("small", null, "共 " + _toDisplayString(tavernPresetInfo(group.tavern).regex) + " 条，只在使用这套预设时生效", 1 /* TEXT */)
+                                        _cache[239] || (_cache[239] = _createElementVNode("strong", null, "照用这套预设的参数", -1 /* CACHED */)),
+                                        _createElementVNode("small", null, _toDisplayString(group.tavern.useParams === false ? '已关闭，使用本机参数。' : group.samplerText), 1 /* TEXT */)
                                       ]),
-                                      _createElementVNode("span", _hoisted_647, [
+                                      _createElementVNode("span", _hoisted_650, [
+                                        _createElementVNode("input", {
+                                          type: "checkbox",
+                                          role: "switch",
+                                          class: "settings-toggle-input sr-only",
+                                          checked: group.tavern.useParams !== false,
+                                          onChange: $event => (setTavernOption(group.key, 'useParams', $event.target.checked)),
+                                          "aria-label": "照用这套预设的参数"
+                                        }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_651),
+                                        _cache[240] || (_cache[240] = _createElementVNode("div", { class: "settings-toggle settings-toggle--compact" }, null, -1 /* CACHED */))
+                                      ])
+                                    ]))
+                                  : (_openBlock(), _createElementBlock("p", _hoisted_652, "使用本机参数。这套预设没有可用的采样参数或回复上限。")),
+                                (group.tavernInfo.shortReply)
+                                  ? (_openBlock(), _createElementBlock("p", _hoisted_653, "预设的回复上限为 " + _toDisplayString(group.tavern.raw.openai_max_tokens) + " tokens，过低，已忽略。", 1 /* TEXT */))
+                                  : _createCommentVNode("v-if", true),
+                                (group.tavernInfo.regex)
+                                  ? (_openBlock(), _createElementBlock("label", _hoisted_654, [
+                                      _createElementVNode("span", null, [
+                                        _cache[241] || (_cache[241] = _createElementVNode("strong", null, "启用自带的正则", -1 /* CACHED */)),
+                                        _createElementVNode("small", null, "共 " + _toDisplayString(group.tavernInfo.regex) + " 条，只在使用这套预设时生效", 1 /* TEXT */)
+                                      ]),
+                                      _createElementVNode("span", _hoisted_655, [
                                         _createElementVNode("input", {
                                           type: "checkbox",
                                           role: "switch",
@@ -17445,18 +17516,18 @@ return function render(_ctx, _cache) {
                                           checked: group.tavern.useRegex !== false,
                                           onChange: $event => (setTavernOption(group.key, 'useRegex', $event.target.checked)),
                                           "aria-label": "启用自带的正则"
-                                        }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_648),
-                                        _cache[241] || (_cache[241] = _createElementVNode("div", { class: "settings-toggle settings-toggle--compact" }, null, -1 /* CACHED */))
+                                        }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_656),
+                                        _cache[242] || (_cache[242] = _createElementVNode("div", { class: "settings-toggle settings-toggle--compact" }, null, -1 /* CACHED */))
                                       ])
                                     ]))
                                   : _createCommentVNode("v-if", true),
-                                (tavernPresetInfo(group.tavern).scripts || tavernPresetInfo(group.tavern).templates)
-                                  ? (_openBlock(), _createElementBlock("label", _hoisted_649, [
+                                (group.tavernInfo.scripts || group.tavernInfo.templates)
+                                  ? (_openBlock(), _createElementBlock("label", _hoisted_657, [
                                       _createElementVNode("span", null, [
-                                        _cache[242] || (_cache[242] = _createElementVNode("strong", null, "运行自带的脚本", -1 /* CACHED */)),
-                                        _createElementVNode("small", null, _toDisplayString(tavernPresetScriptText(group.tavern)), 1 /* TEXT */)
+                                        _cache[243] || (_cache[243] = _createElementVNode("strong", null, "运行自带的脚本", -1 /* CACHED */)),
+                                        _createElementVNode("small", null, _toDisplayString(tavernPresetScriptText(group.tavernInfo)), 1 /* TEXT */)
                                       ]),
-                                      _createElementVNode("span", _hoisted_650, [
+                                      _createElementVNode("span", _hoisted_658, [
                                         _createElementVNode("input", {
                                           type: "checkbox",
                                           role: "switch",
@@ -17464,25 +17535,25 @@ return function render(_ctx, _cache) {
                                           checked: tavernScripts.isPresetAllowed(group.key),
                                           onChange: $event => (tavernScripts.allowPreset(group.key, $event.target.checked)),
                                           "aria-label": "运行自带的脚本"
-                                        }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_651),
-                                        _cache[243] || (_cache[243] = _createElementVNode("div", { class: "settings-toggle settings-toggle--compact" }, null, -1 /* CACHED */))
+                                        }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_659),
+                                        _cache[244] || (_cache[244] = _createElementVNode("div", { class: "settings-toggle settings-toggle--compact" }, null, -1 /* CACHED */))
                                       ])
                                     ]))
                                   : _createCommentVNode("v-if", true)
                               ]))
                             : _createCommentVNode("v-if", true),
-                          _createElementVNode("div", _hoisted_652, [
+                          _createElementVNode("div", _hoisted_660, [
                             (!group.tavern)
-                              ? (_openBlock(), _createElementBlock("label", _hoisted_653, [
+                              ? (_openBlock(), _createElementBlock("label", _hoisted_661, [
                                   _createVNode(_component_shell_icon, { name: "Upload" }),
-                                  _cache[244] || (_cache[244] = _createElementVNode("span", null, "导入预设", -1 /* CACHED */)),
+                                  _cache[245] || (_cache[245] = _createElementVNode("span", null, "导入预设", -1 /* CACHED */)),
                                   _createElementVNode("input", {
                                     type: "file",
                                     accept: ".json",
                                     class: "sr-only",
                                     "aria-label": '导入到分组：' + group.label,
                                     onChange: $event => (importPresets($event, group.key))
-                                  }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_654)
+                                  }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_662)
                                 ]))
                               : _createCommentVNode("v-if", true),
                             _createElementVNode("button", {
@@ -17493,7 +17564,7 @@ return function render(_ctx, _cache) {
                               "aria-label": "新建预设"
                             }, [
                               _createVNode(_component_shell_icon, { name: "Plus" })
-                            ], 8 /* PROPS */, _hoisted_655),
+                            ], 8 /* PROPS */, _hoisted_663),
                             _createElementVNode("details", {
                               class: "preset-group-menu",
                               onKeydown: _withKeys(_withModifiers($event => ($event.currentTarget.open = false), ["stop"]), ["esc"])
@@ -17504,7 +17575,7 @@ return function render(_ctx, _cache) {
                                 "aria-label": '更多分组操作：' + group.label
                               }, [
                                 _createVNode(_component_shell_icon, { name: "MoreHorizontal" })
-                              ], 8 /* PROPS */, _hoisted_657),
+                              ], 8 /* PROPS */, _hoisted_665),
                               _createElementVNode("div", {
                                 onClick: $event => ($event.currentTarget.parentElement.open = false)
                               }, [
@@ -17514,21 +17585,21 @@ return function render(_ctx, _cache) {
                                 }, [
                                   _createVNode(_component_shell_icon, { name: "Check" }),
                                   _createTextVNode(_toDisplayString(isPresetBatchManaging ? '退出批量管理' : '批量管理'), 1 /* TEXT */)
-                                ], 8 /* PROPS */, _hoisted_659),
+                                ], 8 /* PROPS */, _hoisted_667),
                                 _createElementVNode("button", {
                                   type: "button",
                                   onClick: $event => (openExportModal('presets'))
                                 }, [
                                   _createVNode(_component_shell_icon, { name: "Download" }),
-                                  _cache[245] || (_cache[245] = _createTextVNode("导出组内预设", -1 /* CACHED */))
-                                ], 8 /* PROPS */, _hoisted_660),
+                                  _cache[246] || (_cache[246] = _createTextVNode("导出组内预设", -1 /* CACHED */))
+                                ], 8 /* PROPS */, _hoisted_668),
                                 _createElementVNode("button", {
                                   type: "button",
                                   onClick: $event => (exportPresetGroups(group.key))
                                 }, [
                                   _createVNode(_component_shell_icon, { name: "FolderOpen" }),
                                   _createTextVNode(_toDisplayString(group.tavern ? '导出成酒馆格式' : '导出整个分组'), 1 /* TEXT */)
-                                ], 8 /* PROPS */, _hoisted_661),
+                                ], 8 /* PROPS */, _hoisted_669),
                                 (group.key !== 'STA1N官方分组')
                                   ? (_openBlock(), _createElementBlock("button", {
                                       key: 0,
@@ -17536,8 +17607,8 @@ return function render(_ctx, _cache) {
                                       onClick: $event => (openPresetGroupForm(true))
                                     }, [
                                       _createVNode(_component_shell_icon, { name: "NotebookPen" }),
-                                      _cache[246] || (_cache[246] = _createTextVNode("重命名分组", -1 /* CACHED */))
-                                    ], 8 /* PROPS */, _hoisted_662))
+                                      _cache[247] || (_cache[247] = _createTextVNode("重命名分组", -1 /* CACHED */))
+                                    ], 8 /* PROPS */, _hoisted_670))
                                   : _createCommentVNode("v-if", true),
                                 _createElementVNode("button", {
                                   type: "button",
@@ -17546,9 +17617,9 @@ return function render(_ctx, _cache) {
                                 }, [
                                   _createVNode(_component_shell_icon, { name: "Trash2" }),
                                   _createTextVNode(_toDisplayString(group.key !== 'STA1N官方分组' && !group.items.length ? '删除空分组' : '删除组内预设'), 1 /* TEXT */)
-                                ], 8 /* PROPS */, _hoisted_663)
-                              ], 8 /* PROPS */, _hoisted_658)
-                            ], 40 /* PROPS, NEED_HYDRATION */, _hoisted_656)
+                                ], 8 /* PROPS */, _hoisted_671)
+                              ], 8 /* PROPS */, _hoisted_666)
+                            ], 40 /* PROPS, NEED_HYDRATION */, _hoisted_664)
                           ]),
                           isPresetBatchManaging
                             ? (_openBlock(), _createElementBlock("button", {
@@ -17556,10 +17627,10 @@ return function render(_ctx, _cache) {
                                 type: "button",
                                 onClick: $event => (toggleSelectGroupPresets(group)),
                                 class: "shell-text-link"
-                              }, _toDisplayString(isPresetGroupAllSelected(group) ? '取消本组' : '全选本组'), 9 /* TEXT, PROPS */, _hoisted_664))
+                              }, _toDisplayString(isPresetGroupAllSelected(group) ? '取消本组' : '全选本组'), 9 /* TEXT, PROPS */, _hoisted_672))
                             : _createCommentVNode("v-if", true),
                           (!group.items.length)
-                            ? (_openBlock(), _createElementBlock("div", _hoisted_665, [...(_cache[247] || (_cache[247] = [
+                            ? (_openBlock(), _createElementBlock("div", _hoisted_673, [...(_cache[248] || (_cache[248] = [
                                 _createElementVNode("p", null, "这个分组还没有预设", -1 /* CACHED */)
                               ]))]))
                             : _createCommentVNode("v-if", true),
@@ -17574,7 +17645,7 @@ return function render(_ctx, _cache) {
                                 class: _normalizeClass(["sortable-list-item group", { 'is-off': !isPresetEnabled(entry.preset), 'ring-2 ring-primary-500 bg-primary-50/40': isPresetBatchManaging && isPresetSelected(entry.index) }]),
                                 onClick: $event => (isPresetBatchManaging ? toggleSelectPreset(entry.index) : null)
                               }, [
-                                _createElementVNode("div", _hoisted_668, [
+                                _createElementVNode("div", _hoisted_676, [
                                   isPresetBatchManaging
                                     ? (_openBlock(), _createElementBlock("div", {
                                         key: 0,
@@ -17586,9 +17657,9 @@ return function render(_ctx, _cache) {
                                           checked: isPresetSelected(entry.index),
                                           onChange: $event => (toggleSelectPreset(entry.index)),
                                           class: "w-4 h-4 rounded border-gray-300 text-primary-600 focus:ring-primary-500 accent-primary-600 cursor-pointer"
-                                        }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_670)
-                                      ], 8 /* PROPS */, _hoisted_669))
-                                    : (_openBlock(), _createElementBlock("div", _hoisted_671, [...(_cache[248] || (_cache[248] = [
+                                        }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_678)
+                                      ], 8 /* PROPS */, _hoisted_677))
+                                    : (_openBlock(), _createElementBlock("div", _hoisted_679, [...(_cache[249] || (_cache[249] = [
                                         _createElementVNode("svg", {
                                           class: "w-6 h-6",
                                           fill: "none",
@@ -17603,16 +17674,16 @@ return function render(_ctx, _cache) {
                                           })
                                         ], -1 /* CACHED */)
                                       ]))])),
-                                  _createElementVNode("div", _hoisted_672, [
-                                    _createElementVNode("div", _hoisted_673, [
-                                      _createElementVNode("h3", _hoisted_674, _toDisplayString(entry.preset.name), 1 /* TEXT */),
+                                  _createElementVNode("div", _hoisted_680, [
+                                    _createElementVNode("div", _hoisted_681, [
+                                      _createElementVNode("h3", _hoisted_682, _toDisplayString(entry.preset.name), 1 /* TEXT */),
                                       _createElementVNode("span", {
                                         class: _normalizeClass(["meta-badge", [getPresetRoleBadgeClass(entry.preset), entry.preset.tavern?.marker || entry.preset.tavern?.inChat ? '' : 'meta-badge--desktop']])
                                       }, _toDisplayString(getPresetRoleDisplayLabel(entry.preset)), 3 /* TEXT, CLASS */)
                                     ])
                                   ])
                                 ]),
-                                _createElementVNode("div", _hoisted_675, [
+                                _createElementVNode("div", _hoisted_683, [
                                   _createElementVNode("label", {
                                     class: _normalizeClass(["relative inline-flex items-center", entry.preset.name === 'COT' && isTruncationEnabled ? 'cursor-not-allowed' : 'cursor-pointer']),
                                     title: entry.preset.name === 'COT' && isTruncationEnabled ? 'Gemini抗截断已临时关闭 COT，关闭抗截断或切换模型后恢复原设置' : null
@@ -17623,17 +17694,17 @@ return function render(_ctx, _cache) {
                                       disabled: entry.preset.name === 'COT' && isTruncationEnabled,
                                       onChange: $event => (entry.preset.enabled = $event.target.checked),
                                       class: "settings-toggle-input sr-only"
-                                    }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_677),
-                                    _cache[249] || (_cache[249] = _createElementVNode("div", { class: "settings-toggle" }, null, -1 /* CACHED */))
-                                  ], 10 /* CLASS, PROPS */, _hoisted_676),
-                                  _createElementVNode("div", _hoisted_678, [
+                                    }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_685),
+                                    _cache[250] || (_cache[250] = _createElementVNode("div", { class: "settings-toggle" }, null, -1 /* CACHED */))
+                                  ], 10 /* CLASS, PROPS */, _hoisted_684),
+                                  _createElementVNode("div", _hoisted_686, [
                                     (!entry.preset.tavern?.marker)
                                       ? (_openBlock(), _createElementBlock("button", {
                                           key: 0,
                                           onClick: $event => (editPreset(entry.index)),
                                           class: "item-action-button item-action-button--edit",
                                           title: "编辑"
-                                        }, [...(_cache[250] || (_cache[250] = [
+                                        }, [...(_cache[251] || (_cache[251] = [
                                           _createElementVNode("svg", {
                                             class: "w-5 h-5",
                                             fill: "none",
@@ -17641,13 +17712,13 @@ return function render(_ctx, _cache) {
                                           }, [
                                             _createElementVNode("use", { href: "#icon-edit" })
                                           ], -1 /* CACHED */)
-                                        ]))], 8 /* PROPS */, _hoisted_679))
+                                        ]))], 8 /* PROPS */, _hoisted_687))
                                       : _createCommentVNode("v-if", true),
                                     _createElementVNode("button", {
                                       onClick: $event => (deletePreset(entry.index)),
                                       class: "item-action-button item-action-button--delete",
                                       title: "删除"
-                                    }, [...(_cache[251] || (_cache[251] = [
+                                    }, [...(_cache[252] || (_cache[252] = [
                                       _createElementVNode("svg", {
                                         class: "w-5 h-5",
                                         fill: "none",
@@ -17655,12 +17726,12 @@ return function render(_ctx, _cache) {
                                       }, [
                                         _createElementVNode("use", { href: "#icon-delete" })
                                       ], -1 /* CACHED */)
-                                    ]))], 8 /* PROPS */, _hoisted_680)
+                                    ]))], 8 /* PROPS */, _hoisted_688)
                                   ])
                                 ])
-                              ], 10 /* CLASS, PROPS */, _hoisted_667))
+                              ], 10 /* CLASS, PROPS */, _hoisted_675))
                             }), 128 /* KEYED_FRAGMENT */))
-                          ], 8 /* PROPS */, _hoisted_666)
+                          ], 8 /* PROPS */, _hoisted_674)
                         ], 8 /* PROPS */, _hoisted_642))
                       : _createCommentVNode("v-if", true)
                   ], 2 /* CLASS */))
@@ -17677,34 +17748,34 @@ return function render(_ctx, _cache) {
               }, {
                 default: _withCtx(() => [
                   isPresetBatchManaging
-                    ? (_openBlock(), _createElementBlock("div", _hoisted_681, [
-                        _createElementVNode("div", _hoisted_682, [
-                          _createElementVNode("span", _hoisted_683, [
-                            _cache[252] || (_cache[252] = _createTextVNode(" 已选 ", -1 /* CACHED */)),
-                            _createElementVNode("span", _hoisted_684, _toDisplayString(selectedPresetIndices.length), 1 /* TEXT */),
-                            _cache[253] || (_cache[253] = _createTextVNode(" 项 ", -1 /* CACHED */))
+                    ? (_openBlock(), _createElementBlock("div", _hoisted_689, [
+                        _createElementVNode("div", _hoisted_690, [
+                          _createElementVNode("span", _hoisted_691, [
+                            _cache[253] || (_cache[253] = _createTextVNode(" 已选 ", -1 /* CACHED */)),
+                            _createElementVNode("span", _hoisted_692, _toDisplayString(selectedPresetIndices.length), 1 /* TEXT */),
+                            _cache[254] || (_cache[254] = _createTextVNode(" 项 ", -1 /* CACHED */))
                           ]),
-                          _createElementVNode("div", _hoisted_685, [
+                          _createElementVNode("div", _hoisted_693, [
                             _createElementVNode("button", {
                               type: "button",
                               onClick: selectAllPresets,
                               class: "text-xs text-primary-600 hover:underline font-semibold"
-                            }, "全选本组", 8 /* PROPS */, _hoisted_686),
-                            _cache[254] || (_cache[254] = _createElementVNode("span", { class: "text-gray-300" }, "|", -1 /* CACHED */)),
+                            }, "全选本组", 8 /* PROPS */, _hoisted_694),
+                            _cache[255] || (_cache[255] = _createElementVNode("span", { class: "text-gray-300" }, "|", -1 /* CACHED */)),
                             _createElementVNode("button", {
                               type: "button",
                               onClick: clearSelectedPresets,
                               class: "text-xs text-gray-500 hover:text-gray-700 font-semibold"
-                            }, "清空", 8 /* PROPS */, _hoisted_687)
+                            }, "清空", 8 /* PROPS */, _hoisted_695)
                           ])
                         ]),
-                        _createElementVNode("div", _hoisted_688, [
+                        _createElementVNode("div", _hoisted_696, [
                           _createElementVNode("button", {
                             type: "button",
                             onClick: openPresetBatchMoveModal,
                             disabled: !selectedPresetIndices.length,
                             class: "py-2 px-2 bg-primary-600 hover:bg-primary-700 text-white rounded-xl text-xs font-bold shadow-sm transition-all disabled:opacity-40 disabled:pointer-events-none flex items-center justify-center gap-1 active:scale-95"
-                          }, [...(_cache[255] || (_cache[255] = [
+                          }, [...(_cache[256] || (_cache[256] = [
                             _createElementVNode("svg", {
                               class: "w-3.5 h-3.5 flex-shrink-0",
                               fill: "none",
@@ -17719,25 +17790,25 @@ return function render(_ctx, _cache) {
                               })
                             ], -1 /* CACHED */),
                             _createTextVNode(" 移动分组 ", -1 /* CACHED */)
-                          ]))], 8 /* PROPS */, _hoisted_689),
+                          ]))], 8 /* PROPS */, _hoisted_697),
                           _createElementVNode("button", {
                             type: "button",
                             onClick: $event => (batchTogglePresetsEnabled(true)),
                             disabled: !selectedPresetIndices.length,
                             class: "py-2 px-2 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 rounded-xl text-xs font-bold transition-all disabled:opacity-40 disabled:pointer-events-none active:scale-95"
-                          }, " 批量开启 ", 8 /* PROPS */, _hoisted_690),
+                          }, " 批量开启 ", 8 /* PROPS */, _hoisted_698),
                           _createElementVNode("button", {
                             type: "button",
                             onClick: $event => (batchTogglePresetsEnabled(false)),
                             disabled: !selectedPresetIndices.length,
                             class: "py-2 px-2 bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 rounded-xl text-xs font-bold transition-all disabled:opacity-40 disabled:pointer-events-none active:scale-95"
-                          }, " 批量关闭 ", 8 /* PROPS */, _hoisted_691),
+                          }, " 批量关闭 ", 8 /* PROPS */, _hoisted_699),
                           _createElementVNode("button", {
                             type: "button",
                             onClick: batchDeletePresets,
                             disabled: !selectedPresetIndices.length,
                             class: "py-2 px-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold shadow-sm transition-all disabled:opacity-40 disabled:pointer-events-none active:scale-95"
-                          }, " 删除选中 ", 8 /* PROPS */, _hoisted_692)
+                          }, " 删除选中 ", 8 /* PROPS */, _hoisted_700)
                         ])
                       ]))
                     : _createCommentVNode("v-if", true)
@@ -17753,51 +17824,51 @@ return function render(_ctx, _cache) {
                 "panel-class": "bg-white dark:bg-gray-800 w-full md:max-w-md rounded-t-2xl md:rounded-2xl p-5 shadow-2xl flex flex-col gap-4 overflow-hidden"
               }, {
                 default: _withCtx(() => [
-                  _createElementVNode("div", _hoisted_693, [
-                    _createElementVNode("h3", _hoisted_694, "批量调整分组（共 " + _toDisplayString(selectedPresetIndices.length) + " 项）", 1 /* TEXT */),
+                  _createElementVNode("div", _hoisted_701, [
+                    _createElementVNode("h3", _hoisted_702, "批量调整分组（共 " + _toDisplayString(selectedPresetIndices.length) + " 项）", 1 /* TEXT */),
                     _createElementVNode("button", {
                       type: "button",
                       onClick: $event => (showPresetBatchMoveModal = false),
                       class: "text-gray-400 hover:text-gray-600 text-xl leading-none"
-                    }, "×", 8 /* PROPS */, _hoisted_695)
+                    }, "×", 8 /* PROPS */, _hoisted_703)
                   ]),
-                  _createElementVNode("div", _hoisted_696, [
+                  _createElementVNode("div", _hoisted_704, [
                     _createElementVNode("div", null, [
-                      _cache[256] || (_cache[256] = _createElementVNode("label", { class: "block text-xs font-bold text-gray-500 mb-1.5 uppercase" }, "选择现有分组", -1 /* CACHED */)),
-                      _createElementVNode("div", _hoisted_697, [
+                      _cache[257] || (_cache[257] = _createElementVNode("label", { class: "block text-xs font-bold text-gray-500 mb-1.5 uppercase" }, "选择现有分组", -1 /* CACHED */)),
+                      _createElementVNode("div", _hoisted_705, [
                         (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(presetGroups, (g) => {
                           return (_openBlock(), _createElementBlock("button", {
                             key: g.key,
                             type: "button",
                             onClick: $event => (presetBatchTargetGroup = g.label),
                             class: _normalizeClass(["px-3 py-2 rounded-xl text-xs font-bold text-left border transition-all truncate", presetBatchTargetGroup === g.label ? 'bg-primary-50 text-primary-700 border-primary-300 ring-1 ring-primary-300' : 'bg-gray-50 text-gray-700 border-gray-200 hover:bg-gray-100'])
-                          }, _toDisplayString(g.label), 11 /* TEXT, CLASS, PROPS */, _hoisted_698))
+                          }, _toDisplayString(g.label), 11 /* TEXT, CLASS, PROPS */, _hoisted_706))
                         }), 128 /* KEYED_FRAGMENT */))
                       ])
                     ]),
                     _createElementVNode("div", null, [
-                      _cache[257] || (_cache[257] = _createElementVNode("label", { class: "block text-xs font-bold text-gray-500 mb-1.5 uppercase" }, "或输入新分组名称", -1 /* CACHED */)),
+                      _cache[258] || (_cache[258] = _createElementVNode("label", { class: "block text-xs font-bold text-gray-500 mb-1.5 uppercase" }, "或输入新分组名称", -1 /* CACHED */)),
                       _withDirectives(_createElementVNode("input", {
                         "onUpdate:modelValue": $event => ((presetBatchTargetGroup) = $event),
                         type: "text",
                         placeholder: "输入分组名称（留空即默认分组）",
                         class: "w-full bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-xl px-3.5 py-2.5 text-sm text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-primary-500/30 focus:border-primary-500"
-                      }, null, 8 /* PROPS */, _hoisted_699), [
+                      }, null, 8 /* PROPS */, _hoisted_707), [
                         [_vModelText, presetBatchTargetGroup]
                       ])
                     ])
                   ]),
-                  _createElementVNode("div", _hoisted_700, [
+                  _createElementVNode("div", _hoisted_708, [
                     _createElementVNode("button", {
                       type: "button",
                       onClick: $event => (showPresetBatchMoveModal = false),
                       class: "flex-1 py-2.5 px-4 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl text-sm font-semibold transition-all"
-                    }, "取消", 8 /* PROPS */, _hoisted_701),
+                    }, "取消", 8 /* PROPS */, _hoisted_709),
                     _createElementVNode("button", {
                       type: "button",
                       onClick: applyPresetBatchMove,
                       class: "flex-1 py-2.5 px-4 bg-primary-600 hover:bg-primary-700 text-white rounded-xl text-sm font-bold shadow-md transition-all active:scale-95"
-                    }, "确认移动", 8 /* PROPS */, _hoisted_702)
+                    }, "确认移动", 8 /* PROPS */, _hoisted_710)
                   ])
                 ]),
                 _: 1 /* STABLE */
@@ -17831,12 +17902,12 @@ return function render(_ctx, _cache) {
         }, null, 8 /* PROPS */, ["show", "templates", "channel-provider-options", "has-character", "show-settings", "settings", "update-status", "help-topic", "analysis-depth", "onMenu", "onExport", "onImport", "onCreate", "onUpdate:showSettings", "onUpdate:helpTopic", "onAnalyze", "onSelectModel", "onUpdate:analysisDepth", "is-fetching-ui-template-models", "onFetchModels", "onEdit", "onDelete"]),
         _createCommentVNode(" Regex View "),
         (currentView === 'regex')
-          ? (_openBlock(), _createElementBlock("div", _hoisted_703, [
+          ? (_openBlock(), _createElementBlock("div", _hoisted_711, [
               _createVNode(_component_settings_page_header, {
                 title: "正则脚本",
                 onMenu: shellGoBack
               }, {
-                icon: _withCtx(() => [...(_cache[258] || (_cache[258] = [
+                icon: _withCtx(() => [...(_cache[259] || (_cache[259] = [
                   _createElementVNode("svg", {
                     class: "w-6 h-6 md:w-7 md:h-7 mr-2 text-primary-600",
                     fill: "none",
@@ -17862,7 +17933,7 @@ return function render(_ctx, _cache) {
                           onClick: $event => (openExportModal('regex')),
                           class: "settings-icon-button",
                           title: "导出"
-                        }, [...(_cache[259] || (_cache[259] = [
+                        }, [...(_cache[260] || (_cache[260] = [
                           _createElementVNode("svg", {
                             class: "w-5 h-5",
                             fill: "none",
@@ -17870,9 +17941,9 @@ return function render(_ctx, _cache) {
                           }, [
                             _createElementVNode("use", { href: "#icon-export" })
                           ], -1 /* CACHED */)
-                        ]))], 8 /* PROPS */, _hoisted_704),
-                        _createElementVNode("label", _hoisted_705, [
-                          _cache[260] || (_cache[260] = _createElementVNode("svg", {
+                        ]))], 8 /* PROPS */, _hoisted_712),
+                        _createElementVNode("label", _hoisted_713, [
+                          _cache[261] || (_cache[261] = _createElementVNode("svg", {
                             class: "w-5 h-5",
                             fill: "none",
                             stroke: "currentColor",
@@ -17885,13 +17956,13 @@ return function render(_ctx, _cache) {
                             accept: ".json",
                             onChange: importRegex,
                             class: "hidden"
-                          }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_706)
+                          }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_714)
                         ]),
                         _createElementVNode("button", {
                           onClick: createRegex,
                           class: "settings-create-button",
                           title: "新建脚本"
-                        }, [...(_cache[261] || (_cache[261] = [
+                        }, [...(_cache[262] || (_cache[262] = [
                           _createElementVNode("svg", {
                             class: "w-5 h-5",
                             fill: "none",
@@ -17905,21 +17976,21 @@ return function render(_ctx, _cache) {
                               d: "M12 4v16m8-8H4"
                             })
                           ], -1 /* CACHED */)
-                        ]))], 8 /* PROPS */, _hoisted_707)
+                        ]))], 8 /* PROPS */, _hoisted_715)
                       ], 64 /* STABLE_FRAGMENT */))
                     : _createCommentVNode("v-if", true)
                 ]),
                 _: 1 /* STABLE */
               }, 8 /* PROPS */, ["onMenu"]),
               (resourceBatch.active)
-                ? (_openBlock(), _createElementBlock("div", _hoisted_708, [
+                ? (_openBlock(), _createElementBlock("div", _hoisted_716, [
                     _createElementVNode("span", null, "已选 " + _toDisplayString(resourceBatch.count) + " / " + _toDisplayString(resourceBatch.total) + " 条", 1 /* TEXT */),
                     _createElementVNode("button", {
                       type: "button",
                       class: "resource-batch-remove",
                       disabled: !resourceBatch.count,
                       onClick: $event => (resourceBatch.remove())
-                    }, "删除所选", 8 /* PROPS */, _hoisted_709)
+                    }, "删除所选", 8 /* PROPS */, _hoisted_717)
                   ]))
                 : _createCommentVNode("v-if", true),
               _createElementVNode("div", {
@@ -17936,17 +18007,17 @@ return function render(_ctx, _cache) {
                     "data-resource-index": index,
                     class: _normalizeClass(["sortable-list-item group", { 'is-off': script.enabled !== true }])
                   }, [
-                    _createElementVNode("div", _hoisted_712, [
+                    _createElementVNode("div", _hoisted_720, [
                       (resourceBatch.active)
-                        ? (_openBlock(), _createElementBlock("label", _hoisted_713, [
+                        ? (_openBlock(), _createElementBlock("label", _hoisted_721, [
                             _createElementVNode("input", {
                               type: "checkbox",
                               "aria-label": '选择正则：'+script.name,
                               checked: resourceBatch.selected.has(script),
                               onChange: $event => (resourceBatch.toggle(script))
-                            }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_714)
+                            }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_722)
                           ]))
-                        : (_openBlock(), _createElementBlock("div", _hoisted_715, [...(_cache[262] || (_cache[262] = [
+                        : (_openBlock(), _createElementBlock("div", _hoisted_723, [...(_cache[263] || (_cache[263] = [
                             _createElementVNode("svg", {
                               class: "w-6 h-6",
                               fill: "none",
@@ -17961,15 +18032,15 @@ return function render(_ctx, _cache) {
                               })
                             ], -1 /* CACHED */)
                           ]))])),
-                      _createElementVNode("div", _hoisted_716, [
-                        _createElementVNode("div", _hoisted_717, [
-                          _createElementVNode("h3", _hoisted_718, [
+                      _createElementVNode("div", _hoisted_724, [
+                        _createElementVNode("div", _hoisted_725, [
+                          _createElementVNode("h3", _hoisted_726, [
                             _createElementVNode("button", {
                               type: "button",
                               class: "resource-open",
                               "aria-label": '查看'+script.name,
                               onClick: $event => (editRegex(index))
-                            }, _toDisplayString(script.name), 9 /* TEXT, PROPS */, _hoisted_719)
+                            }, _toDisplayString(script.name), 9 /* TEXT, PROPS */, _hoisted_727)
                           ]),
                           _createElementVNode("span", {
                             class: _normalizeClass(["meta-badge meta-badge--desktop", script.scope === 'global' ? 'meta-badge--global' : 'meta-badge--bound'])
@@ -17977,8 +18048,8 @@ return function render(_ctx, _cache) {
                         ])
                       ])
                     ]),
-                    _createElementVNode("div", _hoisted_720, [
-                      _createElementVNode("label", _hoisted_721, [
+                    _createElementVNode("div", _hoisted_728, [
+                      _createElementVNode("label", _hoisted_729, [
                         _withDirectives(_createElementVNode("input", {
                           type: "checkbox",
                           "onUpdate:modelValue": $event => ((script.enabled) = $event),
@@ -17986,17 +18057,17 @@ return function render(_ctx, _cache) {
                           class: "settings-toggle-input sr-only",
                           "true-value": true,
                           "false-value": false
-                        }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_722), [
+                        }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_730), [
                           [_vModelCheckbox, script.enabled]
                         ]),
-                        _cache[263] || (_cache[263] = _createElementVNode("div", { class: "settings-toggle" }, null, -1 /* CACHED */))
+                        _cache[264] || (_cache[264] = _createElementVNode("div", { class: "settings-toggle" }, null, -1 /* CACHED */))
                       ]),
-                      _createElementVNode("div", _hoisted_723, [
+                      _createElementVNode("div", _hoisted_731, [
                         _createElementVNode("button", {
                           onClick: $event => (editRegex(index)),
                           class: "item-action-button item-action-button--edit",
                           title: "编辑"
-                        }, [...(_cache[264] || (_cache[264] = [
+                        }, [...(_cache[265] || (_cache[265] = [
                           _createElementVNode("svg", {
                             class: "w-5 h-5",
                             fill: "none",
@@ -18004,12 +18075,12 @@ return function render(_ctx, _cache) {
                           }, [
                             _createElementVNode("use", { href: "#icon-edit" })
                           ], -1 /* CACHED */)
-                        ]))], 8 /* PROPS */, _hoisted_724),
+                        ]))], 8 /* PROPS */, _hoisted_732),
                         _createElementVNode("button", {
                           onClick: $event => (deleteRegex(index)),
                           class: "item-action-button item-action-button--delete",
                           title: "删除"
-                        }, [...(_cache[265] || (_cache[265] = [
+                        }, [...(_cache[266] || (_cache[266] = [
                           _createElementVNode("svg", {
                             class: "w-5 h-5",
                             fill: "none",
@@ -18023,23 +18094,23 @@ return function render(_ctx, _cache) {
                               d: "M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
                             })
                           ], -1 /* CACHED */)
-                        ]))], 8 /* PROPS */, _hoisted_725)
+                        ]))], 8 /* PROPS */, _hoisted_733)
                       ])
                     ])
-                  ], 10 /* CLASS, PROPS */, _hoisted_711))
+                  ], 10 /* CLASS, PROPS */, _hoisted_719))
                 }), 128 /* KEYED_FRAGMENT */))
-              ], 40 /* PROPS, NEED_HYDRATION */, _hoisted_710)
+              ], 40 /* PROPS, NEED_HYDRATION */, _hoisted_718)
             ]))
           : _createCommentVNode("v-if", true),
         _createCommentVNode(" Tools View "),
         (currentView === 'tools')
-          ? (_openBlock(), _createElementBlock("div", _hoisted_726, [
+          ? (_openBlock(), _createElementBlock("div", _hoisted_734, [
               _createVNode(_component_settings_page_header, {
                 title: "工具",
                 onMenu: toggleNavigation,
                 classic: true
               }, {
-                icon: _withCtx(() => [...(_cache[266] || (_cache[266] = [
+                icon: _withCtx(() => [...(_cache[267] || (_cache[267] = [
                   _createElementVNode("svg", {
                     class: "w-6 h-6 md:w-7 md:h-7 mr-2 text-primary-600",
                     fill: "none",
@@ -18056,7 +18127,7 @@ return function render(_ctx, _cache) {
                 ]))]),
                 _: 1 /* STABLE */
               }, 8 /* PROPS */, ["onMenu", "classic"]),
-              _createElementVNode("div", _hoisted_727, [
+              _createElementVNode("div", _hoisted_735, [
                 _createElementVNode("button", {
                   onClick: $event => (showActiveToolSettings = !showActiveToolSettings),
                   class: _normalizeClass(["settings-collapse-trigger", ['w-full flex justify-between items-center px-4 py-3 rounded-xl text-sm font-semibold',
@@ -18064,10 +18135,10 @@ return function render(_ctx, _cache) {
                   "aria-controls": "active-tool-settings-panel",
                   "aria-expanded": showActiveToolSettings
                 }, [
-                  _createElementVNode("span", _hoisted_729, [
+                  _createElementVNode("span", _hoisted_737, [
                     _createElementVNode("div", {
                       class: _normalizeClass(['p-1.5 rounded-lg mr-3 transition-colors', showActiveToolSettings ? 'bg-primary-100 text-primary-600' : 'bg-gray-100 text-gray-500'])
-                    }, [...(_cache[267] || (_cache[267] = [
+                    }, [...(_cache[268] || (_cache[268] = [
                       _createElementVNode("svg", {
                         class: "w-4 h-4",
                         fill: "none",
@@ -18082,15 +18153,15 @@ return function render(_ctx, _cache) {
                         })
                       ], -1 /* CACHED */)
                     ]))], 2 /* CLASS */),
-                    _cache[268] || (_cache[268] = _createElementVNode("span", { class: "truncate" }, "工具全局设置", -1 /* CACHED */))
+                    _cache[269] || (_cache[269] = _createElementVNode("span", { class: "truncate" }, "工具全局设置", -1 /* CACHED */))
                   ]),
-                  _createElementVNode("span", _hoisted_730, [
+                  _createElementVNode("span", _hoisted_738, [
                     (_openBlock(), _createElementBlock("svg", {
                       class: _normalizeClass([{'transform rotate-180': showActiveToolSettings}, "settings-collapse-chevron w-5 h-5"]),
                       fill: "none",
                       stroke: "currentColor",
                       viewBox: "0 0 24 24"
-                    }, [...(_cache[269] || (_cache[269] = [
+                    }, [...(_cache[270] || (_cache[270] = [
                       _createElementVNode("path", {
                         "stroke-linecap": "round",
                         "stroke-linejoin": "round",
@@ -18099,16 +18170,16 @@ return function render(_ctx, _cache) {
                       }, null, -1 /* CACHED */)
                     ]))], 2 /* CLASS */))
                   ])
-                ], 10 /* CLASS, PROPS */, _hoisted_728),
+                ], 10 /* CLASS, PROPS */, _hoisted_736),
                 _createElementVNode("div", {
                   id: "active-tool-settings-panel",
                   class: _normalizeClass(["settings-collapse", { 'is-open': showActiveToolSettings }]),
                   "aria-hidden": !showActiveToolSettings,
                   inert: !showActiveToolSettings
                 }, [
-                  _createElementVNode("div", _hoisted_732, [
-                    _createElementVNode("div", _hoisted_733, [
-                      _createElementVNode("div", _hoisted_734, [
+                  _createElementVNode("div", _hoisted_740, [
+                    _createElementVNode("div", _hoisted_741, [
+                      _createElementVNode("div", _hoisted_742, [
                         _createElementVNode("div", {
                           class: _normalizeClass(["segmented-switch__indicator", { 'is-right': settings.activeToolAggressiveness === 'adaptive' }]),
                           "aria-hidden": "true"
@@ -18120,11 +18191,11 @@ return function render(_ctx, _cache) {
                             onClick: $event => (settings.activeToolAggressiveness = option.value),
                             class: _normalizeClass(["segmented-switch__option", { 'is-active': settings.activeToolAggressiveness === option.value }]),
                             "aria-pressed": settings.activeToolAggressiveness === option.value
-                          }, _toDisplayString(option.label), 11 /* TEXT, CLASS, PROPS */, _hoisted_735))
+                          }, _toDisplayString(option.label), 11 /* TEXT, CLASS, PROPS */, _hoisted_743))
                         }), 128 /* KEYED_FRAGMENT */))
                       ]),
-                      _createElementVNode("div", _hoisted_736, [
-                        _cache[272] || (_cache[272] = _createElementVNode("label", {
+                      _createElementVNode("div", _hoisted_744, [
+                        _cache[273] || (_cache[273] = _createElementVNode("label", {
                           for: "active-tool-provider",
                           class: "text-sm font-semibold text-gray-700"
                         }, "工具调用 API", -1 /* CACHED */)),
@@ -18139,24 +18210,24 @@ return function render(_ctx, _cache) {
                                 key: 0,
                                 value: settings.activeToolProviderId,
                                 disabled: ""
-                              }, "站点已失效", 8 /* PROPS */, _hoisted_738))
+                              }, "站点已失效", 8 /* PROPS */, _hoisted_746))
                             : _createCommentVNode("v-if", true),
                           (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(channelProviderOptions, (option) => {
                             return (_openBlock(), _createElementBlock("option", {
                               key: option.value,
                               value: option.value
-                            }, _toDisplayString(option.value ? option.label : '跟随聊天 API'), 9 /* TEXT, PROPS */, _hoisted_739))
+                            }, _toDisplayString(option.value ? option.label : '跟随聊天 API'), 9 /* TEXT, PROPS */, _hoisted_747))
                           }), 128 /* KEYED_FRAGMENT */))
-                        ], 40 /* PROPS, NEED_HYDRATION */, _hoisted_737), [
+                        ], 40 /* PROPS, NEED_HYDRATION */, _hoisted_745), [
                           [_vModelSelect, settings.activeToolProviderId]
                         ]),
                         (settings.activeToolProviderId)
                           ? (_openBlock(), _createElementBlock(_Fragment, { key: 0 }, [
-                              _cache[270] || (_cache[270] = _createElementVNode("label", {
+                              _cache[271] || (_cache[271] = _createElementVNode("label", {
                                 for: "active-tool-model",
                                 class: "text-xs font-semibold text-gray-700"
                               }, "工具专用模型", -1 /* CACHED */)),
-                              _createElementVNode("div", _hoisted_740, [
+                              _createElementVNode("div", _hoisted_748, [
                                 _withDirectives(_createElementVNode("input", {
                                   id: "active-tool-model",
                                   "onUpdate:modelValue": $event => ((settings.activeToolModel) = $event),
@@ -18165,7 +18236,7 @@ return function render(_ctx, _cache) {
                                   spellcheck: "false",
                                   placeholder: "填写模型 ID",
                                   class: "min-w-0 flex-1 h-10 bg-gray-50 border border-gray-200 rounded-xl px-3 text-sm text-gray-800"
-                                }, null, 8 /* PROPS */, _hoisted_741), [
+                                }, null, 8 /* PROPS */, _hoisted_749), [
                                   [
                                     _vModelText,
                                     settings.activeToolModel,
@@ -18178,17 +18249,17 @@ return function render(_ctx, _cache) {
                                   onClick: chooseActiveToolModel,
                                   disabled: isFetchingActiveToolModels,
                                   class: "shrink-0 h-10 rounded-xl border border-gray-200 px-3 text-xs font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-50"
-                                }, _toDisplayString(isFetchingActiveToolModels ? '获取中…' : '选模型'), 9 /* TEXT, PROPS */, _hoisted_742)
+                                }, _toDisplayString(isFetchingActiveToolModels ? '获取中…' : '选模型'), 9 /* TEXT, PROPS */, _hoisted_750)
                               ]),
-                              _cache[271] || (_cache[271] = _createElementVNode("p", { class: "text-xs leading-relaxed text-gray-500" }, "开启工具后，所选站点会收到最近最多 8 条对话的文字，由支持工具调用的模型判断是否使用工具。", -1 /* CACHED */))
+                              _cache[272] || (_cache[272] = _createElementVNode("p", { class: "text-xs leading-relaxed text-gray-500" }, "开启工具后，所选站点会收到最近最多 8 条对话的文字，由支持工具调用的模型判断是否使用工具。", -1 /* CACHED */))
                             ], 64 /* STABLE_FRAGMENT */))
-                          : (_openBlock(), _createElementBlock("p", _hoisted_743, "可选用「API 与模型」中保存的站点。"))
+                          : (_openBlock(), _createElementBlock("p", _hoisted_751, "可选用「API 与模型」中保存的站点。"))
                       ])
                     ])
                   ])
-                ], 10 /* CLASS, PROPS */, _hoisted_731)
+                ], 10 /* CLASS, PROPS */, _hoisted_739)
               ]),
-              _createElementVNode("div", _hoisted_744, [
+              _createElementVNode("div", _hoisted_752, [
                 (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(activeTools, (tool, index) => {
                   return (_openBlock(), _createElementBlock("div", {
                     key: tool.id || index,
@@ -18199,7 +18270,7 @@ return function render(_ctx, _cache) {
                       onClick: $event => (editActiveTool(index)),
                       class: "sortable-item-main text-left"
                     }, [
-                      _cache[273] || (_cache[273] = _createElementVNode("div", { class: "text-primary-600 bg-primary-50 mr-2.5 rounded-lg w-8 h-8 md:w-9 md:h-9 flex items-center justify-center flex-shrink-0" }, [
+                      _cache[274] || (_cache[274] = _createElementVNode("div", { class: "text-primary-600 bg-primary-50 mr-2.5 rounded-lg w-8 h-8 md:w-9 md:h-9 flex items-center justify-center flex-shrink-0" }, [
                         _createElementVNode("svg", {
                           class: "w-5 h-5",
                           fill: "none",
@@ -18214,17 +18285,17 @@ return function render(_ctx, _cache) {
                           })
                         ])
                       ], -1 /* CACHED */)),
-                      _createElementVNode("div", _hoisted_746, [
-                        _createElementVNode("div", _hoisted_747, [
-                          _createElementVNode("h3", _hoisted_748, _toDisplayString(tool.name || '未命名工具'), 1 /* TEXT */)
+                      _createElementVNode("div", _hoisted_754, [
+                        _createElementVNode("div", _hoisted_755, [
+                          _createElementVNode("h3", _hoisted_756, _toDisplayString(tool.name || '未命名工具'), 1 /* TEXT */)
                         ]),
-                        _createElementVNode("div", _hoisted_749, _toDisplayString(getActiveToolDisplayDescription(tool)), 1 /* TEXT */),
+                        _createElementVNode("div", _hoisted_757, _toDisplayString(getActiveToolDisplayDescription(tool)), 1 /* TEXT */),
                         (isWebActiveTool(tool) && tool.enabled && !tool.tavilyApiKey)
-                          ? (_openBlock(), _createElementBlock("div", _hoisted_750, " 需要填写 Tavily API Key "))
+                          ? (_openBlock(), _createElementBlock("div", _hoisted_758, " 需要填写 Tavily API Key "))
                           : _createCommentVNode("v-if", true)
                       ])
-                    ], 8 /* PROPS */, _hoisted_745),
-                    _createElementVNode("div", _hoisted_751, [
+                    ], 8 /* PROPS */, _hoisted_753),
+                    _createElementVNode("div", _hoisted_759, [
                       _createElementVNode("label", {
                         class: "relative inline-flex items-center cursor-pointer",
                         onClick: _withModifiers(() => {}, ["stop"])
@@ -18234,17 +18305,17 @@ return function render(_ctx, _cache) {
                           "onUpdate:modelValue": $event => ((tool.enabled) = $event),
                           onChange: $event => (normalizeActiveTools()),
                           class: "settings-toggle-input sr-only"
-                        }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_753), [
+                        }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_761), [
                           [_vModelCheckbox, tool.enabled]
                         ]),
-                        _cache[274] || (_cache[274] = _createElementVNode("div", { class: "settings-toggle" }, null, -1 /* CACHED */))
-                      ], 8 /* PROPS */, _hoisted_752),
-                      _createElementVNode("div", _hoisted_754, [
+                        _cache[275] || (_cache[275] = _createElementVNode("div", { class: "settings-toggle" }, null, -1 /* CACHED */))
+                      ], 8 /* PROPS */, _hoisted_760),
+                      _createElementVNode("div", _hoisted_762, [
                         _createElementVNode("button", {
                           onClick: $event => (editActiveTool(index)),
                           class: "item-action-button item-action-button--edit",
                           title: "编辑"
-                        }, [...(_cache[275] || (_cache[275] = [
+                        }, [...(_cache[276] || (_cache[276] = [
                           _createElementVNode("svg", {
                             class: "w-5 h-5",
                             fill: "none",
@@ -18252,7 +18323,7 @@ return function render(_ctx, _cache) {
                           }, [
                             _createElementVNode("use", { href: "#icon-edit" })
                           ], -1 /* CACHED */)
-                        ]))], 8 /* PROPS */, _hoisted_755)
+                        ]))], 8 /* PROPS */, _hoisted_763)
                       ])
                     ])
                   ], 2 /* CLASS */))
@@ -18289,13 +18360,13 @@ return function render(_ctx, _cache) {
         }, null, 8 /* PROPS */, ["show", "history-length", "filter", "time-filter", "show-time-filter", "time-filter-label", "time-filter-options", "stats", "filtered-count", "records", "page", "page-count", "help-topic", "format-aggregate", "format-count", "format-time", "get-category", "get-uncached-input", "onMenu", "onClear", "onUpdate:filter", "onUpdate:timeFilter", "onUpdate:showTimeFilter", "onUpdate:page", "onUpdate:helpTopic"]),
         _createCommentVNode(" Memory View "),
         (currentView === 'memory')
-          ? (_openBlock(), _createElementBlock("div", _hoisted_756, [
+          ? (_openBlock(), _createElementBlock("div", _hoisted_764, [
               _createVNode(_component_settings_page_header, {
                 title: "记忆系统",
                 onMenu: toggleNavigation,
                 classic: true
               }, {
-                icon: _withCtx(() => [...(_cache[276] || (_cache[276] = [
+                icon: _withCtx(() => [...(_cache[277] || (_cache[277] = [
                   _createElementVNode("svg", {
                     class: "w-6 h-6 md:w-7 md:h-7 mr-2 text-primary-600",
                     fill: "none",
@@ -18312,7 +18383,7 @@ return function render(_ctx, _cache) {
                 ]))]),
                 "title-extra": _withCtx(() => [
                   isActiveBatchExtracting
-                    ? (_openBlock(), _createElementBlock("span", _hoisted_757, [...(_cache[277] || (_cache[277] = [
+                    ? (_openBlock(), _createElementBlock("span", _hoisted_765, [...(_cache[278] || (_cache[278] = [
                         _createElementVNode("svg", {
                           class: "w-3.5 h-3.5 animate-spin",
                           fill: "none",
@@ -18341,7 +18412,7 @@ return function render(_ctx, _cache) {
                     onClick: $event => (openMemTools()),
                     class: "p-2.5 bg-white text-primary-600 rounded-xl border border-gray-200 shadow-sm active:scale-95 transition-all",
                     title: "记忆工具"
-                  }, [...(_cache[278] || (_cache[278] = [
+                  }, [...(_cache[279] || (_cache[279] = [
                     _createElementVNode("svg", {
                       class: "w-5 h-5",
                       fill: "none",
@@ -18355,14 +18426,14 @@ return function render(_ctx, _cache) {
                         d: "M9.594 3.94c.09-.542.56-.94 1.11-.94h2.593c.55 0 1.02.398 1.11.94l.213 1.281c.063.374.313.686.645.87.074.04.147.083.22.127.324.196.72.257 1.075.124l1.217-.456a1.125 1.125 0 011.37.49l1.296 2.247a1.125 1.125 0 01-.26 1.431l-1.003.827c-.293.24-.438.613-.431.992a6.759 6.759 0 010 .255c-.007.378.138.75.43.99l1.005.828c.424.35.534.954.26 1.43l-1.298 2.247a1.125 1.125 0 01-1.369.491l-1.217-.456c-.355-.133-.75-.072-1.076.124a6.57 6.57 0 01-.22.128c-.331.183-.581.495-.644.869l-.213 1.28c-.09.543-.56.941-1.11.941h-2.594c-.55 0-1.02-.398-1.11-.94l-.213-1.281c-.062-.374-.312-.686-.644-.87a6.52 6.52 0 01-.22-.127c-.325-.196-.72-.257-1.076-.124l-1.217.456a1.125 1.125 0 01-1.369-.49l-1.297-2.247a1.125 1.125 0 01.26-1.431l1.004-.827c.292-.24.437-.613.43-.992a6.932 6.932 0 010-.255c.007-.378-.138-.75-.43-.99l-1.004-.828a1.125 1.125 0 01-.26-1.43l1.297-2.247a1.125 1.125 0 011.37-.491l1.216.456c.356.133.751.072 1.076-.124.072-.044.146-.087.22-.128.332-.183.582-.495.644-.869l.214-1.281z M15 12a3 3 0 11-6 0 3 3 0 016 0z"
                       })
                     ], -1 /* CACHED */)
-                  ]))], 8 /* PROPS */, _hoisted_758),
+                  ]))], 8 /* PROPS */, _hoisted_766),
                   (memoryStats.activeTotal > 0)
                     ? (_openBlock(), _createElementBlock("button", {
                         key: 0,
                         onClick: $event => (clearAllMemories()),
                         class: "p-2.5 bg-white text-red-600 rounded-xl border border-gray-200 shadow-sm active:scale-95 transition-all",
                         title: "清空当前模式记忆"
-                      }, [...(_cache[279] || (_cache[279] = [
+                      }, [...(_cache[280] || (_cache[280] = [
                         _createElementVNode("svg", {
                           class: "w-5 h-5",
                           fill: "none",
@@ -18370,13 +18441,13 @@ return function render(_ctx, _cache) {
                         }, [
                           _createElementVNode("use", { href: "#icon-delete" })
                         ], -1 /* CACHED */)
-                      ]))], 8 /* PROPS */, _hoisted_759))
+                      ]))], 8 /* PROPS */, _hoisted_767))
                     : _createCommentVNode("v-if", true)
                 ]),
                 _: 1 /* STABLE */
               }, 8 /* PROPS */, ["onMenu", "classic"]),
               _createCommentVNode(" Memory Settings (Collapsible like World Info) "),
-              _createElementVNode("div", _hoisted_760, [
+              _createElementVNode("div", _hoisted_768, [
                 _createElementVNode("button", {
                   onClick: $event => {showMemorySettings = !showMemorySettings; settingsHelpTopic = ''},
                   class: _normalizeClass(["settings-collapse-trigger", ['w-full flex justify-between items-center px-4 py-3 rounded-xl font-bold',
@@ -18384,10 +18455,10 @@ return function render(_ctx, _cache) {
                   "aria-controls": "memory-settings-panel",
                   "aria-expanded": showMemorySettings
                 }, [
-                  _createElementVNode("span", _hoisted_762, [
+                  _createElementVNode("span", _hoisted_770, [
                     _createElementVNode("div", {
                       class: _normalizeClass(['p-1.5 rounded-lg mr-3 transition-colors', showMemorySettings ? 'bg-primary-100 text-primary-600' : 'bg-gray-100 text-gray-500'])
-                    }, [...(_cache[280] || (_cache[280] = [
+                    }, [...(_cache[281] || (_cache[281] = [
                       _createElementVNode("svg", {
                         class: "w-4 h-4",
                         fill: "none",
@@ -18402,15 +18473,15 @@ return function render(_ctx, _cache) {
                         })
                       ], -1 /* CACHED */)
                     ]))], 2 /* CLASS */),
-                    _cache[281] || (_cache[281] = _createTextVNode(" 记忆系统设置 ", -1 /* CACHED */))
+                    _cache[282] || (_cache[282] = _createTextVNode(" 记忆系统设置 ", -1 /* CACHED */))
                   ]),
-                  _createElementVNode("span", _hoisted_763, [
+                  _createElementVNode("span", _hoisted_771, [
                     (_openBlock(), _createElementBlock("svg", {
                       class: _normalizeClass([{'transform rotate-180': showMemorySettings}, "settings-collapse-chevron w-5 h-5"]),
                       fill: "none",
                       stroke: "currentColor",
                       viewBox: "0 0 24 24"
-                    }, [...(_cache[282] || (_cache[282] = [
+                    }, [...(_cache[283] || (_cache[283] = [
                       _createElementVNode("path", {
                         "stroke-linecap": "round",
                         "stroke-linejoin": "round",
@@ -18419,37 +18490,37 @@ return function render(_ctx, _cache) {
                       }, null, -1 /* CACHED */)
                     ]))], 2 /* CLASS */))
                   ])
-                ], 10 /* CLASS, PROPS */, _hoisted_761),
+                ], 10 /* CLASS, PROPS */, _hoisted_769),
                 _createElementVNode("div", {
                   id: "memory-settings-panel",
                   class: _normalizeClass(["settings-collapse", { 'is-open': showMemorySettings }]),
                   "aria-hidden": !showMemorySettings,
                   inert: !showMemorySettings
                 }, [
-                  _createElementVNode("div", _hoisted_765, [
-                    _createElementVNode("div", _hoisted_766, [
+                  _createElementVNode("div", _hoisted_773, [
+                    _createElementVNode("div", _hoisted_774, [
                       _createCommentVNode(" System Toggle & Extract "),
-                      _createElementVNode("div", _hoisted_767, [
-                        _createElementVNode("div", _hoisted_768, [
-                          _cache[284] || (_cache[284] = _createElementVNode("span", { class: "text-sm font-bold text-gray-700" }, "记忆系统", -1 /* CACHED */)),
-                          _createElementVNode("label", _hoisted_769, [
+                      _createElementVNode("div", _hoisted_775, [
+                        _createElementVNode("div", _hoisted_776, [
+                          _cache[285] || (_cache[285] = _createElementVNode("span", { class: "text-sm font-bold text-gray-700" }, "记忆系统", -1 /* CACHED */)),
+                          _createElementVNode("label", _hoisted_777, [
                             _withDirectives(_createElementVNode("input", {
                               type: "checkbox",
                               "onUpdate:modelValue": $event => ((memorySettings.enabled) = $event),
                               class: "settings-toggle-input sr-only"
-                            }, null, 8 /* PROPS */, _hoisted_770), [
+                            }, null, 8 /* PROPS */, _hoisted_778), [
                               [_vModelCheckbox, memorySettings.enabled]
                             ]),
-                            _cache[283] || (_cache[283] = _createElementVNode("div", { class: "settings-toggle settings-toggle--compact" }, null, -1 /* CACHED */))
+                            _cache[284] || (_cache[284] = _createElementVNode("div", { class: "settings-toggle settings-toggle--compact" }, null, -1 /* CACHED */))
                           ])
                         ]),
-                        _createElementVNode("div", _hoisted_771, [
+                        _createElementVNode("div", _hoisted_779, [
                           _createElementVNode("button", {
                             onClick: $event => (startBatchMemoryExtraction()),
                             disabled: !memorySettings.enabled && !isActiveBatchExtracting,
                             class: "inline-flex items-center text-xs px-3 py-1.5 bg-white hover:bg-primary-50 text-primary-700 rounded-lg border border-primary-200 transition-all disabled:opacity-40 disabled:cursor-not-allowed font-medium active:scale-95"
                           }, [
-                            _cache[285] || (_cache[285] = _createElementVNode("svg", {
+                            _cache[286] || (_cache[286] = _createElementVNode("svg", {
                               class: "w-3.5 h-3.5 mr-1.5",
                               fill: "none",
                               stroke: "currentColor",
@@ -18463,12 +18534,12 @@ return function render(_ctx, _cache) {
                               })
                             ], -1 /* CACHED */)),
                             _createElementVNode("span", null, _toDisplayString(isActiveBatchExtracting ? '补录进度' : '补录记忆'), 1 /* TEXT */)
-                          ], 8 /* PROPS */, _hoisted_772)
+                          ], 8 /* PROPS */, _hoisted_780)
                         ])
                       ]),
                       (memorySettings.enabled)
-                        ? (_openBlock(), _createElementBlock("div", _hoisted_773, [
-                            _createElementVNode("div", _hoisted_774, [
+                        ? (_openBlock(), _createElementBlock("div", _hoisted_781, [
+                            _createElementVNode("div", _hoisted_782, [
                               _createElementVNode("div", {
                                 class: _normalizeClass(["segmented-switch__indicator", { 'is-right': memorySettings.mode !== 'classic' }])
                               }, null, 2 /* CLASS */),
@@ -18480,8 +18551,8 @@ return function render(_ctx, _cache) {
                                   onClick: $event => {memorySettings.mode = 'classic'; settingsHelpTopic = ''},
                                   class: "absolute inset-0 w-full h-full rounded-lg",
                                   "aria-label": "切换到基础模式"
-                                }, null, 8 /* PROPS */, _hoisted_775),
-                                _cache[287] || (_cache[287] = _createElementVNode("span", { class: "relative z-10 pointer-events-none" }, "基础模式", -1 /* CACHED */)),
+                                }, null, 8 /* PROPS */, _hoisted_783),
+                                _cache[288] || (_cache[288] = _createElementVNode("span", { class: "relative z-10 pointer-events-none" }, "基础模式", -1 /* CACHED */)),
                                 _createVNode(_component_settings_help, {
                                   topic: "summaryMode",
                                   "open-topic": settingsHelpTopic,
@@ -18490,7 +18561,7 @@ return function render(_ctx, _cache) {
                                   "icon-class": "",
                                   onToggle: $event => (settingsHelpTopic = $event)
                                 }, {
-                                  default: _withCtx(() => [...(_cache[286] || (_cache[286] = [
+                                  default: _withCtx(() => [...(_cache[287] || (_cache[287] = [
                                     _createTextVNode(" 使用总结模型为每轮对话生成第三人称的高密度记忆。超过保留楼层后，AI 原文会由对应的本轮记忆替代。 ", -1 /* CACHED */)
                                   ]))]),
                                   _: 1 /* STABLE */
@@ -18504,8 +18575,8 @@ return function render(_ctx, _cache) {
                                   onClick: $event => {memorySettings.mode = 'enhanced'; settingsHelpTopic = ''},
                                   class: "absolute inset-0 w-full h-full rounded-lg",
                                   "aria-label": "切换到增强模式"
-                                }, null, 8 /* PROPS */, _hoisted_776),
-                                _cache[289] || (_cache[289] = _createElementVNode("span", { class: "relative z-10 pointer-events-none" }, "增强模式", -1 /* CACHED */)),
+                                }, null, 8 /* PROPS */, _hoisted_784),
+                                _cache[290] || (_cache[290] = _createElementVNode("span", { class: "relative z-10 pointer-events-none" }, "增强模式", -1 /* CACHED */)),
                                 _createVNode(_component_settings_help, {
                                   topic: "enhancedMode",
                                   "open-topic": settingsHelpTopic,
@@ -18514,7 +18585,7 @@ return function render(_ctx, _cache) {
                                   "icon-class": "",
                                   onToggle: $event => (settingsHelpTopic = $event)
                                 }, {
-                                  default: _withCtx(() => [...(_cache[288] || (_cache[288] = [
+                                  default: _withCtx(() => [...(_cache[289] || (_cache[289] = [
                                     _createTextVNode(" 先使用总结模型为每轮对话生成第三人称的高密度记忆，再将用户原输入与对应总结生成向量；按最新输入召回增强记忆。 ", -1 /* CACHED */)
                                   ]))]),
                                   _: 1 /* STABLE */
@@ -18525,16 +18596,16 @@ return function render(_ctx, _cache) {
                         : _createCommentVNode("v-if", true),
                       _createCommentVNode(" Expandable Settings "),
                       (memorySettings.enabled)
-                        ? (_openBlock(), _createElementBlock("div", _hoisted_777, [
-                            _createElementVNode("div", _hoisted_778, [
-                              _createElementVNode("div", _hoisted_779, [
-                                _cache[290] || (_cache[290] = _createElementVNode("label", { class: "text-sm font-semibold text-gray-700" }, "记忆专用 API（可选）", -1 /* CACHED */)),
+                        ? (_openBlock(), _createElementBlock("div", _hoisted_785, [
+                            _createElementVNode("div", _hoisted_786, [
+                              _createElementVNode("div", _hoisted_787, [
+                                _cache[291] || (_cache[291] = _createElementVNode("label", { class: "text-sm font-semibold text-gray-700" }, "记忆专用 API（可选）", -1 /* CACHED */)),
                                 _createElementVNode("button", {
                                   type: "button",
                                   onClick: $event => (fetchMemoryModels(true)),
                                   disabled: isFetchingMemoryModels,
                                   class: "text-xs px-3 py-1.5 rounded-lg border border-gray-200 text-gray-600 bg-white disabled:opacity-50"
-                                }, _toDisplayString(isFetchingMemoryModels ? '获取中...' : '获取模型'), 9 /* TEXT, PROPS */, _hoisted_780)
+                                }, _toDisplayString(isFetchingMemoryModels ? '获取中...' : '获取模型'), 9 /* TEXT, PROPS */, _hoisted_788)
                               ]),
                               _withDirectives(_createElementVNode("select", {
                                 "onUpdate:modelValue": $event => ((memorySettings.memoryApiProviderId) = $event),
@@ -18545,9 +18616,9 @@ return function render(_ctx, _cache) {
                                   return (_openBlock(), _createElementBlock("option", {
                                     key: 'memory-provider-' + option.value,
                                     value: option.value
-                                  }, _toDisplayString(option.label), 9 /* TEXT, PROPS */, _hoisted_782))
+                                  }, _toDisplayString(option.label), 9 /* TEXT, PROPS */, _hoisted_790))
                                 }), 128 /* KEYED_FRAGMENT */))
-                              ], 8 /* PROPS */, _hoisted_781), [
+                              ], 8 /* PROPS */, _hoisted_789), [
                                 [_vModelSelect, memorySettings.memoryApiProviderId]
                               ]),
                               (!memorySettings.memoryApiProviderId)
@@ -18557,7 +18628,7 @@ return function render(_ctx, _cache) {
                                       type: "url",
                                       placeholder: "https://api.example.com/v1",
                                       class: "w-full mt-2 bg-gray-50/60 border border-gray-200 rounded-lg px-3 py-2 text-sm text-gray-700 focus:bg-white focus:border-primary-400 focus:outline-none"
-                                    }, null, 8 /* PROPS */, _hoisted_783), [
+                                    }, null, 8 /* PROPS */, _hoisted_791), [
                                       [_vModelText, memorySettings.memoryApiUrl]
                                     ]),
                                     _withDirectives(_createElementVNode("input", {
@@ -18565,23 +18636,23 @@ return function render(_ctx, _cache) {
                                       type: "password",
                                       placeholder: "记忆站 API Key（可选）",
                                       class: "w-full mt-2 bg-gray-50/60 border border-gray-200 rounded-lg px-3 py-2 text-sm text-gray-700 focus:bg-white focus:border-primary-400 focus:outline-none"
-                                    }, null, 8 /* PROPS */, _hoisted_784), [
+                                    }, null, 8 /* PROPS */, _hoisted_792), [
                                       [_vModelText, memorySettings.memoryApiKey]
                                     ])
                                   ], 64 /* STABLE_FRAGMENT */))
                                 : _createCommentVNode("v-if", true),
-                              _cache[291] || (_cache[291] = _createElementVNode("p", { class: "mt-1.5 text-[11px] text-gray-400 leading-relaxed" }, "选一个已保存的站点即可，地址与密钥直接取「API 连接与服务」里的那一条；选「跟随主 API」或留空则用聊天站。也可以展开手动填写。", -1 /* CACHED */))
+                              _cache[292] || (_cache[292] = _createElementVNode("p", { class: "mt-1.5 text-[11px] text-gray-400 leading-relaxed" }, "选一个已保存的站点即可，地址与密钥直接取「API 连接与服务」里的那一条；选「跟随主 API」或留空则用聊天站。也可以展开手动填写。", -1 /* CACHED */))
                             ]),
-                            _createElementVNode("div", _hoisted_785, [
-                              _createElementVNode("div", _hoisted_786, [
-                                _cache[293] || (_cache[293] = _createElementVNode("label", { class: "text-sm font-semibold text-gray-700" }, "总结模型", -1 /* CACHED */)),
+                            _createElementVNode("div", _hoisted_793, [
+                              _createElementVNode("div", _hoisted_794, [
+                                _cache[294] || (_cache[294] = _createElementVNode("label", { class: "text-sm font-semibold text-gray-700" }, "总结模型", -1 /* CACHED */)),
                                 _createVNode(_component_settings_help, {
                                   topic: "classicModel",
                                   "open-topic": settingsHelpTopic,
                                   label: "查看总结模型说明",
                                   onToggle: $event => (settingsHelpTopic = $event)
                                 }, {
-                                  default: _withCtx(() => [...(_cache[292] || (_cache[292] = [
+                                  default: _withCtx(() => [...(_cache[293] || (_cache[293] = [
                                     _createTextVNode(" 使用普通聊天模型在后台整理逐轮记忆。它会读取最近四轮对话作为背景，但只整理明确标记的最新一轮；生成的记忆内容用于替换非保留楼层中的 AI 原文，不会改动聊天界面。 ", -1 /* CACHED */)
                                   ]))]),
                                   _: 1 /* STABLE */
@@ -18595,11 +18666,11 @@ return function render(_ctx, _cache) {
                                 _createElementVNode("span", {
                                   class: _normalizeClass(memorySettings.classicModel ? 'text-gray-700' : 'text-gray-400')
                                 }, _toDisplayString(memorySettings.classicModel || '请选择总结模型'), 3 /* TEXT, CLASS */)
-                              ], 8 /* PROPS */, _hoisted_787)
+                              ], 8 /* PROPS */, _hoisted_795)
                             ]),
                             (memorySettings.mode === 'enhanced')
-                              ? (_openBlock(), _createElementBlock("div", _hoisted_788, [
-                                  _cache[294] || (_cache[294] = _createElementVNode("label", {
+                              ? (_openBlock(), _createElementBlock("div", _hoisted_796, [
+                                  _cache[295] || (_cache[295] = _createElementVNode("label", {
                                     class: "text-sm font-semibold text-gray-700",
                                     for: "memory-embedding-api-provider"
                                   }, "向量 API 站点", -1 /* CACHED */)),
@@ -18614,31 +18685,31 @@ return function render(_ctx, _cache) {
                                         key: option.value,
                                         value: option.value,
                                         disabled: option.disabled
-                                      }, _toDisplayString(option.label), 9 /* TEXT, PROPS */, _hoisted_790))
+                                      }, _toDisplayString(option.label), 9 /* TEXT, PROPS */, _hoisted_798))
                                     }), 128 /* KEYED_FRAGMENT */))
-                                  ], 8 /* PROPS */, _hoisted_789), [
+                                  ], 8 /* PROPS */, _hoisted_797), [
                                     [_vModelSelect, memorySettings.embeddingApiProviderId]
                                   ]),
-                                  _cache[295] || (_cache[295] = _createElementVNode("p", {
+                                  _cache[296] || (_cache[296] = _createElementVNode("p", {
                                     id: "memory-embedding-api-note",
                                     class: "mt-1.5 text-xs text-gray-500 leading-relaxed"
                                   }, "仅用于向量补录和召回。可在「API 与模型」添加站点；换站后可手动补录旧向量。", -1 /* CACHED */)),
                                   (memorySettings.embeddingApiProviderId && memoryEmbeddingConnectionError)
-                                    ? (_openBlock(), _createElementBlock("p", _hoisted_791, _toDisplayString(memoryEmbeddingConnectionError), 1 /* TEXT */))
+                                    ? (_openBlock(), _createElementBlock("p", _hoisted_799, _toDisplayString(memoryEmbeddingConnectionError), 1 /* TEXT */))
                                     : _createCommentVNode("v-if", true)
                                 ]))
                               : _createCommentVNode("v-if", true),
                             (memorySettings.mode === 'enhanced')
-                              ? (_openBlock(), _createElementBlock("div", _hoisted_792, [
-                                  _createElementVNode("div", _hoisted_793, [
-                                    _cache[297] || (_cache[297] = _createElementVNode("label", { class: "text-sm font-semibold text-gray-700" }, "向量模型", -1 /* CACHED */)),
+                              ? (_openBlock(), _createElementBlock("div", _hoisted_800, [
+                                  _createElementVNode("div", _hoisted_801, [
+                                    _cache[298] || (_cache[298] = _createElementVNode("label", { class: "text-sm font-semibold text-gray-700" }, "向量模型", -1 /* CACHED */)),
                                     _createVNode(_component_settings_help, {
                                       topic: "embeddingModel",
                                       "open-topic": settingsHelpTopic,
                                       label: "查看向量模型说明",
                                       onToggle: $event => (settingsHelpTopic = $event)
                                     }, {
-                                      default: _withCtx(() => [...(_cache[296] || (_cache[296] = [
+                                      default: _withCtx(() => [...(_cache[297] || (_cache[297] = [
                                         _createTextVNode(" 将用户原输入与对应总结生成向量坐标，再按最新输入召回增强记忆。 ", -1 /* CACHED */)
                                       ]))]),
                                       _: 1 /* STABLE */
@@ -18653,26 +18724,26 @@ return function render(_ctx, _cache) {
                                     _createElementVNode("span", {
                                       class: _normalizeClass(memorySettings.embeddingModel ? 'text-gray-700' : 'text-gray-400')
                                     }, _toDisplayString(memorySettings.embeddingModel || '请选择向量模型'), 3 /* TEXT, CLASS */)
-                                  ], 8 /* PROPS */, _hoisted_794)
+                                  ], 8 /* PROPS */, _hoisted_802)
                                 ]))
                               : _createCommentVNode("v-if", true),
-                            _createElementVNode("div", _hoisted_795, [
-                              _createElementVNode("div", _hoisted_796, [
-                                _createElementVNode("div", _hoisted_797, [
-                                  _cache[299] || (_cache[299] = _createElementVNode("label", { class: "text-sm font-semibold text-gray-700" }, "补录并发数", -1 /* CACHED */)),
+                            _createElementVNode("div", _hoisted_803, [
+                              _createElementVNode("div", _hoisted_804, [
+                                _createElementVNode("div", _hoisted_805, [
+                                  _cache[300] || (_cache[300] = _createElementVNode("label", { class: "text-sm font-semibold text-gray-700" }, "补录并发数", -1 /* CACHED */)),
                                   _createVNode(_component_settings_help, {
                                     topic: "classicConcurrency",
                                     "open-topic": settingsHelpTopic,
                                     label: "查看补录并发数说明",
                                     onToggle: $event => (settingsHelpTopic = $event)
                                   }, {
-                                    default: _withCtx(() => [...(_cache[298] || (_cache[298] = [
+                                    default: _withCtx(() => [...(_cache[299] || (_cache[299] = [
                                       _createTextVNode(" 控制手动补录时同时发送的总结请求数。自动补录和模板自动分析在同一站点一次只发一个请求，聊天期间暂缓发起新的同站后台请求。 ", -1 /* CACHED */)
                                     ]))]),
                                     _: 1 /* STABLE */
                                   }, 8 /* PROPS */, ["open-topic", "onToggle"])
                                 ]),
-                                _createElementVNode("span", _hoisted_798, _toDisplayString(memorySettings.classicConcurrency) + " 并发 ", 1 /* TEXT */),
+                                _createElementVNode("span", _hoisted_806, _toDisplayString(memorySettings.classicConcurrency) + " 并发 ", 1 /* TEXT */),
                                 _createElementVNode("button", {
                                   type: "button",
                                   onClick: $event => (toggleMemorySettingLock('concurrencyLocked')),
@@ -18683,7 +18754,7 @@ return function render(_ctx, _cache) {
                                   "aria-label": "锁定补录并发数"
                                 }, [
                                   (memorySettings.concurrencyLocked)
-                                    ? (_openBlock(), _createElementBlock("svg", _hoisted_800, [...(_cache[300] || (_cache[300] = [
+                                    ? (_openBlock(), _createElementBlock("svg", _hoisted_808, [...(_cache[301] || (_cache[301] = [
                                         _createElementVNode("rect", {
                                           x: "4",
                                           y: "11",
@@ -18693,7 +18764,7 @@ return function render(_ctx, _cache) {
                                         }, null, -1 /* CACHED */),
                                         _createElementVNode("path", { d: "M8 11V7a4 4 0 018 0v4" }, null, -1 /* CACHED */)
                                       ]))]))
-                                    : (_openBlock(), _createElementBlock("svg", _hoisted_801, [...(_cache[301] || (_cache[301] = [
+                                    : (_openBlock(), _createElementBlock("svg", _hoisted_809, [...(_cache[302] || (_cache[302] = [
                                         _createElementVNode("rect", {
                                           x: "4",
                                           y: "11",
@@ -18703,7 +18774,7 @@ return function render(_ctx, _cache) {
                                         }, null, -1 /* CACHED */),
                                         _createElementVNode("path", { d: "M8 11V7a4 4 0 017.5-2" }, null, -1 /* CACHED */)
                                       ]))]))
-                                ], 10 /* CLASS, PROPS */, _hoisted_799)
+                                ], 10 /* CLASS, PROPS */, _hoisted_807)
                               ]),
                               _withDirectives(_createElementVNode("input", {
                                 type: "range",
@@ -18714,7 +18785,7 @@ return function render(_ctx, _cache) {
                                 disabled: memorySettings.concurrencyLocked,
                                 class: _normalizeClass(['compact-range w-full h-1.5 bg-primary-100 rounded-lg appearance-none accent-primary-500',
                                         memorySettings.concurrencyLocked ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'])
-                              }, null, 10 /* CLASS, PROPS */, _hoisted_802), [
+                              }, null, 10 /* CLASS, PROPS */, _hoisted_810), [
                                 [
                                   _vModelText,
                                   memorySettings.classicConcurrency,
@@ -18724,24 +18795,24 @@ return function render(_ctx, _cache) {
                               ])
                             ]),
                             _createCommentVNode(" Context Compression Settings "),
-                            _createElementVNode("div", _hoisted_803, [
-                              _createElementVNode("div", _hoisted_804, [
-                                _createElementVNode("div", _hoisted_805, [
-                                  _createElementVNode("div", _hoisted_806, [
-                                    _cache[303] || (_cache[303] = _createElementVNode("label", { class: "text-sm font-semibold text-gray-700" }, "保留最近楼层", -1 /* CACHED */)),
+                            _createElementVNode("div", _hoisted_811, [
+                              _createElementVNode("div", _hoisted_812, [
+                                _createElementVNode("div", _hoisted_813, [
+                                  _createElementVNode("div", _hoisted_814, [
+                                    _cache[304] || (_cache[304] = _createElementVNode("label", { class: "text-sm font-semibold text-gray-700" }, "保留最近楼层", -1 /* CACHED */)),
                                     _createVNode(_component_settings_help, {
                                       topic: "keepFloors",
                                       "open-topic": settingsHelpTopic,
                                       label: "查看保留最近楼层说明",
                                       onToggle: $event => (settingsHelpTopic = $event)
                                     }, {
-                                      default: _withCtx(() => [...(_cache[302] || (_cache[302] = [
+                                      default: _withCtx(() => [...(_cache[303] || (_cache[303] = [
                                         _createTextVNode(" 决定最近多少楼原始对话保留在上下文中，更早的内容会由记忆引擎替代。数值越大，保留的原文越多、上下文占用也越高。 ", -1 /* CACHED */)
                                       ]))]),
                                       _: 1 /* STABLE */
                                     }, 8 /* PROPS */, ["open-topic", "onToggle"])
                                   ]),
-                                  _createElementVNode("span", _hoisted_807, _toDisplayString(activeKeepFloors + ' 楼'), 1 /* TEXT */),
+                                  _createElementVNode("span", _hoisted_815, _toDisplayString(activeKeepFloors + ' 楼'), 1 /* TEXT */),
                                   _createElementVNode("button", {
                                     type: "button",
                                     onClick: $event => (toggleMemorySettingLock('keepFloorsLocked')),
@@ -18752,7 +18823,7 @@ return function render(_ctx, _cache) {
                                     "aria-label": "锁定保留最近楼层"
                                   }, [
                                     (memorySettings.keepFloorsLocked)
-                                      ? (_openBlock(), _createElementBlock("svg", _hoisted_809, [...(_cache[304] || (_cache[304] = [
+                                      ? (_openBlock(), _createElementBlock("svg", _hoisted_817, [...(_cache[305] || (_cache[305] = [
                                           _createElementVNode("rect", {
                                             x: "4",
                                             y: "11",
@@ -18762,7 +18833,7 @@ return function render(_ctx, _cache) {
                                           }, null, -1 /* CACHED */),
                                           _createElementVNode("path", { d: "M8 11V7a4 4 0 018 0v4" }, null, -1 /* CACHED */)
                                         ]))]))
-                                      : (_openBlock(), _createElementBlock("svg", _hoisted_810, [...(_cache[305] || (_cache[305] = [
+                                      : (_openBlock(), _createElementBlock("svg", _hoisted_818, [...(_cache[306] || (_cache[306] = [
                                           _createElementVNode("rect", {
                                             x: "4",
                                             y: "11",
@@ -18772,18 +18843,20 @@ return function render(_ctx, _cache) {
                                           }, null, -1 /* CACHED */),
                                           _createElementVNode("path", { d: "M8 11V7a4 4 0 017.5-2" }, null, -1 /* CACHED */)
                                         ]))]))
-                                  ], 10 /* CLASS, PROPS */, _hoisted_808)
+                                  ], 10 /* CLASS, PROPS */, _hoisted_816)
                                 ]),
                                 _withDirectives(_createElementVNode("input", {
+                                  id: "memory-keep-floors",
                                   type: "range",
                                   "onUpdate:modelValue": $event => ((keepFloorsSlider) = $event),
+                                  "aria-label": "保留最近楼层",
                                   min: keepFloorsSliderMin,
                                   max: keepFloorsSliderMax,
                                   step: "2",
                                   disabled: memorySettings.keepFloorsLocked,
                                   class: _normalizeClass(['compact-range w-full h-1.5 bg-primary-100 rounded-lg appearance-none accent-primary-500',
                                             memorySettings.keepFloorsLocked ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'])
-                                }, null, 10 /* CLASS, PROPS */, _hoisted_811), [
+                                }, null, 10 /* CLASS, PROPS */, _hoisted_819), [
                                   [
                                     _vModelText,
                                     keepFloorsSlider,
@@ -18792,8 +18865,8 @@ return function render(_ctx, _cache) {
                                   ]
                                 ]),
                                 keepFloorsNoCompressionWarning
-                                  ? (_openBlock(), _createElementBlock("p", _hoisted_812, [
-                                      _cache[306] || (_cache[306] = _createElementVNode("svg", {
+                                  ? (_openBlock(), _createElementBlock("p", _hoisted_820, [
+                                      _cache[307] || (_cache[307] = _createElementVNode("svg", {
                                         class: "w-3.5 h-3.5 shrink-0 mt-px",
                                         fill: "none",
                                         stroke: "currentColor",
@@ -18812,16 +18885,16 @@ return function render(_ctx, _cache) {
                         : _createCommentVNode("v-if", true)
                     ])
                   ])
-                ], 10 /* CLASS, PROPS */, _hoisted_764)
+                ], 10 /* CLASS, PROPS */, _hoisted_772)
               ]),
               _createCommentVNode(" Memory overview and timeline "),
               (memorySettings.enabled)
                 ? (_openBlock(), _createElementBlock(_Fragment, { key: 0 }, [
                     (currentCharacter && classicMemoryLoad.status !== 'ready')
-                      ? (_openBlock(), _createElementBlock("div", _hoisted_813, [
+                      ? (_openBlock(), _createElementBlock("div", _hoisted_821, [
                           _createElementVNode("p", null, _toDisplayString(classicMemoryLoad.status === 'loading' ? '正在读取记忆…' : '记忆尚未读取成功'), 1 /* TEXT */),
                           (classicMemoryLoad.error)
-                            ? (_openBlock(), _createElementBlock("small", _hoisted_814, _toDisplayString(classicMemoryLoad.error), 1 /* TEXT */))
+                            ? (_openBlock(), _createElementBlock("small", _hoisted_822, _toDisplayString(classicMemoryLoad.error), 1 /* TEXT */))
                             : _createCommentVNode("v-if", true),
                           (classicMemoryLoad.status !== 'loading')
                             ? (_openBlock(), _createElementBlock("button", {
@@ -18829,19 +18902,19 @@ return function render(_ctx, _cache) {
                                 type: "button",
                                 class: "rphub-composer-btn mt-3",
                                 onClick: $event => (ensureCurrentCharacterMemories())
-                              }, "重新读取记忆", 8 /* PROPS */, _hoisted_815))
+                              }, "重新读取记忆", 8 /* PROPS */, _hoisted_823))
                             : _createCommentVNode("v-if", true)
                         ]))
                       : (displayedClassicMemories.length)
                         ? (_openBlock(), _createElementBlock(_Fragment, { key: 1 }, [
-                            _createElementVNode("div", _hoisted_816, [
-                              _createElementVNode("header", _hoisted_817, [
-                                _createElementVNode("div", _hoisted_818, [
-                                  _cache[308] || (_cache[308] = _createElementVNode("h3", null, "记忆浏览", -1 /* CACHED */)),
+                            _createElementVNode("div", _hoisted_824, [
+                              _createElementVNode("header", _hoisted_825, [
+                                _createElementVNode("div", _hoisted_826, [
+                                  _cache[309] || (_cache[309] = _createElementVNode("h3", null, "记忆浏览", -1 /* CACHED */)),
                                   (summaryCompressionRate === null)
-                                    ? (_openBlock(), _createElementBlock("span", _hoisted_819, "未压缩"))
-                                    : (_openBlock(), _createElementBlock("span", _hoisted_820, [
-                                        _cache[307] || (_cache[307] = _createTextVNode("压缩率", -1 /* CACHED */)),
+                                    ? (_openBlock(), _createElementBlock("span", _hoisted_827, "未压缩"))
+                                    : (_openBlock(), _createElementBlock("span", _hoisted_828, [
+                                        _cache[308] || (_cache[308] = _createTextVNode("压缩率", -1 /* CACHED */)),
                                         _createElementVNode("b", null, _toDisplayString(summaryCompressionRate) + "%", 1 /* TEXT */)
                                       ]))
                                 ]),
@@ -18855,42 +18928,42 @@ return function render(_ctx, _cache) {
                                       title: "按当前对话正文统计，压缩后包含保留的原文",
                                       style: _normalizeStyle({ '--summary-retained': Math.min(100, summaryCompressedBodyLength / conversationBodyLength * 100) + '%' })
                                     }, [
-                                      _cache[314] || (_cache[314] = _createElementVNode("div", {
+                                      _cache[315] || (_cache[315] = _createElementVNode("div", {
                                         class: "memory-compression__track",
                                         "aria-hidden": "true"
                                       }, [
                                         _createElementVNode("div", { class: "memory-compression__fill" })
                                       ], -1 /* CACHED */)),
-                                      _createElementVNode("div", _hoisted_822, [
+                                      _createElementVNode("div", _hoisted_830, [
                                         _createElementVNode("span", null, [
-                                          _cache[309] || (_cache[309] = _createElementVNode("i", { class: "is-kept" }, null, -1 /* CACHED */)),
-                                          _cache[310] || (_cache[310] = _createTextVNode("后 ", -1 /* CACHED */)),
+                                          _cache[310] || (_cache[310] = _createElementVNode("i", { class: "is-kept" }, null, -1 /* CACHED */)),
+                                          _cache[311] || (_cache[311] = _createTextVNode("后 ", -1 /* CACHED */)),
                                           _createElementVNode("strong", null, _toDisplayString(summaryCompressedBodyLength.toLocaleString()), 1 /* TEXT */),
-                                          _cache[311] || (_cache[311] = _createTextVNode(" 字", -1 /* CACHED */))
+                                          _cache[312] || (_cache[312] = _createTextVNode(" 字", -1 /* CACHED */))
                                         ]),
                                         _createElementVNode("span", null, [
-                                          _cache[312] || (_cache[312] = _createTextVNode("原 ", -1 /* CACHED */)),
+                                          _cache[313] || (_cache[313] = _createTextVNode("原 ", -1 /* CACHED */)),
                                           _createElementVNode("strong", null, _toDisplayString(conversationBodyLength.toLocaleString()), 1 /* TEXT */),
-                                          _cache[313] || (_cache[313] = _createTextVNode(" 字", -1 /* CACHED */))
+                                          _cache[314] || (_cache[314] = _createTextVNode(" 字", -1 /* CACHED */))
                                         ])
                                       ])
-                                    ], 12 /* STYLE, PROPS */, _hoisted_821))
+                                    ], 12 /* STYLE, PROPS */, _hoisted_829))
                                   : _createCommentVNode("v-if", true)
                               ]),
-                              _createElementVNode("ol", _hoisted_823, [
+                              _createElementVNode("ol", _hoisted_831, [
                                 (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(displayedClassicMemories, (memory) => {
                                   return (_openBlock(), _createElementBlock("li", {
                                     key: memory.id,
                                     class: "memory-item"
                                   }, [
-                                    _createElementVNode("div", _hoisted_824, [
-                                      _createElementVNode("span", _hoisted_825, "第 " + _toDisplayString(memory.displayTurnStart === memory.displayTurnEnd
+                                    _createElementVNode("div", _hoisted_832, [
+                                      _createElementVNode("span", _hoisted_833, "第 " + _toDisplayString(memory.displayTurnStart === memory.displayTurnEnd
                                             ? memory.displayTurnStart
                                             : memory.displayTurnStart + '-' + memory.displayTurnEnd) + " 轮", 1 /* TEXT */),
-                                      _createElementVNode("span", _hoisted_826, [
+                                      _createElementVNode("span", _hoisted_834, [
                                         _createTextVNode(_toDisplayString(Number(memory.originalChars || 0).toLocaleString()) + " → ", 1 /* TEXT */),
                                         _createElementVNode("b", null, _toDisplayString(Number(memory.compressedChars || 0).toLocaleString()), 1 /* TEXT */),
-                                        _cache[315] || (_cache[315] = _createTextVNode(" 字", -1 /* CACHED */))
+                                        _cache[316] || (_cache[316] = _createTextVNode(" 字", -1 /* CACHED */))
                                       ]),
                                       _createElementVNode("button", {
                                         type: "button",
@@ -18906,7 +18979,7 @@ return function render(_ctx, _cache) {
                                           stroke: "currentColor",
                                           viewBox: "0 0 24 24",
                                           "aria-hidden": "true"
-                                        }, [...(_cache[316] || (_cache[316] = [
+                                        }, [...(_cache[317] || (_cache[317] = [
                                           _createElementVNode("path", {
                                             "stroke-linecap": "round",
                                             "stroke-linejoin": "round",
@@ -18914,7 +18987,7 @@ return function render(_ctx, _cache) {
                                             d: "M4 4v6h6M20 20v-6h-6M5.1 15a7 7 0 0011.3 2.4L20 14M4 10l3.6-3.4A7 7 0 0118.9 9"
                                           }, null, -1 /* CACHED */)
                                         ]))], 2 /* CLASS */))
-                                      ], 8 /* PROPS */, _hoisted_827),
+                                      ], 8 /* PROPS */, _hoisted_835),
                                       _createCommentVNode(" [rphub 2.8.65] 编辑这条总结 "),
                                       _createElementVNode("button", {
                                         type: "button",
@@ -18923,7 +18996,7 @@ return function render(_ctx, _cache) {
                                         class: "memory-item__retry",
                                         title: "编辑这条总结",
                                         "aria-label": "编辑这条总结"
-                                      }, [...(_cache[317] || (_cache[317] = [
+                                      }, [...(_cache[318] || (_cache[318] = [
                                         _createElementVNode("svg", {
                                           class: "w-4 h-4",
                                           fill: "none",
@@ -18937,33 +19010,33 @@ return function render(_ctx, _cache) {
                                             d: "M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"
                                           })
                                         ], -1 /* CACHED */)
-                                      ]))], 8 /* PROPS */, _hoisted_828)
+                                      ]))], 8 /* PROPS */, _hoisted_836)
                                     ]),
                                     (editingClassicMemoryId === memory.id)
-                                      ? (_openBlock(), _createElementBlock("div", _hoisted_829, [
+                                      ? (_openBlock(), _createElementBlock("div", _hoisted_837, [
                                           _withDirectives(_createElementVNode("textarea", {
                                             "onUpdate:modelValue": $event => ((editingClassicMemoryText) = $event),
                                             rows: "6",
                                             class: "memory-item__editor-input",
                                             placeholder: "这条总结的正文"
-                                          }, null, 8 /* PROPS */, _hoisted_830), [
+                                          }, null, 8 /* PROPS */, _hoisted_838), [
                                             [_vModelText, editingClassicMemoryText]
                                           ]),
-                                          _createElementVNode("div", _hoisted_831, [
+                                          _createElementVNode("div", _hoisted_839, [
                                             _createElementVNode("button", {
                                               type: "button",
                                               onClick: $event => (cancelEditClassicMemory()),
                                               class: "rphub-composer-btn"
-                                            }, "取消", 8 /* PROPS */, _hoisted_832),
+                                            }, "取消", 8 /* PROPS */, _hoisted_840),
                                             _createElementVNode("button", {
                                               type: "button",
                                               onClick: $event => (saveEditClassicMemory()),
                                               disabled: savingClassicMemoryId === memory.id,
                                               class: "rphub-composer-btn rphub-composer-btn--primary"
-                                            }, "保存", 8 /* PROPS */, _hoisted_833)
+                                            }, "保存", 8 /* PROPS */, _hoisted_841)
                                           ])
                                         ]))
-                                      : (_openBlock(), _createElementBlock("p", _hoisted_834, _toDisplayString(memory.summary), 1 /* TEXT */))
+                                      : (_openBlock(), _createElementBlock("p", _hoisted_842, _toDisplayString(memory.summary), 1 /* TEXT */))
                                   ]))
                                 }), 128 /* KEYED_FRAGMENT */))
                               ])
@@ -18976,7 +19049,7 @@ return function render(_ctx, _cache) {
                               onChange: $event => (classicMemoryPage = $event)
                             }, null, 8 /* PROPS */, ["current", "total", "onChange"])
                           ], 64 /* STABLE_FRAGMENT */))
-                        : (_openBlock(), _createElementBlock("div", _hoisted_835, [...(_cache[318] || (_cache[318] = [
+                        : (_openBlock(), _createElementBlock("div", _hoisted_843, [...(_cache[319] || (_cache[319] = [
                             _createElementVNode("svg", {
                               fill: "none",
                               stroke: "currentColor",
@@ -18992,7 +19065,7 @@ return function render(_ctx, _cache) {
                             _createElementVNode("small", null, "继续对话会自动生成，也可以在上方设置里点\"补录记忆\"", -1 /* CACHED */)
                           ]))]))
                   ], 64 /* STABLE_FRAGMENT */))
-                : (_openBlock(), _createElementBlock("div", _hoisted_836, [...(_cache[319] || (_cache[319] = [
+                : (_openBlock(), _createElementBlock("div", _hoisted_844, [...(_cache[320] || (_cache[320] = [
                     _createElementVNode("svg", {
                       fill: "none",
                       stroke: "currentColor",
@@ -19021,7 +19094,7 @@ return function render(_ctx, _cache) {
                 title: "世界书",
                 onMenu: shellGoBack
               }, {
-                icon: _withCtx(() => [...(_cache[320] || (_cache[320] = [
+                icon: _withCtx(() => [...(_cache[321] || (_cache[321] = [
                   _createElementVNode("svg", {
                     class: "w-6 h-6 md:w-7 md:h-7 mr-2 text-primary-600",
                     fill: "none",
@@ -19047,7 +19120,7 @@ return function render(_ctx, _cache) {
                           onClick: $event => (openExportModal('worldinfo')),
                           class: "settings-icon-button",
                           title: "导出"
-                        }, [...(_cache[321] || (_cache[321] = [
+                        }, [...(_cache[322] || (_cache[322] = [
                           _createElementVNode("svg", {
                             class: "w-5 h-5",
                             fill: "none",
@@ -19055,9 +19128,9 @@ return function render(_ctx, _cache) {
                           }, [
                             _createElementVNode("use", { href: "#icon-export" })
                           ], -1 /* CACHED */)
-                        ]))], 8 /* PROPS */, _hoisted_838),
-                        _createElementVNode("label", _hoisted_839, [
-                          _cache[322] || (_cache[322] = _createElementVNode("svg", {
+                        ]))], 8 /* PROPS */, _hoisted_846),
+                        _createElementVNode("label", _hoisted_847, [
+                          _cache[323] || (_cache[323] = _createElementVNode("svg", {
                             class: "w-5 h-5",
                             fill: "none",
                             stroke: "currentColor",
@@ -19070,13 +19143,13 @@ return function render(_ctx, _cache) {
                             accept: ".json",
                             onChange: importWorldInfo,
                             class: "hidden"
-                          }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_840)
+                          }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_848)
                         ]),
                         _createElementVNode("button", {
                           onClick: createWorldInfo,
                           class: "settings-create-button",
                           title: "新建条目"
-                        }, [...(_cache[323] || (_cache[323] = [
+                        }, [...(_cache[324] || (_cache[324] = [
                           _createElementVNode("svg", {
                             class: "w-5 h-5",
                             fill: "none",
@@ -19090,25 +19163,25 @@ return function render(_ctx, _cache) {
                               d: "M12 4v16m8-8H4"
                             })
                           ], -1 /* CACHED */)
-                        ]))], 8 /* PROPS */, _hoisted_841)
+                        ]))], 8 /* PROPS */, _hoisted_849)
                       ], 64 /* STABLE_FRAGMENT */))
                     : _createCommentVNode("v-if", true)
                 ]),
                 _: 1 /* STABLE */
               }, 8 /* PROPS */, ["onMenu"]),
               (resourceBatch.active)
-                ? (_openBlock(), _createElementBlock("div", _hoisted_842, [
+                ? (_openBlock(), _createElementBlock("div", _hoisted_850, [
                     _createElementVNode("span", null, "已选 " + _toDisplayString(resourceBatch.count) + " / " + _toDisplayString(resourceBatch.total) + " 条", 1 /* TEXT */),
                     _createElementVNode("button", {
                       type: "button",
                       class: "resource-batch-remove",
                       disabled: !resourceBatch.count,
                       onClick: $event => (resourceBatch.remove())
-                    }, "删除所选", 8 /* PROPS */, _hoisted_843)
+                    }, "删除所选", 8 /* PROPS */, _hoisted_851)
                   ]))
                 : _createCommentVNode("v-if", true),
               _createCommentVNode(" Activation Settings "),
-              _createElementVNode("div", _hoisted_844, [
+              _createElementVNode("div", _hoisted_852, [
                 _createElementVNode("button", {
                   onClick: $event => (showWorldInfoSettings = !showWorldInfoSettings),
                   class: _normalizeClass(["settings-collapse-trigger", ['w-full flex justify-between items-center px-4 py-3 rounded-xl font-bold',
@@ -19116,10 +19189,10 @@ return function render(_ctx, _cache) {
                   "aria-controls": "worldinfo-settings-panel",
                   "aria-expanded": showWorldInfoSettings
                 }, [
-                  _createElementVNode("span", _hoisted_846, [
+                  _createElementVNode("span", _hoisted_854, [
                     _createElementVNode("div", {
                       class: _normalizeClass(['p-1.5 rounded-lg mr-3 transition-colors', showWorldInfoSettings ? 'bg-primary-100 text-primary-600' : 'bg-gray-100 text-gray-500'])
-                    }, [...(_cache[324] || (_cache[324] = [
+                    }, [...(_cache[325] || (_cache[325] = [
                       _createElementVNode("svg", {
                         class: "w-4 h-4",
                         fill: "none",
@@ -19134,14 +19207,14 @@ return function render(_ctx, _cache) {
                         })
                       ], -1 /* CACHED */)
                     ]))], 2 /* CLASS */),
-                    _cache[325] || (_cache[325] = _createTextVNode(" 全局设置 ", -1 /* CACHED */))
+                    _cache[326] || (_cache[326] = _createTextVNode(" 全局设置 ", -1 /* CACHED */))
                   ]),
                   (_openBlock(), _createElementBlock("svg", {
                     class: _normalizeClass([{'transform rotate-180': showWorldInfoSettings}, "settings-collapse-chevron w-5 h-5"]),
                     fill: "none",
                     stroke: "currentColor",
                     viewBox: "0 0 24 24"
-                  }, [...(_cache[326] || (_cache[326] = [
+                  }, [...(_cache[327] || (_cache[327] = [
                     _createElementVNode("path", {
                       "stroke-linecap": "round",
                       "stroke-linejoin": "round",
@@ -19149,24 +19222,24 @@ return function render(_ctx, _cache) {
                       d: "M19 9l-7 7-7-7"
                     }, null, -1 /* CACHED */)
                   ]))], 2 /* CLASS */))
-                ], 10 /* CLASS, PROPS */, _hoisted_845),
+                ], 10 /* CLASS, PROPS */, _hoisted_853),
                 _createElementVNode("div", {
                   id: "worldinfo-settings-panel",
                   class: _normalizeClass(["settings-collapse", { 'is-open': showWorldInfoSettings }]),
                   "aria-hidden": !showWorldInfoSettings,
                   inert: !showWorldInfoSettings
                 }, [
-                  _createElementVNode("div", _hoisted_848, [
-                    _createElementVNode("div", _hoisted_849, [
-                      _createElementVNode("div", _hoisted_850, [
+                  _createElementVNode("div", _hoisted_856, [
+                    _createElementVNode("div", _hoisted_857, [
+                      _createElementVNode("div", _hoisted_858, [
                         _createCommentVNode(" Scan Depth "),
                         _createElementVNode("div", null, [
-                          _createElementVNode("div", _hoisted_851, [
-                            _cache[327] || (_cache[327] = _createElementVNode("label", {
+                          _createElementVNode("div", _hoisted_859, [
+                            _cache[328] || (_cache[328] = _createElementVNode("label", {
                               for: "worldinfo-scan-depth",
                               class: "font-semibold text-gray-700"
                             }, "扫描深度", -1 /* CACHED */)),
-                            _createElementVNode("span", _hoisted_852, _toDisplayString(worldInfoSettings.scanDepth), 1 /* TEXT */)
+                            _createElementVNode("span", _hoisted_860, _toDisplayString(worldInfoSettings.scanDepth), 1 /* TEXT */)
                           ]),
                           _withDirectives(_createElementVNode("input", {
                             id: "worldinfo-scan-depth",
@@ -19177,7 +19250,7 @@ return function render(_ctx, _cache) {
                             max: "20",
                             step: "1",
                             class: "compact-range w-full h-1.5 bg-primary-100 rounded-lg appearance-none cursor-pointer accent-primary-500"
-                          }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_853), [
+                          }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_861), [
                             [
                               _vModelText,
                               worldInfoSettings.scanDepth,
@@ -19188,12 +19261,12 @@ return function render(_ctx, _cache) {
                         ]),
                         _createCommentVNode(" Max Scan Depth "),
                         _createElementVNode("div", null, [
-                          _createElementVNode("div", _hoisted_854, [
-                            _cache[328] || (_cache[328] = _createElementVNode("label", {
+                          _createElementVNode("div", _hoisted_862, [
+                            _cache[329] || (_cache[329] = _createElementVNode("label", {
                               for: "worldinfo-max-depth",
                               class: "font-semibold text-gray-700"
                             }, "最大扫描深度", -1 /* CACHED */)),
-                            _createElementVNode("span", _hoisted_855, _toDisplayString(worldInfoSettings.maxDepth), 1 /* TEXT */)
+                            _createElementVNode("span", _hoisted_863, _toDisplayString(worldInfoSettings.maxDepth), 1 /* TEXT */)
                           ]),
                           _withDirectives(_createElementVNode("input", {
                             id: "worldinfo-max-depth",
@@ -19204,7 +19277,7 @@ return function render(_ctx, _cache) {
                             max: "50",
                             step: "1",
                             class: "compact-range w-full h-1.5 bg-primary-100 rounded-lg appearance-none cursor-pointer accent-primary-500"
-                          }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_856), [
+                          }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_864), [
                             [
                               _vModelText,
                               worldInfoSettings.maxDepth,
@@ -19216,11 +19289,11 @@ return function render(_ctx, _cache) {
                       ])
                     ])
                   ])
-                ], 10 /* CLASS, PROPS */, _hoisted_847)
+                ], 10 /* CLASS, PROPS */, _hoisted_855)
               ]),
-              _createElementVNode("div", _hoisted_857, [
-                _createElementVNode("label", _hoisted_858, [
-                  _cache[329] || (_cache[329] = _createElementVNode("svg", {
+              _createElementVNode("div", _hoisted_865, [
+                _createElementVNode("label", _hoisted_866, [
+                  _cache[330] || (_cache[330] = _createElementVNode("svg", {
                     viewBox: "0 0 24 24",
                     fill: "none",
                     stroke: "currentColor",
@@ -19241,32 +19314,32 @@ return function render(_ctx, _cache) {
                     type: "search",
                     placeholder: "搜索名称或关键词",
                     autocomplete: "off"
-                  }, null, 8 /* PROPS */, _hoisted_859), [
+                  }, null, 8 /* PROPS */, _hoisted_867), [
                     [_vModelText, worldInfoQuery]
                   ])
                 ]),
-                _createElementVNode("span", _hoisted_860, _toDisplayString(worldInfoTotalCount) + " 条", 1 /* TEXT */)
+                _createElementVNode("span", _hoisted_868, _toDisplayString(worldInfoTotalCount) + " 条", 1 /* TEXT */)
               ]),
-              _createElementVNode("div", _hoisted_861, [
+              _createElementVNode("div", _hoisted_869, [
                 _createElementVNode("button", {
                   type: "button",
                   class: "worldinfo-pager-btn",
                   disabled: worldInfoPage <= 1,
                   onClick: $event => (setWorldInfoPage(worldInfoPage - 1))
-                }, [...(_cache[330] || (_cache[330] = [
+                }, [...(_cache[331] || (_cache[331] = [
                   _createElementVNode("span", { "aria-hidden": "true" }, "‹", -1 /* CACHED */),
                   _createTextVNode(" 上一页", -1 /* CACHED */)
-                ]))], 8 /* PROPS */, _hoisted_862),
-                _createElementVNode("span", _hoisted_863, _toDisplayString(worldInfoPage) + " / " + _toDisplayString(worldInfoPageCount), 1 /* TEXT */),
+                ]))], 8 /* PROPS */, _hoisted_870),
+                _createElementVNode("span", _hoisted_871, _toDisplayString(worldInfoPage) + " / " + _toDisplayString(worldInfoPageCount), 1 /* TEXT */),
                 _createElementVNode("button", {
                   type: "button",
                   class: "worldinfo-pager-btn",
                   disabled: worldInfoPage >= worldInfoPageCount,
                   onClick: $event => (setWorldInfoPage(worldInfoPage + 1))
-                }, [...(_cache[331] || (_cache[331] = [
+                }, [...(_cache[332] || (_cache[332] = [
                   _createTextVNode("下一页 ", -1 /* CACHED */),
                   _createElementVNode("span", { "aria-hidden": "true" }, "›", -1 /* CACHED */)
-                ]))], 8 /* PROPS */, _hoisted_864)
+                ]))], 8 /* PROPS */, _hoisted_872)
               ]),
               _createElementVNode("div", {
                 id: "worldinfo-list",
@@ -19282,17 +19355,17 @@ return function render(_ctx, _cache) {
                     "data-resource-index": index,
                     class: _normalizeClass(["sortable-list-item", { 'is-off': !entry.enabled }])
                   }, [
-                    _createElementVNode("div", _hoisted_867, [
+                    _createElementVNode("div", _hoisted_875, [
                       (resourceBatch.active)
-                        ? (_openBlock(), _createElementBlock("label", _hoisted_868, [
+                        ? (_openBlock(), _createElementBlock("label", _hoisted_876, [
                             _createElementVNode("input", {
                               type: "checkbox",
                               "aria-label": '选择世界书：'+(entry.comment || '未命名条目'),
                               checked: resourceBatch.selected.has(entry),
                               onChange: $event => (resourceBatch.toggle(entry))
-                            }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_869)
+                            }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_877)
                           ]))
-                        : (_openBlock(), _createElementBlock("div", _hoisted_870, [...(_cache[332] || (_cache[332] = [
+                        : (_openBlock(), _createElementBlock("div", _hoisted_878, [...(_cache[333] || (_cache[333] = [
                             _createElementVNode("svg", {
                               class: "w-6 h-6",
                               fill: "none",
@@ -19307,15 +19380,15 @@ return function render(_ctx, _cache) {
                               })
                             ], -1 /* CACHED */)
                           ]))])),
-                      _createElementVNode("div", _hoisted_871, [
-                        _createElementVNode("div", _hoisted_872, [
-                          _createElementVNode("h3", _hoisted_873, [
+                      _createElementVNode("div", _hoisted_879, [
+                        _createElementVNode("div", _hoisted_880, [
+                          _createElementVNode("h3", _hoisted_881, [
                             _createElementVNode("button", {
                               type: "button",
                               class: "resource-open",
                               "aria-label": '查看'+(entry.comment || '未命名条目'),
                               onClick: $event => (editWorldInfo(index))
-                            }, _toDisplayString(entry.comment || '未命名条目'), 9 /* TEXT, PROPS */, _hoisted_874)
+                            }, _toDisplayString(entry.comment || '未命名条目'), 9 /* TEXT, PROPS */, _hoisted_882)
                           ]),
                           _createElementVNode("span", {
                             class: _normalizeClass(["meta-badge meta-badge--desktop", entry.scope === 'global' ? 'meta-badge--global' : 'meta-badge--bound'])
@@ -19323,22 +19396,22 @@ return function render(_ctx, _cache) {
                         ])
                       ])
                     ]),
-                    _createElementVNode("div", _hoisted_875, [
-                      _createElementVNode("label", _hoisted_876, [
+                    _createElementVNode("div", _hoisted_883, [
+                      _createElementVNode("label", _hoisted_884, [
                         _createElementVNode("input", {
                           type: "checkbox",
                           checked: entry.enabled,
                           onChange: $event => (setWorldInfoEnabled(entry, $event.target.checked, $event)),
                           class: "settings-toggle-input sr-only"
-                        }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_877),
-                        _cache[333] || (_cache[333] = _createElementVNode("div", { class: "settings-toggle" }, null, -1 /* CACHED */))
+                        }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_885),
+                        _cache[334] || (_cache[334] = _createElementVNode("div", { class: "settings-toggle" }, null, -1 /* CACHED */))
                       ]),
-                      _createElementVNode("div", _hoisted_878, [
+                      _createElementVNode("div", _hoisted_886, [
                         _createElementVNode("button", {
                           onClick: $event => (editWorldInfo(index)),
                           class: "item-action-button item-action-button--edit",
                           title: "编辑"
-                        }, [...(_cache[334] || (_cache[334] = [
+                        }, [...(_cache[335] || (_cache[335] = [
                           _createElementVNode("svg", {
                             class: "w-5 h-5",
                             fill: "none",
@@ -19346,12 +19419,12 @@ return function render(_ctx, _cache) {
                           }, [
                             _createElementVNode("use", { href: "#icon-edit" })
                           ], -1 /* CACHED */)
-                        ]))], 8 /* PROPS */, _hoisted_879),
+                        ]))], 8 /* PROPS */, _hoisted_887),
                         _createElementVNode("button", {
                           onClick: $event => (deleteWorldInfo(index)),
                           class: "item-action-button item-action-button--delete",
                           title: "删除"
-                        }, [...(_cache[335] || (_cache[335] = [
+                        }, [...(_cache[336] || (_cache[336] = [
                           _createElementVNode("svg", {
                             class: "w-5 h-5",
                             fill: "none",
@@ -19365,34 +19438,34 @@ return function render(_ctx, _cache) {
                               d: "M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
                             })
                           ], -1 /* CACHED */)
-                        ]))], 8 /* PROPS */, _hoisted_880)
+                        ]))], 8 /* PROPS */, _hoisted_888)
                       ])
                     ])
-                  ], 10 /* CLASS, PROPS */, _hoisted_866))
+                  ], 10 /* CLASS, PROPS */, _hoisted_874))
                 }), 128 /* KEYED_FRAGMENT */))
-              ], 40 /* PROPS, NEED_HYDRATION */, _hoisted_865),
-              _createElementVNode("div", _hoisted_881, [
+              ], 40 /* PROPS, NEED_HYDRATION */, _hoisted_873),
+              _createElementVNode("div", _hoisted_889, [
                 _createElementVNode("button", {
                   type: "button",
                   class: "worldinfo-pager-btn",
                   disabled: worldInfoPage <= 1,
                   onClick: $event => (setWorldInfoPage(worldInfoPage - 1))
-                }, [...(_cache[336] || (_cache[336] = [
+                }, [...(_cache[337] || (_cache[337] = [
                   _createElementVNode("span", { "aria-hidden": "true" }, "‹", -1 /* CACHED */),
                   _createTextVNode(" 上一页", -1 /* CACHED */)
-                ]))], 8 /* PROPS */, _hoisted_882),
-                _createElementVNode("span", _hoisted_883, _toDisplayString(worldInfoPage) + " / " + _toDisplayString(worldInfoPageCount), 1 /* TEXT */),
+                ]))], 8 /* PROPS */, _hoisted_890),
+                _createElementVNode("span", _hoisted_891, _toDisplayString(worldInfoPage) + " / " + _toDisplayString(worldInfoPageCount), 1 /* TEXT */),
                 _createElementVNode("button", {
                   type: "button",
                   class: "worldinfo-pager-btn",
                   disabled: worldInfoPage >= worldInfoPageCount,
                   onClick: $event => (setWorldInfoPage(worldInfoPage + 1))
-                }, [...(_cache[337] || (_cache[337] = [
+                }, [...(_cache[338] || (_cache[338] = [
                   _createTextVNode("下一页 ", -1 /* CACHED */),
                   _createElementVNode("span", { "aria-hidden": "true" }, "›", -1 /* CACHED */)
-                ]))], 8 /* PROPS */, _hoisted_884)
+                ]))], 8 /* PROPS */, _hoisted_892)
               ])
-            ], 40 /* PROPS, NEED_HYDRATION */, _hoisted_837))
+            ], 40 /* PROPS, NEED_HYDRATION */, _hoisted_845))
           : _createCommentVNode("v-if", true),
         (currentView === 'settings-detail')
           ? (_openBlock(), _createElementBlock("div", {
@@ -19404,7 +19477,7 @@ return function render(_ctx, _cache) {
                 title: settingsSection === 'appearance' ? '外观' : settingTitles[settingsSection] || '设置',
                 onMenu: shellGoBack
               }, {
-                icon: _withCtx(() => [...(_cache[338] || (_cache[338] = [
+                icon: _withCtx(() => [...(_cache[339] || (_cache[339] = [
                   _createElementVNode("svg", {
                     class: "w-6 h-6 md:w-7 md:h-7 mr-2 text-primary-600",
                     fill: "none",
@@ -19416,7 +19489,7 @@ return function render(_ctx, _cache) {
                 ]))]),
                 _: 1 /* STABLE */
               }, 8 /* PROPS */, ["title", "onMenu"]),
-              _createElementVNode("div", _hoisted_886, [
+              _createElementVNode("div", _hoisted_894, [
                 (['appearance','legacy'].includes(settingsSection))
                   ? (_openBlock(), _createBlock(_component_shell_utilities, {
                       key: 0,
@@ -19426,13 +19499,13 @@ return function render(_ctx, _cache) {
                   : _createCommentVNode("v-if", true),
                 _createCommentVNode(" User Settings "),
                 (settingsSection==='persona')
-                  ? (_openBlock(), _createElementBlock("div", _hoisted_887, [
-                      _createElementVNode("div", _hoisted_888, [
+                  ? (_openBlock(), _createElementBlock("div", _hoisted_895, [
+                      _createElementVNode("div", _hoisted_896, [
                         _createCommentVNode(" Profile Management Controls "),
                         _createElementVNode("div", {
                           class: _normalizeClass(["settings-profile-actions", showProfileDropdown ? 'z-[60]' : 'z-10'])
                         }, [
-                          _createElementVNode("div", _hoisted_889, [
+                          _createElementVNode("div", _hoisted_897, [
                             _createCommentVNode(" Trigger Button "),
                             _createElementVNode("button", {
                               onClick: _withModifiers($event => (showProfileDropdown = !showProfileDropdown), ["stop"]),
@@ -19442,13 +19515,13 @@ return function render(_ctx, _cache) {
                                 src: user.avatar,
                                 class: "w-5 h-5"
                               }, null, 8 /* PROPS */, ["src"]),
-                              _createElementVNode("span", _hoisted_891, _toDisplayString(user.name || '未命名'), 1 /* TEXT */),
+                              _createElementVNode("span", _hoisted_899, _toDisplayString(user.name || '未命名'), 1 /* TEXT */),
                               (_openBlock(), _createElementBlock("svg", {
                                 class: _normalizeClass(["w-3.5 h-3.5 flex-shrink-0 opacity-80 transition-transform duration-200", {'rotate-180': showProfileDropdown}]),
                                 fill: "none",
                                 stroke: "currentColor",
                                 viewBox: "0 0 24 24"
-                              }, [...(_cache[339] || (_cache[339] = [
+                              }, [...(_cache[340] || (_cache[340] = [
                                 _createElementVNode("path", {
                                   "stroke-linecap": "round",
                                   "stroke-linejoin": "round",
@@ -19456,7 +19529,7 @@ return function render(_ctx, _cache) {
                                   d: "M19 9l-7 7-7-7"
                                 }, null, -1 /* CACHED */)
                               ]))], 2 /* CLASS */))
-                            ], 8 /* PROPS */, _hoisted_890),
+                            ], 8 /* PROPS */, _hoisted_898),
                             _createCommentVNode(" Dropdown Panel "),
                             _createVNode(_Transition, {
                               "enter-active-class": "transition-all duration-150 ease-out",
@@ -19468,8 +19541,8 @@ return function render(_ctx, _cache) {
                             }, {
                               default: _withCtx(() => [
                                 showProfileDropdown
-                                  ? (_openBlock(), _createElementBlock("div", _hoisted_892, [
-                                      _createElementVNode("div", _hoisted_893, [
+                                  ? (_openBlock(), _createElementBlock("div", _hoisted_900, [
+                                      _createElementVNode("div", _hoisted_901, [
                                         (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(userProfiles, (profile) => {
                                           return (_openBlock(), _createElementBlock("div", {
                                             key: profile.uuid,
@@ -19483,21 +19556,21 @@ return function render(_ctx, _cache) {
                                               class: "w-7 h-7"
                                             }, null, 8 /* PROPS */, ["src"]),
                                             _createCommentVNode(" Profile Info "),
-                                            _createElementVNode("div", _hoisted_895, [
-                                              _createElementVNode("div", _hoisted_896, _toDisplayString(profile.name ||
+                                            _createElementVNode("div", _hoisted_903, [
+                                              _createElementVNode("div", _hoisted_904, _toDisplayString(profile.name ||
                                                             '未命名人设'), 1 /* TEXT */),
                                               _createElementVNode("div", {
                                                 class: _normalizeClass(["text-[10px] truncate mt-0.5", activeProfileId === profile.uuid ? 'text-primary-500' : 'text-gray-400'])
                                               }, [
                                                 _createTextVNode(_toDisplayString(profile.person === 'second' ? '第二人称' : '第三人称') + " ", 1 /* TEXT */),
                                                 (profile.description)
-                                                  ? (_openBlock(), _createElementBlock("span", _hoisted_897, " · " + _toDisplayString(profile.description.substring(0, 20)) + _toDisplayString(profile.description.length > 20 ? '...' : ''), 1 /* TEXT */))
+                                                  ? (_openBlock(), _createElementBlock("span", _hoisted_905, " · " + _toDisplayString(profile.description.substring(0, 20)) + _toDisplayString(profile.description.length > 20 ? '...' : ''), 1 /* TEXT */))
                                                   : _createCommentVNode("v-if", true)
                                               ], 2 /* CLASS */)
                                             ]),
                                             _createCommentVNode(" Active Indicator "),
                                             (activeProfileId === profile.uuid)
-                                              ? (_openBlock(), _createElementBlock("svg", _hoisted_898, [...(_cache[340] || (_cache[340] = [
+                                              ? (_openBlock(), _createElementBlock("svg", _hoisted_906, [...(_cache[341] || (_cache[341] = [
                                                   _createElementVNode("path", {
                                                     "stroke-linecap": "round",
                                                     "stroke-linejoin": "round",
@@ -19506,7 +19579,7 @@ return function render(_ctx, _cache) {
                                                   }, null, -1 /* CACHED */)
                                                 ]))]))
                                               : _createCommentVNode("v-if", true)
-                                          ], 10 /* CLASS, PROPS */, _hoisted_894))
+                                          ], 10 /* CLASS, PROPS */, _hoisted_902))
                                         }), 128 /* KEYED_FRAGMENT */))
                                       ])
                                     ]))
@@ -19519,7 +19592,7 @@ return function render(_ctx, _cache) {
                             onClick: createNewProfile,
                             class: "settings-action settings-action--icon text-primary-600",
                             title: "新建人设"
-                          }, [...(_cache[341] || (_cache[341] = [
+                          }, [...(_cache[342] || (_cache[342] = [
                             _createElementVNode("svg", {
                               class: "w-4 h-4 md:w-5 md:h-5",
                               fill: "none",
@@ -19533,12 +19606,12 @@ return function render(_ctx, _cache) {
                                 d: "M12 4v16m8-8H4"
                               })
                             ], -1 /* CACHED */)
-                          ]))], 8 /* PROPS */, _hoisted_899),
+                          ]))], 8 /* PROPS */, _hoisted_907),
                           _createElementVNode("button", {
                             onClick: $event => (deleteProfile(activeProfileId)),
                             class: "settings-action settings-action--icon text-red-500 hover:text-red-600 hover:bg-red-50",
                             title: "删除当前人设"
-                          }, [...(_cache[342] || (_cache[342] = [
+                          }, [...(_cache[343] || (_cache[343] = [
                             _createElementVNode("svg", {
                               class: "w-4 h-4 md:w-5 md:h-5",
                               fill: "none",
@@ -19552,32 +19625,32 @@ return function render(_ctx, _cache) {
                                 d: "M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
                               })
                             ], -1 /* CACHED */)
-                          ]))], 8 /* PROPS */, _hoisted_900)
+                          ]))], 8 /* PROPS */, _hoisted_908)
                         ], 2 /* CLASS */)
                       ]),
-                      _createElementVNode("div", _hoisted_901, [
+                      _createElementVNode("div", _hoisted_909, [
                         (currentCharacter?.uuid)
-                          ? (_openBlock(), _createElementBlock("label", _hoisted_902, [
-                              _createElementVNode("span", _hoisted_903, "本卡绑定人设 · " + _toDisplayString(currentCharacter.name), 1 /* TEXT */),
+                          ? (_openBlock(), _createElementBlock("label", _hoisted_910, [
+                              _createElementVNode("span", _hoisted_911, "本卡绑定人设 · " + _toDisplayString(currentCharacter.name), 1 /* TEXT */),
                               _createElementVNode("select", {
                                 class: "settings-control",
                                 "aria-label": "角色卡人设绑定",
                                 value: currentCardProfileId,
                                 onChange: $event => (bindCurrentCardProfile($event.target.value))
                               }, [
-                                _createElementVNode("option", _hoisted_905, "跟随默认人设（" + _toDisplayString(defaultUserProfile?.name || '未命名') + "）", 1 /* TEXT */),
+                                _createElementVNode("option", _hoisted_913, "跟随默认人设（" + _toDisplayString(defaultUserProfile?.name || '未命名') + "）", 1 /* TEXT */),
                                 (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(userProfiles, (profile) => {
                                   return (_openBlock(), _createElementBlock("option", {
                                     key: profile.uuid,
                                     value: profile.uuid
-                                  }, _toDisplayString(profile.name || '未命名人设'), 9 /* TEXT, PROPS */, _hoisted_906))
+                                  }, _toDisplayString(profile.name || '未命名人设'), 9 /* TEXT, PROPS */, _hoisted_914))
                                 }), 128 /* KEYED_FRAGMENT */))
-                              ], 40 /* PROPS, NEED_HYDRATION */, _hoisted_904)
+                              ], 40 /* PROPS, NEED_HYDRATION */, _hoisted_912)
                             ]))
                           : _createCommentVNode("v-if", true),
                         _createCommentVNode(" Avatar and profile fields "),
-                        _createElementVNode("div", _hoisted_907, [
-                          _createElementVNode("div", _hoisted_908, [
+                        _createElementVNode("div", _hoisted_915, [
+                          _createElementVNode("div", _hoisted_916, [
                             _createElementVNode("div", {
                               class: "settings-profile-avatar overflow-hidden relative cursor-pointer group",
                               onClick: $event => ($refs.userAvatarInput.click())
@@ -19587,7 +19660,7 @@ return function render(_ctx, _cache) {
                                 class: "w-full h-full"
                               }, null, 8 /* PROPS */, ["src"]),
                               _createCommentVNode(" Overlay for upload "),
-                              _cache[343] || (_cache[343] = _createElementVNode("div", { class: "absolute inset-0 bg-black/30 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-200 backdrop-blur-[1px]" }, [
+                              _cache[344] || (_cache[344] = _createElementVNode("div", { class: "absolute inset-0 bg-black/30 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-200 backdrop-blur-[1px]" }, [
                                 _createElementVNode("svg", {
                                   class: "w-8 h-8 text-white",
                                   fill: "none",
@@ -19608,13 +19681,13 @@ return function render(_ctx, _cache) {
                                   })
                                 ])
                               ], -1 /* CACHED */))
-                            ], 8 /* PROPS */, _hoisted_909),
+                            ], 8 /* PROPS */, _hoisted_917),
                             _createCommentVNode(" Camera Icon Badge "),
                             _createElementVNode("div", {
                               class: "absolute bottom-1 right-1 bg-primary-600 text-white p-1.5 rounded-full border-2 border-white shadow-sm cursor-pointer hover:bg-primary-700 transition-colors z-10",
                               onClick: _withModifiers($event => ($refs.userAvatarInput.click()), ["stop"]),
                               title: "更换头像"
-                            }, [...(_cache[344] || (_cache[344] = [
+                            }, [...(_cache[345] || (_cache[345] = [
                               _createElementVNode("svg", {
                                 class: "w-4 h-4",
                                 fill: "none",
@@ -19628,24 +19701,24 @@ return function render(_ctx, _cache) {
                                   d: "M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"
                                 })
                               ], -1 /* CACHED */)
-                            ]))], 8 /* PROPS */, _hoisted_910),
+                            ]))], 8 /* PROPS */, _hoisted_918),
                             _createElementVNode("input", {
                               type: "file",
                               ref: "userAvatarInput",
                               accept: "image/*",
                               onChange: handleUserAvatarUpload,
                               class: "hidden"
-                            }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_911)
+                            }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_919)
                           ]),
                           _createCommentVNode(" Form Section "),
-                          _createElementVNode("div", _hoisted_912, [
+                          _createElementVNode("div", _hoisted_920, [
                             _createCommentVNode(" Name and Perspective Row "),
-                            _createElementVNode("div", _hoisted_913, [
+                            _createElementVNode("div", _hoisted_921, [
                               _createCommentVNode(" User Name "),
-                              _createElementVNode("div", _hoisted_914, [
-                                _cache[346] || (_cache[346] = _createElementVNode("label", { class: "settings-label" }, "角色名", -1 /* CACHED */)),
-                                _createElementVNode("div", _hoisted_915, [
-                                  _cache[345] || (_cache[345] = _createElementVNode("div", { class: "absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-primary-500 transition-colors pointer-events-none" }, [
+                              _createElementVNode("div", _hoisted_922, [
+                                _cache[347] || (_cache[347] = _createElementVNode("label", { class: "settings-label" }, "角色名", -1 /* CACHED */)),
+                                _createElementVNode("div", _hoisted_923, [
+                                  _cache[346] || (_cache[346] = _createElementVNode("div", { class: "absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-primary-500 transition-colors pointer-events-none" }, [
                                     _createElementVNode("svg", {
                                       class: "w-5 h-5",
                                       fill: "none",
@@ -19665,55 +19738,55 @@ return function render(_ctx, _cache) {
                                     type: "text",
                                     class: "settings-control settings-control--icon",
                                     placeholder: "您的名字"
-                                  }, null, 8 /* PROPS */, _hoisted_916), [
+                                  }, null, 8 /* PROPS */, _hoisted_924), [
                                     [_vModelText, user.name]
                                   ])
                                 ])
                               ]),
                               _createCommentVNode(" Perspective "),
                               _createElementVNode("div", null, [
-                                _cache[349] || (_cache[349] = _createElementVNode("label", { class: "settings-label" }, "叙事视角", -1 /* CACHED */)),
-                                _createElementVNode("div", _hoisted_917, [
+                                _cache[350] || (_cache[350] = _createElementVNode("label", { class: "settings-label" }, "叙事视角", -1 /* CACHED */)),
+                                _createElementVNode("div", _hoisted_925, [
                                   _createElementVNode("div", {
                                     class: _normalizeClass(["segmented-switch__indicator", { 'is-right': !isSecondPerson }])
                                   }, null, 2 /* CLASS */),
                                   _createElementVNode("button", {
                                     onClick: $event => (togglePerson('second')),
                                     class: _normalizeClass(["segmented-switch__option", { 'is-active': isSecondPerson }])
-                                  }, [...(_cache[347] || (_cache[347] = [
+                                  }, [...(_cache[348] || (_cache[348] = [
                                     _createElementVNode("span", null, "第二人称", -1 /* CACHED */),
                                     _createElementVNode("span", { class: "text-xs font-normal opacity-80" }, "(你)", -1 /* CACHED */)
-                                  ]))], 10 /* CLASS, PROPS */, _hoisted_918),
+                                  ]))], 10 /* CLASS, PROPS */, _hoisted_926),
                                   _createElementVNode("button", {
                                     onClick: $event => (togglePerson('third')),
                                     class: _normalizeClass(["segmented-switch__option", { 'is-active': !isSecondPerson }])
                                   }, [
-                                    _cache[348] || (_cache[348] = _createElementVNode("span", null, "第三人称", -1 /* CACHED */)),
-                                    _createElementVNode("span", _hoisted_920, "(" + _toDisplayString(user.name || '他/她') + ")", 1 /* TEXT */)
-                                  ], 10 /* CLASS, PROPS */, _hoisted_919)
+                                    _cache[349] || (_cache[349] = _createElementVNode("span", null, "第三人称", -1 /* CACHED */)),
+                                    _createElementVNode("span", _hoisted_928, "(" + _toDisplayString(user.name || '他/她') + ")", 1 /* TEXT */)
+                                  ], 10 /* CLASS, PROPS */, _hoisted_927)
                                 ])
                               ])
                             ]),
-                            _createElementVNode("div", _hoisted_921, [
-                              _cache[350] || (_cache[350] = _createElementVNode("label", { class: "settings-label" }, "偏好设定", -1 /* CACHED */)),
+                            _createElementVNode("div", _hoisted_929, [
+                              _cache[351] || (_cache[351] = _createElementVNode("label", { class: "settings-label" }, "偏好设定", -1 /* CACHED */)),
                               _withDirectives(_createElementVNode("textarea", {
                                 "onUpdate:modelValue": $event => ((user.preferences) = $event),
                                 rows: "4",
                                 placeholder: "偏好的互动方式、称呼或希望长期遵循的习惯...",
                                 class: "settings-control"
-                              }, null, 8 /* PROPS */, _hoisted_922), [
+                              }, null, 8 /* PROPS */, _hoisted_930), [
                                 [_vModelText, user.preferences]
                               ])
                             ]),
                             _createCommentVNode(" Description "),
-                            _createElementVNode("div", _hoisted_923, [
-                              _cache[351] || (_cache[351] = _createElementVNode("label", { class: "settings-label" }, "详细设定", -1 /* CACHED */)),
+                            _createElementVNode("div", _hoisted_931, [
+                              _cache[352] || (_cache[352] = _createElementVNode("label", { class: "settings-label" }, "详细设定", -1 /* CACHED */)),
                               _withDirectives(_createElementVNode("textarea", {
                                 "onUpdate:modelValue": $event => ((user.description) = $event),
                                 rows: "6",
                                 placeholder: "外貌、性格、背景故事等...",
                                 class: "settings-control"
-                              }, null, 8 /* PROPS */, _hoisted_924), [
+                              }, null, 8 /* PROPS */, _hoisted_932), [
                                 [_vModelText, user.description]
                               ])
                             ])
@@ -19724,16 +19797,16 @@ return function render(_ctx, _cache) {
                   : _createCommentVNode("v-if", true),
                 _createCommentVNode(" API Settings - Optimized UI "),
                 (['api','image'].includes(settingsSection))
-                  ? (_openBlock(), _createElementBlock("div", _hoisted_925, [
-                      _createElementVNode("div", _hoisted_926, [
+                  ? (_openBlock(), _createElementBlock("div", _hoisted_933, [
+                      _createElementVNode("div", _hoisted_934, [
                         _createCommentVNode(" Integrated Service Status Monitoring "),
-                        _createElementVNode("div", _hoisted_927, [
-                          _createElementVNode("h4", _hoisted_928, [
-                            _cache[353] || (_cache[353] = _createElementVNode("span", null, "连接状态", -1 /* CACHED */)),
+                        _createElementVNode("div", _hoisted_935, [
+                          _createElementVNode("h4", _hoisted_936, [
+                            _cache[354] || (_cache[354] = _createElementVNode("span", null, "连接状态", -1 /* CACHED */)),
                             _createElementVNode("button", {
                               onClick: $event => (settingsSection === 'image' ? checkImageStatuses() : checkApiStatus()),
                               class: "text-primary-600 hover:text-primary-700 hover:underline cursor-pointer transition-colors text-xs normal-case font-medium flex items-center"
-                            }, [...(_cache[352] || (_cache[352] = [
+                            }, [...(_cache[353] || (_cache[353] = [
                               _createElementVNode("svg", {
                                 class: "w-3 h-3 mr-1",
                                 fill: "none",
@@ -19748,20 +19821,20 @@ return function render(_ctx, _cache) {
                                 })
                               ], -1 /* CACHED */),
                               _createTextVNode(" 立即检测 ", -1 /* CACHED */)
-                            ]))], 8 /* PROPS */, _hoisted_929)
+                            ]))], 8 /* PROPS */, _hoisted_937)
                           ]),
-                          _createElementVNode("div", _hoisted_930, [
+                          _createElementVNode("div", _hoisted_938, [
                             _createCommentVNode(" General API Status "),
                             (settingsSection === 'api')
-                              ? (_openBlock(), _createElementBlock("div", _hoisted_931, [
+                              ? (_openBlock(), _createElementBlock("div", _hoisted_939, [
                                   _createElementVNode("div", {
                                     class: _normalizeClass(['w-2.5 h-2.5 rounded-full mr-3 shadow-sm flex-shrink-0', apiStatus === 'connected' ? 'bg-green-500 shadow-green-200' : (apiStatus === 'checking' ? 'bg-yellow-400 animate-pulse shadow-yellow-200' : (apiStatus === 'error' ? 'bg-red-500 shadow-red-200' : 'bg-gray-300'))])
                                   }, null, 2 /* CLASS */),
-                                  _createElementVNode("div", _hoisted_932, [
-                                    _createElementVNode("div", _hoisted_933, [
-                                      _cache[354] || (_cache[354] = _createElementVNode("div", { class: "text-xs font-bold text-gray-700 truncate" }, "聊天 API", -1 /* CACHED */)),
+                                  _createElementVNode("div", _hoisted_940, [
+                                    _createElementVNode("div", _hoisted_941, [
+                                      _cache[355] || (_cache[355] = _createElementVNode("div", { class: "text-xs font-bold text-gray-700 truncate" }, "聊天 API", -1 /* CACHED */)),
                                       (apiStatus === 'connected')
-                                        ? (_openBlock(), _createElementBlock("span", _hoisted_934, _toDisplayString(apiLatency) + "ms", 1 /* TEXT */))
+                                        ? (_openBlock(), _createElementBlock("span", _hoisted_942, _toDisplayString(apiLatency) + "ms", 1 /* TEXT */))
                                         : _createCommentVNode("v-if", true)
                                     ])
                                   ])
@@ -19769,21 +19842,21 @@ return function render(_ctx, _cache) {
                               : _createCommentVNode("v-if", true),
                             _createCommentVNode(" Image API Status "),
                             (settingsSection === 'image')
-                              ? (_openBlock(), _createElementBlock("div", _hoisted_935, [
+                              ? (_openBlock(), _createElementBlock("div", _hoisted_943, [
                                   _createElementVNode("div", {
                                     class: _normalizeClass(['w-2.5 h-2.5 rounded-full mr-3 shadow-sm flex-shrink-0', imageGenStatus === 'connected' ? 'bg-green-500 shadow-green-200' : (imageGenStatus === 'checking' ? 'bg-yellow-400 animate-pulse shadow-yellow-200' : (imageGenStatus === 'error' ? 'bg-red-500 shadow-red-200' : 'bg-gray-300'))])
                                   }, null, 2 /* CLASS */),
-                                  _createElementVNode("div", _hoisted_936, [
-                                    _createElementVNode("div", _hoisted_937, [
-                                      _createElementVNode("div", _hoisted_938, [
-                                        _cache[355] || (_cache[355] = _createElementVNode("span", null, "生图服务", -1 /* CACHED */)),
-                                        _cache[356] || (_cache[356] = _createElementVNode("span", { class: "text-gray-400" }, "·", -1 /* CACHED */)),
-                                        _createElementVNode("span", _hoisted_939, [
+                                  _createElementVNode("div", _hoisted_944, [
+                                    _createElementVNode("div", _hoisted_945, [
+                                      _createElementVNode("div", _hoisted_946, [
+                                        _cache[356] || (_cache[356] = _createElementVNode("span", null, "生图服务", -1 /* CACHED */)),
+                                        _cache[357] || (_cache[357] = _createElementVNode("span", { class: "text-gray-400" }, "·", -1 /* CACHED */)),
+                                        _createElementVNode("span", _hoisted_947, [
                                           _createElementVNode("span", null, _toDisplayString(quotaLabel), 1 /* TEXT */)
                                         ])
                                       ]),
                                       (imageGenStatus === 'connected')
-                                        ? (_openBlock(), _createElementBlock("span", _hoisted_940, _toDisplayString(imageGenLatency) + "ms", 1 /* TEXT */))
+                                        ? (_openBlock(), _createElementBlock("span", _hoisted_948, _toDisplayString(imageGenLatency) + "ms", 1 /* TEXT */))
                                         : _createCommentVNode("v-if", true)
                                     ])
                                   ])
@@ -19793,9 +19866,9 @@ return function render(_ctx, _cache) {
                         ]),
                         _createCommentVNode(" Main API Inputs "),
                         (settingsSection === 'api')
-                          ? (_openBlock(), _createElementBlock("div", _hoisted_941, [
-                              _createElementVNode("div", _hoisted_942, [
-                                _cache[366] || (_cache[366] = _createElementVNode("div", { class: "mb-2 ml-1 flex items-center justify-between gap-3" }, [
+                          ? (_openBlock(), _createElementBlock("div", _hoisted_949, [
+                              _createElementVNode("div", _hoisted_950, [
+                                _cache[367] || (_cache[367] = _createElementVNode("div", { class: "mb-2 ml-1 flex items-center justify-between gap-3" }, [
                                   _createElementVNode("label", { class: "settings-label !mb-0" }, "API 提供商"),
                                   _createElementVNode("a", {
                                     href: "https://cdn.sta1n.cn/keys",
@@ -19804,14 +19877,14 @@ return function render(_ctx, _cache) {
                                     class: "text-primary-600 hover:text-primary-700 hover:underline cursor-pointer transition-colors text-xs normal-case font-medium"
                                   }, " 获取API ")
                                 ], -1 /* CACHED */)),
-                                _createElementVNode("div", _hoisted_943, [
+                                _createElementVNode("div", _hoisted_951, [
                                   _createElementVNode("button", {
                                     type: "button",
                                     onClick: $event => (showApiProviderSelector = !showApiProviderSelector),
                                     class: "settings-control flex items-center justify-between text-left"
                                   }, [
-                                    _createElementVNode("span", _hoisted_945, [
-                                      _createElementVNode("span", _hoisted_946, [
+                                    _createElementVNode("span", _hoisted_953, [
+                                      _createElementVNode("span", _hoisted_954, [
                                         (selectedApiProvider.icon)
                                           ? (_openBlock(), _createElementBlock("img", {
                                               key: 0,
@@ -19819,8 +19892,8 @@ return function render(_ctx, _cache) {
                                               alt: selectedApiProvider.name,
                                               class: "w-5 h-5 object-contain",
                                               onError: $event => ($event.target.style.visibility = 'hidden')
-                                            }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_947))
-                                          : (_openBlock(), _createElementBlock("svg", _hoisted_948, [...(_cache[357] || (_cache[357] = [
+                                            }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_955))
+                                          : (_openBlock(), _createElementBlock("svg", _hoisted_956, [...(_cache[358] || (_cache[358] = [
                                               _createElementVNode("path", {
                                                 "stroke-linecap": "round",
                                                 "stroke-linejoin": "round",
@@ -19829,9 +19902,9 @@ return function render(_ctx, _cache) {
                                               }, null, -1 /* CACHED */)
                                             ]))]))
                                       ]),
-                                      _createElementVNode("span", _hoisted_949, _toDisplayString(selectedApiProvider.name), 1 /* TEXT */)
+                                      _createElementVNode("span", _hoisted_957, _toDisplayString(selectedApiProvider.name), 1 /* TEXT */)
                                     ]),
-                                    _cache[358] || (_cache[358] = _createElementVNode("svg", {
+                                    _cache[359] || (_cache[359] = _createElementVNode("svg", {
                                       class: "w-4 h-4 text-gray-400 ml-2 shrink-0",
                                       fill: "none",
                                       stroke: "currentColor",
@@ -19844,9 +19917,9 @@ return function render(_ctx, _cache) {
                                         d: "M19 9l-7 7-7-7"
                                       })
                                     ], -1 /* CACHED */))
-                                  ], 8 /* PROPS */, _hoisted_944),
+                                  ], 8 /* PROPS */, _hoisted_952),
                                   showApiProviderSelector
-                                    ? (_openBlock(), _createElementBlock("div", _hoisted_950, [
+                                    ? (_openBlock(), _createElementBlock("div", _hoisted_958, [
                                         (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(apiProviderOptions, (provider) => {
                                           return (_openBlock(), _createElementBlock("button", {
                                             key: provider.id,
@@ -19854,20 +19927,20 @@ return function render(_ctx, _cache) {
                                             onClick: $event => (selectApiProvider(provider)),
                                             class: _normalizeClass(['w-full px-3 py-2.5 rounded-lg flex items-center text-left transition-all', selectedApiProvider.id === provider.id ? 'bg-primary-50 text-primary-700' : 'hover:bg-gray-50 text-gray-700'])
                                           }, [
-                                            _createElementVNode("span", _hoisted_952, [
+                                            _createElementVNode("span", _hoisted_960, [
                                               _createElementVNode("img", {
                                                 src: provider.icon,
                                                 alt: provider.name,
                                                 class: "w-5 h-5 object-contain",
                                                 onError: $event => ($event.target.style.visibility = 'hidden')
-                                              }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_953)
+                                              }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_961)
                                             ]),
-                                            _createElementVNode("span", _hoisted_954, [
-                                              _createElementVNode("span", _hoisted_955, _toDisplayString(provider.name), 1 /* TEXT */),
-                                              _createElementVNode("span", _hoisted_956, _toDisplayString(provider.apiUrl), 1 /* TEXT */)
+                                            _createElementVNode("span", _hoisted_962, [
+                                              _createElementVNode("span", _hoisted_963, _toDisplayString(provider.name), 1 /* TEXT */),
+                                              _createElementVNode("span", _hoisted_964, _toDisplayString(provider.apiUrl), 1 /* TEXT */)
                                             ]),
                                             (selectedApiProvider.id === provider.id)
-                                              ? (_openBlock(), _createElementBlock("svg", _hoisted_957, [...(_cache[359] || (_cache[359] = [
+                                              ? (_openBlock(), _createElementBlock("svg", _hoisted_965, [...(_cache[360] || (_cache[360] = [
                                                   _createElementVNode("path", {
                                                     "stroke-linecap": "round",
                                                     "stroke-linejoin": "round",
@@ -19876,7 +19949,7 @@ return function render(_ctx, _cache) {
                                                   }, null, -1 /* CACHED */)
                                                 ]))]))
                                               : _createCommentVNode("v-if", true)
-                                          ], 10 /* CLASS, PROPS */, _hoisted_951))
+                                          ], 10 /* CLASS, PROPS */, _hoisted_959))
                                         }), 128 /* KEYED_FRAGMENT */)),
                                         (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(customApiProviderOptions, (provider) => {
                                           return (_openBlock(), _createElementBlock("div", {
@@ -19887,9 +19960,9 @@ return function render(_ctx, _cache) {
                                             onClick: $event => (onCustomApiEntryClick(provider)),
                                             class: _normalizeClass(['w-full mt-2 px-3 py-2.5 border-t border-gray-100 rounded-lg flex items-center text-left transition-all', selectedApiProvider.id === provider.id ? 'bg-primary-50 text-primary-700' : 'hover:bg-gray-50 text-gray-700'])
                                           }, [
-                                            _createElementVNode("span", _hoisted_959, [
+                                            _createElementVNode("span", _hoisted_967, [
                                               (provider.id === 'custom')
-                                                ? (_openBlock(), _createElementBlock("svg", _hoisted_960, [...(_cache[360] || (_cache[360] = [
+                                                ? (_openBlock(), _createElementBlock("svg", _hoisted_968, [...(_cache[361] || (_cache[361] = [
                                                     _createElementVNode("path", {
                                                       "stroke-linecap": "round",
                                                       "stroke-linejoin": "round",
@@ -19897,7 +19970,7 @@ return function render(_ctx, _cache) {
                                                       d: "M12 4v16m8-8H4"
                                                     }, null, -1 /* CACHED */)
                                                   ]))]))
-                                                : (_openBlock(), _createElementBlock("svg", _hoisted_961, [...(_cache[361] || (_cache[361] = [
+                                                : (_openBlock(), _createElementBlock("svg", _hoisted_969, [...(_cache[362] || (_cache[362] = [
                                                     _createElementVNode("path", {
                                                       "stroke-linecap": "round",
                                                       "stroke-linejoin": "round",
@@ -19906,12 +19979,12 @@ return function render(_ctx, _cache) {
                                                     }, null, -1 /* CACHED */)
                                                   ]))]))
                                             ]),
-                                            _createElementVNode("span", _hoisted_962, [
-                                              _createElementVNode("span", _hoisted_963, _toDisplayString(provider.name), 1 /* TEXT */),
-                                              _createElementVNode("span", _hoisted_964, _toDisplayString(provider.hint || '手动输入 API 地址'), 1 /* TEXT */)
+                                            _createElementVNode("span", _hoisted_970, [
+                                              _createElementVNode("span", _hoisted_971, _toDisplayString(provider.name), 1 /* TEXT */),
+                                              _createElementVNode("span", _hoisted_972, _toDisplayString(provider.hint || '手动输入 API 地址'), 1 /* TEXT */)
                                             ]),
                                             (selectedApiProvider.id === provider.id)
-                                              ? (_openBlock(), _createElementBlock("svg", _hoisted_965, [...(_cache[362] || (_cache[362] = [
+                                              ? (_openBlock(), _createElementBlock("svg", _hoisted_973, [...(_cache[363] || (_cache[363] = [
                                                   _createElementVNode("path", {
                                                     "stroke-linecap": "round",
                                                     "stroke-linejoin": "round",
@@ -19928,7 +20001,7 @@ return function render(_ctx, _cache) {
                                                   class: "ml-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-gray-300 hover:bg-red-50 hover:text-red-500 transition-colors",
                                                   "aria-label": "删除该站点",
                                                   title: "删除该站点"
-                                                }, [...(_cache[363] || (_cache[363] = [
+                                                }, [...(_cache[364] || (_cache[364] = [
                                                   _createElementVNode("svg", {
                                                     class: "w-3.5 h-3.5",
                                                     fill: "none",
@@ -19942,28 +20015,28 @@ return function render(_ctx, _cache) {
                                                       d: "M6 18L18 6M6 6l12 12"
                                                     })
                                                   ], -1 /* CACHED */)
-                                                ]))], 8 /* PROPS */, _hoisted_966))
+                                                ]))], 8 /* PROPS */, _hoisted_974))
                                               : _createCommentVNode("v-if", true)
-                                          ], 42 /* CLASS, PROPS, NEED_HYDRATION */, _hoisted_958))
+                                          ], 42 /* CLASS, PROPS, NEED_HYDRATION */, _hoisted_966))
                                         }), 128 /* KEYED_FRAGMENT */))
                                       ]))
                                     : _createCommentVNode("v-if", true)
                                 ]),
                                 isCustomApiProvider
-                                  ? (_openBlock(), _createElementBlock("div", _hoisted_967, [
-                                      _cache[364] || (_cache[364] = _createElementVNode("label", { class: "settings-label" }, "站点名称", -1 /* CACHED */)),
+                                  ? (_openBlock(), _createElementBlock("div", _hoisted_975, [
+                                      _cache[365] || (_cache[365] = _createElementVNode("label", { class: "settings-label" }, "站点名称", -1 /* CACHED */)),
                                       _createElementVNode("input", {
                                         class: "settings-control",
                                         value: selectedApiProvider.name,
                                         onInput: $event => (updateCustomApiProvider(selectedApiProvider.id, 'name', $event.target.value)),
                                         placeholder: "给这个站点起个名字",
                                         "aria-label": "自定义站点名称"
-                                      }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_968)
+                                      }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_976)
                                     ]))
                                   : _createCommentVNode("v-if", true),
                                 isCustomApiProvider
-                                  ? (_openBlock(), _createElementBlock("div", _hoisted_969, [
-                                      _cache[365] || (_cache[365] = _createElementVNode("div", { class: "absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-primary-500 transition-colors pointer-events-none" }, [
+                                  ? (_openBlock(), _createElementBlock("div", _hoisted_977, [
+                                      _cache[366] || (_cache[366] = _createElementVNode("div", { class: "absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-primary-500 transition-colors pointer-events-none" }, [
                                         _createElementVNode("svg", {
                                           class: "w-5 h-5",
                                           fill: "none",
@@ -19983,16 +20056,16 @@ return function render(_ctx, _cache) {
                                         type: "text",
                                         class: "settings-control settings-control--icon font-mono",
                                         placeholder: "https://your-api.example/v1"
-                                      }, null, 8 /* PROPS */, _hoisted_970), [
+                                      }, null, 8 /* PROPS */, _hoisted_978), [
                                         [_vModelText, settings.apiUrl]
                                       ])
                                     ]))
                                   : _createCommentVNode("v-if", true)
                               ]),
-                              _createElementVNode("div", _hoisted_971, [
-                                _cache[368] || (_cache[368] = _createElementVNode("label", { class: "settings-label" }, "API Key", -1 /* CACHED */)),
-                                _createElementVNode("div", _hoisted_972, [
-                                  _cache[367] || (_cache[367] = _createElementVNode("div", { class: "absolute left-4 top-1/2 -translate-y-1/2 z-10 text-gray-400 group-focus-within:text-primary-500 transition-colors pointer-events-none" }, [
+                              _createElementVNode("div", _hoisted_979, [
+                                _cache[369] || (_cache[369] = _createElementVNode("label", { class: "settings-label" }, "API Key", -1 /* CACHED */)),
+                                _createElementVNode("div", _hoisted_980, [
+                                  _cache[368] || (_cache[368] = _createElementVNode("div", { class: "absolute left-4 top-1/2 -translate-y-1/2 z-10 text-gray-400 group-focus-within:text-primary-500 transition-colors pointer-events-none" }, [
                                     _createElementVNode("svg", {
                                       class: "w-5 h-5",
                                       fill: "none",
@@ -20016,22 +20089,22 @@ return function render(_ctx, _cache) {
                                 ])
                               ]),
                               androidApiSupported
-                                ? (_openBlock(), _createElementBlock("label", _hoisted_973, [
-                                    _cache[370] || (_cache[370] = _createElementVNode("span", { class: "min-w-0" }, [
+                                ? (_openBlock(), _createElementBlock("label", _hoisted_981, [
+                                    _cache[371] || (_cache[371] = _createElementVNode("span", { class: "min-w-0" }, [
                                       _createTextVNode("安卓原生连接 "),
                                       _createElementVNode("small", { class: "mt-0.5 block text-xs text-gray-500" }, "开启后，当前 API 预设的模型列表、聊天和工具续答使用安卓原生 HTTPS。")
                                     ], -1 /* CACHED */)),
-                                    _createElementVNode("span", _hoisted_974, [
+                                    _createElementVNode("span", _hoisted_982, [
                                       _withDirectives(_createElementVNode("input", {
                                         type: "checkbox",
                                         class: "settings-toggle-input sr-only",
                                         role: "switch",
                                         "aria-label": "安卓原生连接",
                                         "onUpdate:modelValue": $event => ((androidNativeApiConnection) = $event)
-                                      }, null, 8 /* PROPS */, _hoisted_975), [
+                                      }, null, 8 /* PROPS */, _hoisted_983), [
                                         [_vModelCheckbox, androidNativeApiConnection]
                                       ]),
-                                      _cache[369] || (_cache[369] = _createElementVNode("span", {
+                                      _cache[370] || (_cache[370] = _createElementVNode("span", {
                                         class: "settings-toggle",
                                         "aria-hidden": "true"
                                       }, null, -1 /* CACHED */))
@@ -20039,16 +20112,16 @@ return function render(_ctx, _cache) {
                                   ]))
                                 : _createCommentVNode("v-if", true),
                               _createCommentVNode(" Model Configuration Inputs "),
-                              _createElementVNode("div", _hoisted_976, [
-                                _createElementVNode("div", _hoisted_977, [
-                                  _createElementVNode("div", _hoisted_978, [
-                                    _cache[372] || (_cache[372] = _createElementVNode("label", { class: "settings-label !mb-0" }, "聊天模型", -1 /* CACHED */)),
+                              _createElementVNode("div", _hoisted_984, [
+                                _createElementVNode("div", _hoisted_985, [
+                                  _createElementVNode("div", _hoisted_986, [
+                                    _cache[373] || (_cache[373] = _createElementVNode("label", { class: "settings-label !mb-0" }, "聊天模型", -1 /* CACHED */)),
                                     _createElementVNode("button", {
                                       type: "button",
                                       onClick: $event => (fetchModels(true)),
                                       class: "inline-flex items-center gap-1 text-xs font-semibold text-primary-600 hover:text-primary-700 active:scale-95 transition-all",
                                       title: "刷新可用模型列表"
-                                    }, [...(_cache[371] || (_cache[371] = [
+                                    }, [...(_cache[372] || (_cache[372] = [
                                       _createElementVNode("svg", {
                                         class: "w-3.5 h-3.5",
                                         fill: "none",
@@ -20063,10 +20136,10 @@ return function render(_ctx, _cache) {
                                         })
                                       ], -1 /* CACHED */),
                                       _createTextVNode(" 刷新模型列表 ", -1 /* CACHED */)
-                                    ]))], 8 /* PROPS */, _hoisted_979)
+                                    ]))], 8 /* PROPS */, _hoisted_987)
                                   ]),
-                                  _createElementVNode("div", _hoisted_980, [
-                                    _cache[374] || (_cache[374] = _createElementVNode("div", { class: "absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 group-hover:text-primary-500 transition-colors pointer-events-none z-10" }, [
+                                  _createElementVNode("div", _hoisted_988, [
+                                    _cache[375] || (_cache[375] = _createElementVNode("div", { class: "absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 group-hover:text-primary-500 transition-colors pointer-events-none z-10" }, [
                                       _createElementVNode("svg", {
                                         class: "w-5 h-5",
                                         fill: "none",
@@ -20087,9 +20160,9 @@ return function render(_ctx, _cache) {
                                       "aria-label": "选择聊天模型",
                                       class: "settings-control settings-control--icon flex items-center justify-between text-left"
                                     }, [
-                                      _createElementVNode("span", _hoisted_982, "已配置 " + _toDisplayString([settings.qualityModel,
+                                      _createElementVNode("span", _hoisted_990, "已配置 " + _toDisplayString([settings.qualityModel,
                                                     settings.balancedModel, settings.fastModel, settings.slot4Model, settings.slot5Model].filter(Boolean).length) + " / 5 个槽位", 1 /* TEXT */),
-                                      _cache[373] || (_cache[373] = _createElementVNode("svg", {
+                                      _cache[374] || (_cache[374] = _createElementVNode("svg", {
                                         class: "w-5 h-5 text-gray-400",
                                         fill: "none",
                                         stroke: "currentColor",
@@ -20102,45 +20175,45 @@ return function render(_ctx, _cache) {
                                           d: "M19 9l-7 7-7-7"
                                         })
                                       ], -1 /* CACHED */))
-                                    ], 8 /* PROPS */, _hoisted_981)
+                                    ], 8 /* PROPS */, _hoisted_989)
                                   ])
                                 ])
                               ]),
-                              _createElementVNode("section", _hoisted_983, [
-                                _cache[377] || (_cache[377] = _createElementVNode("h4", { class: "settings-subheading" }, "聊天超时（秒）", -1 /* CACHED */)),
-                                _cache[378] || (_cache[378] = _createElementVNode("p", { class: "text-xs text-gray-500" }, "所有站点共用，下次聊天生效。", -1 /* CACHED */)),
-                                _createElementVNode("label", _hoisted_984, [
-                                  _cache[376] || (_cache[376] = _createElementVNode("span", { class: "min-w-0" }, [
+                              _createElementVNode("section", _hoisted_991, [
+                                _cache[378] || (_cache[378] = _createElementVNode("h4", { class: "settings-subheading" }, "聊天超时（秒）", -1 /* CACHED */)),
+                                _cache[379] || (_cache[379] = _createElementVNode("p", { class: "text-xs text-gray-500" }, "所有站点共用，下次聊天生效。", -1 /* CACHED */)),
+                                _createElementVNode("label", _hoisted_992, [
+                                  _cache[377] || (_cache[377] = _createElementVNode("span", { class: "min-w-0" }, [
                                     _createTextVNode("不设限 "),
                                     _createElementVNode("small", { class: "mt-0.5 block text-xs text-gray-500" }, "应用不会因等待过久停止聊天。仍可手动停止，站点也可能自行断开。")
                                   ], -1 /* CACHED */)),
-                                  _createElementVNode("span", _hoisted_985, [
+                                  _createElementVNode("span", _hoisted_993, [
                                     _withDirectives(_createElementVNode("input", {
                                       "onUpdate:modelValue": $event => ((settings.chatTimeoutUnlimited) = $event),
                                       type: "checkbox",
                                       role: "switch",
                                       class: "settings-toggle-input sr-only",
                                       "aria-label": "不设限"
-                                    }, null, 8 /* PROPS */, _hoisted_986), [
+                                    }, null, 8 /* PROPS */, _hoisted_994), [
                                       [_vModelCheckbox, settings.chatTimeoutUnlimited]
                                     ]),
-                                    _cache[375] || (_cache[375] = _createElementVNode("span", {
+                                    _cache[376] || (_cache[376] = _createElementVNode("span", {
                                       class: "settings-toggle",
                                       "aria-hidden": "true"
                                     }, null, -1 /* CACHED */))
                                   ])
                                 ]),
                                 (!settings.chatTimeoutUnlimited)
-                                  ? (_openBlock(), _createElementBlock("p", _hoisted_987, "正文、思考和工具输出都算响应。达到总时限后，即使仍在输出也会停止。"))
+                                  ? (_openBlock(), _createElementBlock("p", _hoisted_995, "正文、思考和工具输出都算响应。达到总时限后，即使仍在输出也会停止。"))
                                   : _createCommentVNode("v-if", true),
                                 (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(chatTimeoutFields, (field) => {
                                   return (_openBlock(), _createElementBlock("label", {
                                     key: field.key,
                                     class: "flex items-center justify-between gap-3"
                                   }, [
-                                    _createElementVNode("span", _hoisted_988, [
+                                    _createElementVNode("span", _hoisted_996, [
                                       _createTextVNode(_toDisplayString(field.label), 1 /* TEXT */),
-                                      _createElementVNode("small", _hoisted_989, _toDisplayString(field.min) + "–" + _toDisplayString(field.max) + " 秒", 1 /* TEXT */)
+                                      _createElementVNode("small", _hoisted_997, _toDisplayString(field.min) + "–" + _toDisplayString(field.max) + " 秒", 1 /* TEXT */)
                                     ]),
                                     _createElementVNode("input", {
                                       type: "number",
@@ -20154,42 +20227,42 @@ return function render(_ctx, _cache) {
                                       value: settings[field.key],
                                       disabled: settings.chatTimeoutUnlimited,
                                       onChange: $event => (updateChatTimeout(field, $event.target))
-                                    }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_990)
+                                    }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_998)
                                   ]))
                                 }), 128 /* KEYED_FRAGMENT */)),
-                                _createElementVNode("div", _hoisted_991, [
+                                _createElementVNode("div", _hoisted_999, [
                                   _createElementVNode("button", {
                                     type: "button",
                                     class: "settings-action flex-1",
                                     onClick: resetChatTimeouts
-                                  }, "恢复默认时限", 8 /* PROPS */, _hoisted_992),
+                                  }, "恢复默认时限", 8 /* PROPS */, _hoisted_1000),
                                   _createElementVNode("button", {
                                     type: "button",
                                     class: "settings-action flex-1 text-primary-600",
                                     disabled: !chatDiagnosticCount,
                                     onClick: copyChatDiagnostics
-                                  }, "复制聊天诊断", 8 /* PROPS */, _hoisted_993)
+                                  }, "复制聊天诊断", 8 /* PROPS */, _hoisted_1001)
                                 ]),
-                                _createElementVNode("p", _hoisted_994, "本次打开后已记录 " + _toDisplayString(chatDiagnosticCount) + " 条，最多保留最近 10 条。不含聊天正文、站点地址或密钥。", 1 /* TEXT */)
+                                _createElementVNode("p", _hoisted_1002, "本次打开后已记录 " + _toDisplayString(chatDiagnosticCount) + " 条，最多保留最近 10 条。不含聊天正文、站点地址或密钥。", 1 /* TEXT */)
                               ])
                             ]))
                           : _createCommentVNode("v-if", true),
                         _createCommentVNode(" Image Generation Settings "),
                         (settingsSection === 'image')
-                          ? (_openBlock(), _createElementBlock("div", _hoisted_995, [
+                          ? (_openBlock(), _createElementBlock("div", _hoisted_1003, [
                               _createVNode(_component_image_provider_settings, {
                                 api: imageApi,
                                 onRemove: removeImageProvider
                               }, null, 8 /* PROPS */, ["api", "onRemove"]),
-                              _createElementVNode("div", _hoisted_996, [
+                              _createElementVNode("div", _hoisted_1004, [
                                 (imageApi.selectedId === 'builtin')
-                                  ? (_openBlock(), _createElementBlock("a", _hoisted_997, " 获取生图密钥 "))
+                                  ? (_openBlock(), _createElementBlock("a", _hoisted_1005, " 获取生图密钥 "))
                                   : _createCommentVNode("v-if", true)
                               ]),
-                              _createElementVNode("div", _hoisted_998, [
+                              _createElementVNode("div", _hoisted_1006, [
                                 _createCommentVNode(" Image Key "),
-                                _createElementVNode("div", _hoisted_999, [
-                                  _cache[379] || (_cache[379] = _createElementVNode("label", { class: "settings-label" }, "自动生图密钥", -1 /* CACHED */)),
+                                _createElementVNode("div", _hoisted_1007, [
+                                  _cache[380] || (_cache[380] = _createElementVNode("label", { class: "settings-label" }, "自动生图密钥", -1 /* CACHED */)),
                                   _createVNode(_component_secret_input, {
                                     "model-value": imageApi.current.key,
                                     "onUpdate:modelValue": $event => (imageApi.update('key', $event)),
@@ -20197,8 +20270,8 @@ return function render(_ctx, _cache) {
                                     placeholder: imageApi.selectedId === 'builtin' ? 'STA1N密钥/NAI官方密钥' : '此站点的密钥'
                                   }, null, 8 /* PROPS */, ["model-value", "onUpdate:modelValue", "placeholder"]),
                                   (imageApi.selectedId === 'builtin')
-                                    ? (_openBlock(), _createElementBlock("div", _hoisted_1000, [
-                                        _createElementVNode("span", _hoisted_1001, _toDisplayString(quotaLabel), 1 /* TEXT */),
+                                    ? (_openBlock(), _createElementBlock("div", _hoisted_1008, [
+                                        _createElementVNode("span", _hoisted_1009, _toDisplayString(quotaLabel), 1 /* TEXT */),
                                         _createElementVNode("button", {
                                           type: "button",
                                           class: "settings-icon-button",
@@ -20208,14 +20281,14 @@ return function render(_ctx, _cache) {
                                           onClick: fetchQuota
                                         }, [
                                           _createVNode(_component_shell_icon, { name: "RefreshCw" })
-                                        ], 8 /* PROPS */, _hoisted_1002)
+                                        ], 8 /* PROPS */, _hoisted_1010)
                                       ]))
                                     : _createCommentVNode("v-if", true)
                                 ]),
                                 _createCommentVNode(" Image Model "),
                                 (imageApi.current.protocol !== 'openai')
-                                  ? (_openBlock(), _createElementBlock("div", _hoisted_1003, [
-                                      _cache[381] || (_cache[381] = _createElementVNode("label", { class: "settings-label" }, "生图版本", -1 /* CACHED */)),
+                                  ? (_openBlock(), _createElementBlock("div", _hoisted_1011, [
+                                      _cache[382] || (_cache[382] = _createElementVNode("label", { class: "settings-label" }, "生图版本", -1 /* CACHED */)),
                                       _createVNode(_component_custom_select, {
                                         modelValue: settings.imageModel,
                                         "onUpdate:modelValue": $event => ((settings.imageModel) = $event),
@@ -20224,14 +20297,14 @@ return function render(_ctx, _cache) {
                                         "menu-class": "text-sm"
                                       }, null, 8 /* PROPS */, ["modelValue", "onUpdate:modelValue", "options"]),
                                       (imageApi.selectedId !== 'builtin')
-                                        ? (_openBlock(), _createElementBlock("div", _hoisted_1004, [
+                                        ? (_openBlock(), _createElementBlock("div", _hoisted_1012, [
                                             _createElementVNode("button", {
                                               type: "button",
                                               class: "inline-flex items-center gap-1 rounded-lg border border-gray-200 bg-white px-2 py-1 text-[11px] font-bold text-gray-600 hover:bg-gray-50 active:scale-95 disabled:opacity-60",
                                               disabled: imageModelFetchState.busy,
                                               onClick: fetchImageGenModels
                                             }, [
-                                              _cache[380] || (_cache[380] = _createElementVNode("svg", {
+                                              _cache[381] || (_cache[381] = _createElementVNode("svg", {
                                                 class: "w-3.5 h-3.5",
                                                 fill: "none",
                                                 stroke: "currentColor",
@@ -20245,19 +20318,19 @@ return function render(_ctx, _cache) {
                                                 })
                                               ], -1 /* CACHED */)),
                                               _createTextVNode(" " + _toDisplayString(imageModelFetchState.busy ? '获取中…' : '获取生图模型'), 1 /* TEXT */)
-                                            ], 8 /* PROPS */, _hoisted_1005),
+                                            ], 8 /* PROPS */, _hoisted_1013),
                                             (imageModelFetchState.error)
-                                              ? (_openBlock(), _createElementBlock("span", _hoisted_1006, _toDisplayString(imageModelFetchState.error), 1 /* TEXT */))
+                                              ? (_openBlock(), _createElementBlock("span", _hoisted_1014, _toDisplayString(imageModelFetchState.error), 1 /* TEXT */))
                                               : (imageModelFetchState.fetchedAt)
-                                                ? (_openBlock(), _createElementBlock("span", _hoisted_1007, _toDisplayString(imageModelFetchState.fetchedAt) + " 个", 1 /* TEXT */))
+                                                ? (_openBlock(), _createElementBlock("span", _hoisted_1015, _toDisplayString(imageModelFetchState.fetchedAt) + " 个", 1 /* TEXT */))
                                                 : _createCommentVNode("v-if", true)
                                           ]))
                                         : _createCommentVNode("v-if", true)
                                     ]))
                                   : _createCommentVNode("v-if", true),
                                 _createCommentVNode(" Image Style "),
-                                _createElementVNode("div", _hoisted_1008, [
-                                  _cache[385] || (_cache[385] = _createElementVNode("label", { class: "settings-label" }, "生图风格", -1 /* CACHED */)),
+                                _createElementVNode("div", _hoisted_1016, [
+                                  _cache[386] || (_cache[386] = _createElementVNode("label", { class: "settings-label" }, "生图风格", -1 /* CACHED */)),
                                   _createVNode(_component_custom_select, {
                                     modelValue: settings.imageStyle,
                                     "onUpdate:modelValue": $event => ((settings.imageStyle) = $event),
@@ -20285,41 +20358,41 @@ return function render(_ctx, _cache) {
                                     "aria-pressed": settings.freezeGeneratedImages ? 'true' : 'false',
                                     onClick: $event => (toggleFreezeGeneratedImages())
                                   }, [
-                                    _cache[382] || (_cache[382] = _createElementVNode("span", { class: "min-w-0 flex-1" }, [
+                                    _cache[383] || (_cache[383] = _createElementVNode("span", { class: "min-w-0 flex-1" }, [
                                       _createElementVNode("span", { class: "block text-sm font-bold text-gray-700" }, "固定已生成的图片"),
                                       _createElementVNode("span", { class: "mt-0.5 block text-[11px] leading-snug text-gray-400" }, "开启后，切换画师串 / 生图风格时已生成的旧图保持不变；reroll 仍可单独重新生成")
                                     ], -1 /* CACHED */)),
-                                    _createElementVNode("span", _hoisted_1010, _toDisplayString(settings.freezeGeneratedImages ? '已开启' : '已关闭'), 1 /* TEXT */)
-                                  ], 8 /* PROPS */, _hoisted_1009),
+                                    _createElementVNode("span", _hoisted_1018, _toDisplayString(settings.freezeGeneratedImages ? '已开启' : '已关闭'), 1 /* TEXT */)
+                                  ], 8 /* PROPS */, _hoisted_1017),
                                   _createElementVNode("button", {
                                     type: "button",
                                     class: "settings-control settings-toggle-row mt-2.5 flex items-center justify-between gap-3 text-left",
                                     "aria-pressed": settings.removeOldGalleryImageOnReroll === true,
                                     onClick: $event => (toggleRerollGalleryCleanup())
                                   }, [
-                                    _cache[383] || (_cache[383] = _createElementVNode("span", { class: "min-w-0 flex-1" }, [
+                                    _cache[384] || (_cache[384] = _createElementVNode("span", { class: "min-w-0 flex-1" }, [
                                       _createElementVNode("span", { class: "block text-sm font-bold text-gray-700" }, "重新生图后删除图库旧图"),
                                       _createElementVNode("span", { class: "mt-0.5 block text-[11px] leading-snug text-gray-400" }, "手动重生成单张图片并保存成功后，删除这张被替换的图库旧图。")
                                     ], -1 /* CACHED */)),
-                                    _createElementVNode("span", _hoisted_1012, _toDisplayString(settings.removeOldGalleryImageOnReroll === true ? '已开启' : '已关闭'), 1 /* TEXT */)
-                                  ], 8 /* PROPS */, _hoisted_1011),
+                                    _createElementVNode("span", _hoisted_1020, _toDisplayString(settings.removeOldGalleryImageOnReroll === true ? '已开启' : '已关闭'), 1 /* TEXT */)
+                                  ], 8 /* PROPS */, _hoisted_1019),
                                   _createElementVNode("button", {
                                     type: "button",
                                     class: "settings-control settings-toggle-row mt-2.5 flex items-center justify-between gap-3 text-left",
                                     "aria-pressed": settings.keepGeneratedImageOriginal === true,
                                     onClick: $event => (toggleKeepGeneratedImageOriginal())
                                   }, [
-                                    _cache[384] || (_cache[384] = _createElementVNode("span", { class: "min-w-0 flex-1" }, [
+                                    _cache[385] || (_cache[385] = _createElementVNode("span", { class: "min-w-0 flex-1" }, [
                                       _createElementVNode("span", { class: "block text-sm font-bold text-gray-700" }, "相册保留生图原文件"),
                                       _createElementVNode("span", { class: "mt-0.5 block text-[11px] leading-snug text-gray-400" }, "仅影响之后保存的生图。保留站点返回的格式和内嵌参数，占用空间可能增加。")
                                     ], -1 /* CACHED */)),
-                                    _createElementVNode("span", _hoisted_1014, _toDisplayString(settings.keepGeneratedImageOriginal ? '已开启' : '已关闭'), 1 /* TEXT */)
-                                  ], 8 /* PROPS */, _hoisted_1013)
+                                    _createElementVNode("span", _hoisted_1022, _toDisplayString(settings.keepGeneratedImageOriginal ? '已开启' : '已关闭'), 1 /* TEXT */)
+                                  ], 8 /* PROPS */, _hoisted_1021)
                                 ]),
                                 _createCommentVNode(" Image Size "),
                                 (imageApi.current.protocol !== 'openai')
-                                  ? (_openBlock(), _createElementBlock("div", _hoisted_1015, [
-                                      _cache[386] || (_cache[386] = _createElementVNode("label", { class: "settings-label" }, "生图比例", -1 /* CACHED */)),
+                                  ? (_openBlock(), _createElementBlock("div", _hoisted_1023, [
+                                      _cache[387] || (_cache[387] = _createElementVNode("label", { class: "settings-label" }, "生图比例", -1 /* CACHED */)),
                                       _createVNode(_component_custom_select, {
                                         modelValue: settings.imageSize,
                                         "onUpdate:modelValue": $event => ((settings.imageSize) = $event),
@@ -20330,8 +20403,8 @@ return function render(_ctx, _cache) {
                                     ]))
                                   : _createCommentVNode("v-if", true),
                                 _createCommentVNode(" Image Count "),
-                                _createElementVNode("div", _hoisted_1016, [
-                                  _cache[387] || (_cache[387] = _createElementVNode("label", { class: "settings-label" }, "期望生图数量", -1 /* CACHED */)),
+                                _createElementVNode("div", _hoisted_1024, [
+                                  _cache[388] || (_cache[388] = _createElementVNode("label", { class: "settings-label" }, "期望生图数量", -1 /* CACHED */)),
                                   _createVNode(_component_custom_select, {
                                     modelValue: settings.imageGenCount,
                                     "onUpdate:modelValue": $event => ((settings.imageGenCount) = $event),
@@ -20342,14 +20415,14 @@ return function render(_ctx, _cache) {
                                 ]),
                                 _createCommentVNode(" 高级生图参数（rphub 2.8.65） "),
                                 (imageApi.current.protocol !== 'openai')
-                                  ? (_openBlock(), _createElementBlock("details", _hoisted_1017, [
-                                      _cache[394] || (_cache[394] = _createElementVNode("summary", { class: "cursor-pointer select-none text-xs font-bold text-gray-600 dark:text-gray-300" }, [
+                                  ? (_openBlock(), _createElementBlock("details", _hoisted_1025, [
+                                      _cache[395] || (_cache[395] = _createElementVNode("summary", { class: "cursor-pointer select-none text-xs font-bold text-gray-600 dark:text-gray-300" }, [
                                         _createTextVNode(" 高级生图参数 "),
                                         _createElementVNode("span", { class: "ml-1 font-normal text-gray-400" }, "采样器 / 步数 / 引导强度 / 噪声调度")
                                       ], -1 /* CACHED */)),
-                                      _createElementVNode("div", _hoisted_1018, [
-                                        _createElementVNode("div", _hoisted_1019, [
-                                          _cache[388] || (_cache[388] = _createElementVNode("label", { class: "settings-label" }, "采样器", -1 /* CACHED */)),
+                                      _createElementVNode("div", _hoisted_1026, [
+                                        _createElementVNode("div", _hoisted_1027, [
+                                          _cache[389] || (_cache[389] = _createElementVNode("label", { class: "settings-label" }, "采样器", -1 /* CACHED */)),
                                           _createVNode(_component_custom_select, {
                                             "model-value": imageGenParams.sampler,
                                             options: imageGenSamplerOptions,
@@ -20358,8 +20431,8 @@ return function render(_ctx, _cache) {
                                             "onUpdate:modelValue": value => setImageGenParam('sampler', value)
                                           }, null, 8 /* PROPS */, ["model-value", "options", "onUpdate:modelValue"])
                                         ]),
-                                        _createElementVNode("div", _hoisted_1020, [
-                                          _cache[389] || (_cache[389] = _createElementVNode("label", { class: "settings-label" }, "噪声调度", -1 /* CACHED */)),
+                                        _createElementVNode("div", _hoisted_1028, [
+                                          _cache[390] || (_cache[390] = _createElementVNode("label", { class: "settings-label" }, "噪声调度", -1 /* CACHED */)),
                                           _createVNode(_component_custom_select, {
                                             "model-value": imageGenParams.noise_schedule,
                                             options: imageGenNoiseOptions,
@@ -20368,8 +20441,8 @@ return function render(_ctx, _cache) {
                                             "onUpdate:modelValue": value => setImageGenParam('noise_schedule', value)
                                           }, null, 8 /* PROPS */, ["model-value", "options", "onUpdate:modelValue"])
                                         ]),
-                                        _createElementVNode("div", _hoisted_1021, [
-                                          _cache[390] || (_cache[390] = _createElementVNode("label", {
+                                        _createElementVNode("div", _hoisted_1029, [
+                                          _cache[391] || (_cache[391] = _createElementVNode("label", {
                                             for: "image-steps",
                                             class: "settings-label"
                                           }, "迭代步数（1 - 50）", -1 /* CACHED */)),
@@ -20382,10 +20455,10 @@ return function render(_ctx, _cache) {
                                             value: imageGenParams.steps,
                                             class: "settings-control",
                                             onChange: event => setImageGenParam('steps', event.target.value, event.target)
-                                          }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_1022)
+                                          }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_1030)
                                         ]),
-                                        _createElementVNode("div", _hoisted_1023, [
-                                          _cache[391] || (_cache[391] = _createElementVNode("label", { class: "settings-label" }, "提示词引导强度（1 - 20）", -1 /* CACHED */)),
+                                        _createElementVNode("div", _hoisted_1031, [
+                                          _cache[392] || (_cache[392] = _createElementVNode("label", { class: "settings-label" }, "提示词引导强度（1 - 20）", -1 /* CACHED */)),
                                           _createElementVNode("input", {
                                             type: "number",
                                             min: "1",
@@ -20394,10 +20467,10 @@ return function render(_ctx, _cache) {
                                             value: imageGenParams.scale,
                                             class: "settings-control",
                                             onChange: event => setImageGenParam('scale', event.target.value)
-                                          }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_1024)
+                                          }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_1032)
                                         ]),
-                                        _createElementVNode("div", _hoisted_1025, [
-                                          _cache[392] || (_cache[392] = _createElementVNode("label", { class: "settings-label" }, "引导重缩放（0 - 1）", -1 /* CACHED */)),
+                                        _createElementVNode("div", _hoisted_1033, [
+                                          _cache[393] || (_cache[393] = _createElementVNode("label", { class: "settings-label" }, "引导重缩放（0 - 1）", -1 /* CACHED */)),
                                           _createElementVNode("input", {
                                             type: "number",
                                             min: "0",
@@ -20406,11 +20479,11 @@ return function render(_ctx, _cache) {
                                             value: imageGenParams.cfg,
                                             class: "settings-control",
                                             onChange: event => setImageGenParam('cfg', event.target.value)
-                                          }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_1026)
+                                          }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_1034)
                                         ]),
                                         (imageApi.current.protocol === 'novelai')
-                                          ? (_openBlock(), _createElementBlock("label", _hoisted_1027, [
-                                              _cache[393] || (_cache[393] = _createElementVNode("span", { class: "settings-label" }, "种子", -1 /* CACHED */)),
+                                          ? (_openBlock(), _createElementBlock("label", _hoisted_1035, [
+                                              _cache[394] || (_cache[394] = _createElementVNode("span", { class: "settings-label" }, "种子", -1 /* CACHED */)),
                                               _createElementVNode("input", {
                                                 type: "text",
                                                 inputmode: "numeric",
@@ -20419,26 +20492,26 @@ return function render(_ctx, _cache) {
                                                 value: imageGenParams.seed,
                                                 class: "settings-control",
                                                 onChange: event => setImageGenParam('seed', event.target.value, event.target)
-                                              }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_1028)
+                                              }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_1036)
                                             ]))
                                           : _createCommentVNode("v-if", true),
-                                        _createElementVNode("div", _hoisted_1029, [
+                                        _createElementVNode("div", _hoisted_1037, [
                                           _createElementVNode("button", {
                                             type: "button",
                                             class: "settings-control text-center text-xs font-bold text-gray-600 hover:text-primary-600 dark:text-gray-300",
                                             onClick: $event => (resetImageGenParams())
-                                          }, "恢复默认", 8 /* PROPS */, _hoisted_1030)
+                                          }, "恢复默认", 8 /* PROPS */, _hoisted_1038)
                                         ])
                                       ]),
-                                      _cache[395] || (_cache[395] = _createElementVNode("p", { class: "mt-2 text-[11px] leading-relaxed text-gray-400" }, " 默认 28 步，更高步数需确认。已固定的旧图保持不变。 ", -1 /* CACHED */))
+                                      _cache[396] || (_cache[396] = _createElementVNode("p", { class: "mt-2 text-[11px] leading-relaxed text-gray-400" }, " 默认 28 步，更高步数需确认。已固定的旧图保持不变。 ", -1 /* CACHED */))
                                     ]))
                                   : _createCommentVNode("v-if", true)
                               ]),
                               _createCommentVNode(" [rphub 2.9.179] 独立模型配图：文字模型中转只挑画面，出图仍走上面的生图接口 "),
-                              _createElementVNode("details", _hoisted_1031, [
-                                _createElementVNode("summary", _hoisted_1032, [
-                                  _createElementVNode("div", _hoisted_1033, [
-                                    _cache[397] || (_cache[397] = _createElementVNode("span", { class: "inline-flex h-7 w-7 flex-none items-center justify-center rounded-xl bg-gradient-to-br from-sky-500 to-indigo-500 text-white shadow-sm" }, [
+                              _createElementVNode("details", _hoisted_1039, [
+                                _createElementVNode("summary", _hoisted_1040, [
+                                  _createElementVNode("div", _hoisted_1041, [
+                                    _cache[398] || (_cache[398] = _createElementVNode("span", { class: "inline-flex h-7 w-7 flex-none items-center justify-center rounded-xl bg-gradient-to-br from-sky-500 to-indigo-500 text-white shadow-sm" }, [
                                       _createElementVNode("svg", {
                                         class: "h-3.5 w-3.5",
                                         fill: "none",
@@ -20453,12 +20526,12 @@ return function render(_ctx, _cache) {
                                         })
                                       ])
                                     ], -1 /* CACHED */)),
-                                    _createElementVNode("div", _hoisted_1034, [
-                                      _cache[396] || (_cache[396] = _createElementVNode("span", { class: "block text-xs font-bold text-gray-700 dark:text-gray-200" }, "独立模型配图", -1 /* CACHED */)),
-                                      _createElementVNode("span", _hoisted_1035, _toDisplayString(settings.independentImage.enabled ? (settings.independentImage.model || '未填写模型') : '未启用'), 1 /* TEXT */)
+                                    _createElementVNode("div", _hoisted_1042, [
+                                      _cache[397] || (_cache[397] = _createElementVNode("span", { class: "block text-xs font-bold text-gray-700 dark:text-gray-200" }, "独立模型配图", -1 /* CACHED */)),
+                                      _createElementVNode("span", _hoisted_1043, _toDisplayString(settings.independentImage.enabled ? (settings.independentImage.model || '未填写模型') : '未启用'), 1 /* TEXT */)
                                     ])
                                   ]),
-                                  _cache[398] || (_cache[398] = _createElementVNode("svg", {
+                                  _cache[399] || (_cache[399] = _createElementVNode("svg", {
                                     class: "h-4 w-4 shrink-0 text-gray-400",
                                     fill: "none",
                                     stroke: "currentColor",
@@ -20472,9 +20545,9 @@ return function render(_ctx, _cache) {
                                     })
                                   ], -1 /* CACHED */))
                                 ]),
-                                _createElementVNode("div", _hoisted_1036, [
-                                  _createElementVNode("label", _hoisted_1037, [
-                                    _cache[399] || (_cache[399] = _createElementVNode("span", { class: "min-w-0" }, [
+                                _createElementVNode("div", _hoisted_1044, [
+                                  _createElementVNode("label", _hoisted_1045, [
+                                    _cache[400] || (_cache[400] = _createElementVNode("span", { class: "min-w-0" }, [
                                       _createElementVNode("strong", { class: "block text-xs font-bold text-gray-700 dark:text-gray-200" }, "启用独立模型配图"),
                                       _createElementVNode("small", { class: "mt-1 block text-[11px] leading-relaxed text-gray-400" }, "开启后每条 AI 回复会自动配图，不用再点按钮；与原版「自动生图」互斥：开这个会关掉原版，打开原版也会关掉这个，避免一条回复出两组图。文字模型只负责挑画面、写提示词，出图仍走上面的生图接口。")
                                     ], -1 /* CACHED */)),
@@ -20482,13 +20555,13 @@ return function render(_ctx, _cache) {
                                       type: "checkbox",
                                       "onUpdate:modelValue": $event => ((settings.independentImage.enabled) = $event),
                                       class: "h-5 w-5 flex-none accent-primary-600"
-                                    }, null, 8 /* PROPS */, _hoisted_1038), [
+                                    }, null, 8 /* PROPS */, _hoisted_1046), [
                                       [_vModelCheckbox, settings.independentImage.enabled]
                                     ])
                                   ]),
-                                  _createElementVNode("div", _hoisted_1039, [
-                                    _createElementVNode("div", _hoisted_1040, [
-                                      _cache[400] || (_cache[400] = _createElementVNode("label", { class: "settings-label" }, "配图提示词站点", -1 /* CACHED */)),
+                                  _createElementVNode("div", _hoisted_1047, [
+                                    _createElementVNode("div", _hoisted_1048, [
+                                      _cache[401] || (_cache[401] = _createElementVNode("label", { class: "settings-label" }, "配图提示词站点", -1 /* CACHED */)),
                                       _withDirectives(_createElementVNode("select", {
                                         "onUpdate:modelValue": $event => ((settings.independentImage.providerId) = $event),
                                         class: "settings-control",
@@ -20498,28 +20571,28 @@ return function render(_ctx, _cache) {
                                           return (_openBlock(), _createElementBlock("option", {
                                             key: 'independent-provider-' + option.value,
                                             value: option.value
-                                          }, _toDisplayString(option.label), 9 /* TEXT, PROPS */, _hoisted_1042))
+                                          }, _toDisplayString(option.label), 9 /* TEXT, PROPS */, _hoisted_1050))
                                         }), 128 /* KEYED_FRAGMENT */))
-                                      ], 8 /* PROPS */, _hoisted_1041), [
+                                      ], 8 /* PROPS */, _hoisted_1049), [
                                         [_vModelSelect, settings.independentImage.providerId]
                                       ])
                                     ]),
                                     (!settings.independentImage.providerId)
                                       ? (_openBlock(), _createElementBlock(_Fragment, { key: 0 }, [
-                                          _createElementVNode("div", _hoisted_1043, [
-                                            _cache[401] || (_cache[401] = _createElementVNode("label", { class: "settings-label" }, "文字模型中转地址", -1 /* CACHED */)),
+                                          _createElementVNode("div", _hoisted_1051, [
+                                            _cache[402] || (_cache[402] = _createElementVNode("label", { class: "settings-label" }, "文字模型中转地址", -1 /* CACHED */)),
                                             _withDirectives(_createElementVNode("input", {
                                               type: "url",
                                               "onUpdate:modelValue": $event => ((settings.independentImage.url) = $event),
                                               class: "settings-control font-mono",
                                               placeholder: "https://api.deepseek.com/v1",
                                               autocomplete: "off"
-                                            }, null, 8 /* PROPS */, _hoisted_1044), [
+                                            }, null, 8 /* PROPS */, _hoisted_1052), [
                                               [_vModelText, settings.independentImage.url]
                                             ])
                                           ]),
-                                          _createElementVNode("div", _hoisted_1045, [
-                                            _cache[402] || (_cache[402] = _createElementVNode("label", { class: "settings-label" }, "API 密钥", -1 /* CACHED */)),
+                                          _createElementVNode("div", _hoisted_1053, [
+                                            _cache[403] || (_cache[403] = _createElementVNode("label", { class: "settings-label" }, "API 密钥", -1 /* CACHED */)),
                                             _createVNode(_component_secret_input, {
                                               modelValue: settings.independentImage.key,
                                               "onUpdate:modelValue": $event => ((settings.independentImage.key) = $event),
@@ -20529,15 +20602,15 @@ return function render(_ctx, _cache) {
                                           ])
                                         ], 64 /* STABLE_FRAGMENT */))
                                       : _createCommentVNode("v-if", true),
-                                    _createElementVNode("div", _hoisted_1046, [
-                                      _createElementVNode("div", _hoisted_1047, [
-                                        _cache[403] || (_cache[403] = _createElementVNode("label", { class: "settings-label mb-0" }, "模型 ID", -1 /* CACHED */)),
+                                    _createElementVNode("div", _hoisted_1054, [
+                                      _createElementVNode("div", _hoisted_1055, [
+                                        _cache[404] || (_cache[404] = _createElementVNode("label", { class: "settings-label mb-0" }, "模型 ID", -1 /* CACHED */)),
                                         _createElementVNode("button", {
                                           type: "button",
                                           onClick: openIndependentImageModelSelector,
                                           disabled: isFetchingIndependentImageModels,
                                           class: "text-xs px-3 py-1.5 rounded-lg border border-gray-200 text-gray-600 bg-white disabled:opacity-50"
-                                        }, _toDisplayString(isFetchingIndependentImageModels ? '获取中...' : '获取模型'), 9 /* TEXT, PROPS */, _hoisted_1048)
+                                        }, _toDisplayString(isFetchingIndependentImageModels ? '获取中...' : '获取模型'), 9 /* TEXT, PROPS */, _hoisted_1056)
                                       ]),
                                       _withDirectives(_createElementVNode("input", {
                                         type: "text",
@@ -20545,12 +20618,12 @@ return function render(_ctx, _cache) {
                                         class: "settings-control font-mono",
                                         placeholder: "deepseek-chat",
                                         autocomplete: "off"
-                                      }, null, 8 /* PROPS */, _hoisted_1049), [
+                                      }, null, 8 /* PROPS */, _hoisted_1057), [
                                         [_vModelText, settings.independentImage.model]
                                       ])
                                     ]),
-                                    _createElementVNode("div", _hoisted_1050, [
-                                      _cache[404] || (_cache[404] = _createElementVNode("label", { class: "settings-label" }, "每次配图张数", -1 /* CACHED */)),
+                                    _createElementVNode("div", _hoisted_1058, [
+                                      _cache[405] || (_cache[405] = _createElementVNode("label", { class: "settings-label" }, "每次配图张数", -1 /* CACHED */)),
                                       _withDirectives(_createElementVNode("select", {
                                         "onUpdate:modelValue": $event => ((settings.independentImage.count) = $event),
                                         class: "settings-control"
@@ -20559,9 +20632,9 @@ return function render(_ctx, _cache) {
                                           return (_openBlock(), _createElementBlock("option", {
                                             key: 'independent-image-count-' + n,
                                             value: n
-                                          }, _toDisplayString(n), 9 /* TEXT, PROPS */, _hoisted_1052))
+                                          }, _toDisplayString(n), 9 /* TEXT, PROPS */, _hoisted_1060))
                                         }), 128 /* KEYED_FRAGMENT */))
-                                      ], 8 /* PROPS */, _hoisted_1051), [
+                                      ], 8 /* PROPS */, _hoisted_1059), [
                                         [
                                           _vModelSelect,
                                           settings.independentImage.count,
@@ -20570,19 +20643,19 @@ return function render(_ctx, _cache) {
                                         ]
                                       ])
                                     ]),
-                                    _createElementVNode("div", _hoisted_1053, [
-                                      _cache[405] || (_cache[405] = _createElementVNode("label", { class: "settings-label" }, "生图指令（留空用默认）", -1 /* CACHED */)),
+                                    _createElementVNode("div", _hoisted_1061, [
+                                      _cache[406] || (_cache[406] = _createElementVNode("label", { class: "settings-label" }, "生图指令（留空用默认）", -1 /* CACHED */)),
                                       _withDirectives(_createElementVNode("textarea", {
                                         "onUpdate:modelValue": $event => ((settings.independentImage.instruction) = $event),
                                         rows: "4",
                                         class: "settings-control text-xs",
                                         placeholder: independentImageDefaultInstruction
-                                      }, null, 8 /* PROPS */, _hoisted_1054), [
+                                      }, null, 8 /* PROPS */, _hoisted_1062), [
                                         [_vModelText, settings.independentImage.instruction]
                                       ])
                                     ])
                                   ]),
-                                  _cache[406] || (_cache[406] = _createElementVNode("p", { class: "text-[11px] leading-relaxed text-gray-400" }, [
+                                  _cache[407] || (_cache[407] = _createElementVNode("p", { class: "text-[11px] leading-relaxed text-gray-400" }, [
                                     _createTextVNode(" 点配图时会把该条回复的正文段落发给这里选中的站点，返回的英文提示词按 "),
                                     _createElementVNode("code", { class: "rounded bg-gray-100 px-1 dark:bg-gray-700" }, "image###…###"),
                                     _createTextVNode(" 写进回复，再由生图正则出图；已有提示词的回复不会重复插入。 ")
@@ -20596,34 +20669,34 @@ return function render(_ctx, _cache) {
                   : _createCommentVNode("v-if", true),
                 _createCommentVNode(" Advanced Settings "),
                 (settingsSection==='reading')
-                  ? (_openBlock(), _createElementBlock("div", _hoisted_1055, [
-                      _createElementVNode("div", _hoisted_1056, [
-                        _createElementVNode("section", _hoisted_1057, [
-                          _cache[427] || (_cache[427] = _createElementVNode("strong", null, "聊天界面", -1 /* CACHED */)),
+                  ? (_openBlock(), _createElementBlock("div", _hoisted_1063, [
+                      _createElementVNode("div", _hoisted_1064, [
+                        _createElementVNode("section", _hoisted_1065, [
+                          _cache[428] || (_cache[428] = _createElementVNode("strong", null, "聊天界面", -1 /* CACHED */)),
                           _createVNode(_component_reply_notification_setting),
-                          _createElementVNode("label", _hoisted_1058, [
-                            _cache[408] || (_cache[408] = _createElementVNode("span", null, [
+                          _createElementVNode("label", _hoisted_1066, [
+                            _cache[409] || (_cache[409] = _createElementVNode("span", null, [
                               _createTextVNode("聊天悬浮球"),
                               _createElementVNode("small", null, "拖动贴边 · 时钟样式可在各页显示")
                             ], -1 /* CACHED */)),
-                            _createElementVNode("span", _hoisted_1059, [
+                            _createElementVNode("span", _hoisted_1067, [
                               _withDirectives(_createElementVNode("input", {
                                 type: "checkbox",
                                 class: "settings-toggle-input sr-only",
                                 "onUpdate:modelValue": $event => ((settings.chatBallEnabled) = $event)
-                              }, null, 8 /* PROPS */, _hoisted_1060), [
+                              }, null, 8 /* PROPS */, _hoisted_1068), [
                                 [_vModelCheckbox, settings.chatBallEnabled]
                               ]),
-                              _cache[407] || (_cache[407] = _createElementVNode("span", { class: "settings-toggle" }, null, -1 /* CACHED */))
+                              _cache[408] || (_cache[408] = _createElementVNode("span", { class: "settings-toggle" }, null, -1 /* CACHED */))
                             ])
                           ]),
                           (settings.chatBallEnabled)
-                            ? (_openBlock(), _createElementBlock("div", _hoisted_1061, [
-                                _createElementVNode("div", _hoisted_1062, [
-                                  _cache[409] || (_cache[409] = _createElementVNode("span", null, "悬浮球外形", -1 /* CACHED */)),
+                            ? (_openBlock(), _createElementBlock("div", _hoisted_1069, [
+                                _createElementVNode("div", _hoisted_1070, [
+                                  _cache[410] || (_cache[410] = _createElementVNode("span", null, "悬浮球外形", -1 /* CACHED */)),
                                   _createElementVNode("span", null, _toDisplayString(chatBall.shapeLabel), 1 /* TEXT */)
                                 ]),
-                                _createElementVNode("div", _hoisted_1063, [
+                                _createElementVNode("div", _hoisted_1071, [
                                   (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(chatBall.shapes, (opt) => {
                                     return (_openBlock(), _createElementBlock("button", {
                                       key: opt.id,
@@ -20642,9 +20715,9 @@ return function render(_ctx, _cache) {
                                               time: "09:41",
                                               stacked: opt.id === 'clock-vertical'
                                             }, null, 8 /* PROPS */, ["stacked"]))
-                                          : (_openBlock(), _createElementBlock("svg", _hoisted_1065, [
+                                          : (_openBlock(), _createElementBlock("svg", _hoisted_1073, [
                                               (opt.id==='pill')
-                                                ? (_openBlock(), _createElementBlock("g", _hoisted_1066, [...(_cache[410] || (_cache[410] = [
+                                                ? (_openBlock(), _createElementBlock("g", _hoisted_1074, [...(_cache[411] || (_cache[411] = [
                                                     _createElementVNode("circle", {
                                                       cx: "12",
                                                       cy: "6.5",
@@ -20668,7 +20741,7 @@ return function render(_ctx, _cache) {
                                                     }, null, -1 /* CACHED */)
                                                   ]))]))
                                                 : (opt.id==='squircle')
-                                                  ? (_openBlock(), _createElementBlock("g", _hoisted_1067, [...(_cache[411] || (_cache[411] = [
+                                                  ? (_openBlock(), _createElementBlock("g", _hoisted_1075, [...(_cache[412] || (_cache[412] = [
                                                       _createElementVNode("rect", {
                                                         x: "5",
                                                         y: "5",
@@ -20699,11 +20772,11 @@ return function render(_ctx, _cache) {
                                                       }, null, -1 /* CACHED */)
                                                     ]))]))
                                                   : (opt.id==='diamond')
-                                                    ? (_openBlock(), _createElementBlock("g", _hoisted_1068, [...(_cache[412] || (_cache[412] = [
+                                                    ? (_openBlock(), _createElementBlock("g", _hoisted_1076, [...(_cache[413] || (_cache[413] = [
                                                         _createElementVNode("path", { d: "M12 4.5 14 10l5.5 2L14 14l-2 5.5L10 14l-5.5-2L10 10Z" }, null, -1 /* CACHED */)
                                                       ]))]))
                                                     : (opt.id==='cat')
-                                                      ? (_openBlock(), _createElementBlock("g", _hoisted_1069, [...(_cache[413] || (_cache[413] = [
+                                                      ? (_openBlock(), _createElementBlock("g", _hoisted_1077, [...(_cache[414] || (_cache[414] = [
                                                           _createElementVNode("circle", {
                                                             cx: "9",
                                                             cy: "11",
@@ -20721,11 +20794,11 @@ return function render(_ctx, _cache) {
                                                           _createElementVNode("path", { d: "M9.5 14.8c1 .9 2 .9 2.5 0 .5.9 1.5.9 2.5 0M5.5 13h2m9 0h2" }, null, -1 /* CACHED */)
                                                         ]))]))
                                                       : (opt.id==='moon')
-                                                        ? (_openBlock(), _createElementBlock("g", _hoisted_1070, [...(_cache[414] || (_cache[414] = [
+                                                        ? (_openBlock(), _createElementBlock("g", _hoisted_1078, [...(_cache[415] || (_cache[415] = [
                                                             _createElementVNode("path", { d: "M19.5 14.5A7.5 7.5 0 0 1 9.5 4.5a7.5 7.5 0 1 0 10 10Z" }, null, -1 /* CACHED */),
                                                             _createElementVNode("path", { d: "M16 5.5v3M14.5 7h3" }, null, -1 /* CACHED */)
                                                           ]))]))
-                                                        : (_openBlock(), _createElementBlock("g", _hoisted_1071, [...(_cache[415] || (_cache[415] = [
+                                                        : (_openBlock(), _createElementBlock("g", _hoisted_1079, [...(_cache[416] || (_cache[416] = [
                                                             _createElementVNode("circle", {
                                                               cx: "12",
                                                               cy: "12",
@@ -20736,14 +20809,14 @@ return function render(_ctx, _cache) {
                                             ]))
                                       ], 2 /* CLASS */),
                                       _createElementVNode("span", null, _toDisplayString(opt.label), 1 /* TEXT */)
-                                    ], 8 /* PROPS */, _hoisted_1064))
+                                    ], 8 /* PROPS */, _hoisted_1072))
                                   }), 128 /* KEYED_FRAGMENT */))
                                 ])
                               ]))
                             : _createCommentVNode("v-if", true),
                           _createElementVNode("details", null, [
                             _createElementVNode("summary", null, "输入栏自定义 · " + _toDisplayString(chatTools.order.length) + " / 7", 1 /* TEXT */),
-                            _createElementVNode("div", _hoisted_1072, [
+                            _createElementVNode("div", _hoisted_1080, [
                               (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(chatTools.order, (id) => {
                                 return (_openBlock(), _createElementBlock("svg", {
                                   key: id,
@@ -20751,7 +20824,7 @@ return function render(_ctx, _cache) {
                                 }, [
                                   _createElementVNode("title", null, _toDisplayString(chatTools.labels[id]), 1 /* TEXT */),
                                   (id==='image')
-                                    ? (_openBlock(), _createElementBlock("g", _hoisted_1073, [...(_cache[416] || (_cache[416] = [
+                                    ? (_openBlock(), _createElementBlock("g", _hoisted_1081, [...(_cache[417] || (_cache[417] = [
                                         _createElementVNode("path", {
                                           "stroke-linecap": "round",
                                           "stroke-linejoin": "round",
@@ -20761,7 +20834,7 @@ return function render(_ctx, _cache) {
                                       ]))]))
                                     : _createCommentVNode("v-if", true),
                                   (id==='auto')
-                                    ? (_openBlock(), _createElementBlock("g", _hoisted_1074, [...(_cache[417] || (_cache[417] = [
+                                    ? (_openBlock(), _createElementBlock("g", _hoisted_1082, [...(_cache[418] || (_cache[418] = [
                                         _createElementVNode("path", {
                                           "stroke-linecap": "round",
                                           "stroke-linejoin": "round",
@@ -20771,7 +20844,7 @@ return function render(_ctx, _cache) {
                                       ]))]))
                                     : _createCommentVNode("v-if", true),
                                   (id==='context')
-                                    ? (_openBlock(), _createElementBlock("g", _hoisted_1075, [...(_cache[418] || (_cache[418] = [
+                                    ? (_openBlock(), _createElementBlock("g", _hoisted_1083, [...(_cache[419] || (_cache[419] = [
                                         _createElementVNode("path", {
                                           "stroke-linecap": "round",
                                           "stroke-linejoin": "round",
@@ -20781,22 +20854,22 @@ return function render(_ctx, _cache) {
                                       ]))]))
                                     : _createCommentVNode("v-if", true),
                                   (id==='branch')
-                                    ? (_openBlock(), _createElementBlock("g", _hoisted_1076, [...(_cache[419] || (_cache[419] = [
+                                    ? (_openBlock(), _createElementBlock("g", _hoisted_1084, [...(_cache[420] || (_cache[420] = [
                                         _createElementVNode("use", { href: "#icon-story-branch" }, null, -1 /* CACHED */)
                                       ]))]))
                                     : _createCommentVNode("v-if", true),
                                   (id==='enter')
-                                    ? (_openBlock(), _createElementBlock("g", _hoisted_1077, [...(_cache[420] || (_cache[420] = [
+                                    ? (_openBlock(), _createElementBlock("g", _hoisted_1085, [...(_cache[421] || (_cache[421] = [
                                         _createElementVNode("path", { d: "M9 10l-5 5 5 5M4 15h11a4 4 0 004-4V4" }, null, -1 /* CACHED */)
                                       ]))]))
                                     : _createCommentVNode("v-if", true),
                                   (id==='moments')
-                                    ? (_openBlock(), _createElementBlock("g", _hoisted_1078, [...(_cache[421] || (_cache[421] = [
+                                    ? (_openBlock(), _createElementBlock("g", _hoisted_1086, [...(_cache[422] || (_cache[422] = [
                                         _createElementVNode("path", { d: "M19 21l-7-5-7 5V5a2 2 0 012-2h10a2 2 0 012 2z" }, null, -1 /* CACHED */)
                                       ]))]))
                                     : _createCommentVNode("v-if", true),
                                   (id==='quick')
-                                    ? (_openBlock(), _createElementBlock("g", _hoisted_1079, [...(_cache[422] || (_cache[422] = [
+                                    ? (_openBlock(), _createElementBlock("g", _hoisted_1087, [...(_cache[423] || (_cache[423] = [
                                         _createElementVNode("path", {
                                           "stroke-linecap": "round",
                                           "stroke-linejoin": "round",
@@ -20807,16 +20880,16 @@ return function render(_ctx, _cache) {
                                     : _createCommentVNode("v-if", true)
                                 ]))
                               }), 128 /* KEYED_FRAGMENT */)),
-                              _cache[423] || (_cache[423] = _createElementVNode("span", null, "发送", -1 /* CACHED */))
+                              _cache[424] || (_cache[424] = _createElementVNode("span", null, "发送", -1 /* CACHED */))
                             ]),
-                            _createElementVNode("div", _hoisted_1080, [
-                              _cache[424] || (_cache[424] = _createElementVNode("strong", null, "已显示", -1 /* CACHED */)),
+                            _createElementVNode("div", _hoisted_1088, [
+                              _cache[425] || (_cache[425] = _createElementVNode("strong", null, "已显示", -1 /* CACHED */)),
                               _createElementVNode("button", {
                                 type: "button",
                                 onClick: chatTools.reset
-                              }, "恢复默认", 8 /* PROPS */, _hoisted_1081)
+                              }, "恢复默认", 8 /* PROPS */, _hoisted_1089)
                             ]),
-                            _cache[426] || (_cache[426] = _createElementVNode("small", null, "长按左侧手柄拖动排序，或点击箭头。也可在聊天栏长按图标拖动。移除只隐藏入口。", -1 /* CACHED */)),
+                            _cache[427] || (_cache[427] = _createElementVNode("small", null, "长按左侧手柄拖动排序，或点击箭头。也可在聊天栏长按图标拖动。移除只隐藏入口。", -1 /* CACHED */)),
                             _createElementVNode("div", {
                               onPointermove: chatTools.slide,
                               onPointercancel: chatTools.stop,
@@ -20835,30 +20908,30 @@ return function render(_ctx, _cache) {
                                     "aria-label": "拖动排序",
                                     onPointerdown: $event => (chatTools.start($event,i)),
                                     onContextmenu: _withModifiers(() => {}, ["prevent"])
-                                  }, "⠿", 40 /* PROPS, NEED_HYDRATION */, _hoisted_1084),
+                                  }, "⠿", 40 /* PROPS, NEED_HYDRATION */, _hoisted_1092),
                                   _createElementVNode("span", null, _toDisplayString(chatTools.labels[id]), 1 /* TEXT */),
                                   _createElementVNode("button", {
                                     type: "button",
                                     disabled: !i,
                                     "aria-label": "上移",
                                     onClick: $event => (chatTools.move(i,i-1))
-                                  }, "↑", 8 /* PROPS */, _hoisted_1085),
+                                  }, "↑", 8 /* PROPS */, _hoisted_1093),
                                   _createElementVNode("button", {
                                     type: "button",
                                     disabled: i===chatTools.order.length-1,
                                     "aria-label": "下移",
                                     onClick: $event => (chatTools.move(i,i+1))
-                                  }, "↓", 8 /* PROPS */, _hoisted_1086),
+                                  }, "↓", 8 /* PROPS */, _hoisted_1094),
                                   _createElementVNode("button", {
                                     type: "button",
                                     onClick: $event => (chatTools.hide(id))
-                                  }, "移除", 8 /* PROPS */, _hoisted_1087)
-                                ], 8 /* PROPS */, _hoisted_1083))
+                                  }, "移除", 8 /* PROPS */, _hoisted_1095)
+                                ], 8 /* PROPS */, _hoisted_1091))
                               }), 128 /* KEYED_FRAGMENT */))
-                            ], 40 /* PROPS, NEED_HYDRATION */, _hoisted_1082),
+                            ], 40 /* PROPS, NEED_HYDRATION */, _hoisted_1090),
                             (chatTools.hidden.length)
-                              ? (_openBlock(), _createElementBlock("div", _hoisted_1088, [
-                                  _cache[425] || (_cache[425] = _createElementVNode("strong", null, "未显示", -1 /* CACHED */)),
+                              ? (_openBlock(), _createElementBlock("div", _hoisted_1096, [
+                                  _cache[426] || (_cache[426] = _createElementVNode("strong", null, "未显示", -1 /* CACHED */)),
                                   (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(chatTools.hidden, (id) => {
                                     return (_openBlock(), _createElementBlock("div", {
                                       key: id,
@@ -20868,7 +20941,7 @@ return function render(_ctx, _cache) {
                                       _createElementVNode("button", {
                                         type: "button",
                                         onClick: $event => (chatTools.add(id))
-                                      }, "＋ 添加", 8 /* PROPS */, _hoisted_1089)
+                                      }, "＋ 添加", 8 /* PROPS */, _hoisted_1097)
                                     ]))
                                   }), 128 /* KEYED_FRAGMENT */))
                                 ]))
@@ -20876,7 +20949,7 @@ return function render(_ctx, _cache) {
                           ])
                         ]),
                         _createCommentVNode(" Settings Toggles Grid "),
-                        _createElementVNode("div", _hoisted_1090, [
+                        _createElementVNode("div", _hoisted_1098, [
                           _createVNode(_component_cover_background_setting, {
                             enabled: settings.useCharacterBackground,
                             "onUpdate:enabled": $event => ((settings.useCharacterBackground) = $event),
@@ -20884,49 +20957,49 @@ return function render(_ctx, _cache) {
                             "onUpdate:blur": $event => ((coverBackgroundBlur) = $event),
                             "max-blur": coverBackgroundBlurMax
                           }, null, 8 /* PROPS */, ["enabled", "onUpdate:enabled", "blur", "onUpdate:blur", "max-blur"]),
-                          _createElementVNode("label", _hoisted_1091, [
-                            _cache[429] || (_cache[429] = _createElementVNode("span", { class: "text-sm font-medium text-gray-600 group-hover:text-gray-900 transition-colors" }, "沉浸模式", -1 /* CACHED */)),
-                            _createElementVNode("div", _hoisted_1092, [
+                          _createElementVNode("label", _hoisted_1099, [
+                            _cache[430] || (_cache[430] = _createElementVNode("span", { class: "text-sm font-medium text-gray-600 group-hover:text-gray-900 transition-colors" }, "沉浸模式", -1 /* CACHED */)),
+                            _createElementVNode("div", _hoisted_1100, [
                               _withDirectives(_createElementVNode("input", {
                                 type: "checkbox",
                                 "onUpdate:modelValue": $event => ((settings.immersiveMode) = $event),
                                 class: "settings-toggle-input sr-only"
-                              }, null, 8 /* PROPS */, _hoisted_1093), [
+                              }, null, 8 /* PROPS */, _hoisted_1101), [
                                 [_vModelCheckbox, settings.immersiveMode]
                               ]),
-                              _cache[428] || (_cache[428] = _createElementVNode("div", { class: "settings-toggle" }, null, -1 /* CACHED */))
+                              _cache[429] || (_cache[429] = _createElementVNode("div", { class: "settings-toggle" }, null, -1 /* CACHED */))
                             ])
                           ]),
-                          _createElementVNode("label", _hoisted_1094, [
-                            _cache[431] || (_cache[431] = _createElementVNode("span", { class: "text-sm font-medium text-gray-600 group-hover:text-gray-900 transition-colors" }, "显示最新用量", -1 /* CACHED */)),
-                            _createElementVNode("div", _hoisted_1095, [
+                          _createElementVNode("label", _hoisted_1102, [
+                            _cache[432] || (_cache[432] = _createElementVNode("span", { class: "text-sm font-medium text-gray-600 group-hover:text-gray-900 transition-colors" }, "显示最新用量", -1 /* CACHED */)),
+                            _createElementVNode("div", _hoisted_1103, [
                               _withDirectives(_createElementVNode("input", {
                                 type: "checkbox",
                                 "onUpdate:modelValue": $event => ((settings.showLatestUsageBar) = $event),
                                 class: "settings-toggle-input sr-only"
-                              }, null, 8 /* PROPS */, _hoisted_1096), [
+                              }, null, 8 /* PROPS */, _hoisted_1104), [
                                 [_vModelCheckbox, settings.showLatestUsageBar]
                               ]),
-                              _cache[430] || (_cache[430] = _createElementVNode("div", { class: "settings-toggle" }, null, -1 /* CACHED */))
+                              _cache[431] || (_cache[431] = _createElementVNode("div", { class: "settings-toggle" }, null, -1 /* CACHED */))
                             ])
                           ]),
-                          _createElementVNode("label", _hoisted_1097, [
-                            _cache[433] || (_cache[433] = _createElementVNode("span", { class: "text-sm font-medium text-gray-600 group-hover:text-gray-900 transition-colors" }, "文风过滤", -1 /* CACHED */)),
-                            _createElementVNode("div", _hoisted_1098, [
+                          _createElementVNode("label", _hoisted_1105, [
+                            _cache[434] || (_cache[434] = _createElementVNode("span", { class: "text-sm font-medium text-gray-600 group-hover:text-gray-900 transition-colors" }, "文风过滤", -1 /* CACHED */)),
+                            _createElementVNode("div", _hoisted_1106, [
                               _withDirectives(_createElementVNode("input", {
                                 type: "checkbox",
                                 "onUpdate:modelValue": $event => ((settings.styleFilterEnabled) = $event),
                                 class: "settings-toggle-input sr-only"
-                              }, null, 8 /* PROPS */, _hoisted_1099), [
+                              }, null, 8 /* PROPS */, _hoisted_1107), [
                                 [_vModelCheckbox, settings.styleFilterEnabled]
                               ]),
-                              _cache[432] || (_cache[432] = _createElementVNode("div", { class: "settings-toggle" }, null, -1 /* CACHED */))
+                              _cache[433] || (_cache[433] = _createElementVNode("div", { class: "settings-toggle" }, null, -1 /* CACHED */))
                             ])
                           ])
                         ]),
                         _createCommentVNode(" Chat Rendering & Display Parameters "),
-                        _createElementVNode("div", _hoisted_1100, [
-                          _cache[446] || (_cache[446] = _createElementVNode("h4", { class: "settings-subheading flex items-center mb-3" }, [
+                        _createElementVNode("div", _hoisted_1108, [
+                          _cache[447] || (_cache[447] = _createElementVNode("h4", { class: "settings-subheading flex items-center mb-3" }, [
                             _createElementVNode("svg", {
                               class: "w-4 h-4 mr-2 text-gray-400",
                               fill: "none",
@@ -20942,9 +21015,9 @@ return function render(_ctx, _cache) {
                             ]),
                             _createTextVNode(" 显示与聊天渲染 ")
                           ], -1 /* CACHED */)),
-                          _createElementVNode("div", _hoisted_1101, [
-                            _createElementVNode("div", _hoisted_1102, [
-                              _cache[434] || (_cache[434] = _createElementVNode("label", { class: "settings-label" }, "对话字体大小", -1 /* CACHED */)),
+                          _createElementVNode("div", _hoisted_1109, [
+                            _createElementVNode("div", _hoisted_1110, [
+                              _cache[435] || (_cache[435] = _createElementVNode("label", { class: "settings-label" }, "对话字体大小", -1 /* CACHED */)),
                               _createVNode(_component_custom_select, {
                                 modelValue: settings.fontSize,
                                 "onUpdate:modelValue": $event => ((settings.fontSize) = $event),
@@ -20957,8 +21030,8 @@ return function render(_ctx, _cache) {
                                 style: _normalizeStyle(settings.fontSize ? { fontSize: settings.fontSize + 'px' } : {})
                               }, "对话文字预览", 4 /* STYLE */)
                             ]),
-                            _createElementVNode("div", _hoisted_1103, [
-                              _cache[435] || (_cache[435] = _createElementVNode("label", { class: "settings-label" }, "字体", -1 /* CACHED */)),
+                            _createElementVNode("div", _hoisted_1111, [
+                              _cache[436] || (_cache[436] = _createElementVNode("label", { class: "settings-label" }, "字体", -1 /* CACHED */)),
                               _createVNode(_component_custom_select, {
                                 modelValue: settings.fontFamily,
                                 "onUpdate:modelValue": $event => ((settings.fontFamily) = $event),
@@ -20967,8 +21040,8 @@ return function render(_ctx, _cache) {
                                 "menu-class": "text-sm"
                               }, null, 8 /* PROPS */, ["modelValue", "onUpdate:modelValue", "options"])
                             ]),
-                            _createElementVNode("div", _hoisted_1104, [
-                              _cache[436] || (_cache[436] = _createElementVNode("label", { class: "settings-label" }, "界面字号", -1 /* CACHED */)),
+                            _createElementVNode("div", _hoisted_1112, [
+                              _cache[437] || (_cache[437] = _createElementVNode("label", { class: "settings-label" }, "界面字号", -1 /* CACHED */)),
                               _createVNode(_component_custom_select, {
                                 modelValue: settings.uiFontSize,
                                 "onUpdate:modelValue": $event => ((settings.uiFontSize) = $event),
@@ -20977,10 +21050,10 @@ return function render(_ctx, _cache) {
                                 "menu-class": "text-sm"
                               }, null, 8 /* PROPS */, ["modelValue", "onUpdate:modelValue", "options"])
                             ]),
-                            _createElementVNode("div", _hoisted_1105, [
-                              _createElementVNode("div", _hoisted_1106, [
-                                _cache[439] || (_cache[439] = _createElementVNode("label", { class: "settings-label !mb-0" }, "聊天渲染上限", -1 /* CACHED */)),
-                                _createElementVNode("span", _hoisted_1107, _toDisplayString(settings.chatRenderMessageLimit) + " 条", 1 /* TEXT */),
+                            _createElementVNode("div", _hoisted_1113, [
+                              _createElementVNode("div", _hoisted_1114, [
+                                _cache[440] || (_cache[440] = _createElementVNode("label", { class: "settings-label !mb-0" }, "聊天渲染上限", -1 /* CACHED */)),
+                                _createElementVNode("span", _hoisted_1115, _toDisplayString(settings.chatRenderMessageLimit) + " 条", 1 /* TEXT */),
                                 _createElementVNode("button", {
                                   type: "button",
                                   onClick: $event => (toggleSettingsLock('renderLimitLocked')),
@@ -20991,7 +21064,7 @@ return function render(_ctx, _cache) {
                                   "aria-label": "锁定聊天渲染上限"
                                 }, [
                                   (settings.renderLimitLocked)
-                                    ? (_openBlock(), _createElementBlock("svg", _hoisted_1109, [...(_cache[437] || (_cache[437] = [
+                                    ? (_openBlock(), _createElementBlock("svg", _hoisted_1117, [...(_cache[438] || (_cache[438] = [
                                         _createElementVNode("rect", {
                                           x: "4",
                                           y: "11",
@@ -21001,7 +21074,7 @@ return function render(_ctx, _cache) {
                                         }, null, -1 /* CACHED */),
                                         _createElementVNode("path", { d: "M8 11V7a4 4 0 018 0v4" }, null, -1 /* CACHED */)
                                       ]))]))
-                                    : (_openBlock(), _createElementBlock("svg", _hoisted_1110, [...(_cache[438] || (_cache[438] = [
+                                    : (_openBlock(), _createElementBlock("svg", _hoisted_1118, [...(_cache[439] || (_cache[439] = [
                                         _createElementVNode("rect", {
                                           x: "4",
                                           y: "11",
@@ -21011,7 +21084,7 @@ return function render(_ctx, _cache) {
                                         }, null, -1 /* CACHED */),
                                         _createElementVNode("path", { d: "M8 11V7a4 4 0 017.5-2" }, null, -1 /* CACHED */)
                                       ]))]))
-                                ], 10 /* CLASS, PROPS */, _hoisted_1108)
+                                ], 10 /* CLASS, PROPS */, _hoisted_1116)
                               ]),
                               _withDirectives(_createElementVNode("input", {
                                 "onUpdate:modelValue": $event => ((settings.chatRenderMessageLimit) = $event),
@@ -21022,7 +21095,7 @@ return function render(_ctx, _cache) {
                                 disabled: settings.renderLimitLocked,
                                 class: _normalizeClass(['compact-range w-full h-1.5 bg-primary-100 rounded-lg appearance-none accent-primary-500',
                                                 settings.renderLimitLocked ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'])
-                              }, null, 10 /* CLASS, PROPS */, _hoisted_1111), [
+                              }, null, 10 /* CLASS, PROPS */, _hoisted_1119), [
                                 [
                                   _vModelText,
                                   settings.chatRenderMessageLimit,
@@ -21030,12 +21103,12 @@ return function render(_ctx, _cache) {
                                   { number: true }
                                 ]
                               ]),
-                              _cache[440] || (_cache[440] = _createElementVNode("p", { class: "mt-2 text-[11px] leading-relaxed text-gray-400" }, "最多保留多少条聊天消息在当前页面；只影响显示，完整聊天历史仍保存在本地。", -1 /* CACHED */))
+                              _cache[441] || (_cache[441] = _createElementVNode("p", { class: "mt-2 text-[11px] leading-relaxed text-gray-400" }, "最多保留多少条聊天消息在当前页面；只影响显示，完整聊天历史仍保存在本地。", -1 /* CACHED */))
                             ]),
-                            _createElementVNode("div", _hoisted_1112, [
-                              _createElementVNode("div", _hoisted_1113, [
-                                _cache[443] || (_cache[443] = _createElementVNode("label", { class: "settings-label !mb-0" }, "UI 模板保留楼数", -1 /* CACHED */)),
-                                _createElementVNode("span", _hoisted_1114, _toDisplayString(settings.uiTemplateKeepFloors) + " 楼", 1 /* TEXT */),
+                            _createElementVNode("div", _hoisted_1120, [
+                              _createElementVNode("div", _hoisted_1121, [
+                                _cache[444] || (_cache[444] = _createElementVNode("label", { class: "settings-label !mb-0" }, "UI 模板保留楼数", -1 /* CACHED */)),
+                                _createElementVNode("span", _hoisted_1122, _toDisplayString(settings.uiTemplateKeepFloors) + " 楼", 1 /* TEXT */),
                                 _createElementVNode("button", {
                                   type: "button",
                                   onClick: $event => (toggleSettingsLock('uiFloorsLocked')),
@@ -21046,7 +21119,7 @@ return function render(_ctx, _cache) {
                                   "aria-label": "锁定 UI 模板保留楼数"
                                 }, [
                                   (settings.uiFloorsLocked)
-                                    ? (_openBlock(), _createElementBlock("svg", _hoisted_1116, [...(_cache[441] || (_cache[441] = [
+                                    ? (_openBlock(), _createElementBlock("svg", _hoisted_1124, [...(_cache[442] || (_cache[442] = [
                                         _createElementVNode("rect", {
                                           x: "4",
                                           y: "11",
@@ -21056,7 +21129,7 @@ return function render(_ctx, _cache) {
                                         }, null, -1 /* CACHED */),
                                         _createElementVNode("path", { d: "M8 11V7a4 4 0 018 0v4" }, null, -1 /* CACHED */)
                                       ]))]))
-                                    : (_openBlock(), _createElementBlock("svg", _hoisted_1117, [...(_cache[442] || (_cache[442] = [
+                                    : (_openBlock(), _createElementBlock("svg", _hoisted_1125, [...(_cache[443] || (_cache[443] = [
                                         _createElementVNode("rect", {
                                           x: "4",
                                           y: "11",
@@ -21066,7 +21139,7 @@ return function render(_ctx, _cache) {
                                         }, null, -1 /* CACHED */),
                                         _createElementVNode("path", { d: "M8 11V7a4 4 0 017.5-2" }, null, -1 /* CACHED */)
                                       ]))]))
-                                ], 10 /* CLASS, PROPS */, _hoisted_1115)
+                                ], 10 /* CLASS, PROPS */, _hoisted_1123)
                               ]),
                               _withDirectives(_createElementVNode("input", {
                                 "onUpdate:modelValue": $event => ((settings.uiTemplateKeepFloors) = $event),
@@ -21077,7 +21150,7 @@ return function render(_ctx, _cache) {
                                 disabled: settings.uiFloorsLocked,
                                 class: _normalizeClass(['compact-range w-full h-1.5 bg-primary-100 rounded-lg appearance-none accent-primary-500',
                                                 settings.uiFloorsLocked ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'])
-                              }, null, 10 /* CLASS, PROPS */, _hoisted_1118), [
+                              }, null, 10 /* CLASS, PROPS */, _hoisted_1126), [
                                 [
                                   _vModelText,
                                   settings.uiTemplateKeepFloors,
@@ -21085,12 +21158,12 @@ return function render(_ctx, _cache) {
                                   { number: true }
                                 ]
                               ]),
-                              _cache[444] || (_cache[444] = _createElementVNode("p", { class: "mt-2 text-[11px] leading-relaxed text-gray-400" }, "只影响页面加载，不会减少存档中的旧快照。", -1 /* CACHED */))
+                              _cache[445] || (_cache[445] = _createElementVNode("p", { class: "mt-2 text-[11px] leading-relaxed text-gray-400" }, "只影响页面加载，不会减少存档中的旧快照。", -1 /* CACHED */))
                             ]),
-                            _createElementVNode("div", _hoisted_1119, [
-                              _createElementVNode("p", _hoisted_1120, "此卡 UI 快照保留量 · " + _toDisplayString(currentCharacter?.name || '请先进入角色'), 1 /* TEXT */),
-                              _createElementVNode("label", _hoisted_1121, [
-                                _cache[445] || (_cache[445] = _createTextVNode("保留最近几份（0 为全部） ", -1 /* CACHED */)),
+                            _createElementVNode("div", _hoisted_1127, [
+                              _createElementVNode("p", _hoisted_1128, "此卡 UI 快照保留量 · " + _toDisplayString(currentCharacter?.name || '请先进入角色'), 1 /* TEXT */),
+                              _createElementVNode("label", _hoisted_1129, [
+                                _cache[446] || (_cache[446] = _createTextVNode("保留最近几份（0 为全部） ", -1 /* CACHED */)),
                                 _withDirectives(_createElementVNode("input", {
                                   "onUpdate:modelValue": $event => ((uiSnapshotRetentionDraft) = $event),
                                   type: "number",
@@ -21100,7 +21173,7 @@ return function render(_ctx, _cache) {
                                   inputmode: "numeric",
                                   class: "w-24 rounded border px-2 py-1",
                                   disabled: !canChangeUiSnapshotMode || changingUiSnapshotMode
-                                }, null, 8 /* PROPS */, _hoisted_1122), [
+                                }, null, 8 /* PROPS */, _hoisted_1130), [
                                   [
                                     _vModelText,
                                     uiSnapshotRetentionDraft,
@@ -21114,8 +21187,8 @@ return function render(_ctx, _cache) {
                                 disabled: !canChangeUiSnapshotMode || changingUiSnapshotMode,
                                 class: "settings-action",
                                 onClick: applyUiSnapshotRetention
-                              }, _toDisplayString(changingUiSnapshotMode ? '处理中' : '保存此卡设置'), 9 /* TEXT, PROPS */, _hoisted_1123),
-                              _createElementVNode("p", _hoisted_1124, "当前：" + _toDisplayString(uiSnapshotRetention ? '最近 ' + uiSnapshotRetention + ' 份／每个分支' : '全部保留') + "。只限制此卡；其他卡不变。不会删除聊天、记忆或变量变化记录。", 1 /* TEXT */)
+                              }, _toDisplayString(changingUiSnapshotMode ? '处理中' : '保存此卡设置'), 9 /* TEXT, PROPS */, _hoisted_1131),
+                              _createElementVNode("p", _hoisted_1132, "当前：" + _toDisplayString(uiSnapshotRetention ? '最近 ' + uiSnapshotRetention + ' 份／每个分支' : '全部保留') + "。只限制此卡；其他卡不变。不会删除聊天、记忆或变量变化记录。", 1 /* TEXT */)
                             ])
                           ])
                         ])
@@ -21124,8 +21197,8 @@ return function render(_ctx, _cache) {
                   : _createCommentVNode("v-if", true),
                 _createCommentVNode(" Runtime Environment (read-only) "),
                 (settingsSection !== 'image')
-                  ? (_openBlock(), _createElementBlock("details", _hoisted_1125, [
-                      _cache[455] || (_cache[455] = _createElementVNode("summary", { class: "settings-card__header cursor-pointer" }, [
+                  ? (_openBlock(), _createElementBlock("details", _hoisted_1133, [
+                      _cache[456] || (_cache[456] = _createElementVNode("summary", { class: "settings-card__header cursor-pointer" }, [
                         _createElementVNode("span", { class: "font-semibold" }, [
                           _createElementVNode("svg", {
                             class: "w-6 h-6 mr-2",
@@ -21138,65 +21211,65 @@ return function render(_ctx, _cache) {
                           _createTextVNode(" 运行环境 ")
                         ])
                       ], -1 /* CACHED */)),
-                      _createElementVNode("div", _hoisted_1126, [
+                      _createElementVNode("div", _hoisted_1134, [
                         _createElementVNode("button", {
                           type: "button",
                           class: "settings-action",
                           onClick: $event => (refreshRuntimeEnv())
-                        }, "重新读取", 8 /* PROPS */, _hoisted_1127)
+                        }, "重新读取", 8 /* PROPS */, _hoisted_1135)
                       ]),
-                      _createElementVNode("div", _hoisted_1128, [
+                      _createElementVNode("div", _hoisted_1136, [
                         runtimeEnv
                           ? (_openBlock(), _createElementBlock(_Fragment, { key: 0 }, [
-                              _createElementVNode("div", _hoisted_1129, [
-                                _createElementVNode("div", _hoisted_1130, [
-                                  _cache[447] || (_cache[447] = _createElementVNode("span", { class: "w-28 flex-none text-gray-500" }, "WebView 内核", -1 /* CACHED */)),
-                                  _createElementVNode("span", _hoisted_1131, _toDisplayString(runtimeEnv.chrome), 1 /* TEXT */)
-                                ]),
-                                _createElementVNode("div", _hoisted_1132, [
-                                  _cache[448] || (_cache[448] = _createElementVNode("span", { class: "w-28 flex-none text-gray-500" }, "判定", -1 /* CACHED */)),
-                                  _createElementVNode("span", _hoisted_1133, _toDisplayString(runtimeEnv.engineVerdict), 1 /* TEXT */)
-                                ]),
-                                _createElementVNode("div", _hoisted_1134, [
-                                  _cache[449] || (_cache[449] = _createElementVNode("span", { class: "w-28 flex-none text-gray-500" }, "设备内存", -1 /* CACHED */)),
-                                  _createElementVNode("span", _hoisted_1135, _toDisplayString(runtimeEnv.deviceRam), 1 /* TEXT */)
-                                ]),
-                                _createElementVNode("div", _hoisted_1136, [
-                                  _cache[450] || (_cache[450] = _createElementVNode("span", { class: "w-28 flex-none text-gray-500" }, "JS 堆上限", -1 /* CACHED */)),
-                                  _createElementVNode("span", _hoisted_1137, _toDisplayString(runtimeEnv.heapLimit), 1 /* TEXT */)
-                                ]),
+                              _createElementVNode("div", _hoisted_1137, [
                                 _createElementVNode("div", _hoisted_1138, [
-                                  _cache[451] || (_cache[451] = _createElementVNode("span", { class: "w-28 flex-none text-gray-500" }, "JS 堆已用", -1 /* CACHED */)),
-                                  _createElementVNode("span", _hoisted_1139, _toDisplayString(runtimeEnv.heapUsed) + "（" + _toDisplayString(runtimeEnv.heapRatio) + "）", 1 /* TEXT */)
+                                  _cache[448] || (_cache[448] = _createElementVNode("span", { class: "w-28 flex-none text-gray-500" }, "WebView 内核", -1 /* CACHED */)),
+                                  _createElementVNode("span", _hoisted_1139, _toDisplayString(runtimeEnv.chrome), 1 /* TEXT */)
                                 ]),
                                 _createElementVNode("div", _hoisted_1140, [
-                                  _cache[452] || (_cache[452] = _createElementVNode("span", { class: "w-28 flex-none text-gray-500" }, "聊天渲染", -1 /* CACHED */)),
-                                  _createElementVNode("span", _hoisted_1141, _toDisplayString(runtimeEnv.renderWindow), 1 /* TEXT */)
+                                  _cache[449] || (_cache[449] = _createElementVNode("span", { class: "w-28 flex-none text-gray-500" }, "判定", -1 /* CACHED */)),
+                                  _createElementVNode("span", _hoisted_1141, _toDisplayString(runtimeEnv.engineVerdict), 1 /* TEXT */)
                                 ]),
                                 _createElementVNode("div", _hoisted_1142, [
-                                  _cache[453] || (_cache[453] = _createElementVNode("span", { class: "w-28 flex-none text-gray-500" }, "角色列表", -1 /* CACHED */)),
-                                  _createElementVNode("span", _hoisted_1143, _toDisplayString(runtimeEnv.charPage), 1 /* TEXT */)
+                                  _cache[450] || (_cache[450] = _createElementVNode("span", { class: "w-28 flex-none text-gray-500" }, "设备内存", -1 /* CACHED */)),
+                                  _createElementVNode("span", _hoisted_1143, _toDisplayString(runtimeEnv.deviceRam), 1 /* TEXT */)
                                 ]),
                                 _createElementVNode("div", _hoisted_1144, [
-                                  _cache[454] || (_cache[454] = _createElementVNode("span", { class: "w-28 flex-none text-gray-500" }, "UA 原文", -1 /* CACHED */)),
-                                  _createElementVNode("span", _hoisted_1145, _toDisplayString(runtimeEnv.ua), 1 /* TEXT */)
+                                  _cache[451] || (_cache[451] = _createElementVNode("span", { class: "w-28 flex-none text-gray-500" }, "JS 堆上限", -1 /* CACHED */)),
+                                  _createElementVNode("span", _hoisted_1145, _toDisplayString(runtimeEnv.heapLimit), 1 /* TEXT */)
+                                ]),
+                                _createElementVNode("div", _hoisted_1146, [
+                                  _cache[452] || (_cache[452] = _createElementVNode("span", { class: "w-28 flex-none text-gray-500" }, "JS 堆已用", -1 /* CACHED */)),
+                                  _createElementVNode("span", _hoisted_1147, _toDisplayString(runtimeEnv.heapUsed) + "（" + _toDisplayString(runtimeEnv.heapRatio) + "）", 1 /* TEXT */)
+                                ]),
+                                _createElementVNode("div", _hoisted_1148, [
+                                  _cache[453] || (_cache[453] = _createElementVNode("span", { class: "w-28 flex-none text-gray-500" }, "聊天渲染", -1 /* CACHED */)),
+                                  _createElementVNode("span", _hoisted_1149, _toDisplayString(runtimeEnv.renderWindow), 1 /* TEXT */)
+                                ]),
+                                _createElementVNode("div", _hoisted_1150, [
+                                  _cache[454] || (_cache[454] = _createElementVNode("span", { class: "w-28 flex-none text-gray-500" }, "角色列表", -1 /* CACHED */)),
+                                  _createElementVNode("span", _hoisted_1151, _toDisplayString(runtimeEnv.charPage), 1 /* TEXT */)
+                                ]),
+                                _createElementVNode("div", _hoisted_1152, [
+                                  _cache[455] || (_cache[455] = _createElementVNode("span", { class: "w-28 flex-none text-gray-500" }, "UA 原文", -1 /* CACHED */)),
+                                  _createElementVNode("span", _hoisted_1153, _toDisplayString(runtimeEnv.ua), 1 /* TEXT */)
                                 ])
                               ]),
                               _createElementVNode("button", {
                                 type: "button",
                                 class: "settings-action",
                                 onClick: $event => (copyRuntimeEnv())
-                              }, "复制诊断信息", 8 /* PROPS */, _hoisted_1146)
+                              }, "复制诊断信息", 8 /* PROPS */, _hoisted_1154)
                             ], 64 /* STABLE_FRAGMENT */))
-                          : (_openBlock(), _createElementBlock("p", _hoisted_1147, "尚未读取。"))
+                          : (_openBlock(), _createElementBlock("p", _hoisted_1155, "尚未读取。"))
                       ])
                     ]))
                   : _createCommentVNode("v-if", true)
               ])
-            ], 8 /* PROPS */, _hoisted_885))
+            ], 8 /* PROPS */, _hoisted_893))
           : _createCommentVNode("v-if", true),
         (currentView === 'cache')
-          ? (_openBlock(), _createElementBlock("div", _hoisted_1148, [
+          ? (_openBlock(), _createElementBlock("div", _hoisted_1156, [
               _createVNode(_component_settings_page_header, {
                 title: "向量缓存",
                 onMenu: shellGoBack
@@ -21241,7 +21314,7 @@ return function render(_ctx, _cache) {
             onClick: scrollWorldInfoTop
           }, [
             _createVNode(_component_shell_icon, { name: "ChevronUp" })
-          ], 8 /* PROPS */, _hoisted_1149))
+          ], 8 /* PROPS */, _hoisted_1157))
         : _createCommentVNode("v-if", true),
       _createCommentVNode(" Modals "),
       _createVNode(_component_memory_backfill_modal, {
@@ -21467,14 +21540,14 @@ return function render(_ctx, _cache) {
       _createVNode(_component_retry_confirm_modal, { state: globalConfirmModal.show ? globalConfirmModal : autoBackupFailureModal }, null, 8 /* PROPS */, ["state"]),
       _createCommentVNode(" 记忆工具：只读审计浮层。与记忆系统主流程完全隔离，不写任何记忆数据。 "),
       showMemTools
-        ? (_openBlock(), _createElementBlock("div", _hoisted_1150, [
-            _createElementVNode("div", _hoisted_1151, [
+        ? (_openBlock(), _createElementBlock("div", _hoisted_1158, [
+            _createElementVNode("div", _hoisted_1159, [
               _createElementVNode("button", {
                 type: "button",
                 onClick: closeMemTools,
                 class: "p-2 text-gray-500 rounded-xl hover:bg-gray-100 active:scale-95 transition-all",
                 title: "返回"
-              }, [...(_cache[456] || (_cache[456] = [
+              }, [...(_cache[457] || (_cache[457] = [
                 _createElementVNode("svg", {
                   class: "w-5 h-5",
                   fill: "none",
@@ -21488,53 +21561,53 @@ return function render(_ctx, _cache) {
                     d: "M15 19l-7-7 7-7"
                   })
                 ], -1 /* CACHED */)
-              ]))], 8 /* PROPS */, _hoisted_1152),
-              _cache[457] || (_cache[457] = _createElementVNode("h2", { class: "text-base font-bold text-gray-800 flex-1 min-w-0 truncate" }, "记忆工具", -1 /* CACHED */)),
+              ]))], 8 /* PROPS */, _hoisted_1160),
+              _cache[458] || (_cache[458] = _createElementVNode("h2", { class: "text-base font-bold text-gray-800 flex-1 min-w-0 truncate" }, "记忆工具", -1 /* CACHED */)),
               _createElementVNode("button", {
                 type: "button",
                 onClick: runMemToolsAudit,
                 disabled: memToolsAudit.loading,
                 class: "px-3 py-1.5 rounded-xl text-xs font-bold bg-primary-600 text-white active:scale-95 transition-all disabled:opacity-50"
-              }, _toDisplayString(memToolsAudit.loading ? '检查中' : '重新检查'), 9 /* TEXT, PROPS */, _hoisted_1153)
+              }, _toDisplayString(memToolsAudit.loading ? '检查中' : '重新检查'), 9 /* TEXT, PROPS */, _hoisted_1161)
             ]),
-            _createElementVNode("div", _hoisted_1154, [
-              _createElementVNode("div", _hoisted_1155, [
-                _cache[464] || (_cache[464] = _createElementVNode("div", { class: "text-xs text-gray-500 mb-1" }, "当前作用域", -1 /* CACHED */)),
-                _createElementVNode("div", _hoisted_1156, _toDisplayString(memToolsScopeId || '未选择角色'), 1 /* TEXT */),
-                _createElementVNode("div", _hoisted_1157, [
+            _createElementVNode("div", _hoisted_1162, [
+              _createElementVNode("div", _hoisted_1163, [
+                _cache[465] || (_cache[465] = _createElementVNode("div", { class: "text-xs text-gray-500 mb-1" }, "当前作用域", -1 /* CACHED */)),
+                _createElementVNode("div", _hoisted_1164, _toDisplayString(memToolsScopeId || '未选择角色'), 1 /* TEXT */),
+                _createElementVNode("div", _hoisted_1165, [
                   _createElementVNode("button", {
                     type: "button",
                     onClick: runMemToolsDiag,
                     disabled: memToolsDiag.running,
                     class: "px-2.5 py-1 rounded-lg text-xs font-bold border border-primary-200 text-primary-700 bg-primary-50 active:scale-95 transition-all disabled:opacity-50"
-                  }, _toDisplayString(memToolsDiag.running ? '读取中' : '存储诊断'), 9 /* TEXT, PROPS */, _hoisted_1158),
+                  }, _toDisplayString(memToolsDiag.running ? '读取中' : '存储诊断'), 9 /* TEXT, PROPS */, _hoisted_1166),
                   (memToolsDiag.text)
-                    ? (_openBlock(), _createElementBlock("span", _hoisted_1159, _toDisplayString(memToolsDiag.text), 1 /* TEXT */))
+                    ? (_openBlock(), _createElementBlock("span", _hoisted_1167, _toDisplayString(memToolsDiag.text), 1 /* TEXT */))
                     : _createCommentVNode("v-if", true),
                   (memToolsDiag.error)
-                    ? (_openBlock(), _createElementBlock("span", _hoisted_1160, _toDisplayString(memToolsDiag.error), 1 /* TEXT */))
+                    ? (_openBlock(), _createElementBlock("span", _hoisted_1168, _toDisplayString(memToolsDiag.error), 1 /* TEXT */))
                     : _createCommentVNode("v-if", true)
                 ]),
-                _createElementVNode("div", _hoisted_1161, [
-                  _createElementVNode("div", _hoisted_1162, [
-                    _cache[458] || (_cache[458] = _createElementVNode("div", { class: "text-xs text-gray-500" }, "记忆条数", -1 /* CACHED */)),
-                    _createElementVNode("div", _hoisted_1163, _toDisplayString(memToolsAudit.memoryCount), 1 /* TEXT */)
+                _createElementVNode("div", _hoisted_1169, [
+                  _createElementVNode("div", _hoisted_1170, [
+                    _cache[459] || (_cache[459] = _createElementVNode("div", { class: "text-xs text-gray-500" }, "记忆条数", -1 /* CACHED */)),
+                    _createElementVNode("div", _hoisted_1171, _toDisplayString(memToolsAudit.memoryCount), 1 /* TEXT */)
                   ]),
-                  _createElementVNode("div", _hoisted_1164, [
-                    _cache[459] || (_cache[459] = _createElementVNode("div", { class: "text-xs text-gray-500" }, "库内条数", -1 /* CACHED */)),
-                    _createElementVNode("div", _hoisted_1165, _toDisplayString(memToolsAudit.storedCount < 0 ? '读不到' : memToolsAudit.storedCount), 1 /* TEXT */)
+                  _createElementVNode("div", _hoisted_1172, [
+                    _cache[460] || (_cache[460] = _createElementVNode("div", { class: "text-xs text-gray-500" }, "库内条数", -1 /* CACHED */)),
+                    _createElementVNode("div", _hoisted_1173, _toDisplayString(memToolsAudit.storedCount < 0 ? '读不到' : memToolsAudit.storedCount), 1 /* TEXT */)
                   ]),
-                  _createElementVNode("div", _hoisted_1166, [
-                    _cache[460] || (_cache[460] = _createElementVNode("div", { class: "text-xs text-gray-500" }, "已覆盖轮次", -1 /* CACHED */)),
-                    _createElementVNode("div", _hoisted_1167, _toDisplayString(memToolsAudit.coveredTurns), 1 /* TEXT */)
+                  _createElementVNode("div", _hoisted_1174, [
+                    _cache[461] || (_cache[461] = _createElementVNode("div", { class: "text-xs text-gray-500" }, "已覆盖轮次", -1 /* CACHED */)),
+                    _createElementVNode("div", _hoisted_1175, _toDisplayString(memToolsAudit.coveredTurns), 1 /* TEXT */)
                   ]),
-                  _createElementVNode("div", _hoisted_1168, [
-                    _cache[461] || (_cache[461] = _createElementVNode("div", { class: "text-xs text-gray-500" }, "应覆盖到", -1 /* CACHED */)),
-                    _createElementVNode("div", _hoisted_1169, _toDisplayString(memToolsAudit.auditableMaxTurn), 1 /* TEXT */)
+                  _createElementVNode("div", _hoisted_1176, [
+                    _cache[462] || (_cache[462] = _createElementVNode("div", { class: "text-xs text-gray-500" }, "应覆盖到", -1 /* CACHED */)),
+                    _createElementVNode("div", _hoisted_1177, _toDisplayString(memToolsAudit.auditableMaxTurn), 1 /* TEXT */)
                   ])
                 ]),
-                _createElementVNode("div", _hoisted_1170, [
-                  _cache[462] || (_cache[462] = _createElementVNode("label", { class: "text-xs text-gray-500 flex-shrink-0" }, "字数下限", -1 /* CACHED */)),
+                _createElementVNode("div", _hoisted_1178, [
+                  _cache[463] || (_cache[463] = _createElementVNode("label", { class: "text-xs text-gray-500 flex-shrink-0" }, "字数下限", -1 /* CACHED */)),
                   _withDirectives(_createElementVNode("input", {
                     "onUpdate:modelValue": $event => ((memToolsConfig.minChars) = $event),
                     type: "number",
@@ -21542,7 +21615,7 @@ return function render(_ctx, _cache) {
                     step: "10",
                     onChange: $event => {saveMemToolsConfig(); runMemToolsAudit()},
                     class: "w-20 bg-gray-50 border border-gray-200 rounded-lg px-2 py-1 text-xs text-gray-700"
-                  }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_1171), [
+                  }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_1179), [
                     [
                       _vModelText,
                       memToolsConfig.minChars,
@@ -21550,7 +21623,7 @@ return function render(_ctx, _cache) {
                       { number: true }
                     ]
                   ]),
-                  _cache[463] || (_cache[463] = _createElementVNode("label", { class: "text-xs text-gray-500 flex-shrink-0 ml-2" }, "保留楼层", -1 /* CACHED */)),
+                  _cache[464] || (_cache[464] = _createElementVNode("label", { class: "text-xs text-gray-500 flex-shrink-0 ml-2" }, "保留楼层", -1 /* CACHED */)),
                   _withDirectives(_createElementVNode("input", {
                     "onUpdate:modelValue": $event => ((memToolsConfig.keepFloors) = $event),
                     type: "number",
@@ -21558,7 +21631,7 @@ return function render(_ctx, _cache) {
                     step: "1",
                     onChange: $event => {saveMemToolsConfig(); runMemToolsAudit()},
                     class: "w-20 bg-gray-50 border border-gray-200 rounded-lg px-2 py-1 text-xs text-gray-700"
-                  }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_1172), [
+                  }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_1180), [
                     [
                       _vModelText,
                       memToolsConfig.keepFloors,
@@ -21571,32 +21644,32 @@ return function render(_ctx, _cache) {
                   type: "button",
                   onClick: $event => (memToolsExportConversation()),
                   class: "mt-3 w-full py-1.5 rounded-lg text-[11px] font-bold bg-white text-primary-600 border border-gray-200 active:scale-95"
-                }, " 导出当前记忆 TXT ", 8 /* PROPS */, _hoisted_1173),
+                }, " 导出当前记忆 TXT ", 8 /* PROPS */, _hoisted_1181),
                 (memToolsAudit.error)
-                  ? (_openBlock(), _createElementBlock("div", _hoisted_1174, _toDisplayString(memToolsAudit.error), 1 /* TEXT */))
+                  ? (_openBlock(), _createElementBlock("div", _hoisted_1182, _toDisplayString(memToolsAudit.error), 1 /* TEXT */))
                   : _createCommentVNode("v-if", true)
               ]),
-              _createElementVNode("div", _hoisted_1175, [
-                _createElementVNode("div", _hoisted_1176, [
-                  _cache[465] || (_cache[465] = _createElementVNode("div", { class: "text-sm font-bold text-gray-800" }, "存档与回滚", -1 /* CACHED */)),
+              _createElementVNode("div", _hoisted_1183, [
+                _createElementVNode("div", _hoisted_1184, [
+                  _cache[466] || (_cache[466] = _createElementVNode("div", { class: "text-sm font-bold text-gray-800" }, "存档与回滚", -1 /* CACHED */)),
                   _createElementVNode("button", {
                     type: "button",
                     onClick: $event => (saveMemToolsSnapshot()),
                     disabled: memToolsVersions.saving,
                     class: "px-3 py-1.5 rounded-xl text-xs font-bold bg-primary-600 text-white active:scale-95 transition-all disabled:opacity-50"
-                  }, _toDisplayString(memToolsVersions.saving ? '存档中' : '立即存档'), 9 /* TEXT, PROPS */, _hoisted_1177)
+                  }, _toDisplayString(memToolsVersions.saving ? '存档中' : '立即存档'), 9 /* TEXT, PROPS */, _hoisted_1185)
                 ]),
-                _cache[466] || (_cache[466] = _createElementVNode("div", { class: "text-xs text-gray-500 leading-relaxed" }, " 存档只写自己的存储键，不动记忆本身。回滚前会自动先存一份当前状态。 ", -1 /* CACHED */)),
+                _cache[467] || (_cache[467] = _createElementVNode("div", { class: "text-xs text-gray-500 leading-relaxed" }, " 存档只写自己的存储键，不动记忆本身。回滚前会自动先存一份当前状态。 ", -1 /* CACHED */)),
                 (memToolsVersions.error)
-                  ? (_openBlock(), _createElementBlock("div", _hoisted_1178, _toDisplayString(memToolsVersions.error), 1 /* TEXT */))
+                  ? (_openBlock(), _createElementBlock("div", _hoisted_1186, _toDisplayString(memToolsVersions.error), 1 /* TEXT */))
                   : _createCommentVNode("v-if", true),
                 (memToolsVersions.loading)
-                  ? (_openBlock(), _createElementBlock("div", _hoisted_1179, "读取中"))
+                  ? (_openBlock(), _createElementBlock("div", _hoisted_1187, "读取中"))
                   : (!memToolsVersions.list.length)
-                    ? (_openBlock(), _createElementBlock("div", _hoisted_1180, "还没有存档"))
-                    : (_openBlock(), _createElementBlock("div", _hoisted_1181, [
+                    ? (_openBlock(), _createElementBlock("div", _hoisted_1188, "还没有存档"))
+                    : (_openBlock(), _createElementBlock("div", _hoisted_1189, [
                         memToolsVersionsDrifted
-                          ? (_openBlock(), _createElementBlock("div", _hoisted_1182, " 当前记忆和「当前」那一版已经不一样了，再存档会从它分出一条新支。 "))
+                          ? (_openBlock(), _createElementBlock("div", _hoisted_1190, " 当前记忆和「当前」那一版已经不一样了，再存档会从它分出一条新支。 "))
                           : _createCommentVNode("v-if", true),
                         (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(memToolsVersions.list, (version) => {
                           return (_openBlock(), _createElementBlock("div", {
@@ -21604,17 +21677,17 @@ return function render(_ctx, _cache) {
                             class: _normalizeClass(["flex items-center gap-2 flex-wrap rounded-xl bg-gray-50 px-3 py-2", String(version.versionId || version.id) === String(memToolsVersionsCurrentId) ? 'ring-1 ring-primary-300' : '']),
                             style: _normalizeStyle({ marginLeft: Math.min(memToolsNodeDepth(version), 5) * 12 + 'px' })
                           }, [
-                            _createElementVNode("div", _hoisted_1183, [
-                              _createElementVNode("div", _hoisted_1184, [
+                            _createElementVNode("div", _hoisted_1191, [
+                              _createElementVNode("div", _hoisted_1192, [
                                 (String(version.versionId || version.id) === String(memToolsVersionsCurrentId))
-                                  ? (_openBlock(), _createElementBlock("span", _hoisted_1185, "当前"))
+                                  ? (_openBlock(), _createElementBlock("span", _hoisted_1193, "当前"))
                                   : _createCommentVNode("v-if", true),
                                 _createTextVNode(" " + _toDisplayString(memToolsTimeText(version.createdAt)) + " · " + _toDisplayString(version.count) + " 条 · " + _toDisplayString(version.chars) + " 字 ", 1 /* TEXT */)
                               ]),
-                              _createElementVNode("div", _hoisted_1186, [
+                              _createElementVNode("div", _hoisted_1194, [
                                 _createTextVNode(_toDisplayString(version.label), 1 /* TEXT */),
                                 (version.rebasedFromVersionId)
-                                  ? (_openBlock(), _createElementBlock("span", _hoisted_1187, " · 已重挂"))
+                                  ? (_openBlock(), _createElementBlock("span", _hoisted_1195, " · 已重挂"))
                                   : _createCommentVNode("v-if", true)
                               ])
                             ]),
@@ -21623,175 +21696,175 @@ return function render(_ctx, _cache) {
                               onClick: $event => (restoreMemToolsSnapshot(version.id)),
                               disabled: !!memToolsVersions.restoring,
                               class: "px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white text-primary-600 border border-gray-200 active:scale-95 disabled:opacity-50"
-                            }, _toDisplayString(memToolsVersions.restoring === version.id ? '回滚中' : '回滚'), 9 /* TEXT, PROPS */, _hoisted_1188),
+                            }, _toDisplayString(memToolsVersions.restoring === version.id ? '回滚中' : '回滚'), 9 /* TEXT, PROPS */, _hoisted_1196),
                             _createElementVNode("button", {
                               type: "button",
                               onClick: $event => (deleteMemToolsSnapshot(version.id)),
                               disabled: !!memToolsVersions.restoring,
                               class: "px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white text-red-600 border border-gray-200 active:scale-95 disabled:opacity-50"
-                            }, " 删 ", 8 /* PROPS */, _hoisted_1189),
+                            }, " 删 ", 8 /* PROPS */, _hoisted_1197),
                             _createElementVNode("button", {
                               type: "button",
                               onClick: $event => (toggleMemToolsVersionOpen(version.versionId || version.id)),
                               class: "px-2 py-1 rounded-lg text-[11px] font-bold bg-white text-gray-500 border border-gray-200 active:scale-95",
                               title: memToolsVersionOpenId === String(version.versionId || version.id) ? '收起' : '更多操作'
-                            }, _toDisplayString(memToolsVersionOpenId === String(version.versionId || version.id) ? '收起' : '…'), 9 /* TEXT, PROPS */, _hoisted_1190),
+                            }, _toDisplayString(memToolsVersionOpenId === String(version.versionId || version.id) ? '收起' : '…'), 9 /* TEXT, PROPS */, _hoisted_1198),
                             (memToolsVersionOpenId === String(version.versionId || version.id))
-                              ? (_openBlock(), _createElementBlock("div", _hoisted_1191, [
+                              ? (_openBlock(), _createElementBlock("div", _hoisted_1199, [
                                   _createElementVNode("button", {
                                     type: "button",
                                     onClick: $event => (copyMemToolsVersion(version)),
                                     class: "px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white text-primary-600 border border-gray-200 active:scale-95"
-                                  }, " 复制正文 ", 8 /* PROPS */, _hoisted_1192),
+                                  }, " 复制正文 ", 8 /* PROPS */, _hoisted_1200),
                                   _createElementVNode("button", {
                                     type: "button",
                                     onClick: $event => (openMemToolsVersionView(version.versionId || version.id, 'self')),
                                     class: "px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white text-primary-600 border border-gray-200 active:scale-95"
-                                  }, " 看这一版 ", 8 /* PROPS */, _hoisted_1193),
+                                  }, " 看这一版 ", 8 /* PROPS */, _hoisted_1201),
                                   (version.parentVersionId)
                                     ? (_openBlock(), _createElementBlock("button", {
                                         key: 0,
                                         type: "button",
                                         onClick: $event => (openMemToolsVersionView(version.versionId || version.id, 'parent')),
                                         class: "px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white text-primary-600 border border-gray-200 active:scale-95"
-                                      }, " 看上一版 ", 8 /* PROPS */, _hoisted_1194))
+                                      }, " 看上一版 ", 8 /* PROPS */, _hoisted_1202))
                                     : _createCommentVNode("v-if", true),
                                   _createElementVNode("button", {
                                     type: "button",
                                     onClick: $event => (memToolsExportVersion(version)),
                                     class: "px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white text-gray-600 border border-gray-200 active:scale-95"
-                                  }, " 导出 TXT ", 8 /* PROPS */, _hoisted_1195)
+                                  }, " 导出 TXT ", 8 /* PROPS */, _hoisted_1203)
                                 ]))
                               : _createCommentVNode("v-if", true)
                           ], 6 /* CLASS, STYLE */))
                         }), 128 /* KEYED_FRAGMENT */))
                       ])),
                 (memToolsVersionView.open)
-                  ? (_openBlock(), _createElementBlock("div", _hoisted_1196, [
-                      _createElementVNode("div", _hoisted_1197, [
-                        _createElementVNode("div", _hoisted_1198, _toDisplayString(memToolsVersionView.title), 1 /* TEXT */),
-                        _createElementVNode("div", _hoisted_1199, [
+                  ? (_openBlock(), _createElementBlock("div", _hoisted_1204, [
+                      _createElementVNode("div", _hoisted_1205, [
+                        _createElementVNode("div", _hoisted_1206, _toDisplayString(memToolsVersionView.title), 1 /* TEXT */),
+                        _createElementVNode("div", _hoisted_1207, [
                           _createElementVNode("button", {
                             type: "button",
                             onClick: $event => (copyMemToolsVersionView()),
                             class: "px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white text-primary-600 border border-gray-200 active:scale-95"
-                          }, " 复制 ", 8 /* PROPS */, _hoisted_1200),
+                          }, " 复制 ", 8 /* PROPS */, _hoisted_1208),
                           _createElementVNode("button", {
                             type: "button",
                             onClick: $event => (closeMemToolsVersionView()),
                             class: "px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white text-gray-600 border border-gray-200 active:scale-95"
-                          }, " 关闭 ", 8 /* PROPS */, _hoisted_1201)
+                          }, " 关闭 ", 8 /* PROPS */, _hoisted_1209)
                         ])
                       ]),
-                      _createElementVNode("pre", _hoisted_1202, _toDisplayString(memToolsVersionView.text), 1 /* TEXT */)
+                      _createElementVNode("pre", _hoisted_1210, _toDisplayString(memToolsVersionView.text), 1 /* TEXT */)
                     ]))
                   : _createCommentVNode("v-if", true)
               ]),
-              _createElementVNode("div", _hoisted_1203, [
-                _createElementVNode("div", _hoisted_1204, [
-                  _cache[467] || (_cache[467] = _createElementVNode("div", { class: "text-sm font-bold text-gray-800" }, "逐条查看与修改", -1 /* CACHED */)),
+              _createElementVNode("div", _hoisted_1211, [
+                _createElementVNode("div", _hoisted_1212, [
+                  _cache[468] || (_cache[468] = _createElementVNode("div", { class: "text-sm font-bold text-gray-800" }, "逐条查看与修改", -1 /* CACHED */)),
                   _createElementVNode("button", {
                     type: "button",
                     onClick: $event => (memToolsEdit.listOpen = !memToolsEdit.listOpen),
                     class: "px-3 py-1.5 rounded-xl text-xs font-bold bg-white text-primary-600 border border-gray-200 active:scale-95 transition-all"
-                  }, _toDisplayString(memToolsEdit.listOpen ? '收起列表' : '展开列表'), 9 /* TEXT, PROPS */, _hoisted_1205)
+                  }, _toDisplayString(memToolsEdit.listOpen ? '收起列表' : '展开列表'), 9 /* TEXT, PROPS */, _hoisted_1213)
                 ]),
-                _cache[469] || (_cache[469] = _createElementVNode("div", { class: "text-xs text-gray-500 leading-relaxed" }, " 可以改单条正文、用原文重新总结这一条、或撤销回到上一版存档。改完增强模式下会自动重建这一条的向量。 ", -1 /* CACHED */)),
+                _cache[470] || (_cache[470] = _createElementVNode("div", { class: "text-xs text-gray-500 leading-relaxed" }, " 可以改单条正文、用原文重新总结这一条、或撤销回到上一版存档。改完增强模式下会自动重建这一条的向量。 ", -1 /* CACHED */)),
                 (memToolsEdit.error)
-                  ? (_openBlock(), _createElementBlock("div", _hoisted_1206, _toDisplayString(memToolsEdit.error), 1 /* TEXT */))
+                  ? (_openBlock(), _createElementBlock("div", _hoisted_1214, _toDisplayString(memToolsEdit.error), 1 /* TEXT */))
                   : _createCommentVNode("v-if", true),
                 (memToolsEdit.notice)
-                  ? (_openBlock(), _createElementBlock("div", _hoisted_1207, _toDisplayString(memToolsEdit.notice), 1 /* TEXT */))
+                  ? (_openBlock(), _createElementBlock("div", _hoisted_1215, _toDisplayString(memToolsEdit.notice), 1 /* TEXT */))
                   : _createCommentVNode("v-if", true),
                 (!memToolsEdit.listOpen)
-                  ? (_openBlock(), _createElementBlock("div", _hoisted_1208, "共 " + _toDisplayString(memToolsRows.length) + " 条", 1 /* TEXT */))
-                  : (_openBlock(), _createElementBlock("div", _hoisted_1209, [
+                  ? (_openBlock(), _createElementBlock("div", _hoisted_1216, "共 " + _toDisplayString(memToolsRows.length) + " 条", 1 /* TEXT */))
+                  : (_openBlock(), _createElementBlock("div", _hoisted_1217, [
                       (!memToolsRows.length)
-                        ? (_openBlock(), _createElementBlock("div", _hoisted_1210, "这个角色还没有记忆"))
+                        ? (_openBlock(), _createElementBlock("div", _hoisted_1218, "这个角色还没有记忆"))
                         : _createCommentVNode("v-if", true),
                       (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(memToolsRows, (row) => {
                         return (_openBlock(), _createElementBlock("div", {
                           key: row.memory.id,
                           class: "rounded-xl bg-gray-50 px-3 py-2"
                         }, [
-                          _createElementVNode("div", _hoisted_1211, [
-                            _createElementVNode("div", _hoisted_1212, [
-                              _createElementVNode("div", _hoisted_1213, [
+                          _createElementVNode("div", _hoisted_1219, [
+                            _createElementVNode("div", _hoisted_1220, [
+                              _createElementVNode("div", _hoisted_1221, [
                                 _createTextVNode(" 第 " + _toDisplayString(row.start), 1 /* TEXT */),
                                 (row.end !== row.start)
-                                  ? (_openBlock(), _createElementBlock("span", _hoisted_1214, "–" + _toDisplayString(row.end), 1 /* TEXT */))
+                                  ? (_openBlock(), _createElementBlock("span", _hoisted_1222, "–" + _toDisplayString(row.end), 1 /* TEXT */))
                                   : _createCommentVNode("v-if", true),
-                                _cache[468] || (_cache[468] = _createTextVNode(" 轮 ", -1 /* CACHED */)),
+                                _cache[469] || (_cache[469] = _createTextVNode(" 轮 ", -1 /* CACHED */)),
                                 (row.memory.secondaryCompressed)
-                                  ? (_openBlock(), _createElementBlock("span", _hoisted_1215, "已合并"))
+                                  ? (_openBlock(), _createElementBlock("span", _hoisted_1223, "已合并"))
                                   : _createCommentVNode("v-if", true),
-                                _createElementVNode("span", _hoisted_1216, _toDisplayString(row.len) + " 字", 1 /* TEXT */)
+                                _createElementVNode("span", _hoisted_1224, _toDisplayString(row.len) + " 字", 1 /* TEXT */)
                               ]),
-                              _createElementVNode("div", _hoisted_1217, _toDisplayString(row.preview), 1 /* TEXT */)
+                              _createElementVNode("div", _hoisted_1225, _toDisplayString(row.preview), 1 /* TEXT */)
                             ])
                           ]),
                           (memToolsEdit.id !== row.memory.id)
-                            ? (_openBlock(), _createElementBlock("div", _hoisted_1218, [
+                            ? (_openBlock(), _createElementBlock("div", _hoisted_1226, [
                                 _createElementVNode("button", {
                                   type: "button",
                                   onClick: $event => (openMemToolsMemoryEdit(row)),
                                   class: "px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white text-primary-600 border border-gray-200 active:scale-95"
-                                }, "改", 8 /* PROPS */, _hoisted_1219),
+                                }, "改", 8 /* PROPS */, _hoisted_1227),
                                 _createElementVNode("button", {
                                   type: "button",
                                   onClick: $event => (retryMemToolsMemory(row)),
                                   disabled: !!memToolsEdit.running,
                                   class: "px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white text-primary-600 border border-gray-200 active:scale-95 disabled:opacity-50"
-                                }, _toDisplayString(memToolsEdit.running === row.memory.id ? '总结中' : '重试'), 9 /* TEXT, PROPS */, _hoisted_1220),
+                                }, _toDisplayString(memToolsEdit.running === row.memory.id ? '总结中' : '重试'), 9 /* TEXT, PROPS */, _hoisted_1228),
                                 _createElementVNode("button", {
                                   type: "button",
                                   onClick: $event => (undoMemToolsMemory(row)),
                                   class: "px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white text-red-600 border border-gray-200 active:scale-95"
-                                }, "撤销", 8 /* PROPS */, _hoisted_1221),
+                                }, "撤销", 8 /* PROPS */, _hoisted_1229),
                                 _createElementVNode("button", {
                                   type: "button",
                                   onClick: $event => (toggleMemToolsPin(row)),
                                   class: _normalizeClass(["px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white border border-gray-200 active:scale-95", memToolsRangePinned(row.start, row.end) ? 'text-gray-400' : 'text-primary-600'])
-                                }, _toDisplayString(memToolsRangePinned(row.start, row.end) ? '已钉住' : '钉住'), 11 /* TEXT, CLASS, PROPS */, _hoisted_1222),
+                                }, _toDisplayString(memToolsRangePinned(row.start, row.end) ? '已钉住' : '钉住'), 11 /* TEXT, CLASS, PROPS */, _hoisted_1230),
                                 (memToolsEdit.running === row.memory.id)
                                   ? (_openBlock(), _createElementBlock("button", {
                                       key: 0,
                                       type: "button",
                                       onClick: $event => (abortMemToolsEdit()),
                                       class: "px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white text-gray-600 border border-gray-200 active:scale-95"
-                                    }, "停止", 8 /* PROPS */, _hoisted_1223))
+                                    }, "停止", 8 /* PROPS */, _hoisted_1231))
                                   : _createCommentVNode("v-if", true)
                               ]))
-                            : (_openBlock(), _createElementBlock("div", _hoisted_1224, [
+                            : (_openBlock(), _createElementBlock("div", _hoisted_1232, [
                                 _withDirectives(_createElementVNode("textarea", {
                                   "onUpdate:modelValue": $event => ((memToolsEdit.text) = $event),
                                   rows: "6",
                                   class: "w-full bg-white border border-gray-200 rounded-xl px-3 py-2 text-xs text-gray-700 leading-relaxed focus:ring-2 focus:ring-primary-500 focus:outline-none"
-                                }, null, 8 /* PROPS */, _hoisted_1225), [
+                                }, null, 8 /* PROPS */, _hoisted_1233), [
                                   [_vModelText, memToolsEdit.text]
                                 ]),
-                                _createElementVNode("div", _hoisted_1226, [
+                                _createElementVNode("div", _hoisted_1234, [
                                   _createElementVNode("button", {
                                     type: "button",
                                     onClick: $event => (saveMemToolsMemoryEdit(row)),
                                     disabled: memToolsEdit.writing,
                                     class: "flex-1 py-1.5 rounded-lg text-[11px] font-bold bg-primary-600 text-white active:scale-95 disabled:opacity-50"
-                                  }, _toDisplayString(memToolsEdit.writing ? '保存中' : '保存'), 9 /* TEXT, PROPS */, _hoisted_1227),
+                                  }, _toDisplayString(memToolsEdit.writing ? '保存中' : '保存'), 9 /* TEXT, PROPS */, _hoisted_1235),
                                   _createElementVNode("button", {
                                     type: "button",
                                     onClick: $event => (cancelMemToolsMemoryEdit()),
                                     disabled: memToolsEdit.writing,
                                     class: "px-4 py-1.5 rounded-lg text-[11px] font-bold bg-white text-gray-600 border border-gray-200 active:scale-95"
-                                  }, "取消", 8 /* PROPS */, _hoisted_1228)
+                                  }, "取消", 8 /* PROPS */, _hoisted_1236)
                                 ])
                               ]))
                         ]))
                       }), 128 /* KEYED_FRAGMENT */))
                     ]))
               ]),
-              _createElementVNode("div", _hoisted_1229, [
-                _createElementVNode("div", _hoisted_1230, [
-                  _cache[470] || (_cache[470] = _createElementVNode("div", { class: "text-sm font-bold text-gray-800" }, "自动总结与批量压缩", -1 /* CACHED */)),
+              _createElementVNode("div", _hoisted_1237, [
+                _createElementVNode("div", _hoisted_1238, [
+                  _cache[471] || (_cache[471] = _createElementVNode("div", { class: "text-sm font-bold text-gray-800" }, "自动总结与批量压缩", -1 /* CACHED */)),
                   (!memToolsAuto.running)
                     ? (_openBlock(), _createElementBlock("button", {
                         key: 0,
@@ -21799,18 +21872,18 @@ return function render(_ctx, _cache) {
                         onClick: $event => (runMemToolsAuto()),
                         disabled: !memToolsAutoPlan.groups.length,
                         class: "px-3 py-1.5 rounded-xl text-xs font-bold bg-primary-600 text-white active:scale-95 transition-all disabled:opacity-50"
-                      }, " 开始 ", 8 /* PROPS */, _hoisted_1231))
+                      }, " 开始 ", 8 /* PROPS */, _hoisted_1239))
                     : (_openBlock(), _createElementBlock("button", {
                         key: 1,
                         type: "button",
                         onClick: $event => (abortMemToolsAuto()),
                         class: "px-3 py-1.5 rounded-xl text-xs font-bold bg-white text-red-600 border border-gray-200 active:scale-95"
-                      }, _toDisplayString(memToolsAuto.stopping ? '正在停止…' : '停止'), 9 /* TEXT, PROPS */, _hoisted_1232))
+                      }, _toDisplayString(memToolsAuto.stopping ? '正在停止…' : '停止'), 9 /* TEXT, PROPS */, _hoisted_1240))
                 ]),
-                _cache[474] || (_cache[474] = _createElementVNode("div", { class: "text-xs text-gray-500 leading-relaxed" }, " 把保留线之前的旧总结按连续性分组合并。已钉住的区间会跳过，跑完一段会自动钉住。开跑前会自动存档，停止后已保存的部分会保留。 ", -1 /* CACHED */)),
-                _createElementVNode("div", _hoisted_1233, [
-                  _createElementVNode("label", _hoisted_1234, [
-                    _cache[471] || (_cache[471] = _createElementVNode("span", { class: "text-[11px] font-bold text-gray-500" }, "保留最近几轮", -1 /* CACHED */)),
+                _cache[475] || (_cache[475] = _createElementVNode("div", { class: "text-xs text-gray-500 leading-relaxed" }, " 把保留线之前的旧总结按连续性分组合并。已钉住的区间会跳过，跑完一段会自动钉住。开跑前会自动存档，停止后已保存的部分会保留。 ", -1 /* CACHED */)),
+                _createElementVNode("div", _hoisted_1241, [
+                  _createElementVNode("label", _hoisted_1242, [
+                    _cache[472] || (_cache[472] = _createElementVNode("span", { class: "text-[11px] font-bold text-gray-500" }, "保留最近几轮", -1 /* CACHED */)),
                     _withDirectives(_createElementVNode("input", {
                       "onUpdate:modelValue": $event => ((memToolsAuto.keepTurns) = $event),
                       type: "number",
@@ -21819,7 +21892,7 @@ return function render(_ctx, _cache) {
                       onChange: $event => (saveMemToolsAuto()),
                       disabled: memToolsAuto.running,
                       class: "mt-1 w-full bg-white border border-gray-200 rounded-xl px-3 py-1.5 text-xs text-gray-700 focus:ring-2 focus:ring-primary-500 focus:outline-none disabled:opacity-50"
-                    }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_1235), [
+                    }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_1243), [
                       [
                         _vModelText,
                         memToolsAuto.keepTurns,
@@ -21828,8 +21901,8 @@ return function render(_ctx, _cache) {
                       ]
                     ])
                   ]),
-                  _createElementVNode("label", _hoisted_1236, [
-                    _cache[472] || (_cache[472] = _createElementVNode("span", { class: "text-[11px] font-bold text-gray-500" }, "每组几条", -1 /* CACHED */)),
+                  _createElementVNode("label", _hoisted_1244, [
+                    _cache[473] || (_cache[473] = _createElementVNode("span", { class: "text-[11px] font-bold text-gray-500" }, "每组几条", -1 /* CACHED */)),
                     _withDirectives(_createElementVNode("input", {
                       "onUpdate:modelValue": $event => ((memToolsAuto.groupSize) = $event),
                       type: "number",
@@ -21838,7 +21911,7 @@ return function render(_ctx, _cache) {
                       onChange: $event => (saveMemToolsAuto()),
                       disabled: memToolsAuto.running,
                       class: "mt-1 w-full bg-white border border-gray-200 rounded-xl px-3 py-1.5 text-xs text-gray-700 focus:ring-2 focus:ring-primary-500 focus:outline-none disabled:opacity-50"
-                    }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_1237), [
+                    }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_1245), [
                       [
                         _vModelText,
                         memToolsAuto.groupSize,
@@ -21848,59 +21921,59 @@ return function render(_ctx, _cache) {
                     ])
                   ])
                 ]),
-                _createElementVNode("div", _hoisted_1238, [
+                _createElementVNode("div", _hoisted_1246, [
                   _createTextVNode(" 当前对话共 " + _toDisplayString(memToolsAutoPlan.totalTurns) + " 轮，保留最近 " + _toDisplayString(memToolsAutoPlan.keep) + " 轮；可压缩 " + _toDisplayString(memToolsAutoPlan.eligibleCount) + " 条，其中 " + _toDisplayString(memToolsAutoPlan.pinnedCount) + " 条已被钉住，分成 ", 1 /* TEXT */),
-                  _createElementVNode("span", _hoisted_1239, _toDisplayString(memToolsAutoPlan.groups.length), 1 /* TEXT */),
-                  _cache[473] || (_cache[473] = _createTextVNode(" 组。 ", -1 /* CACHED */))
+                  _createElementVNode("span", _hoisted_1247, _toDisplayString(memToolsAutoPlan.groups.length), 1 /* TEXT */),
+                  _cache[474] || (_cache[474] = _createTextVNode(" 组。 ", -1 /* CACHED */))
                 ]),
                 (memToolsAuto.total)
-                  ? (_openBlock(), _createElementBlock("div", _hoisted_1240, [
+                  ? (_openBlock(), _createElementBlock("div", _hoisted_1248, [
                       _createTextVNode(" 已完成 " + _toDisplayString(memToolsAuto.done) + "/" + _toDisplayString(memToolsAuto.total) + " 段", 1 /* TEXT */),
                       (memToolsAuto.current)
-                        ? (_openBlock(), _createElementBlock("span", _hoisted_1241, " · " + _toDisplayString(memToolsAuto.current), 1 /* TEXT */))
+                        ? (_openBlock(), _createElementBlock("span", _hoisted_1249, " · " + _toDisplayString(memToolsAuto.current), 1 /* TEXT */))
                         : _createCommentVNode("v-if", true),
                       (memToolsAuto.retryLeft)
-                        ? (_openBlock(), _createElementBlock("span", _hoisted_1242, " · " + _toDisplayString(memToolsAuto.retryLeft) + " 秒后重试", 1 /* TEXT */))
+                        ? (_openBlock(), _createElementBlock("span", _hoisted_1250, " · " + _toDisplayString(memToolsAuto.retryLeft) + " 秒后重试", 1 /* TEXT */))
                         : _createCommentVNode("v-if", true)
                     ]))
                   : _createCommentVNode("v-if", true),
                 (memToolsPinned.error)
-                  ? (_openBlock(), _createElementBlock("div", _hoisted_1243, _toDisplayString(memToolsPinned.error), 1 /* TEXT */))
+                  ? (_openBlock(), _createElementBlock("div", _hoisted_1251, _toDisplayString(memToolsPinned.error), 1 /* TEXT */))
                   : _createCommentVNode("v-if", true),
                 (memToolsAuto.error)
-                  ? (_openBlock(), _createElementBlock("div", _hoisted_1244, _toDisplayString(memToolsAuto.error), 1 /* TEXT */))
+                  ? (_openBlock(), _createElementBlock("div", _hoisted_1252, _toDisplayString(memToolsAuto.error), 1 /* TEXT */))
                   : _createCommentVNode("v-if", true),
                 (memToolsAuto.notice)
-                  ? (_openBlock(), _createElementBlock("div", _hoisted_1245, _toDisplayString(memToolsAuto.notice), 1 /* TEXT */))
+                  ? (_openBlock(), _createElementBlock("div", _hoisted_1253, _toDisplayString(memToolsAuto.notice), 1 /* TEXT */))
                   : _createCommentVNode("v-if", true)
               ]),
-              _createElementVNode("div", _hoisted_1246, [
-                _createElementVNode("div", _hoisted_1247, [
-                  _cache[475] || (_cache[475] = _createElementVNode("div", { class: "text-sm font-bold text-gray-800" }, "合并记忆", -1 /* CACHED */)),
+              _createElementVNode("div", _hoisted_1254, [
+                _createElementVNode("div", _hoisted_1255, [
+                  _cache[476] || (_cache[476] = _createElementVNode("div", { class: "text-sm font-bold text-gray-800" }, "合并记忆", -1 /* CACHED */)),
                   _createElementVNode("button", {
                     type: "button",
                     onClick: $event => (memToolsMerge.picking ? closeMemToolsMergePick() : openMemToolsMergePick()),
                     class: "px-3 py-1.5 rounded-xl text-xs font-bold bg-white text-primary-600 border border-gray-200 active:scale-95 transition-all"
-                  }, _toDisplayString(memToolsMerge.picking ? '退出选择' : '选择记忆'), 9 /* TEXT, PROPS */, _hoisted_1248)
+                  }, _toDisplayString(memToolsMerge.picking ? '退出选择' : '选择记忆'), 9 /* TEXT, PROPS */, _hoisted_1256)
                 ]),
-                _cache[476] || (_cache[476] = _createElementVNode("div", { class: "text-xs text-gray-500 leading-relaxed" }, " 勾选首尾相接的两条以上，合成一条。合并前会自动存档，结果不满意可以回滚。 ", -1 /* CACHED */)),
+                _cache[477] || (_cache[477] = _createElementVNode("div", { class: "text-xs text-gray-500 leading-relaxed" }, " 勾选首尾相接的两条以上，合成一条。合并前会自动存档，结果不满意可以回滚。 ", -1 /* CACHED */)),
                 (memToolsMerge.error)
-                  ? (_openBlock(), _createElementBlock("div", _hoisted_1249, _toDisplayString(memToolsMerge.error), 1 /* TEXT */))
+                  ? (_openBlock(), _createElementBlock("div", _hoisted_1257, _toDisplayString(memToolsMerge.error), 1 /* TEXT */))
                   : _createCommentVNode("v-if", true),
                 (memToolsMerge.picking)
-                  ? (_openBlock(), _createElementBlock("div", _hoisted_1250, [
-                      _createElementVNode("div", _hoisted_1251, [
+                  ? (_openBlock(), _createElementBlock("div", _hoisted_1258, [
+                      _createElementVNode("div", _hoisted_1259, [
                         _createTextVNode(" 已选 " + _toDisplayString(memToolsMergePickedList.length) + " 条 ", 1 /* TEXT */),
                         (memToolsMergePickedList.length >= 2)
-                          ? (_openBlock(), _createElementBlock("span", _hoisted_1252, "· 第 " + _toDisplayString(memToolsMergePickedList[0].start) + "–" + _toDisplayString(memToolsMergePickedList[memToolsMergePickedList.length - 1].end) + " 轮", 1 /* TEXT */))
+                          ? (_openBlock(), _createElementBlock("span", _hoisted_1260, "· 第 " + _toDisplayString(memToolsMergePickedList[0].start) + "–" + _toDisplayString(memToolsMergePickedList[memToolsMergePickedList.length - 1].end) + " 轮", 1 /* TEXT */))
                           : _createCommentVNode("v-if", true)
                       ]),
                       memToolsMergeGap
-                        ? (_openBlock(), _createElementBlock("div", _hoisted_1253, " 选中的记忆之间有空隙，第 " + _toDisplayString(memToolsMergeGap.from) + "–" + _toDisplayString(memToolsMergeGap.to) + " 轮没有被覆盖。请补齐或去掉一端。 ", 1 /* TEXT */))
+                        ? (_openBlock(), _createElementBlock("div", _hoisted_1261, " 选中的记忆之间有空隙，第 " + _toDisplayString(memToolsMergeGap.from) + "–" + _toDisplayString(memToolsMergeGap.to) + " 轮没有被覆盖。请补齐或去掉一端。 ", 1 /* TEXT */))
                         : _createCommentVNode("v-if", true),
                       (!memToolsMergePickable.length)
-                        ? (_openBlock(), _createElementBlock("div", _hoisted_1254, "这个角色还没有记忆"))
-                        : (_openBlock(), _createElementBlock("div", _hoisted_1255, [
+                        ? (_openBlock(), _createElementBlock("div", _hoisted_1262, "这个角色还没有记忆"))
+                        : (_openBlock(), _createElementBlock("div", _hoisted_1263, [
                             (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(memToolsMergePickable, (item) => {
                               return (_openBlock(), _createElementBlock("label", {
                                 key: item.memory.id,
@@ -21911,17 +21984,17 @@ return function render(_ctx, _cache) {
                                   value: item.memory.id,
                                   "onUpdate:modelValue": $event => ((memToolsMerge.selected) = $event),
                                   class: "w-4 h-4 flex-shrink-0 accent-primary-600"
-                                }, null, 8 /* PROPS */, _hoisted_1256), [
+                                }, null, 8 /* PROPS */, _hoisted_1264), [
                                   [_vModelCheckbox, memToolsMerge.selected]
                                 ]),
-                                _createElementVNode("div", _hoisted_1257, [
-                                  _createElementVNode("div", _hoisted_1258, [
+                                _createElementVNode("div", _hoisted_1265, [
+                                  _createElementVNode("div", _hoisted_1266, [
                                     _createTextVNode(_toDisplayString(item.start === item.end ? '第 ' + item.start + ' 轮' : '第 ' + item.start + '–' + item.end + ' 轮') + " ", 1 /* TEXT */),
                                     (item.memory.secondaryCompressed)
-                                      ? (_openBlock(), _createElementBlock("span", _hoisted_1259, "已合并"))
+                                      ? (_openBlock(), _createElementBlock("span", _hoisted_1267, "已合并"))
                                       : _createCommentVNode("v-if", true)
                                   ]),
-                                  _createElementVNode("div", _hoisted_1260, _toDisplayString(item.len) + " 字", 1 /* TEXT */)
+                                  _createElementVNode("div", _hoisted_1268, _toDisplayString(item.len) + " 字", 1 /* TEXT */)
                                 ])
                               ]))
                             }), 128 /* KEYED_FRAGMENT */))
@@ -21931,89 +22004,89 @@ return function render(_ctx, _cache) {
                         onClick: $event => (runMemToolsMerge()),
                         disabled: !memToolsMergeCanRun,
                         class: "mt-3 w-full py-2 rounded-xl text-xs font-bold bg-primary-600 text-white active:scale-95 transition-all disabled:opacity-50"
-                      }, _toDisplayString(memToolsMerge.running ? '合并中' : ('合并选中的 ' + memToolsMergePickedList.length + ' 条')), 9 /* TEXT, PROPS */, _hoisted_1261),
+                      }, _toDisplayString(memToolsMerge.running ? '合并中' : ('合并选中的 ' + memToolsMergePickedList.length + ' 条')), 9 /* TEXT, PROPS */, _hoisted_1269),
                       (memToolsMerge.running)
                         ? (_openBlock(), _createElementBlock("button", {
                             key: 3,
                             type: "button",
                             onClick: $event => (abortMemToolsMerge()),
                             class: "mt-2 w-full py-2 rounded-xl text-xs font-bold bg-white text-red-600 border border-gray-200 active:scale-95"
-                          }, " 取消 ", 8 /* PROPS */, _hoisted_1262))
+                          }, " 取消 ", 8 /* PROPS */, _hoisted_1270))
                         : _createCommentVNode("v-if", true)
                     ]))
                   : _createCommentVNode("v-if", true),
                 (memToolsMerge.previewOpen)
-                  ? (_openBlock(), _createElementBlock("div", _hoisted_1263, [
-                      _createElementVNode("div", _hoisted_1264, " 合并结果 · " + _toDisplayString(memToolsMerge.preview.replace(/\s+/g, '').length) + " 字 · 可以改 ", 1 /* TEXT */),
+                  ? (_openBlock(), _createElementBlock("div", _hoisted_1271, [
+                      _createElementVNode("div", _hoisted_1272, " 合并结果 · " + _toDisplayString(memToolsMerge.preview.replace(/\s+/g, '').length) + " 字 · 可以改 ", 1 /* TEXT */),
                       _withDirectives(_createElementVNode("textarea", {
                         "onUpdate:modelValue": $event => ((memToolsMerge.preview) = $event),
                         rows: "8",
                         class: "w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-xs text-gray-700 leading-relaxed focus:ring-2 focus:ring-primary-500 focus:outline-none"
-                      }, null, 8 /* PROPS */, _hoisted_1265), [
+                      }, null, 8 /* PROPS */, _hoisted_1273), [
                         [_vModelText, memToolsMerge.preview]
                       ]),
-                      _createElementVNode("div", _hoisted_1266, [
+                      _createElementVNode("div", _hoisted_1274, [
                         _createElementVNode("button", {
                           type: "button",
                           onClick: $event => (confirmMemToolsMergeWrite()),
                           disabled: memToolsMerge.writing,
                           class: "flex-1 py-2 rounded-xl text-xs font-bold bg-primary-600 text-white active:scale-95 transition-all disabled:opacity-50"
-                        }, _toDisplayString(memToolsMerge.writing ? '写入中' : '确认写入'), 9 /* TEXT, PROPS */, _hoisted_1267),
+                        }, _toDisplayString(memToolsMerge.writing ? '写入中' : '确认写入'), 9 /* TEXT, PROPS */, _hoisted_1275),
                         _createElementVNode("button", {
                           type: "button",
                           onClick: $event => (cancelMemToolsMergePreview()),
                           disabled: memToolsMerge.writing,
                           class: "px-4 py-2 rounded-xl text-xs font-bold bg-white text-gray-600 border border-gray-200 active:scale-95 disabled:opacity-50"
-                        }, " 取消 ", 8 /* PROPS */, _hoisted_1268)
+                        }, " 取消 ", 8 /* PROPS */, _hoisted_1276)
                       ])
                     ]))
                   : _createCommentVNode("v-if", true)
               ]),
-              _createElementVNode("div", _hoisted_1269, [
-                _cache[481] || (_cache[481] = _createElementVNode("div", { class: "text-sm font-bold text-gray-800 mb-2" }, "提炼人物档案 / 故事纪事", -1 /* CACHED */)),
-                _createElementVNode("div", _hoisted_1270, [
-                  _createElementVNode("span", _hoisted_1271, _toDisplayString(memToolsImportLabel), 1 /* TEXT */),
+              _createElementVNode("div", _hoisted_1277, [
+                _cache[482] || (_cache[482] = _createElementVNode("div", { class: "text-sm font-bold text-gray-800 mb-2" }, "提炼人物档案 / 故事纪事", -1 /* CACHED */)),
+                _createElementVNode("div", _hoisted_1278, [
+                  _createElementVNode("span", _hoisted_1279, _toDisplayString(memToolsImportLabel), 1 /* TEXT */),
                   (memToolsImport.name && !memToolsImport.busy)
                     ? (_openBlock(), _createElementBlock("button", {
                         key: 0,
                         type: "button",
                         onClick: $event => (clearMemToolsImport()),
                         class: "px-2 py-0.5 rounded-lg text-[11px] font-bold bg-white text-red-600 border border-gray-200 active:scale-95"
-                      }, "清除", 8 /* PROPS */, _hoisted_1272))
+                      }, "清除", 8 /* PROPS */, _hoisted_1280))
                     : (_openBlock(), _createElementBlock("button", {
                         key: 1,
                         type: "button",
                         onClick: $event => (pickMemToolsImportFile()),
                         disabled: memToolsImport.busy,
                         class: "px-2 py-0.5 rounded-lg text-[11px] font-bold bg-white text-primary-600 border border-gray-200 active:scale-95 disabled:opacity-50"
-                      }, _toDisplayString(memToolsImport.busy ? '读取中' : '选择对话文件'), 9 /* TEXT, PROPS */, _hoisted_1273)),
+                      }, _toDisplayString(memToolsImport.busy ? '读取中' : '选择对话文件'), 9 /* TEXT, PROPS */, _hoisted_1281)),
                   _createElementVNode("input", {
                     id: "rphub-memtools-import-file",
                     type: "file",
                     accept: ".jsonl,.json,.txt,.html,.htm",
                     class: "hidden",
                     onChange: $event => (readMemToolsImportFile($event))
-                  }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_1274)
+                  }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_1282)
                 ]),
-                _createElementVNode("div", _hoisted_1275, [
+                _createElementVNode("div", _hoisted_1283, [
                   (memToolsImport.name)
-                    ? (_openBlock(), _createElementBlock("span", _hoisted_1276, "把导入的 " + _toDisplayString(memToolsImport.turns.length) + " 轮对话原文（" + _toDisplayString(memToolsImport.chars) + " 字）发给总结模型，拆成可编辑的条目。", 1 /* TEXT */))
-                    : (_openBlock(), _createElementBlock("span", _hoisted_1277, "把 " + _toDisplayString(memToolsExtractSource.count) + " 条记忆（" + _toDisplayString(memToolsExtractSource.chars) + " 字）连同最近两轮原文一起发给总结模型，拆成可编辑的条目。", 1 /* TEXT */))
+                    ? (_openBlock(), _createElementBlock("span", _hoisted_1284, "把导入的 " + _toDisplayString(memToolsImport.turns.length) + " 轮对话原文（" + _toDisplayString(memToolsImport.chars) + " 字）发给总结模型，拆成可编辑的条目。", 1 /* TEXT */))
+                    : (_openBlock(), _createElementBlock("span", _hoisted_1285, "把 " + _toDisplayString(memToolsExtractSource.count) + " 条记忆（" + _toDisplayString(memToolsExtractSource.chars) + " 字）连同最近两轮原文一起发给总结模型，拆成可编辑的条目。", 1 /* TEXT */))
                 ]),
-                _cache[482] || (_cache[482] = _createElementVNode("div", { class: "mt-2 rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-[11px] text-amber-700 leading-relaxed" }, " 生成可能要几分钟，字数越多越久。存下来不会自动进上下文，也不参与向量召回，要你自己复制到世界书或人设里。 ", -1 /* CACHED */)),
-                _createElementVNode("div", _hoisted_1278, [
+                _cache[483] || (_cache[483] = _createElementVNode("div", { class: "mt-2 rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-[11px] text-amber-700 leading-relaxed" }, " 生成可能要几分钟，字数越多越久。存下来不会自动进上下文，也不参与向量召回，要你自己复制到世界书或人设里。 ", -1 /* CACHED */)),
+                _createElementVNode("div", _hoisted_1286, [
                   _createElementVNode("button", {
                     type: "button",
                     onClick: $event => (runMemToolsExtract('character')),
                     disabled: !!memToolsExtract.running || !memToolsExtractSource.count,
                     class: "flex-1 py-2 rounded-xl text-xs font-bold bg-primary-600 text-white active:scale-95 transition-all disabled:opacity-50"
-                  }, _toDisplayString(memToolsExtract.running === 'character' ? '生成中' : '生成人物档案'), 9 /* TEXT, PROPS */, _hoisted_1279),
+                  }, _toDisplayString(memToolsExtract.running === 'character' ? '生成中' : '生成人物档案'), 9 /* TEXT, PROPS */, _hoisted_1287),
                   _createElementVNode("button", {
                     type: "button",
                     onClick: $event => (runMemToolsExtract('story')),
                     disabled: !!memToolsExtract.running || !memToolsExtractSource.count,
                     class: "flex-1 py-2 rounded-xl text-xs font-bold bg-white text-primary-600 border border-gray-200 active:scale-95 transition-all disabled:opacity-50"
-                  }, _toDisplayString(memToolsExtract.running === 'story' ? '生成中' : '生成故事纪事'), 9 /* TEXT, PROPS */, _hoisted_1280)
+                  }, _toDisplayString(memToolsExtract.running === 'story' ? '生成中' : '生成故事纪事'), 9 /* TEXT, PROPS */, _hoisted_1288)
                 ]),
                 (memToolsExtract.running)
                   ? (_openBlock(), _createElementBlock("button", {
@@ -22021,10 +22094,10 @@ return function render(_ctx, _cache) {
                       type: "button",
                       onClick: $event => (abortMemToolsExtract()),
                       class: "mt-2 w-full py-2 rounded-xl text-xs font-bold bg-white text-red-600 border border-gray-200 active:scale-95"
-                    }, " 取消 ", 8 /* PROPS */, _hoisted_1281))
+                    }, " 取消 ", 8 /* PROPS */, _hoisted_1289))
                   : _createCommentVNode("v-if", true),
                 (!memToolsExtract.running && (memToolsExtractNeedsContinue('character') || memToolsExtractNeedsContinue('story')))
-                  ? (_openBlock(), _createElementBlock("div", _hoisted_1282, [
+                  ? (_openBlock(), _createElementBlock("div", _hoisted_1290, [
                       (memToolsExtractNeedsContinue('character'))
                         ? (_openBlock(), _createElementBlock("button", {
                             key: 0,
@@ -22032,7 +22105,7 @@ return function render(_ctx, _cache) {
                             onClick: $event => (continueMemToolsExtract('character')),
                             disabled: !memToolsExtractContinueLeft('character'),
                             class: "flex-1 py-2 rounded-xl text-xs font-bold bg-amber-500 text-white active:scale-95 transition-all disabled:opacity-50"
-                          }, " 继续补写人物" + _toDisplayString(memToolsExtractContinueLeft('character') ? '' : '（已用完）'), 9 /* TEXT, PROPS */, _hoisted_1283))
+                          }, " 继续补写人物" + _toDisplayString(memToolsExtractContinueLeft('character') ? '' : '（已用完）'), 9 /* TEXT, PROPS */, _hoisted_1291))
                         : _createCommentVNode("v-if", true),
                       (memToolsExtractNeedsContinue('story'))
                         ? (_openBlock(), _createElementBlock("button", {
@@ -22041,31 +22114,31 @@ return function render(_ctx, _cache) {
                             onClick: $event => (continueMemToolsExtract('story')),
                             disabled: !memToolsExtractContinueLeft('story'),
                             class: "flex-1 py-2 rounded-xl text-xs font-bold bg-amber-500 text-white active:scale-95 transition-all disabled:opacity-50"
-                          }, " 继续补写故事" + _toDisplayString(memToolsExtractContinueLeft('story') ? '' : '（已用完）'), 9 /* TEXT, PROPS */, _hoisted_1284))
+                          }, " 继续补写故事" + _toDisplayString(memToolsExtractContinueLeft('story') ? '' : '（已用完）'), 9 /* TEXT, PROPS */, _hoisted_1292))
                         : _createCommentVNode("v-if", true)
                     ]))
                   : _createCommentVNode("v-if", true),
                 (memToolsExtract.error)
-                  ? (_openBlock(), _createElementBlock("div", _hoisted_1285, _toDisplayString(memToolsExtract.error), 1 /* TEXT */))
+                  ? (_openBlock(), _createElementBlock("div", _hoisted_1293, _toDisplayString(memToolsExtract.error), 1 /* TEXT */))
                   : _createCommentVNode("v-if", true),
                 (memToolsExtract.notice)
-                  ? (_openBlock(), _createElementBlock("div", _hoisted_1286, _toDisplayString(memToolsExtract.notice), 1 /* TEXT */))
+                  ? (_openBlock(), _createElementBlock("div", _hoisted_1294, _toDisplayString(memToolsExtract.notice), 1 /* TEXT */))
                   : _createCommentVNode("v-if", true),
                 (memToolsExtract.entries.length)
-                  ? (_openBlock(), _createElementBlock("div", _hoisted_1287, [
-                      _createElementVNode("div", _hoisted_1288, [
+                  ? (_openBlock(), _createElementBlock("div", _hoisted_1295, [
+                      _createElementVNode("div", _hoisted_1296, [
                         _createTextVNode(_toDisplayString(memToolsExtract.entries.length) + " 条 · " + _toDisplayString(memToolsExtractTotal) + " 字 ", 1 /* TEXT */),
                         (memToolsExtract.savedAt)
-                          ? (_openBlock(), _createElementBlock("span", _hoisted_1289, "· 上次保存 " + _toDisplayString(memToolsTimeText(memToolsExtract.savedAt)), 1 /* TEXT */))
+                          ? (_openBlock(), _createElementBlock("span", _hoisted_1297, "· 上次保存 " + _toDisplayString(memToolsTimeText(memToolsExtract.savedAt)), 1 /* TEXT */))
                           : _createCommentVNode("v-if", true)
                       ]),
-                      _createElementVNode("div", _hoisted_1290, [
+                      _createElementVNode("div", _hoisted_1298, [
                         (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(memToolsExtract.entries, (entry) => {
                           return (_openBlock(), _createElementBlock("div", {
                             key: entry.id,
                             class: "rounded-xl bg-gray-50 border border-gray-200 p-3"
                           }, [
-                            _createElementVNode("div", _hoisted_1291, [
+                            _createElementVNode("div", _hoisted_1299, [
                               _createElementVNode("span", {
                                 class: _normalizeClass(["text-[11px] font-bold px-2 py-0.5 rounded-lg flex-shrink-0", entry.kind === 'story' ? 'bg-indigo-100 text-indigo-700' : 'bg-emerald-100 text-emerald-700'])
                               }, _toDisplayString(entry.kind === 'story' ? '故事' : '人物'), 3 /* TEXT, CLASS */),
@@ -22073,7 +22146,7 @@ return function render(_ctx, _cache) {
                                 "onUpdate:modelValue": $event => ((entry.label) = $event),
                                 type: "text",
                                 class: "flex-1 min-w-0 bg-white border border-gray-200 rounded-lg px-2 py-1 text-xs font-bold text-gray-700 focus:ring-2 focus:ring-primary-500 focus:outline-none"
-                              }, null, 8 /* PROPS */, _hoisted_1292), [
+                              }, null, 8 /* PROPS */, _hoisted_1300), [
                                 [_vModelText, entry.label]
                               ])
                             ]),
@@ -22081,122 +22154,122 @@ return function render(_ctx, _cache) {
                               "onUpdate:modelValue": $event => ((entry.text) = $event),
                               rows: "6",
                               class: "w-full bg-white border border-gray-200 rounded-xl px-3 py-2 text-xs text-gray-700 leading-relaxed focus:ring-2 focus:ring-primary-500 focus:outline-none"
-                            }, null, 8 /* PROPS */, _hoisted_1293), [
+                            }, null, 8 /* PROPS */, _hoisted_1301), [
                               [_vModelText, entry.text]
                             ]),
-                            _createElementVNode("div", _hoisted_1294, [
+                            _createElementVNode("div", _hoisted_1302, [
                               _createElementVNode("button", {
                                 type: "button",
                                 onClick: $event => (copyMemToolsExtract(entry)),
                                 class: "flex-1 py-1.5 rounded-lg text-[11px] font-bold bg-white text-primary-600 border border-gray-200 active:scale-95"
-                              }, " 复制正文 ", 8 /* PROPS */, _hoisted_1295),
+                              }, " 复制正文 ", 8 /* PROPS */, _hoisted_1303),
                               _createElementVNode("button", {
                                 type: "button",
                                 onClick: $event => (removeMemToolsExtractEntry(entry.id)),
                                 class: "px-3 py-1.5 rounded-lg text-[11px] font-bold bg-white text-red-600 border border-gray-200 active:scale-95"
-                              }, " 删 ", 8 /* PROPS */, _hoisted_1296)
+                              }, " 删 ", 8 /* PROPS */, _hoisted_1304)
                             ])
                           ]))
                         }), 128 /* KEYED_FRAGMENT */))
                       ]),
-                      _createElementVNode("div", _hoisted_1297, [
+                      _createElementVNode("div", _hoisted_1305, [
                         _createElementVNode("button", {
                           type: "button",
                           onClick: $event => (saveMemToolsExtract()),
                           class: "flex-1 py-2 rounded-xl text-xs font-bold bg-primary-600 text-white active:scale-95 transition-all"
-                        }, " 保存到本机 ", 8 /* PROPS */, _hoisted_1298),
+                        }, " 保存到本机 ", 8 /* PROPS */, _hoisted_1306),
                         _createElementVNode("button", {
                           type: "button",
                           onClick: $event => (clearMemToolsExtract()),
                           class: "px-4 py-2 rounded-xl text-xs font-bold bg-white text-gray-600 border border-gray-200 active:scale-95"
-                        }, " 清空 ", 8 /* PROPS */, _hoisted_1299)
+                        }, " 清空 ", 8 /* PROPS */, _hoisted_1307)
                       ]),
                       _createElementVNode("button", {
                         type: "button",
                         onClick: $event => (memToolsExportEntries()),
                         class: "mt-2 w-full py-1.5 rounded-lg text-[11px] font-bold bg-white text-gray-600 border border-gray-200 active:scale-95"
-                      }, " 导出 JSON ", 8 /* PROPS */, _hoisted_1300)
+                      }, " 导出 JSON ", 8 /* PROPS */, _hoisted_1308)
                     ]))
                   : _createCommentVNode("v-if", true),
-                _createElementVNode("details", _hoisted_1301, [
-                  _cache[479] || (_cache[479] = _createElementVNode("summary", { class: "text-xs font-bold text-gray-600 cursor-pointer" }, "提示词（可以改，改完只影响以后生成）", -1 /* CACHED */)),
-                  _cache[480] || (_cache[480] = _createElementVNode("div", { class: "mt-2 text-[11px] text-gray-500 leading-relaxed" }, " 留空就用默认那一份。改坏了点「恢复默认」清掉，不会丢东西。 ", -1 /* CACHED */)),
-                  _createElementVNode("div", _hoisted_1302, [
-                    _cache[477] || (_cache[477] = _createElementVNode("div", { class: "text-[11px] font-bold text-gray-600 mb-1" }, "人物档案", -1 /* CACHED */)),
+                _createElementVNode("details", _hoisted_1309, [
+                  _cache[480] || (_cache[480] = _createElementVNode("summary", { class: "text-xs font-bold text-gray-600 cursor-pointer" }, "提示词（可以改，改完只影响以后生成）", -1 /* CACHED */)),
+                  _cache[481] || (_cache[481] = _createElementVNode("div", { class: "mt-2 text-[11px] text-gray-500 leading-relaxed" }, " 留空就用默认那一份。改坏了点「恢复默认」清掉，不会丢东西。 ", -1 /* CACHED */)),
+                  _createElementVNode("div", _hoisted_1310, [
+                    _cache[478] || (_cache[478] = _createElementVNode("div", { class: "text-[11px] font-bold text-gray-600 mb-1" }, "人物档案", -1 /* CACHED */)),
                     _withDirectives(_createElementVNode("textarea", {
                       "onUpdate:modelValue": $event => ((memToolsExtractPrompt.character) = $event),
                       rows: "4",
                       placeholder: "留空用默认提示词",
                       class: "w-full bg-white border border-gray-200 rounded-xl px-3 py-2 text-[11px] text-gray-700 leading-relaxed focus:ring-2 focus:ring-primary-500 focus:outline-none"
-                    }, null, 8 /* PROPS */, _hoisted_1303), [
+                    }, null, 8 /* PROPS */, _hoisted_1311), [
                       [_vModelText, memToolsExtractPrompt.character]
                     ]),
-                    _createElementVNode("div", _hoisted_1304, [
+                    _createElementVNode("div", _hoisted_1312, [
                       _createElementVNode("button", {
                         type: "button",
                         onClick: $event => (saveMemToolsExtractPrompt('character')),
                         class: "flex-1 py-1.5 rounded-lg text-[11px] font-bold bg-white text-primary-600 border border-gray-200 active:scale-95"
-                      }, "保存这份", 8 /* PROPS */, _hoisted_1305),
+                      }, "保存这份", 8 /* PROPS */, _hoisted_1313),
                       _createElementVNode("button", {
                         type: "button",
                         onClick: $event => (resetMemToolsExtractPrompt('character')),
                         class: "px-3 py-1.5 rounded-lg text-[11px] font-bold bg-white text-gray-600 border border-gray-200 active:scale-95"
-                      }, "恢复默认", 8 /* PROPS */, _hoisted_1306)
+                      }, "恢复默认", 8 /* PROPS */, _hoisted_1314)
                     ])
                   ]),
-                  _createElementVNode("div", _hoisted_1307, [
-                    _cache[478] || (_cache[478] = _createElementVNode("div", { class: "text-[11px] font-bold text-gray-600 mb-1" }, "故事纪事", -1 /* CACHED */)),
+                  _createElementVNode("div", _hoisted_1315, [
+                    _cache[479] || (_cache[479] = _createElementVNode("div", { class: "text-[11px] font-bold text-gray-600 mb-1" }, "故事纪事", -1 /* CACHED */)),
                     _withDirectives(_createElementVNode("textarea", {
                       "onUpdate:modelValue": $event => ((memToolsExtractPrompt.story) = $event),
                       rows: "4",
                       placeholder: "留空用默认提示词",
                       class: "w-full bg-white border border-gray-200 rounded-xl px-3 py-2 text-[11px] text-gray-700 leading-relaxed focus:ring-2 focus:ring-primary-500 focus:outline-none"
-                    }, null, 8 /* PROPS */, _hoisted_1308), [
+                    }, null, 8 /* PROPS */, _hoisted_1316), [
                       [_vModelText, memToolsExtractPrompt.story]
                     ]),
-                    _createElementVNode("div", _hoisted_1309, [
+                    _createElementVNode("div", _hoisted_1317, [
                       _createElementVNode("button", {
                         type: "button",
                         onClick: $event => (saveMemToolsExtractPrompt('story')),
                         class: "flex-1 py-1.5 rounded-lg text-[11px] font-bold bg-white text-primary-600 border border-gray-200 active:scale-95"
-                      }, "保存这份", 8 /* PROPS */, _hoisted_1310),
+                      }, "保存这份", 8 /* PROPS */, _hoisted_1318),
                       _createElementVNode("button", {
                         type: "button",
                         onClick: $event => (resetMemToolsExtractPrompt('story')),
                         class: "px-3 py-1.5 rounded-lg text-[11px] font-bold bg-white text-gray-600 border border-gray-200 active:scale-95"
-                      }, "恢复默认", 8 /* PROPS */, _hoisted_1311)
+                      }, "恢复默认", 8 /* PROPS */, _hoisted_1319)
                     ])
                   ])
                 ])
               ]),
-              _createElementVNode("div", _hoisted_1312, [
-                _createElementVNode("div", _hoisted_1313, [
-                  _cache[483] || (_cache[483] = _createElementVNode("div", { class: "text-sm font-bold text-gray-800" }, "自由提问", -1 /* CACHED */)),
+              _createElementVNode("div", _hoisted_1320, [
+                _createElementVNode("div", _hoisted_1321, [
+                  _cache[484] || (_cache[484] = _createElementVNode("div", { class: "text-sm font-bold text-gray-800" }, "自由提问", -1 /* CACHED */)),
                   _createElementVNode("button", {
                     type: "button",
                     onClick: $event => (memToolsAsk.open ? closeMemToolsAsk() : openMemToolsAsk()),
                     class: "px-3 py-1.5 rounded-xl text-xs font-bold bg-white text-primary-600 border border-gray-200 active:scale-95 transition-all"
-                  }, _toDisplayString(memToolsAsk.open ? '收起' : '展开'), 9 /* TEXT, PROPS */, _hoisted_1314)
+                  }, _toDisplayString(memToolsAsk.open ? '收起' : '展开'), 9 /* TEXT, PROPS */, _hoisted_1322)
                 ]),
-                _cache[484] || (_cache[484] = _createElementVNode("div", { class: "text-xs text-gray-500 leading-relaxed" }, " 拿现有记忆回答具体问题。只发记忆条目和最近两轮原文，不发全部对话；回答不会写进记忆。 ", -1 /* CACHED */)),
+                _cache[485] || (_cache[485] = _createElementVNode("div", { class: "text-xs text-gray-500 leading-relaxed" }, " 拿现有记忆回答具体问题。只发记忆条目和最近两轮原文，不发全部对话；回答不会写进记忆。 ", -1 /* CACHED */)),
                 (memToolsAsk.open)
-                  ? (_openBlock(), _createElementBlock("div", _hoisted_1315, [
+                  ? (_openBlock(), _createElementBlock("div", _hoisted_1323, [
                       (memToolsAsk.rounds.length)
-                        ? (_openBlock(), _createElementBlock("div", _hoisted_1316, [
+                        ? (_openBlock(), _createElementBlock("div", _hoisted_1324, [
                             (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(memToolsAsk.rounds, (item) => {
                               return (_openBlock(), _createElementBlock("div", {
                                 key: item.id,
                                 class: "rounded-xl bg-gray-50 border border-gray-200 p-3"
                               }, [
-                                _createElementVNode("div", _hoisted_1317, "问：" + _toDisplayString(item.question), 1 /* TEXT */),
-                                _createElementVNode("div", _hoisted_1318, _toDisplayString(item.pending ? '思考中…' : item.answer), 1 /* TEXT */),
+                                _createElementVNode("div", _hoisted_1325, "问：" + _toDisplayString(item.question), 1 /* TEXT */),
+                                _createElementVNode("div", _hoisted_1326, _toDisplayString(item.pending ? '思考中…' : item.answer), 1 /* TEXT */),
                                 (!item.pending)
                                   ? (_openBlock(), _createElementBlock("button", {
                                       key: 0,
                                       type: "button",
                                       onClick: $event => (copyMemToolsAskAnswer(item)),
                                       class: "mt-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white text-primary-600 border border-gray-200 active:scale-95"
-                                    }, " 复制回答 ", 8 /* PROPS */, _hoisted_1319))
+                                    }, " 复制回答 ", 8 /* PROPS */, _hoisted_1327))
                                   : _createCommentVNode("v-if", true)
                               ]))
                             }), 128 /* KEYED_FRAGMENT */))
@@ -22208,23 +22281,23 @@ return function render(_ctx, _cache) {
                         disabled: memToolsAsk.running,
                         placeholder: "例如：她左手腕上的伤是怎么来的",
                         class: "w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-xs text-gray-700 leading-relaxed focus:ring-2 focus:ring-primary-500 focus:outline-none"
-                      }, null, 8 /* PROPS */, _hoisted_1320), [
+                      }, null, 8 /* PROPS */, _hoisted_1328), [
                         [_vModelText, memToolsAsk.question]
                       ]),
-                      _createElementVNode("div", _hoisted_1321, [
+                      _createElementVNode("div", _hoisted_1329, [
                         _createElementVNode("button", {
                           type: "button",
                           onClick: $event => (runMemToolsAsk()),
                           disabled: memToolsAsk.running || !memToolsExtractSource.count,
                           class: "flex-1 py-2 rounded-xl text-xs font-bold bg-primary-600 text-white active:scale-95 transition-all disabled:opacity-50"
-                        }, _toDisplayString(memToolsAsk.running ? '生成中' : '提问'), 9 /* TEXT, PROPS */, _hoisted_1322),
+                        }, _toDisplayString(memToolsAsk.running ? '生成中' : '提问'), 9 /* TEXT, PROPS */, _hoisted_1330),
                         (memToolsAsk.running)
                           ? (_openBlock(), _createElementBlock("button", {
                               key: 0,
                               type: "button",
                               onClick: $event => (abortMemToolsAsk()),
                               class: "px-4 py-2 rounded-xl text-xs font-bold bg-white text-red-600 border border-gray-200 active:scale-95"
-                            }, " 取消 ", 8 /* PROPS */, _hoisted_1323))
+                            }, " 取消 ", 8 /* PROPS */, _hoisted_1331))
                           : _createCommentVNode("v-if", true),
                         (!memToolsAsk.running && memToolsAsk.rounds.length)
                           ? (_openBlock(), _createElementBlock("button", {
@@ -22232,33 +22305,33 @@ return function render(_ctx, _cache) {
                               type: "button",
                               onClick: $event => (clearMemToolsAsk()),
                               class: "px-4 py-2 rounded-xl text-xs font-bold bg-white text-gray-600 border border-gray-200 active:scale-95"
-                            }, " 清空 ", 8 /* PROPS */, _hoisted_1324))
+                            }, " 清空 ", 8 /* PROPS */, _hoisted_1332))
                           : _createCommentVNode("v-if", true)
                       ]),
                       (memToolsAsk.error)
-                        ? (_openBlock(), _createElementBlock("div", _hoisted_1325, _toDisplayString(memToolsAsk.error), 1 /* TEXT */))
+                        ? (_openBlock(), _createElementBlock("div", _hoisted_1333, _toDisplayString(memToolsAsk.error), 1 /* TEXT */))
                         : _createCommentVNode("v-if", true),
                       (memToolsAsk.running)
-                        ? (_openBlock(), _createElementBlock("div", _hoisted_1326, " 输入越长越久，回答也可能被模型长度上限截断；被截断就缩小问题范围重问。 "))
+                        ? (_openBlock(), _createElementBlock("div", _hoisted_1334, " 输入越长越久，回答也可能被模型长度上限截断；被截断就缩小问题范围重问。 "))
                         : _createCommentVNode("v-if", true)
                     ]))
                   : _createCommentVNode("v-if", true)
               ]),
               (!memToolsAudit.loading && !memToolsAudit.issues.length && !memToolsAudit.error)
-                ? (_openBlock(), _createElementBlock("div", _hoisted_1327, " 没发现问题 "))
+                ? (_openBlock(), _createElementBlock("div", _hoisted_1335, " 没发现问题 "))
                 : _createCommentVNode("v-if", true),
               (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(memToolsAudit.issues, (issue, idx) => {
                 return (_openBlock(), _createElementBlock("div", {
                   key: idx,
                   class: "bg-white rounded-2xl border border-gray-200 shadow-sm p-4"
                 }, [
-                  _createElementVNode("div", _hoisted_1328, [
+                  _createElementVNode("div", _hoisted_1336, [
                     _createElementVNode("span", {
                       class: _normalizeClass(["text-[11px] font-bold px-2 py-0.5 rounded-lg flex-shrink-0", issue.level === 'warn' ? 'bg-amber-100 text-amber-700' : 'bg-rose-100 text-rose-700'])
                     }, _toDisplayString(issue.tag), 3 /* TEXT, CLASS */),
-                    _createElementVNode("span", _hoisted_1329, _toDisplayString(issue.where), 1 /* TEXT */)
+                    _createElementVNode("span", _hoisted_1337, _toDisplayString(issue.where), 1 /* TEXT */)
                   ]),
-                  _createElementVNode("div", _hoisted_1330, _toDisplayString(issue.text), 1 /* TEXT */)
+                  _createElementVNode("div", _hoisted_1338, _toDisplayString(issue.text), 1 /* TEXT */)
                 ]))
               }), 128 /* KEYED_FRAGMENT */))
             ])
@@ -22273,8 +22346,8 @@ return function render(_ctx, _cache) {
         "panel-class": "compact-modal-panel"
       }, {
         default: _withCtx(() => [
-          _createElementVNode("div", _hoisted_1331, [
-            _createElementVNode("div", _hoisted_1332, [
+          _createElementVNode("div", _hoisted_1339, [
+            _createElementVNode("div", _hoisted_1340, [
               _createElementVNode("div", null, [
                 _createElementVNode("h3", null, _toDisplayString(cloudBackup.mode === 'upload' ? '上传备份' : '下载备份'), 1 /* TEXT */),
                 _createElementVNode("p", null, _toDisplayString(cloudBackup.mode === 'upload' ? '全部角色卡和对应的聊天记录' : '输入上传时得到的密钥，把角色卡和聊天合并到本机'), 1 /* TEXT */)
@@ -22285,7 +22358,7 @@ return function render(_ctx, _cache) {
                 disabled: cloudBackup.busy,
                 class: "modal-close-button disabled:opacity-40",
                 "aria-label": "关闭"
-              }, [...(_cache[485] || (_cache[485] = [
+              }, [...(_cache[486] || (_cache[486] = [
                 _createElementVNode("svg", {
                   class: "w-5 h-5",
                   fill: "none",
@@ -22300,31 +22373,31 @@ return function render(_ctx, _cache) {
                     d: "M6 18L18 6M6 6l12 12"
                   })
                 ], -1 /* CACHED */)
-              ]))], 8 /* PROPS */, _hoisted_1333)
+              ]))], 8 /* PROPS */, _hoisted_1341)
             ]),
             (cloudBackup.mode === 'upload')
               ? (_openBlock(), _createElementBlock(_Fragment, { key: 0 }, [
-                  _cache[487] || (_cache[487] = _createElementVNode("ul", { class: "mt-4 space-y-1.5 pl-4 list-disc text-[13px] leading-relaxed text-gray-500" }, [
+                  _cache[488] || (_cache[488] = _createElementVNode("ul", { class: "mt-4 space-y-1.5 pl-4 list-disc text-[13px] leading-relaxed text-gray-500" }, [
                     _createElementVNode("li", null, "上传后得到一个密钥，15 天内在其他设备点“下载备份”输入即可恢复"),
                     _createElementVNode("li", null, "单次最多 1GB，云端已有的相同内容会自动跳过"),
                     _createElementVNode("li", null, "重新上传会生成新密钥，这台设备上一次的密钥随即作废"),
                     _createElementVNode("li", null, "密钥相当于取件码，拿到的人都能下载这份备份，请勿外传")
                   ], -1 /* CACHED */)),
                   (cloudBackup.key && !cloudBackup.progress)
-                    ? (_openBlock(), _createElementBlock("div", _hoisted_1334, [
-                        _cache[486] || (_cache[486] = _createElementVNode("div", { class: "text-xs text-gray-500" }, "备份密钥", -1 /* CACHED */)),
-                        _createElementVNode("div", _hoisted_1335, _toDisplayString(cloudBackup.key), 1 /* TEXT */),
-                        _createElementVNode("div", _hoisted_1336, "有效期至 " + _toDisplayString(formatCloudBackupTime(cloudBackup.expiresAt)), 1 /* TEXT */),
+                    ? (_openBlock(), _createElementBlock("div", _hoisted_1342, [
+                        _cache[487] || (_cache[487] = _createElementVNode("div", { class: "text-xs text-gray-500" }, "备份密钥", -1 /* CACHED */)),
+                        _createElementVNode("div", _hoisted_1343, _toDisplayString(cloudBackup.key), 1 /* TEXT */),
+                        _createElementVNode("div", _hoisted_1344, "有效期至 " + _toDisplayString(formatCloudBackupTime(cloudBackup.expiresAt)), 1 /* TEXT */),
                         _createElementVNode("button", {
                           type: "button",
                           onClick: copyCloudBackupKey,
                           class: "settings-action mt-3"
-                        }, "复制密钥", 8 /* PROPS */, _hoisted_1337)
+                        }, "复制密钥", 8 /* PROPS */, _hoisted_1345)
                       ]))
                     : _createCommentVNode("v-if", true)
                 ], 64 /* STABLE_FRAGMENT */))
               : (_openBlock(), _createElementBlock(_Fragment, { key: 1 }, [
-                  _cache[488] || (_cache[488] = _createElementVNode("ul", { class: "mt-4 space-y-1.5 pl-4 list-disc text-[13px] leading-relaxed text-gray-500" }, [
+                  _cache[489] || (_cache[489] = _createElementVNode("ul", { class: "mt-4 space-y-1.5 pl-4 list-disc text-[13px] leading-relaxed text-gray-500" }, [
                     _createElementVNode("li", null, "本机没有的角色卡会新增进来"),
                     _createElementVNode("li", null, "角色卡、聊天和分支全部相同才跳过；有差异时使用云端备份"),
                     _createElementVNode("li", null, "本机已有但内容不同的角色卡，以备份为准，连同聊天一起替换"),
@@ -22340,26 +22413,26 @@ return function render(_ctx, _cache) {
                     disabled: cloudBackup.busy,
                     onKeydown: _withKeys(startCloudRestore, ["enter"]),
                     class: "mt-4 w-full bg-gray-50/60 border border-gray-300 rounded-lg px-4 py-3 text-center font-mono text-lg tracking-widest uppercase text-gray-800 focus:ring-2 focus:ring-primary-500 focus:border-primary-500 focus:outline-none transition-all"
-                  }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_1338), [
+                  }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_1346), [
                     [_vModelText, cloudBackup.restoreKey]
                   ])
                 ], 64 /* STABLE_FRAGMENT */)),
             (cloudBackup.progress)
-              ? (_openBlock(), _createElementBlock("div", _hoisted_1339, [
-                  _createElementVNode("div", _hoisted_1340, [
+              ? (_openBlock(), _createElementBlock("div", _hoisted_1347, [
+                  _createElementVNode("div", _hoisted_1348, [
                     _createElementVNode("span", null, _toDisplayString(cloudBackup.progress.label), 1 /* TEXT */),
-                    _createElementVNode("span", _hoisted_1341, _toDisplayString(Math.floor(cloudBackup.progress.percent)) + "%", 1 /* TEXT */)
+                    _createElementVNode("span", _hoisted_1349, _toDisplayString(Math.floor(cloudBackup.progress.percent)) + "%", 1 /* TEXT */)
                   ]),
-                  _createElementVNode("div", _hoisted_1342, [
+                  _createElementVNode("div", _hoisted_1350, [
                     _createElementVNode("div", {
                       class: "h-full rounded-full bg-primary-500 transition-[width] duration-300",
                       style: _normalizeStyle({ width: cloudBackup.progress.percent + '%' })
                     }, null, 4 /* STYLE */)
                   ]),
-                  _createElementVNode("p", _hoisted_1343, _toDisplayString(cloudBackup.progress.detail), 1 /* TEXT */)
+                  _createElementVNode("p", _hoisted_1351, _toDisplayString(cloudBackup.progress.detail), 1 /* TEXT */)
                 ]))
               : _createCommentVNode("v-if", true),
-            _createElementVNode("div", _hoisted_1344, [
+            _createElementVNode("div", _hoisted_1352, [
               (cloudBackup.mode === 'upload')
                 ? (_openBlock(), _createElementBlock("button", {
                     key: 0,
@@ -22367,14 +22440,14 @@ return function render(_ctx, _cache) {
                     onClick: startCloudBackup,
                     disabled: cloudBackup.busy,
                     class: "modal-primary-button flex-1 justify-center disabled:opacity-60"
-                  }, _toDisplayString(cloudBackup.busy ? '上传中...' : (cloudBackup.key ? '重新上传' : '开始上传')), 9 /* TEXT, PROPS */, _hoisted_1345))
+                  }, _toDisplayString(cloudBackup.busy ? '上传中...' : (cloudBackup.key ? '重新上传' : '开始上传')), 9 /* TEXT, PROPS */, _hoisted_1353))
                 : (_openBlock(), _createElementBlock("button", {
                     key: 1,
                     type: "button",
                     onClick: startCloudRestore,
                     disabled: cloudBackup.busy || !cloudBackup.restoreKey.trim(),
                     class: "modal-primary-button flex-1 justify-center disabled:opacity-60"
-                  }, _toDisplayString(cloudBackup.busy ? '下载中...' : '开始下载'), 9 /* TEXT, PROPS */, _hoisted_1346))
+                  }, _toDisplayString(cloudBackup.busy ? '下载中...' : '开始下载'), 9 /* TEXT, PROPS */, _hoisted_1354))
             ])
           ])
         ]),

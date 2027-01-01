@@ -55,11 +55,14 @@
         raw.prompts = raw.prompts.map(prompt => used.has(prompt.identifier) ? withoutText(prompt) : prompt);
         return { entries, record: { raw, useParams: true, useRegex: true } };
     };
-    const describe = (raw, entries = null) => {
+    const usedInChat = entry => entry.enabled !== false && (!entry.tavern?.triggers || entry.tavern.triggers.includes('normal'));
+    const describe = (raw, entries = convert(raw, '').entries) => {
         const extensions = raw?.extensions || {};
         return {
-            entries: entries ? entries.length : orderOf(raw).length, regex: list(extensions.regex_scripts).length,
-            scripts: core.helperScripts(extensions).length, templates: list(raw?.prompts).some(prompt => /<%[\s\S]*?%>/.test(String(prompt?.content || '')))
+            entries: entries.length, regex: list(extensions.regex_scripts).length,
+            shortReply: number(raw.openai_max_tokens) !== null && number(raw.openai_max_tokens) < MIN_REPLY,
+            history: entries.some(entry => entry.tavern?.id === 'chatHistory' && entry.tavern.marker && usedInChat(entry)),
+            scripts: core.helperScripts(extensions).length, templates: entries.some(entry => /<%[\s\S]*?%>/.test(entry.content))
         };
     };
     // 在软件里新建的条目没有编号，用名字当编号：同一套预设里名字不重复，每次算出来也都一样。
@@ -169,10 +172,11 @@
         return { temperature: pick('temperature', 0, 2), extra: Object.fromEntries(Object.entries(extra).filter(([, value]) => value !== undefined)) };
     };
     const samplerText = record => {
-        const raw = record?.raw || {}, limit = number(raw.openai_max_tokens);
-        return [['温度', raw.temperature], ['top_p', raw.top_p], ['频率惩罚', raw.frequency_penalty], ['存在惩罚', raw.presence_penalty]]
-            .filter(([label, value]) => number(value) !== null && !(label.endsWith('惩罚') && Number(value) === 0)).map(([label, value]) => `${label} ${value}`)
-            .concat(limit === null ? [] : limit < MIN_REPLY ? [`最大回复 ${limit}（太短，不使用）`] : [`最大回复 ${limit}`]).join('，');
+        const { temperature, extra } = sampler({ ...record, useParams: true });
+        const values = [['温度', temperature], ['top_p', extra.top_p], ['频率惩罚', extra.frequency_penalty],
+            ['存在惩罚', extra.presence_penalty], ['随机种子', extra.seed], ['回复上限', extra.max_tokens]];
+        return values.filter(([, value]) => value !== undefined).map(([label, value]) => `${label} ${value}`).join('，')
+            + (extra.max_tokens === undefined ? '' : ' tokens');
     };
     // 预设的正则会换出整页的界面，里面要用酒馆的函数。做个记号：平台自己的卡配着这套预设时，只有这些界面放进酒馆环境，卡片自己的照旧。
     const PAGE_MARK = '<!--rp-tavern-page-->';
@@ -217,9 +221,8 @@
         const blocks = [...at(5).reverse().flatMap(entry => core.exampleBlocks(entry.content)), ...core.exampleBlocks(core.expand(rules.mes_example ?? card.mes_example ?? '', context)), ...at(6).flatMap(entry => core.exampleBlocks(entry.content))];
         let hasHistory = false;
         for (const entry of entries) {
-            if (entry.enabled === false) continue;
+            if (!usedInChat(entry)) continue;
             const item = entry.tavern || {};
-            if (item.triggers && !item.triggers.includes('normal')) continue;
             if (item.marker) {
                 switch (item.id) {
                     case 'chatHistory': if (!hasHistory) { hasHistory = true; output.push(HISTORY); } break;

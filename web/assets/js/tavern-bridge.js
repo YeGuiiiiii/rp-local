@@ -213,14 +213,15 @@
             if ((kind === 'card' ? cardKey() : presetKey()) === key) setAllowed(kind, !!answer);
         };
         const runKey = Vue.computed(() => wanted.value && !app.isSwitching.value ? [currentCharacter.value?.uuid, activeTavernPreset.value?.name || '', allowed.value.card, allowed.value.preset, activeScripts().filter(script => script.enabled).map(script => script.key).join()].join('|') : '');
-        Vue.watch(runKey, key => {
+        const resetHost = key => {
             host.stop(); display.clear(); bookSent = new Map(); logs.value = []; warned = false;
             status.value = key ? 'starting' : 'off';
             shownScope = app.getScope();
             if (key) { host.start(); Vue.nextTick(host.reopenPages); }
             // 换卡时消息先画了一遍，那时环境还没开，界面用的是普通的框。开了以后要重画，才接得上。
             redraw();
-        }, { flush: 'post' });
+        };
+        Vue.watch(runKey, resetHost, { flush: 'post' });
         // 同一张卡换一条剧情线，环境和脚本都留着，只换聊天。脚本像在酒馆里一样收到“聊天已切换”。
         let shownScope = app.getScope(), changing = null;
         Vue.watch(() => app.isSwitching.value || app.isChangingChat.value ? '' : app.getScope(), scope => {
@@ -246,19 +247,44 @@
 
         /* ───────── 一轮聊天 ───────── */
         const announced = new WeakSet();
-        const beginTurn = async (message, type) => {
-            if (!host.active) return;
-            status.value === 'starting' && app.showToast('正在等待卡片的脚本载入…', 'info', 2500);
-            await host.ready;
-            const fresh = !!message && !announced.has(Vue.toRaw(message));
-            await host.begin(type, fresh ? host.floorOf(message) : -1);
-            if (!fresh) return;
-            announced.add(Vue.toRaw(message));
-            await host.sent(host.floorOf(message));
+        const beginTurn = async (message, type, signal) => {
+            if (signal?.aborted) return false;
+            if (!host.active) return true;
+            // 每次启动都有自己的 ready。切卡或重启后，旧的一轮不能再给新环境发事件。
+            const ready = host.ready;
+            const cancelled = () => signal?.aborted || host.ready !== ready;
+            if (!host.isReady) {
+                app.showToast('正在等待卡片的脚本载入…', 'info', 2500);
+                // 玩家中止的是这次生成，脚本仍可继续载入，供下一次使用。
+                let abort;
+                const stopped = new Promise(resolve => { abort = resolve; });
+                signal?.addEventListener('abort', abort, { once: true });
+                try { await Promise.race([ready, stopped]); }
+                finally { signal?.removeEventListener('abort', abort); }
+                if (cancelled()) return false;
+                if (!host.active) return true; // 原环境启动超时，照常按没有脚本来玩
+            }
+            // 启动后的事件监听也可能一直不返回。此时脚本暂存了玩家消息，
+            // 中止时要丢弃这次执行环境，防止旧监听稍后改写下一轮。
+            const stopEvent = () => { if (host.ready === ready) resetHost(runKey.value); };
+            signal?.addEventListener('abort', stopEvent, { once: true });
+            try {
+                const fresh = !!message && !announced.has(Vue.toRaw(message));
+                await host.begin(type, fresh ? host.floorOf(message) : -1);
+                if (fresh && !cancelled()) {
+                    announced.add(Vue.toRaw(message));
+                    await host.sent(host.floorOf(message));
+                }
+                return !cancelled();
+            } finally { signal?.removeEventListener('abort', stopEvent); }
         };
         const finishTurn = async (message, type, { cancelled = false } = {}) => {
             if (!host.active) return;
-            if (message && !cancelled) await host.received(host.floorOf(message), type);
+            if (message && !cancelled) {
+                const ready = host.ready;
+                await host.received(host.floorOf(message), type);
+                if (host.ready !== ready) return;
+            }
             await host.emit(cancelled ? 'generation_stopped' : 'generation_ended', host.rowsOf(chatHistory.value).length);
         };
         // 世界书里带标记的条目要先经过模板处理：条件不成立的去掉，需要先算的换成算好的内容。

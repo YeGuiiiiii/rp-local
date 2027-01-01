@@ -2279,6 +2279,12 @@ const app = createApp({
             tavernPresets.value = { ...tavernPresets.value, [name]: { ...record, [option]: value } };
             saveConfigNow();
         };
+        const openPresetMemorySettings = async () => {
+            showMemorySettings.value = true;
+            navigateWorkspace('memory');
+            await nextTick();
+            document.getElementById('memory-keep-floors')?.scrollIntoView({ block: 'center' });
+        };
         const dropTavernPresets = names => {
             const removed = names.filter(name => tavernPresets.value[name]);
             if (removed.length) tavernPresets.value = Object.fromEntries(Object.entries(tavernPresets.value).filter(([name]) => !removed.includes(name)));
@@ -2306,12 +2312,18 @@ const app = createApp({
             presetGroupNames.value = [...new Set([...presetGroupNames.value, name])];
             tavernPresets.value = { ...tavernPresets.value, [name]: keepTavernRecord(record) };
             await saveConfigNow();
+            if (currentView.value === 'presets') openPresetGroup(name);
             const info = RPTavernPreset.describe(raw, entries), enabled = entries.filter(entry => entry.enabled).length;
             const extra = [info.scripts ? `${info.scripts} 个脚本` : '', info.templates ? '提示词模板' : ''].filter(Boolean);
             const use = await showVueConfirmModal(`酒馆预设「${name}」已导入`, `共 ${info.entries} 条，开着 ${enabled} 条${info.regex ? `，自带 ${info.regex} 条正则` : ''}。`
                 + (extra.length ? `\n还带了${extra.join('和')}，使用时会再问你要不要运行。` : '')
-                + '\n\n现在就用它吗？用着它时按酒馆的方式发送，软件自带的预设暂时停用，随时可以在这里换回来。', { confirmText: '现在使用', cancelText: '先不用' });
+                + (info.history ? '\n聊天历史沿用本机的记忆设置。' : '\n未启用「聊天记录」，对话和本次输入都不会发给模型。')
+                + '\n\n现在使用会暂停软件自带的预设，随时可以换回。', { confirmText: '现在使用', cancelText: '先不用' });
             if (use) await useTavernPreset(name);
+            if (currentView.value === 'presets' && activePresetGroupName.value === name) {
+                await nextTick();
+                document.querySelector('#presets-list .preset-group.is-expanded')?.scrollIntoView({ block: 'start' });
+            }
         };
         // 抗截断只临时停用 COT，不改写用户保存的开关状态。
         const isPresetEnabled = preset => preset.enabled !== false
@@ -2337,6 +2349,12 @@ const app = createApp({
                 if (preset.name === '第二人称' || preset.name === '第三人称') return;
                 groups.get(presetLibrary.groupOf(preset)).items.push({ index, preset });
             });
+            // 导入时条目正文已从底稿移出。只为当前展开的分组检查实际启用的条目。
+            const expanded = groups.get(activePresetGroupName.value);
+            if (expanded?.tavern) {
+                expanded.tavernInfo = RPTavernPreset.describe(expanded.tavern.raw, expanded.items.map(item => item.preset));
+                expanded.samplerText = RPTavernPreset.samplerText(expanded.tavern);
+            }
             // 空分组不进列表，避免预设删光后留下点不开的空壳。官方分组恒在；
             // 当前正在浏览的组豁免，否则刚新建、还没来得及放预设就会当场消失。
             return [...groups.values()].filter(group => group.items.length
@@ -14622,14 +14640,19 @@ const app = createApp({
             return `总结记忆 第 ${range.start}-${range.end} 轮`;
         };
 
-        const buildClassicMemoryLookup = () => {
+        const buildClassicMemoryLookup = (history = chatHistory.value, filtered = false) => {
+            // 合并总结不能把被隐藏或截去的楼层带回来。范围不完整时保留可见的原文。
+            const included = filtered ? new Set(history.map(row => row?.id).filter(Boolean)) : null;
             const byAssistantId = new Map();
             const byTurn = new Map();
             const secondaryByAssistantId = new Map();
             const secondaryRanges = [];
             classicMemories.value.filter(memory => memory.enabled !== false).forEach(memory => {
+                if (included && (memory.sourceAssistantIds?.some(id => !included.has(id))
+                    || memory.sourceUserIds?.some(id => !included.has(id)))) return;
                 if (isSecondaryClassicMemory(memory)) {
                     (memory.sourceAssistantIds || []).forEach(id => secondaryByAssistantId.set(id, memory));
+                    if (filtered) return;
                     secondaryRanges.push({
                         memory, ...getClassicMemoryTurnRange(memory),
                         turns: memory.sourceMemories?.length
@@ -14639,28 +14662,26 @@ const app = createApp({
                     return;
                 }
                 (memory.sourceAssistantIds || []).forEach(id => byAssistantId.set(id, memory));
-                if (memory.turn > 0 && !byTurn.has(memory.turn)) byTurn.set(memory.turn, memory);
+                if (!filtered && memory.turn > 0 && !byTurn.has(memory.turn)) byTurn.set(memory.turn, memory);
             });
-            return { byAssistantId, byTurn, secondaryByAssistantId, secondaryRanges };
+            return { history, byAssistantId, byTurn, secondaryByAssistantId, secondaryRanges };
         };
 
-        const findClassicMemoryForTurn = (turnInfo, lookup) => {
-            const sourceIds = (turnInfo.assistant?._sourceIndexes || [])
-                .map(index => chatHistory.value[index]?.id)
-                .filter(Boolean);
-            return sourceIds.map(id => lookup.byAssistantId.get(id)).find(Boolean)
-                || lookup.byTurn.get(turnInfo.turn);
+        // _sourceIndexes 属于本次整理的历史。截短或隐藏楼层后，局部轮次不能用来查整段对话的记忆。
+        const memoryBySource = (turnInfo, history, byId) => {
+            for (const index of turnInfo.assistant?._sourceIndexes || []) {
+                const id = history[index]?.id;
+                if (id && byId.has(id)) return byId.get(id);
+            }
         };
+        const findClassicMemoryForTurn = (turnInfo, lookup) =>
+            memoryBySource(turnInfo, lookup.history, lookup.byAssistantId) || lookup.byTurn.get(turnInfo.turn);
 
-        const findSecondaryClassicMemoryForTurn = (turnInfo, lookup) => {
-            const sourceIds = (turnInfo.assistant?._sourceIndexes || [])
-                .map(index => chatHistory.value[index]?.id)
-                .filter(Boolean);
-            return sourceIds.map(id => lookup.secondaryByAssistantId.get(id)).find(Boolean)
+        const findSecondaryClassicMemoryForTurn = (turnInfo, lookup) =>
+            memoryBySource(turnInfo, lookup.history, lookup.secondaryByAssistantId)
                 || lookup.secondaryRanges.find(range => range.turns
                     ? range.turns.has(turnInfo.turn)
                     : turnInfo.turn >= range.start && turnInfo.turn <= range.end)?.memory;
-        };
 
         const summaryCompressedBodyLength = computed(() => {
             let predictedLength = conversationBodyLength.value;
@@ -17833,17 +17854,24 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
         // 卡片脚本自己请求模型时用的提示词：一种照当前预设完整组装，一种只按脚本列出的顺序拼。
         const scriptHistory = ({ user_input: input, max_chat_history: limit }) => {
             const rows = chatHistory.value.filter(message => message && message.role !== 'system' && !message.tavernHidden);
-            return [...(Number.isInteger(limit) ? rows.slice(Math.max(0, rows.length - limit)) : rows), ...(String(input || '').trim() ? [{ role: 'user', name: user.name, content: String(input), isSelf: true }] : [])];
+            const limitedHistory = Number.isInteger(limit);
+            const truncated = limitedHistory && rows.length > limit;
+            const history = truncated ? rows.slice(Math.max(0, rows.length - limit)) : rows;
+            if (String(input || '').trim()) history.push({ role: 'user', name: user.name, content: String(input), isSelf: true });
+            return { history, limitedHistory, truncated };
         };
         const scriptInjections = list => (Array.isArray(list) ? list : []).filter(item => item?.content && item.position !== 'none').map((item, index) => ({ depth: Math.max(0, Number(item.depth) || 0), order: 100, role: normalizePresetRole(item.role), key: 'TH-once-' + index, content: String(item.content) }));
         const buildScriptPrompt = async config => {
             let built = null;
-            await generateResponse(null, { history: scriptHistory(config), injects: scriptInjections(config.injects), collect: value => { built = value; } });
+            await generateResponse(null, {
+                ...scriptHistory(config),
+                injects: scriptInjections(config.injects), collect: value => { built = value; }
+            });
             if (!built) throw new Error('现在还不能组装提示词，请稍后再试');
             return built;
         };
         const buildRawScriptPrompt = async config => {
-            const history = scriptHistory(config), run = prepareTavernRun(history, settings.model), { context } = run, rules = currentCharacter.value?.tavern || {}, given = config.overrides || {};
+            const { history } = scriptHistory(config), run = prepareTavernRun(history, settings.model), { context } = run, rules = currentCharacter.value?.tavern || {}, given = config.overrides || {};
             const { tavernEntries = [] } = resolveWorldInfoEntries(await tavernBridge.prepareWorldInfo(worldInfo.value), getPostprocessedChatMessages(history, { includeSystem: false }), worldInfoSettings, run);
             const book = place => tavernEntries.filter(entry => RPTavern.entryPosition(entry) === place).map(entry => entry.content).join('\n'), input = String(config.user_input || '').trim() ? history[history.length - 1] : null;
             const parts = {
@@ -17882,8 +17910,8 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             const chatConnection = options.chatConnection || { ...getChatApiConnection(), model: settings.model };
             const requestModel = chatConnection.model;
             const obfuscateInput = /gemini/i.test(String(requestModel || '')) && settings.inputObfuscation === true;
-            const latestUserMessage = [...chatHistory.value].reverse().find(message => message?.role === 'user');
-            const latestUserIndex = chatHistory.value.indexOf(latestUserMessage);
+            const latestUserMessage = collect ? null : [...chatHistory.value].reverse().find(message => message?.role === 'user' && !message.tavernHidden);
+            const latestUserIndex = collect ? -1 : chatHistory.value.indexOf(latestUserMessage);
             const enabledTools = activeToolDepth < ACTIVE_TOOL_MAX_AUTO_CONTINUE ? getEnabledActiveTools() : [];
             const toolConnection = activeToolDepth === 0 && enabledTools.length ? activeToolApiConnection.value : null;
             const toolApi = toolConnection && {
@@ -17908,45 +17936,65 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 : null;
             let generationStartTime = startTime || Date.now();
             const generationType = options.generationType || (continuationTargetMessage ? 'continue' : 'normal');
+            const finishGenerationStatus = () => {
+                isThinking.value = false;
+                isGenerating.value = false;
+                isReceiving.value = false;
+                if (!continueAssistantMessageId || activeToolContinuationMessageId.value === continueAssistantMessageId) {
+                    activeToolContinuationMessageId.value = null;
+                    activeToolContinuationToolCallId.value = null;
+                    activeToolContinuationHasResponse.value = false;
+                }
+                abortController.value = null;
+                if (waitTimer) {
+                    clearInterval(waitTimer);
+                    waitTimer = null;
+                }
+            };
+            let requestSignal;
             if (!collect) {
-            if (!continuationTargetMessage && activeToolDepth === 0) {
-                resetActiveToolResultContext();
-            }
+                if (!continuationTargetMessage && activeToolDepth === 0) resetActiveToolResultContext();
+                isGenerating.value = true;
+                // 工具续写时内容会回填到旧气泡里，不再单独显示等待动画。
+                isReceiving.value = !!continuationTargetMessage;
+                isThinking.value = false;
+                const isToolContinuation = !!(continuationTargetMessage && continuationToolCallId);
+                activeToolContinuationMessageId.value = isToolContinuation ? continuationTargetMessage.id : null;
+                activeToolContinuationToolCallId.value = isToolContinuation ? continuationToolCallId : null;
+                activeToolContinuationHasResponse.value = false;
+                abortController.value = new AbortController();
+                requestSignal = abortController.value.signal;
+                window.RPHubChatAbortRequested = false;
 
-            isGenerating.value = true;
-            // 工具续写时内容会回填到旧气泡里，这里先占住“已在接收”的状态，
-            // 避免底部全局 typing 占位气泡冒出来。
-            isReceiving.value = !!continuationTargetMessage;
-            isThinking.value = false;
-            const isToolContinuation = !!(continuationTargetMessage && continuationToolCallId);
-            activeToolContinuationMessageId.value = isToolContinuation ? continuationTargetMessage.id : null;
-            activeToolContinuationToolCallId.value = isToolContinuation ? continuationToolCallId : null;
-            activeToolContinuationHasResponse.value = false;
-            abortController.value = new AbortController();
-            window.RPHubChatAbortRequested = false;
-
-            // Start Timer
-            const startTimer = () => {
                 if (waitTimer) clearInterval(waitTimer);
                 currentWaitTime.value = '0.0';
                 waitTimer = setInterval(() => {
-                    const now = Date.now();
-                    currentWaitTime.value = ((now - generationStartTime) / 1000).toFixed(1);
+                    currentWaitTime.value = ((Date.now() - generationStartTime) / 1000).toFixed(1);
                 }, 100);
-            };
-            startTimer(); // Start timer immediately upon request initiation
-            // 组装上下文是一段较长的同步计算，先让刚发出的气泡和等待动画画到屏幕上。
-            await yieldForChatPaint();
-            if (activeToolDepth === 0) await tavernBridge.beginTurn(options.announced || generationType !== 'normal' ? null : latestUserMessage, generationType);
-            }
 
+                // 这时还没有进入网络请求的 finally。切卡或中止须在这里释放生成状态，
+                // 不能再调用等待脚本启动的 finishTurn，也不能继续向新环境发送旧消息。
+                let started = false;
+                try {
+                    await yieldForChatPaint();
+                    const announce = !options.announced && generationType === 'normal' ? latestUserMessage : null;
+                    started = activeToolDepth > 0 || await tavernBridge.beginTurn(announce, generationType, requestSignal);
+                } finally {
+                    if (!started) {
+                        try { await saveChatHistoryNow(); }
+                        finally { finishGenerationStatus(); }
+                    }
+                }
+                if (!started) return;
+            }
 
             // --- Advanced World Info Processing ---
 
             // 中途检索的 assistant 已由原生调用消息携带，不能再作为普通聊天重复注入。
             // 脚本隐藏的楼层只给玩家看，不发给模型。
+            const hasHidden = chatHistory.value.some(message => message?.tavernHidden);
             const contextHistory = collect ? options.history
-                : continuationTargetMessage || chatHistory.value.some(message => message?.tavernHidden)
+                : continuationTargetMessage || hasHidden
                     ? chatHistory.value.map(message => message === continuationTargetMessage || message?.tavernHidden ? null : message)
                     : chatHistory.value;
             const postprocessedChatHistory = getPostprocessedChatMessages(contextHistory, { includeSystem: false });
@@ -18100,7 +18148,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             // 只检查首条实际对话的原楼层。导入的系统提示、思考标签和首尾空白不应导致额外补发开场；
             // 后面碰巧相同的台词仍是普通历史，不能当成开场或丢掉它的思考内容。
             const openingText = String(currentCharacter.value.first_mes || '').trim();
-            const firstSource = chatHistory.value[postprocessedChatHistory[0]?._sourceIndexes?.[0]];
+            const firstSource = contextHistory[postprocessedChatHistory[0]?._sourceIndexes?.[0]];
             // 酒馆卡的开场白已经展开过宏，还可能换成了别的一条，看标记而不比文字。
             const openingSourceMessage = tavernCard ? (firstSource?.role === 'assistant' && firstSource.greeting !== undefined ? firstSource : null)
                 : openingText && firstSource?.role === 'assistant'
@@ -18116,7 +18164,8 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 : '';
 
             const chatStart = messages.length;
-            if (!hasFirstMesInHistory && currentCharacter.value.first_mes && !tavernCard) {
+            // 脚本要求限定历史时，不能把已经裁掉的开场白再补回来。
+            if (!options.limitedHistory && !hasHidden && !hasFirstMesInHistory && currentCharacter.value.first_mes && !tavernCard) {
                 messages.push({
                     role: 'assistant',
                     name: currentCharacter.value.name,
@@ -18127,8 +18176,8 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             // 记忆压缩：一次总结替换旧 AI 消息；二次总结合并每五轮中有效的记忆。
             const recentThinkingByMessage = new Map();
             if (cotPresets.length > 0) {
-                for (let index = chatHistory.value.length - 1; index >= 0 && recentThinkingByMessage.size < 2; index--) {
-                    const source = chatHistory.value[index];
+                for (let index = contextHistory.length - 1; index >= 0 && recentThinkingByMessage.size < 2; index--) {
+                    const source = contextHistory[index];
                     if (source?.role !== 'assistant' || source === openingSourceMessage || source === continuationTargetMessage) continue;
                     const thinking = getMessageThinkingText(source, useThinkingTag);
                     if (thinking) recentThinkingByMessage.set(source, thinking);
@@ -18148,7 +18197,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 && classicMemories.value.length > 0) {
                 const candidateCount = Math.max(0, chatHistoryForContext.length - memorySettings.summaryKeepFloors);
                 if (candidateCount > 0) {
-                    const lookup = buildClassicMemoryLookup();
+                    const lookup = buildClassicMemoryLookup(contextHistory, hasHidden || options.truncated);
                     const contextSnapshot = buildConversationTurnSnapshot(chatHistoryForContext, { alreadyPostprocessed: true });
                     const secondaryGroups = new Map();
                     contextSnapshot.turns.forEach(turnInfo => {
@@ -18228,7 +18277,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                     const suppressUiTemplateCorrection = m._suppressUiTemplateCorrection === true
                         || suppressedUiTemplateCorrectionIndexes.has(messageIndex);
                     const sourceMessages = sourceIndexes.length > 0
-                        ? sourceIndexes.map(sourceIndex => chatHistory.value[sourceIndex]).filter(source => source && source.role === m.role)
+                        ? sourceIndexes.map(sourceIndex => contextHistory[sourceIndex]).filter(source => source && source.role === m.role)
                         : [m];
                     const cleanSourceContent = (source) => {
                         // Remove internal thinking/COT from history before sending, then restore only the retained recent blocks.
@@ -18283,8 +18332,11 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 messages = built.messages;
                 safeTargetLimit = built.historyStart;
             }
-            if (!collect) tavernRun?.commit(tavernTimed);
-            appendPendingUiTemplateCorrection(messages);
+            if (!collect) {
+                tavernRun?.commit(tavernTimed);
+                // 试算和脚本的临时提问不消费真实会话里待发的纠错。
+                appendPendingUiTemplateCorrection(messages);
+            }
             appendNextResponsePrompt(messages, {
                 // 历史后指令和深度 0 的内容要紧跟在最新一句后面，排在软件自己的提醒之前。
                 leading: tavernPreset ? '' : [...tavernDepth.filter(item => item.depth === 0).map(item => item.content),
@@ -18337,7 +18389,6 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             let wasCancelled = false;
             let toolResponse = null;
             const requestToolUis = new Map();
-            const requestSignal = abortController.value.signal;
 
             if (continuingAssistantMessage && continuationToolCallId && Array.isArray(continuingAssistantMessage.toolCalls)) {
                 continuationToolCall = continuingAssistantMessage.toolCalls.find(call => call && call.id === continuationToolCallId) || null;
@@ -18647,19 +18698,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 // 变量要和这条回复一起存下来，所以先等脚本处理完。
                 if (!toolResponse) await tavernBridge.finishTurn(assistantMessage, generationType, { cancelled: generationFailed });
                 const chatSaved = await saveChatHistoryNow();
-                isThinking.value = false;
-                isGenerating.value = false;
-                isReceiving.value = false;
-                if (!continueAssistantMessageId || activeToolContinuationMessageId.value === continueAssistantMessageId) {
-                    activeToolContinuationMessageId.value = null;
-                    activeToolContinuationToolCallId.value = null;
-                    activeToolContinuationHasResponse.value = false;
-                }
-                abortController.value = null;
-                if (waitTimer) {
-                    clearInterval(waitTimer);
-                    waitTimer = null;
-                }
+                finishGenerationStatus();
 
                 wasCancelled ||= requestSignal.aborted;
                 const replyNotifications = window.RPReplyNotifications;
@@ -24040,8 +24079,8 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             createPreset, editPreset, autoBackupConfig, autoBackupFolderPath, autoBackupHistory, isAutoBackingUp, isRestoringAutoBackup, performDailyAutoBackup, backupOverdueDays, maybeRemindDailyBackup, analyzeBackupSize, openBackupSizeModal, backupSizeReport, showBackupSizeModal, exportLegacyBackups, purgeLegacyBackups, restoreAutoBackupRecord, backupManagerFiles, backupManagerLoading, backupRenameId, backupRenameDraft, formatBackupFileTime, loadBackupManagerFiles, startRenameBackupFile, cancelRenameBackupFile, commitRenameBackupFile, deleteBackupManagerFile, exportBackupManagerFile, savePreset, deletePreset, presetGroups, isPresetGroupAllEnabled, togglePresetGroupEnabled, isPresetBatchManaging, selectedPresetIndices, showPresetBatchMoveModal, presetBatchTargetGroup, togglePresetBatchMode, toggleSelectPreset, isPresetSelected, toggleSelectGroupPresets, isPresetGroupAllSelected, selectAllPresets, clearSelectedPresets, openPresetBatchMoveModal, applyPresetBatchMove, batchTogglePresetsEnabled, batchDeletePresets, deletePresetGroup,
             activePresetGroupName, activePresetGroup, visiblePresetGroups, openPresetGroup, showPresetGroupForm,
             presetGroupDraft, presetGroupEditing, presetGroupError, openPresetGroupForm, savePresetGroup, exportPresetGroups, importPresets,
-            activeTavernPreset, tavernTemperature, useTavernPreset, setTavernOption, tavernSamplerText: record => RPTavernPreset.samplerText(record), tavernPresetInfo: record => RPTavernPreset.describe(record.raw),
-            tavernPresetScriptText: record => { const info = RPTavernPreset.describe(record.raw); return [info.scripts ? `共 ${info.scripts} 个脚本` : '', info.templates ? '含提示词模板' : ''].filter(Boolean).join('，') + '，只在使用这套预设时运行'; },
+            activeTavernPreset, tavernTemperature, useTavernPreset, setTavernOption, openPresetMemorySettings,
+            tavernPresetScriptText: info => [info.scripts ? `共 ${info.scripts} 个脚本` : '', info.templates ? '含提示词模板' : ''].filter(Boolean).join('，') + '，只在使用这套预设时运行',
             greetingOptions, greetingIndex, canSwitchGreeting, switchGreeting, moveDescriptionToPersonality,
             tavernButtons: tavernBridge.buttons, tavernScriptStatus: tavernBridge.status, tavernScripts: tavernBridge.view, pressTavernButton: tavernBridge.press,
             renderMarkdown, messageBody, isLiveReply, messageCot, messageUsesWideLayout, parseCot, historyPlaceholderHeight: window.RPLocalWorkspace.historyPlaceholderHeight,

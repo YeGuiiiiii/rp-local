@@ -74,6 +74,16 @@ function rules() {
     assert.deepEqual(copy(tavern.convertCard(again).tavern), copy(card.tavern));
     const { entries, record } = preset.convert(golden.preset, '标准预设');
     assert.deepEqual(copy(preset.exportPreset(record, entries)), golden.preset);
+    // 导入后正文移到条目里，开关、触发条件也以当前条目为准。
+    const marker = entries.find(entry => entry.tavern.id === 'chatHistory');
+    const describesHistory = (enabled, triggers) => preset.describe(record.raw, [{ ...marker, enabled, tavern: { ...marker.tavern, triggers } }]).history;
+    assert.equal(preset.describe(record.raw, entries).history, true);
+    assert.equal(preset.describe(record.raw, entries.filter(entry => entry !== marker)).history, false);
+    assert.equal(describesHistory(false), false);
+    assert.equal(describesHistory(true, ['continue']), false);
+    assert.equal(describesHistory(true, ['continue', 'normal']), true);
+    assert.equal(preset.describe(record.raw, entries).templates, false);
+    assert.equal(preset.describe(record.raw, [{ ...entries[0], content: '当前时间 <%= time %>' }]).templates, true);
     assert.equal(preset.isPreset({ type: 'rp-hub-preset-groups', groups: [] }), false);
     assert.equal(preset.isPreset([{ name: '甲', content: '乙' }]), false);
     // 酒馆助手的脚本有三种存法，同一批只数一遍。
@@ -219,6 +229,32 @@ async function presets(browser) {
         await page.waitForFunction(() => qa.activeTavernPreset?.name === '标准预设');
         await page.getByText('正在使用酒馆预设「标准预设」').waitFor();
         assert.deepEqual(await page.evaluate(() => [qa.slotTemperature, qa.settings.temperature]), [0.8, 1], 'the quick panel shows the preset temperature without changing the saved one');
+
+        // 导入后直接显示这套预设会发送哪些对话，和记忆设置、聊天记录条目的开关联动。
+        const history = page.locator('.tavern-preset-options .tavern-history');
+        await history.waitFor();
+        assert.match(await history.innerText(), /全部可见对话/);
+        const original = await page.evaluate(() => {
+            const { enabled, summaryKeepFloors } = qa.memorySettings;
+            const included = qa.activeTavernPreset.entries.find(entry => entry.tavern?.id === 'chatHistory').enabled;
+            Object.assign(qa.memorySettings, { enabled: true, summaryKeepFloors: 36 });
+            return { enabled, summaryKeepFloors, included };
+        });
+        try {
+            assert.match(await history.innerText(), /最近\s*36\s*楼/);
+            await page.evaluate(() => { qa.activeTavernPreset.entries.find(entry => entry.tavern?.id === 'chatHistory').enabled = false; });
+            assert.match(await history.innerText(), /未启用/);
+        } finally {
+            await page.evaluate(({ enabled, summaryKeepFloors, included }) => {
+                Object.assign(qa.memorySettings, { enabled, summaryKeepFloors });
+                qa.activeTavernPreset.entries.find(entry => entry.tavern?.id === 'chatHistory').enabled = included;
+            }, original);
+        }
+        assert.match(await history.innerText(), /全部可见对话/);
+        await page.locator('.tavern-preset-options').getByRole('button', { name: '记忆设置' }).click();
+        await page.waitForFunction(() => qa.currentView === 'memory');
+        await page.evaluate(() => qa.navigateWorkspace('presets'));
+        await page.getByText('正在使用酒馆预设「标准预设」').waitFor();
 
         const run = () => page.evaluate(async ({ chat }) => {
             qa.chatHistory.splice(1);

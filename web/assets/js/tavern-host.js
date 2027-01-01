@@ -41,6 +41,8 @@
             const old = run;
             run = null;
             clearTimeout(old.slow);
+            // 还在等启动的调用尚未进入 waiting。解除等待后，调用方会核对环境是否已换掉。
+            old.becomeReady();
             for (const task of old.waiting.values()) task.resolve(null);
             old.port?.close();
             old.frame.remove();

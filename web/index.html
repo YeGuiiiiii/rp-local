@@ -3071,7 +3071,7 @@
                 <section v-if="activeTavernPreset" class="tavern-preset-bar" role="status">
                     <div>
                         <strong>正在使用酒馆预设「{{ activeTavernPreset.name }}」</strong>
-                        <p>按酒馆的顺序和参数发送，软件自带的预设暂时停用，换回来后保持原样。</p>
+                        <p>按酒馆条目顺序发送。软件自带的预设已暂停，换回后恢复原设置。</p>
                     </div>
                     <button type="button" class="settings-action" @click="useTavernPreset('')">换回软件预设</button>
                 </section>
@@ -3096,16 +3096,30 @@
                         </div>
                         <div v-if="activePresetGroupName === group.key" :id="'preset-group-' + groupIndex" class="preset-group-body">
                             <div v-if="group.tavern" class="tavern-preset-options">
-                                <label>
-                                    <span><strong>照用这套预设的参数</strong><small>{{ tavernSamplerText(group.tavern) || '这套预设没有带参数' }}</small></span>
+                                <div class="tavern-history">
+                                    <div v-if="group.tavernInfo.history">
+                                        <strong>聊天历史 · {{ memorySettings.enabled ? '最近 ' + activeKeepFloors + ' 楼保留原文' : '全部可见对话' }}</strong>
+                                        <small>{{ memorySettings.enabled ? '一条消息算一楼。更早的回复有总结才会被替换。' : '记忆已关闭。开启后按本机设置保留最近 ' + activeKeepFloors + ' 楼原文。' }}</small>
+                                        <small v-if="group.tavern.raw.openai_max_context">预设的上下文长度不会更改保留楼层。</small>
+                                    </div>
+                                    <div v-else>
+                                        <strong>未启用「聊天记录」</strong>
+                                        <small>模型收不到对话和本次输入。请检查预设里的「聊天记录」条目。</small>
+                                    </div>
+                                    <button v-if="group.tavernInfo.history" type="button" class="settings-action" @click="openPresetMemorySettings">记忆设置</button>
+                                </div>
+                                <label v-if="group.samplerText">
+                                    <span><strong>照用这套预设的参数</strong><small>{{ group.tavern.useParams === false ? '已关闭，使用本机参数。' : group.samplerText }}</small></span>
                                     <span class="relative inline-flex"><input type="checkbox" role="switch" class="settings-toggle-input sr-only" :checked="group.tavern.useParams !== false" @change="setTavernOption(group.key, 'useParams', $event.target.checked)" aria-label="照用这套预设的参数"><div class="settings-toggle settings-toggle--compact"></div></span>
                                 </label>
-                                <label v-if="tavernPresetInfo(group.tavern).regex">
-                                    <span><strong>启用自带的正则</strong><small>共 {{ tavernPresetInfo(group.tavern).regex }} 条，只在使用这套预设时生效</small></span>
+                                <p v-else>使用本机参数。这套预设没有可用的采样参数或回复上限。</p>
+                                <p v-if="group.tavernInfo.shortReply">预设的回复上限为 {{ group.tavern.raw.openai_max_tokens }} tokens，过低，已忽略。</p>
+                                <label v-if="group.tavernInfo.regex">
+                                    <span><strong>启用自带的正则</strong><small>共 {{ group.tavernInfo.regex }} 条，只在使用这套预设时生效</small></span>
                                     <span class="relative inline-flex"><input type="checkbox" role="switch" class="settings-toggle-input sr-only" :checked="group.tavern.useRegex !== false" @change="setTavernOption(group.key, 'useRegex', $event.target.checked)" aria-label="启用自带的正则"><div class="settings-toggle settings-toggle--compact"></div></span>
                                 </label>
-                                <label v-if="tavernPresetInfo(group.tavern).scripts || tavernPresetInfo(group.tavern).templates">
-                                    <span><strong>运行自带的脚本</strong><small>{{ tavernPresetScriptText(group.tavern) }}</small></span>
+                                <label v-if="group.tavernInfo.scripts || group.tavernInfo.templates">
+                                    <span><strong>运行自带的脚本</strong><small>{{ tavernPresetScriptText(group.tavernInfo) }}</small></span>
                                     <span class="relative inline-flex"><input type="checkbox" role="switch" class="settings-toggle-input sr-only" :checked="tavernScripts.isPresetAllowed(group.key)" @change="tavernScripts.allowPreset(group.key, $event.target.checked)" aria-label="运行自带的脚本"><div class="settings-toggle settings-toggle--compact"></div></span>
                                 </label>
                             </div>
@@ -3761,7 +3775,7 @@
                                         </svg>
                                     </button>
                                     </div>
-                                    <input type="range" v-model.number="keepFloorsSlider" aria-label="保留最近楼层" :min="keepFloorsSliderMin" :max="keepFloorsSliderMax" step="2"
+                                    <input id="memory-keep-floors" type="range" v-model.number="keepFloorsSlider" aria-label="保留最近楼层" :min="keepFloorsSliderMin" :max="keepFloorsSliderMax" step="2"
                                         :disabled="memorySettings.keepFloorsLocked"
                                         :class="['compact-range w-full h-1.5 bg-primary-100 rounded-lg appearance-none accent-primary-500',
                                             memorySettings.keepFloorsLocked ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer']">

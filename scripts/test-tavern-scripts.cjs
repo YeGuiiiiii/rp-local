@@ -658,10 +658,111 @@ const send = home.fetch; home.fetch = function (input, init) { if (shown && JSON
     } finally { await context.close(); }
 }
 
+// 八、脚本自己提问。只放一个脚本，不让其他脚本改写请求。
+const ferryman = content => ({ spec: 'chara_card_v3', spec_version: '3.0', data: {
+    name: '摆渡人', description: '负责夜间渡船。', first_mes: '【渡口】要过河吗？', personality: '', scenario: '', mes_example: '',
+    extensions: { tavern_helper: { scripts: [{ type: 'script', id: 'ferry', name: '查船班', enabled: true, content }], variables: {} } }
+} });
+async function scriptPrompts(browser) {
+    const context = await newContext(browser, { init: [fakeSite] });
+    await stubs(context);
+    try {
+        const page = await openApp(context);
+        await prepare(page);
+        await page.evaluate(async card => {
+            await importCard(card);
+            await until(() => qa.globalConfirmModal.show);
+            press('运行');
+            await ready();
+            qa.chatHistory.push(
+                { id: 'q', role: 'user', content: '【旧问】今天还有船吗？' },
+                { id: 's', role: 'system', content: '【系统】站点连接失败' },
+                { id: 'a', role: 'assistant', content: '【旧答】还有最后一班。' },
+                { id: 'h', role: 'user', content: '【隐藏】暂时不发', tavernHidden: true }
+            );
+        }, ferryman('window.parent.查船班 = options => generate({ ...options, should_stream: true });'));
+        const input = '【新问】末班船几点开？\n请写明上船地点。';
+        for (const [limit, expected] of [[undefined, ['渡口', '旧问', '旧答']], [0, []], [1, ['旧答']]]) {
+            const messages = await page.evaluate(async options => {
+                const before = bodies.length;
+                await guest().查船班(options);
+                if (bodies.length !== before + 1) throw new Error('脚本每次提问只应发出一个请求');
+                return bodies.at(-1).messages;
+            }, { user_input: input, max_chat_history: limit });
+            const marks = messages.flatMap(item => Array.from(item.content.matchAll(/【(渡口|旧问|旧答|系统|隐藏|新问)】/g), match => match[1]));
+            assert.deepEqual(marks, [...expected, '新问'], `max_chat_history=${limit}`);
+            assert.ok(messages.some(item => item.role === 'user' && item.content.includes(input)), 'the entire question reaches the model');
+        }
+        assert.equal(await page.evaluate(() => qa.chatHistory.length), 5, 'a script question does not add a chat turn');
+
+        // 前五轮已有合并总结。只要最近 14 条时，不能把前三轮又从总结里带回来。
+        const result = await page.evaluate(async () => {
+            const { uuid } = qa.currentCharacter;
+            await importCard({ data: { name: '船工', first_mes: '你好。', extensions: { rp_hub_watermark: 'rp-hub' } } });
+            const turns = Array.from({ length: 10 }, (_, i) => i + 1);
+            await RPHubStorage.setScopedStoredValue('chat', uuid, turns.flatMap(turn => [
+                { id: 'u' + turn, role: 'user', content: `提问${turn}。`, isSelf: true },
+                { id: 'a' + turn, role: 'assistant', content: `原文${turn}。` }
+            ]));
+            const leaves = turns.slice(0, 5).map(turn => ({ id: 'm' + turn, no: turn, turn, classicMemory: true,
+                summary: `总结${turn}。`, sourceUserIds: ['u' + turn], sourceAssistantIds: ['a' + turn] }));
+            await RPHubStorage.replaceMemoryScopeList(uuid, [{ id: 'g', no: 6, turn: 5, turnStart: 1, turnEnd: 5,
+                summary: '前五轮的总结', classicMemory: true, secondaryCompressed: true, sourceMemories: leaves,
+                sourceUserIds: leaves.flatMap(item => item.sourceUserIds), sourceAssistantIds: leaves.flatMap(item => item.sourceAssistantIds) }]);
+            Object.assign(qa.memorySettings, { enabled: true, mode: 'classic', summaryKeepFloors: 10 });
+            await qa.selectCharacter(qa.characters.findIndex(card => card.uuid === uuid));
+            await ready();
+            const requests = [];
+            for (const max_chat_history of [undefined, 14]) {
+                await guest().查船班({ user_input: '再问一次', max_chat_history });
+                requests.push(bodies.at(-1).messages.map(item => item.content).join('\n'));
+            }
+            return requests;
+        });
+        assert.match(result[0], /前五轮的总结[\s\S]*原文6。/);
+        assert.doesNotMatch(result[1], /前五轮的总结|提问[123]。|原文[123]。/);
+        assert.match(result[1], /提问4。[\s\S]*原文10。[\s\S]*再问一次/);
+        assert.deepEqual(page.errors, []);
+    } finally { await context.close(); }
+}
+
+// 九、用 APP_READY 挡住启动，确认发送已在等脚本，再停止或切卡。不能等脚本载完才解除占用。
+async function cancelScriptStartup(browser, switchCard) {
+    const context = await newContext(browser, { init: [fakeSite] });
+    await stubs(context);
+    try {
+        const page = await openApp(context);
+        await prepare(page);
+        const result = await page.evaluate(async ({ card, switchCard }) => {
+            if (switchCard) await importCard({ data: { name: '船工', description: '船工', personality: '修船。', first_mes: '你好。', extensions: { rp_hub_watermark: 'rp-hub' } } });
+            await importCard(card);
+            await until(() => qa.globalConfirmModal.show);
+            press('运行');
+            await until(() => document.querySelector('.tavern-root-frame') && guest().放行);
+            qa.userInput = '先问一句';
+            await Vue.nextTick();
+            let finished = false;
+            const sent = qa.sendMessage().then(() => { finished = true; });
+            await until(() => qa.isConversationBusy && qa.toasts.some(item => item.message.includes('等待卡片的脚本载入')));
+            if (switchCard) await qa.selectCharacter(qa.characters.findIndex(item => item.name === '船工'));
+            else qa.stopGeneration();
+            await until(() => finished && !qa.isConversationBusy, switchCard ? '切卡后结束生成' : '停止等待脚本');
+            await sent;
+            if (!switchCard) { guest().放行(); await ready(); }
+            const cancelled = bodies.length;
+            await say('再问一句', '收到。');
+            return [qa.currentCharacter.name, cancelled, bodies.length, qa.chatHistory.at(-1).content];
+        }, { card: ferryman('eventOn(tavern_events.APP_READY, () => new Promise(resolve => { window.parent.放行 = resolve; }));'), switchCard });
+        assert.deepEqual(result, [switchCard ? '船工' : '摆渡人', 0, 1, '收到。']);
+        assert.deepEqual(page.errors, []);
+    } finally { await context.close(); }
+}
+
 (async () => {
     const browser = await chromium.launch({ channel: 'msedge', headless: true });
     try {
-        const results = await Promise.allSettled([templates(browser), scripts(browser), presets(browser), chatPage(browser), typesetting(browser), consoles(browser), lifecycle(browser), lifecycle(browser, 'https://cards.example.invalid/RP-Hub/')]), failed = results.filter(item => item.status === 'rejected');
+        const results = await Promise.allSettled([templates(browser), scripts(browser), presets(browser), chatPage(browser), typesetting(browser), consoles(browser), lifecycle(browser), lifecycle(browser, 'https://cards.example.invalid/RP-Hub/'),
+            scriptPrompts(browser), cancelScriptStartup(browser, false), cancelScriptStartup(browser, true)]), failed = results.filter(item => item.status === 'rejected');
         for (const item of failed) console.error(item.reason);
         if (failed.length) throw new Error(`${failed.length} of ${results.length} parts failed`);
         console.log('Tavern scripts, templates and pages passed');

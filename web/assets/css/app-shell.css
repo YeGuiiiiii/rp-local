@@ -470,7 +470,7 @@ body.rphub-character-deck .app-navigation-item {
 @keyframes transfer-progress { from { background-position: 100% 0; } to { background-position: -120% 0; } }
 @media (max-height: 600px) { .transfer-mascot { width: 112px; height: 80px; margin-bottom: 8px; } .transfer-dialog { padding: 20px; } .transfer-actions { margin-top: 16px; } }
 @media (prefers-reduced-motion: reduce) { .transfer-dialog,.transfer-dialog progress:indeterminate { animation: none; } .transfer-dialog progress::-webkit-progress-value { transition: none; } }
-.preset-group { border-bottom: 1px solid var(--yy-line); }
+.preset-group { border-bottom: 1px solid var(--yy-line); scroll-margin-top: calc(70px + env(safe-area-inset-top, 0px)); }
 .preset-group.is-idle .preset-group-row > label, .preset-group.is-idle .preset-group-open > :is(strong, small, .shell-icon) { opacity: 0.5; }
 .tavern-badge { flex: none; padding: 1px 8px; border: 1px solid var(--yy-line); border-radius: 999px; color: var(--yy-muted); font-size: 0.75rem; }
 .tavern-preset-bar { display: flex; align-items: center; gap: 12px; margin: 4px 0 12px; padding: 14px 16px; border: 1px solid var(--yy-line); border-radius: 10px; background: var(--yy-paper); color: var(--yy-ink); }
@@ -479,8 +479,10 @@ body.rphub-character-deck .app-navigation-item {
 .tavern-preset-bar p { margin: 4px 0 0; color: var(--yy-muted); font-size: 0.8125rem; line-height: 1.6; }
 .tavern-preset-bar > button { flex: none; }
 .tavern-preset-options { margin-bottom: 12px; padding: 4px 12px; border: 1px solid var(--yy-line); border-radius: 10px; }
-.tavern-preset-options > label { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; cursor: pointer; }
-.tavern-preset-options > label + label { border-top: 1px solid var(--yy-line); }
+.tavern-preset-options > label, .tavern-history { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; padding: 8px 0; }
+.tavern-history > button { flex: none; }
+.tavern-preset-options > label { cursor: pointer; border-top: 1px solid var(--yy-line); }
+.tavern-preset-options small { display: block; margin-top: 3px; overflow-wrap: anywhere; text-wrap: pretty; }
 .tavern-preset-options strong { display: block; color: var(--yy-ink); font-size: 0.875rem; }
 .tavern-preset-options :is(small, p) { color: var(--yy-muted); font-size: 0.75rem; line-height: 1.6; }
 .tavern-preset-options p { margin: 4px 0 8px; }
