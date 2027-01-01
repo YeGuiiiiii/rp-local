@@ -2314,9 +2314,9 @@ const app = createApp({
             await saveConfigNow();
             if (currentView.value === 'presets') openPresetGroup(name);
             const info = RPTavernPreset.describe(raw, entries), enabled = entries.filter(entry => entry.enabled).length;
-            const extra = [info.scripts ? `${info.scripts} 个脚本` : '', info.templates ? '提示词模板' : ''].filter(Boolean);
+            const extra = [info.scripts ? `${info.scripts} 个脚本` : '', info.templates ? '提示词模板' : '', info.pages ? '交互界面' : ''].filter(Boolean);
             const use = await showVueConfirmModal(`酒馆预设「${name}」已导入`, `共 ${info.entries} 条，开着 ${enabled} 条${info.regex ? `，自带 ${info.regex} 条正则` : ''}。`
-                + (extra.length ? `\n还带了${extra.join('和')}，使用时会再问你要不要运行。` : '')
+                + (extra.length ? `\n还包含${extra.join('和')}，使用时会再问你要不要运行。` : '')
                 + (info.history ? '\n聊天历史沿用本机的记忆设置。' : '\n未启用「聊天记录」，对话和本次输入都不会发给模型。')
                 + '\n\n现在使用会暂停软件自带的预设，随时可以换回。', { confirmText: '现在使用', cancelText: '先不用' });
             if (use) await useTavernPreset(name);
@@ -2352,7 +2352,7 @@ const app = createApp({
             // 导入时条目正文已从底稿移出。只为当前展开的分组检查实际启用的条目。
             const expanded = groups.get(activePresetGroupName.value);
             if (expanded?.tavern) {
-                expanded.tavernInfo = RPTavernPreset.describe(expanded.tavern.raw, expanded.items.map(item => item.preset));
+                expanded.tavernInfo = RPTavernPreset.describe(expanded.tavern.raw, expanded.items.map(item => item.preset), expanded.tavern.useRegex);
                 expanded.samplerText = RPTavernPreset.samplerText(expanded.tavern);
             }
             // 空分组不进列表，避免预设删光后留下点不开的空壳。官方分组恒在；
@@ -2629,7 +2629,26 @@ const app = createApp({
         const getPresetRoleBadgeClass = (preset) => {
             return `meta-badge--${normalizePresetRole(preset?.role)}`;
         };
-        const blockedStyleSentencePattern = /[^。！？!?\n]*(?:不容置疑|(?:不易|难以)(?:察觉|觉察)|(?:微|几)不可察|一抹|弧度|生理性|微微泛|因为用力|像在|风箱|手术刀|上扬|带着一种|语气很平|声音很平|(?:指尖|指节|指关节)[^。！？!?\n]*(?:发白|泛白)|像(?:是)?[^。！？!?\n]*?[，,]\s*又像(?:是)?|不是[^。！？!?\n]*?(?:而是|就是|[，,]\s*(?:是|(?:更|倒|反倒)?像是)))[^。！？!?\n]*(?:[。！？!?]+[”’」』】）)]*(?:\*\*|__)?)?/g;
+        const blockedStyleSentencePattern = /[^。！？!?\n]*(?:不容置疑|(?:不易|难以)(?:察觉|觉察)|(?:微|几)不可察|一抹|弧度|生理性|微微泛|因为用力|像在|风箱|手术刀|上扬|带着一种|语气很平|声音很平|(?:指尖|指节|指关节)[^。！？!?\n]*(?:发白|泛白)|像(?:是)?[^。！？!?\n]*?[，,]\s*又像(?:是)?|不是[^。！？!?\n]*?(?:而是|就是|[，,]\s*(?:是|(?:更|倒|反倒)?像是)))[^。！？!?\n]*(?:[。！？!?]+[”’」』】）)]*(?:\*\*|__)?)?/y;
+        const removeBlockedStyleSentences = (text, removedFragments) => {
+            // 句首未命中时，同句内换个起点也不会命中。保留整段供逗号后的空白跨行匹配。
+            const breaks = /[。！？!?\n]+/g;
+            let cursor = 0, keepFrom = 0, result = '';
+            while (cursor < text.length) {
+                blockedStyleSentencePattern.lastIndex = cursor;
+                const match = blockedStyleSentencePattern.exec(text);
+                if (match) {
+                    result += text.slice(keepFrom, cursor);
+                    removedFragments.push(match[0].trim());
+                    cursor = keepFrom = blockedStyleSentencePattern.lastIndex;
+                } else {
+                    breaks.lastIndex = cursor;
+                    if (!breaks.exec(text)) break;
+                    cursor = breaks.lastIndex;
+                }
+            }
+            return keepFrom ? result + text.slice(keepFrom) : text;
+        };
         const standaloneWordCountSentencePattern = /(^|[。！？!?\n]+[”’」』】）)]*)[ \t]*(?:\*\*|__)?(?:\d+|[零〇一二两三四五六七八九十百千万]+)个字[^。！？!?\n]*(?:[。！？!?]+[”’」』】）)]*(?:\*\*|__)?)?/gm;
         const paleFingerClausePattern = /(?:^|[，,；;])[^，,。！？!?；;\n]*(?:指尖|指节|指关节)[^，,。！？!?；;\n]*(?:发白|泛白)[^，,。！？!?；;\n]*(?=$|[，,。！？!?；;\n])/gm;
         const blockedStyleClausePattern = /(?:^|[，,；;])[^，,。！？!?；;\n*_]*(?:微微泛|因为用力|像在|风箱|手术刀|上扬|带着一种)[^，,。！？!?；;\n*_]*(?=(?:\*\*|__)?[ \t]*(?:$|[，,。！？!?；;\n]))/gm;
@@ -2692,12 +2711,11 @@ const app = createApp({
             const filterEnd = updateBlock?.index ?? source.length;
             const filtered = keepTavernBlocks(source.slice(0, filterEnd), text => cardUtils.transformUnprotectedText(text, part => part
                 .split(quotedDialoguePattern)
-                .map((fragment, index) => index % 2 ? fragment : fragment
-                    .replace(standaloneWordCountSentencePattern, (match, prefix = '') => {
+                .map((fragment, index) => index % 2 ? fragment : removeBlockedStyleSentences(
+                    fragment.replace(standaloneWordCountSentencePattern, (match, prefix = '') => {
                         removedFragments.push(match.slice(prefix.length).trim());
                         return prefix;
-                    })
-                    .replace(blockedStyleSentencePattern, match => { removedFragments.push(match.trim()); return ''; })
+                    }), removedFragments)
                     .replace(paleFingerClausePattern, match => { removedFragments.push(match.trim()); return ''; })
                     .replace(blockedStyleClausePattern, match => { removedFragments.push(match.trim()); return ''; })
                     .replace(blockedStyleWordPattern, match => { removedFragments.push(match); return ''; })
@@ -11957,7 +11975,7 @@ const app = createApp({
             if (saved.count === undefined) {
                 // Use the same rendered positions as the live row, including character-defined image cards.
                 const original = document.createElement('template');
-                original.innerHTML = message.isTriggered ? renderMarkdown(saved.source, message.role)
+                original.innerHTML = message.isTriggered ? renderMarkdown(saved.source, message.role, false, true, message)
                     : messageBody({ content: saved.source, role: message.role }).html;
                 saved.count = original.content.querySelectorAll('.generated-image-card').length;
             }
@@ -14940,26 +14958,37 @@ const app = createApp({
         const orderedScripts = computed(() => [...tavernPresetScripts.value,
             ...[...regexScripts.value].sort((a, b) => isImageScript(a) - isImageScript(b))]);
         const tavernScripts = computed(() => orderedScripts.value.filter(script => script.tavern && script.enabled !== false));
-        // 显示时的深度：这条消息后面还有几条。只有设了深度范围的正则才需要查。
-        // 楼层增减时才需要重算，所以只跟踪条数，不跟踪每条的内容，不然写新回复时所有楼层都会跟着重画。
-        const displayedDepth = source => {
-            void chatHistory.value.length;
-            const rows = Vue.toRaw(chatHistory.value).map(Vue.toRaw).filter(message => message && message.role !== 'system');
-            for (let index = rows.length - 1; index >= 0; index--) if (rows[index].content === source || messageCot(rows[index]).main === source) return rows.length - 1 - index;
+        // 卡片的大部分正则只改显示。组装请求时无需在每一楼重新检查整套规则。
+        const promptScripts = computed(() => orderedScripts.value.filter(script =>
+            script.enabled !== false && !script.tavern && script.promptOnly && !script.markdownOnly));
+        // 深度按楼层对象查，同一句台词出现多次也能分清。只依赖顺序与角色，写回复不重建索引。
+        const displayedDepths = computed(() => {
+            const rows = chatHistory.value, depths = new WeakMap();
+            let depth = 0;
+            for (let index = rows.length - 1; index >= 0; index--) {
+                const row = rows[index];
+                if (row && row.role !== 'system') depths.set(Vue.toRaw(row), depth++);
+            }
+            return depths;
+        });
+        const displayedDepth = (source, message) => {
+            if (message) return displayedDepths.value.get(Vue.toRaw(message)) ?? 0;
+            // 独立预览和脚本传入的文本没有楼层对象，保留按文字匹配的兼容路径。
+            const rows = Vue.toRaw(chatHistory.value);
+            let depth = 0;
+            for (let index = rows.length - 1; index >= 0; index--) {
+                const row = Vue.toRaw(rows[index]);
+                if (!row || row.role === 'system') continue;
+                if (row.content === source || messageCot(row).main === source) return depth;
+                depth++;
+            }
             return 0;
         };
-        // 有的显示正则只对最近几条生效，聊天变长后同一段话显示出来就不一样了，缓存要跟着分开。
         const depthLimitedScripts = computed(() => tavernScripts.value.filter(script => (script.markdownOnly || !script.promptOnly) && (script.minDepth !== null || script.maxDepth !== null)));
-        const displayDepthKey = depth => depthLimitedScripts.value.map(script => (script.minDepth === null || depth >= script.minDepth) && (script.maxDepth === null || depth <= script.maxDepth) ? '1' : '0').join('');
-        let depthTable = { list: null, length: 0, map: new Map() };
-        const messageDepthKey = message => {
-            if (!message || !depthLimitedScripts.value.length) return '';
-            const list = chatHistory.value, raw = Vue.toRaw(message);
-            if (depthTable.list !== list || depthTable.length !== list.length || !depthTable.map.has(raw)) {
-                const rows = list.filter(item => item && item.role !== 'system');
-                depthTable = { list, length: list.length, map: new Map(rows.map((item, index) => [Vue.toRaw(item), rows.length - 1 - index])) };
-            }
-            return displayDepthKey(depthTable.map.get(raw) ?? 0);
+        const displayDepthKey = (text, message) => {
+            if (!depthLimitedScripts.value.length) return '';
+            const depth = displayedDepth(text, message);
+            return depthLimitedScripts.value.map(script => (script.minDepth === null || depth >= script.minDepth) && (script.maxDepth === null || depth <= script.maxDepth) ? '1' : '0').join('');
         };
         const processRegex = (text, options = {}) => {
             if (!text) return '';
@@ -14968,16 +14997,17 @@ const app = createApp({
             let result = replaceUserNamePlaceholder(text);
             if (role === 'system') return result;
             let tavernContext, tavernDepth;
-            orderedScripts.value.forEach(script => {
+            const scripts = isPrompt && !isDisplay ? promptScripts.value : orderedScripts.value;
+            scripts.forEach(script => {
                 // 明确检查 enabled 字段：只有显式设置为 false 才跳过
                 if (script.enabled === false) return;
                 if (script.tavern) {
                     // 发送用的已经在整理聊天时跑过，见 prepareTavernRun。
                     if (!isDisplay) return;
-                    if (script.minDepth !== null || script.maxDepth !== null) tavernDepth ??= displayedDepth(options.source ?? text);
+                    if (script.minDepth !== null || script.maxDepth !== null) tavernDepth ??= displayedDepth(options.source ?? text, options.message);
                     const shown = RPTavern.runRegex(script, result, { isDisplay, role, depth: tavernDepth ?? null, context: tavernContext ||= createTavernContext() });
                     if (shown === result) return;
-                    result = tavernBridge.active ? shown : RPTavern.explainMissingPages(shown);
+                    result = tavernBridge.active || shown.includes(RPTavernPreset.PAGE_MARK) ? shown : RPTavern.explainMissingPages(shown);
                     // 平台卡片的正文样式多半保留换行，预设的标签拿掉后留下的一串空行会撑出大片空白。
                     if (!currentCharacter.value?.tavern) result = RPTavern.squeezeBlank(result);
                     return;
@@ -15050,7 +15080,8 @@ const app = createApp({
                     console.error(`Regex error in script "${script.name || 'Unnamed'}":`, e.message);
                 }
             });
-            return role === 'assistant' ? filterBlockedStyleText(result) : result;
+            if (role !== 'assistant') return result;
+            return isPrompt ? getStyleFilteredContent(result) : filterBlockedStyleText(result);
         };
         // 记忆编号对应的轮次（单轮 3，合并总结 1-5），正文角标和判断依据弹窗都显示轮次。
         const memoryCitationLabels = computed(() => new Map(flattenClassicMemories(classicMemories.value)
@@ -15081,7 +15112,7 @@ const app = createApp({
                 return memoryCitationLabels.value.get(no);
             },
             getMemoryCitationVersion: () => memoryCitationVersion.value,
-            getDisplayDepthKey: text => depthLimitedScripts.value.length ? displayDepthKey(displayedDepth(text)) : '',
+            getDisplayDepthKey: displayDepthKey,
             getTypesetter: () => tavernBridge.typesetter()
         });
         watch(() => [getCurrentStoryBranchScopeId(), settings.styleFilterEnabled, regexScripts.value, user.name], ([scope], [previousScope]) => {
@@ -15124,7 +15155,7 @@ const app = createApp({
         const getMessageBodyEntry = (message) => {
             const cacheOwner = message && Vue.toRaw(message);
             const content = typeof message?.content === 'string' ? message.content : '';
-            const cached = cacheOwner ? messageBodyCache.get(cacheOwner) : null, depthKey = messageDepthKey(message);
+            const cached = cacheOwner ? messageBodyCache.get(cacheOwner) : null, depthKey = displayDepthKey(content, message);
             if (cached && cached.content === content && cached.generation === messageBodyGeneration.value && cached.depthKey === depthKey) return cached;
             const entry = { content, generation: messageBodyGeneration.value, depthKey, cot: null, settled: null, settledLazy: null, live: null };
             if (cacheOwner) messageBodyCache.set(cacheOwner, entry);
@@ -15149,7 +15180,7 @@ const app = createApp({
                     hasMain: Boolean(main),
                     text: processed.text,
                     showSpinner: Boolean(processed.showSpinner),
-                    html: tavernBridge.resolveDisplay(message, processed.text ? renderMarkdown(processed.text, message?.role || 'assistant') : '', streaming)
+                    html: tavernBridge.resolveDisplay(message, processed.text ? renderMarkdown(processed.text, message?.role || 'assistant', false, true, message) : '', streaming)
                 };
             }
             // 酒馆卡的界面已经显示着，就别因为成了旧楼而拆掉重来；离得远了，软件会另外把它换成占位。
@@ -15187,7 +15218,7 @@ const app = createApp({
             resetDisplay: () => { clearMessageRenderCaches(); bumpMessageBodyGeneration(); }, resetMessage: message => { messageBodyCache.delete(message); }, displayEra: () => messageBodyGeneration,
             setInput: text => { userInput.value = text; nextTick(() => inputBox.value?.focus()); }, scroll: () => scrollChatToBottom(), getInput: () => userInput.value, chatContainer, stop: () => stopGeneration(),
             // 这一楼照现在的内容显示出来是什么样，脚本要在收到“已显示”之前就看得到。
-            renderBody: message => { const main = messageCot(message).main || '', shown = main ? processMainContent(main, false).text : ''; return shown ? renderMarkdown(shown, message.role || 'assistant') : ''; },
+            renderBody: message => { const main = messageCot(message).main || '', shown = main ? processMainContent(main, false).text : ''; return shown ? renderMarkdown(shown, message.role || 'assistant', false, true, message) : ''; },
             isStreaming: message => isGenerating.value && Vue.toRaw(message) === Vue.toRaw(chatHistory.value.at(-1)),
             send: text => { if (isConversationBusy.value) throw new Error('正在生成中，请稍后再发送'); userInput.value = text; nextTick(() => sendMessage()); },
             // 酒馆里等 Generate 就是等它写完，脚本接着要看写出来的内容。
@@ -15207,9 +15238,9 @@ const app = createApp({
 
         const messageUsesHtmlFrame = (msg) => {
             if (!msg || !msg.content) return false;
-            if (msg.isTriggered) return msg.showRaw && contentUsesHtmlFrame(msg.content, msg.role);
+            if (msg.isTriggered) return msg.showRaw && contentUsesHtmlFrame(msg.content, msg.role, false, msg);
             const parsed = messageCot(msg);
-            return contentUsesHtmlFrame(parsed.main || msg.content, msg.role);
+            return contentUsesHtmlFrame(parsed.main || msg.content, msg.role, false, msg);
         };
 
         const messageHasUiTemplateBlocks = (msg) => {
@@ -17671,12 +17702,13 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
 
         const getActiveToolDisplayDescription = (tool) => tool?.displayDescription || '暂无说明';
 
-        const appendActiveToolReminderToLatestUserMessage = (msgArray) => {
+        const appendActiveToolReminderToLatestUserMessage = (msgArray, chatOnly) => {
             if (getEnabledActiveTools().length === 0) return msgArray;
             const reminder = getActiveToolLatestUserReminder();
             const latestUserMessage = [...msgArray].reverse().find(message => {
                 const content = String(message?.content || '');
                 return message?.role === 'user'
+                    && (!chatOnly || Array.isArray(message._sourceIndexes))
                     && content.trim()
                     && !isRoleMemoryContextContent(content);
             });
@@ -18169,7 +18201,8 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 messages.push({
                     role: 'assistant',
                     name: currentCharacter.value.name,
-                    content: `${openingThinking}${currentCharacter.value.first_mes}`
+                    content: `${openingThinking}${currentCharacter.value.first_mes}`,
+                    ...(tavernPreset ? { _sourceIndexes: [], _preventContextMerge: true } : {})
                 });
             }
 
@@ -18186,7 +18219,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             // 酒馆不合并连着的同一方消息，深度也是一条一条数。脚本把旧回复换成总结时，玩家的话会连在一起，合并了就插不进去。
             const separateRows = tavernPreset || tavernInjected.some(item => item.depth > 0);
             let chatHistoryForContext = (separateRows
-                ? getPostprocessedChatMessages(contextHistory.map(message => message && { ...message, _preventContextMerge: true }), { includeSystem: false })
+                ? getPostprocessedChatMessages(contextHistory, { includeSystem: false, separateRows: true })
                 : postprocessedChatHistory).map((message, index) => ({
                 ...message,
                 _contextFloor: index + 1
@@ -18356,22 +18389,28 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             messages = injectContextMessages({
                 messages,
                 worldInfoGroups: wiGroups,
-                safeTargetLimit
+                safeTargetLimit,
+                chatOnly: !!tavernPreset
             });
             // 软件自带预设的系统提示集中在最前面，聊天中间插的内容沿用平台的做法，以玩家消息的身份发送。
             if (tavernDepth.length) messages = RPTavern.inject(messages, tavernDepth.filter(item => item.depth > 0).map(item => ({ ...item, role: item.role === 'assistant' ? 'assistant' : 'user' })),
                 message => Array.isArray(message._sourceIndexes), safeTargetLimit);
-            if (activeToolDepth === 0 && !toolApi) messages = appendActiveToolReminderToLatestUserMessage(messages);
-            messages = postprocessContextMessages(messages).map((message, index, array) => ({
-                ...message,
-                // 卡片、世界书、预设和聊天里的宏都已在各自的来源处展开；这里只补软件自带提示词里的角色名，
-                // 不整段再展开，免得碰到界面模板里的双花括号。
-                content: processRegex(tavernCard ? String(message.content || '').replace(/\{\{\s*char\s*\}\}/gi, () => tavernCard.name || '') : message.content || '', {
-                    isPrompt: true,
-                    role: message.role,
-                    depth: array.length - 1 - index
-                })
-            }));
+            if (activeToolDepth === 0 && !toolApi) messages = appendActiveToolReminderToLatestUserMessage(messages, !!tavernPreset);
+            messages = postprocessContextMessages(messages);
+            // 平台卡混用酒馆预设时，按真实楼层计算卡片正则的深度，预设里的模拟对话不改写。
+            const mixed = tavernPreset && !tavernCard;
+            let remaining = mixed ? messages.reduce((count, row) => count + Number(Array.isArray(row._sourceIndexes)), 0) : messages.length;
+            for (const message of messages) {
+                if (mixed && !Array.isArray(message._sourceIndexes)) {
+                    // 平台的按深度世界书是独立消息，仍要替换玩家名。
+                    message.content = replaceUserNamePlaceholder(message.content);
+                    continue;
+                }
+                // 卡片、世界书、预设和聊天里的宏都已在各自的来源处展开；这里只补软件自带提示词里的角色名。
+                message.content = processRegex(tavernCard ? String(message.content || '').replace(/\{\{\s*char\s*\}\}/gi, () => tavernCard.name || '') : message.content || '', {
+                    isPrompt: true, role: message.role, depth: --remaining
+                });
+            }
 
             if (extend && continuationTargetMessage) {
                 const text = tavernRun ? tavernRun.textOf(continuationTargetMessage) : cleanHistoryText(continuationTargetMessage.content);
@@ -24080,7 +24119,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             activePresetGroupName, activePresetGroup, visiblePresetGroups, openPresetGroup, showPresetGroupForm,
             presetGroupDraft, presetGroupEditing, presetGroupError, openPresetGroupForm, savePresetGroup, exportPresetGroups, importPresets,
             activeTavernPreset, tavernTemperature, useTavernPreset, setTavernOption, openPresetMemorySettings,
-            tavernPresetScriptText: info => [info.scripts ? `共 ${info.scripts} 个脚本` : '', info.templates ? '含提示词模板' : ''].filter(Boolean).join('，') + '，只在使用这套预设时运行',
+            tavernPresetScriptText: info => [info.scripts ? `共 ${info.scripts} 个脚本` : '', info.templates ? '含提示词模板' : '', info.pages ? '交互界面' : ''].filter(Boolean).join('，') + '，只在使用这套预设时运行',
             greetingOptions, greetingIndex, canSwitchGreeting, switchGreeting, moveDescriptionToPersonality,
             tavernButtons: tavernBridge.buttons, tavernScriptStatus: tavernBridge.status, tavernScripts: tavernBridge.view, pressTavernButton: tavernBridge.press,
             renderMarkdown, messageBody, isLiveReply, messageCot, messageUsesWideLayout, parseCot, historyPlaceholderHeight: window.RPLocalWorkspace.historyPlaceholderHeight,

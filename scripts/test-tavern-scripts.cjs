@@ -758,11 +758,50 @@ async function cancelScriptStartup(browser, switchCard) {
     } finally { await context.close(); }
 }
 
+// 十、平台卡配只有显示正则的酒馆预设。两楼文字相同，仅最新一楼应有按钮。
+async function presetPage(browser) {
+    const context = await newContext(browser, { init: [fakeSite] });
+    await stubs(context);
+    try {
+        const page = await openApp(context);
+        await prepare(page);
+        const replacement = `${fence}html
+<!doctype html><html><body><button id="pick">上船</button><script>document.getElementById('pick').onclick = () => triggerSlash('/setinput 现在上船');</script></body></html>
+${fence}`;
+        const result = await page.evaluate(async replaceString => {
+            await importCard({ data: { name: '轮渡', personality: '船长', first_mes: '【船票】', extensions: { rp_hub_watermark: 'rp-hub' } } });
+            const rule = { id: 'ticket', scriptName: '船票按钮', placement: [2], findRegex: '/【船票】/g', replaceString, markdownOnly: true, maxDepth: 0 };
+            qa.importPresets(file('上船预设.json', { prompts: [{ identifier: 'chatHistory', marker: true }], extensions: { regex_scripts: [rule] } }));
+            await until(() => qa.globalConfirmModal.title.includes('已导入') && qa.globalConfirmModal.show);
+            press('现在使用');
+            await until(() => qa.globalConfirmModal.show && qa.globalConfirmModal.title.includes('脚本吗'));
+            press('不运行');
+            qa.currentView = 'chat';
+            await until(() => document.querySelector('.tavern-page-wait'));
+            const blocked = !document.querySelector('.executable-html-frame, .tavern-root-frame');
+            qa.tavernScripts.allowPreset('上船预设', true);
+            await ready();
+            const button = () => document.querySelector('iframe.tavern-page-frame')?.contentDocument?.getElementById('pick');
+            await until(button);
+            button().click();
+            await until(() => qa.userInput === '现在上船');
+            await say('再来一张', '【船票】');
+            await until(button);
+            const shown = qa.chatHistory.map(row => qa.messageBody(row).html.includes('tavern-page-frame'));
+            qa.setTavernOption('上船预设', 'useRegex', false);
+            await until(() => qa.tavernScriptStatus === 'off' && !button());
+            return [blocked, shown, qa.chatHistory.map(row => row.content)];
+        }, replacement);
+        assert.deepEqual(result, [true, [false, false, true], ['【船票】', '再来一张', '【船票】']]);
+        assert.deepEqual(page.errors, []);
+    } finally { await context.close(); }
+}
+
 (async () => {
     const browser = await chromium.launch({ channel: 'msedge', headless: true });
     try {
         const results = await Promise.allSettled([templates(browser), scripts(browser), presets(browser), chatPage(browser), typesetting(browser), consoles(browser), lifecycle(browser), lifecycle(browser, 'https://cards.example.invalid/RP-Hub/'),
-            scriptPrompts(browser), cancelScriptStartup(browser, false), cancelScriptStartup(browser, true)]), failed = results.filter(item => item.status === 'rejected');
+            scriptPrompts(browser), presetPage(browser), cancelScriptStartup(browser, false), cancelScriptStartup(browser, true)]), failed = results.filter(item => item.status === 'rejected');
         for (const item of failed) console.error(item.reason);
         if (failed.length) throw new Error(`${failed.length} of ${results.length} parts failed`);
         console.log('Tavern scripts, templates and pages passed');

@@ -3556,7 +3556,8 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
         const {
             mergeRoles = ['user', 'assistant'],
             includeSystem = true,
-            trackSources = false
+            trackSources = false,
+            separateRows = false
         } = options;
         const mergeRoleSet = new Set(mergeRoles);
         const merged = [];
@@ -3565,6 +3566,8 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
             if (!includeSystem && message.role === 'system') return;
 
             const nextMessage = toPlainContextMessage(message, index, trackSources);
+            // 酒馆深度按单条消息计。只给上下文副本加标记，避免先复制整份响应式楼层。
+            if (separateRows) nextMessage._preventContextMerge = true;
             const previous = merged[merged.length - 1];
             if (previous
                 && previous.role === nextMessage.role
@@ -3603,7 +3606,8 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
         const { includeSystem = false } = options;
         return mergeConsecutiveRoleMessages(messages, {
             includeSystem,
-            trackSources: true
+            trackSources: true,
+            separateRows: options.separateRows
         });
     };
 
@@ -3896,22 +3900,26 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
     const injectContextMessages = ({
         messages,
         worldInfoGroups: groups,
-        safeTargetLimit
+        safeTargetLimit,
+        chatOnly = false
     }) => {
         const finalMessages = [...messages];
         const joinEntries = (entries) => entries.map(worldInfoText).join('\n\n');
-        const findDepthIndex = (depth) => {
-            const reversedMessages = [...finalMessages].reverse();
-            let countdown = depth;
-            let targetIndex = -1;
-            for (let index = 0; index < reversedMessages.length; index++) {
-                if (reversedMessages[index].role === 'user' || reversedMessages[index].role === 'assistant') countdown--;
-                if (countdown < 0) {
-                    targetIndex = reversedMessages.length - 1 - index;
-                    break;
-                }
+        // 酒馆预设也能在历史前后或中间添加玩家和助手消息。平台世界书只数实际聊天楼层。
+        const isTarget = message => (!chatOnly || Array.isArray(message._sourceIndexes))
+            && (message.role === 'user' || message.role === 'assistant');
+        if (chatOnly && !finalMessages.some(isTarget)) return finalMessages;
+        const findDepthIndex = depth => {
+            for (let index = finalMessages.length - 1; index >= safeTargetLimit; index--) {
+                if (isTarget(finalMessages[index]) && --depth < 0) return index;
             }
-            return Math.max(targetIndex, safeTargetLimit);
+            return safeTargetLimit;
+        };
+        const latest = role => {
+            for (let index = finalMessages.length - 1; index >= 0; index--) {
+                const message = finalMessages[index];
+                if (message.role === role && isTarget(message)) return message;
+            }
         };
 
         const depthEntries = groups.at_depth;
@@ -3926,7 +3934,7 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
 
         const userTopEntries = groups.user_top;
         if (userTopEntries.length > 0) {
-            const lastUserMessage = finalMessages.slice().reverse().find(message => message.role === 'user');
+            const lastUserMessage = latest('user');
             if (lastUserMessage) {
                 lastUserMessage.content = `${joinEntries(userTopEntries)}\n\n${lastUserMessage.content}`;
                 lastUserMessage._worldInfoEntries = [
@@ -3938,7 +3946,7 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
 
         const assistantTopEntries = groups.assistant_top;
         if (assistantTopEntries.length > 0) {
-            const lastAssistantMessage = finalMessages.slice().reverse().find(message => message?.role === 'assistant');
+            const lastAssistantMessage = latest('assistant');
             if (lastAssistantMessage) {
                 lastAssistantMessage.content = `${joinEntries(assistantTopEntries)}\n\n${lastAssistantMessage.content}`;
                 lastAssistantMessage._worldInfoEntries = [

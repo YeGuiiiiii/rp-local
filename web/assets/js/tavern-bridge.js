@@ -61,7 +61,8 @@
             return regexScripts.value.some(script => script.tavern && script.scope !== 'global' && script.enabled !== false && scripted.test(script.replacement ?? script.replaceString ?? ''))
                 || RPTavern.greetings(card.value).some(text => scripted.test(text));
         });
-        const needs = Vue.computed(() => ({ card: cardScripts.value.length > 0 || cardTemplates.value > 0 || special.value.length > 0 || cardPages.value, preset: presetScripts.value.length > 0 || presetTemplates.value > 0 }));
+        const presetPages = Vue.computed(() => RPTavernPreset.hasScriptedPages(activeTavernPreset.value?.record));
+        const needs = Vue.computed(() => ({ card: cardScripts.value.length > 0 || cardTemplates.value > 0 || special.value.length > 0 || cardPages.value, preset: presetScripts.value.length > 0 || presetTemplates.value > 0 || presetPages.value }));
         const cardKey = () => 'card:' + card.value?.uuid, presetKey = () => 'preset:' + activeTavernPreset.value?.name;
         const allowed = Vue.computed(() => ({ card: !!card.value && allow.value[cardKey()] === true, preset: !!activeTavernPreset.value && allow.value[presetKey()] === true }));
         const wanted = Vue.computed(() => (needs.value.card && allowed.value.card) || (needs.value.preset && allowed.value.preset));
@@ -96,9 +97,10 @@
         let presetKnown = null;
         const rememberPreset = () => { presetKnown = activeTavernPreset.value ? RPTavernPreset.outlineEntries(activeTavernPreset.value.entries) : null; };
         const bootMeta = () => ({ ...readJson(META_PREFIX + app.getScope()), variables: app.readChatVars() });
+        const bootSettings = () => ({ ...readJson(SETTINGS_KEY), variables: { global: app.readGlobalVars() } });
         const bootState = () => {
             rememberPreset();
-            return { meta: bootMeta(), settings: { ...readJson(SETTINGS_KEY), variables: { global: app.readGlobalVars() } }, values: JSON.parse(JSON.stringify(values())) };
+            return { meta: bootMeta(), settings: bootSettings(), values: JSON.parse(JSON.stringify(values())) };
         };
 
         /* ───────── 收下脚本的改动 ───────── */
@@ -196,7 +198,8 @@
         // 脚本是别人写的代码，第一次遇到时问一次。答复按卡片和预设分别记住，随时能改。
         const describe = kind => {
             const scripts = (kind === 'card' ? cardScripts : presetScripts).value.length, templates = (kind === 'card' ? cardTemplates : presetTemplates).value;
-            const parts = [scripts ? `${scripts} 个脚本` : '', templates ? `${templates} 条带模板语法的内容` : '', kind === 'card' && cardPages.value && !scripts ? '带按钮和代码的界面' : ''].filter(Boolean);
+            const pages = kind === 'card' ? cardPages.value : presetPages.value;
+            const parts = [scripts ? `${scripts} 个脚本` : '', templates ? `${templates} 条带模板语法的内容` : '', pages && !scripts ? '需要运行脚本的交互界面' : ''].filter(Boolean);
             return parts.length ? parts.join('、') : '需要运行的内容';
         };
         let asking = '';
@@ -244,6 +247,11 @@
             if (patch) host.sync({ preset: JSON.parse(JSON.stringify(patch)) });
         });
         Vue.watch(() => !!activeTavernPreset.value && activeTavernPreset.value.record.useRegex !== false, on => { if (host.active) host.sync({ values: { presetRegexOn: on } }); });
+        // 开关正则时环境可能不变（例如还有预设脚本在运行），旧楼的界面也要随之撤下或重新显示。
+        Vue.watch(() => {
+            const record = activeTavernPreset.value?.record;
+            return record?.useRegex === false ? null : record?.raw?.extensions?.regex_scripts;
+        }, () => redraw(), { flush: 'post' });
 
         /* ───────── 一轮聊天 ───────── */
         const announced = new WeakSet();
@@ -484,9 +492,21 @@
         };
         const holdPage = () => Object.assign(document.createElement('div'), { innerHTML: PAGE_HOLD }).firstChild;
         const pageFrame = (html, extraClass) => {
+            const fromPreset = html.includes(RPTavernPreset.PAGE_MARK);
+            // 即使卡片已获准运行，预设仍需单独同意。这里不能返回 null，否则会改用平台的可执行框。
+            if (fromPreset && RPTavernPreset.hasPageCode(html)) {
+                if (allowed.value.preset && needs.value.preset && activeTavernPreset.value.record.useRegex !== false && status.value !== 'failed') {
+                    return host.active ? host.pageFrame(html, extraClass) : holdPage();
+                }
+                const note = document.createElement('p');
+                note.className = 'tavern-page-wait';
+                note.textContent = status.value === 'failed' ? '预设的脚本没有载入，暂时无法显示这个界面。'
+                    : '这是酒馆预设自带的界面。请在「预设管理」里打开「运行自带的脚本」后查看。';
+                return note;
+            }
             // 平台自己的卡配酒馆预设：预设带来的界面才放进酒馆环境，卡片自己的界面用平台的框，它们要找的是平台的接口。
             if (!card.value) {
-                if (!html.includes(RPTavernPreset.PAGE_MARK)) return null;
+                if (!fromPreset) return null;
                 return host.active ? host.pageFrame(html, extraClass) : allowed.value.preset && status.value !== 'failed' ? holdPage() : null;
             }
             if (host.active) return host.pageFrame(html, extraClass);
@@ -546,7 +566,8 @@
             isolated: new URL(RPTavernHost.guestBase()).origin !== location.origin
         });
         return {
-            view, versionOf, syncVariables: () => { if (host.active) host.sync({ meta: bootState().meta, settings: bootState().settings }); },
+            // 同步变量时不重复导出整张卡和整套预设，也不提前覆盖尚未发给脚本的预设变更。
+            view, versionOf, syncVariables: () => { if (host.active) host.sync({ meta: bootMeta(), settings: bootSettings() }); },
             edited: async message => { if (!host.active) return; const floor = host.floorOf(message); await host.emit('message_edited', floor); await host.emit('message_updated', floor); }, deleted: () => { if (host.active) host.emit('message_deleted', host.rowsOf(chatHistory.value).length); },
             buttons, logs, status, needs, allowed, cardScripts, presetScripts, cardTemplates, presetTemplates, describe, setAllowed, setScriptEnabled, isScriptEnabled: script => script.enabled && disabled.value[script.key] !== true, press,
             get active() { return host.active; }, host, beginTurn, finishTurn, prepareWorldInfo, scanned, scanSettings, injections, finishPrompt, request, cleanHistory, resolveDisplay, typesetter, pageFrame, remove, forgetCard, copyScope, ask,

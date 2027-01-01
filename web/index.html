@@ -1008,7 +1008,7 @@
                                             class="cursor-pointer hover:opacity-80 transition-opacity" title="点击收起">
                                             <div class="markdown-body"
                                                 :style="settings.fontSize ? { fontSize: settings.fontSize + 'px' } : {}"
-                                                v-html="renderMarkdown(msg.content, msg.role)">
+                                                v-html="renderMarkdown(msg.content, msg.role, false, true, msg)">
                                             </div>
                                         </div>
 
@@ -3118,7 +3118,7 @@
                                     <span><strong>启用自带的正则</strong><small>共 {{ group.tavernInfo.regex }} 条，只在使用这套预设时生效</small></span>
                                     <span class="relative inline-flex"><input type="checkbox" role="switch" class="settings-toggle-input sr-only" :checked="group.tavern.useRegex !== false" @change="setTavernOption(group.key, 'useRegex', $event.target.checked)" aria-label="启用自带的正则"><div class="settings-toggle settings-toggle--compact"></div></span>
                                 </label>
-                                <label v-if="group.tavernInfo.scripts || group.tavernInfo.templates">
+                                <label v-if="group.tavernInfo.scripts || group.tavernInfo.templates || group.tavernInfo.pages">
                                     <span><strong>运行自带的脚本</strong><small>{{ tavernPresetScriptText(group.tavernInfo) }}</small></span>
                                     <span class="relative inline-flex"><input type="checkbox" role="switch" class="settings-toggle-input sr-only" :checked="tavernScripts.isPresetAllowed(group.key)" @change="tavernScripts.allowPreset(group.key, $event.target.checked)" aria-label="运行自带的脚本"><div class="settings-toggle settings-toggle--compact"></div></span>
                                 </label>

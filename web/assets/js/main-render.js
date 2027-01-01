@@ -2874,7 +2874,7 @@ return function render(_ctx, _cache) {
                                                       _createElementVNode("div", {
                                                         class: "markdown-body",
                                                         style: _normalizeStyle(settings.fontSize ? { fontSize: settings.fontSize + 'px' } : {}),
-                                                        innerHTML: renderMarkdown(msg.content, msg.role)
+                                                        innerHTML: renderMarkdown(msg.content, msg.role, false, true, msg)
                                                       }, null, 12 /* STYLE, PROPS */, _hoisted_102)
                                                     ], 8 /* PROPS */, _hoisted_101))
                                                   : (_openBlock(), _createElementBlock("div", {
@@ -6938,7 +6938,7 @@ return function render(_ctx, _cache) {
                                       ])
                                     ]))
                                   : _createCommentVNode("v-if", true),
-                                (group.tavernInfo.scripts || group.tavernInfo.templates)
+                                (group.tavernInfo.scripts || group.tavernInfo.templates || group.tavernInfo.pages)
                                   ? (_openBlock(), _createElementBlock("label", _hoisted_634, [
                                       _createElementVNode("span", null, [
                                         _cache[236] || (_cache[236] = _createElementVNode("strong", null, "运行自带的脚本", -1 /* CACHED */)),
@@ -13332,7 +13332,7 @@ return function render(_ctx, _cache) {
                                                       _createElementVNode("div", {
                                                         class: "markdown-body",
                                                         style: _normalizeStyle(settings.fontSize ? { fontSize: settings.fontSize + 'px' } : {}),
-                                                        innerHTML: renderMarkdown(msg.content, msg.role)
+                                                        innerHTML: renderMarkdown(msg.content, msg.role, false, true, msg)
                                                       }, null, 12 /* STYLE, PROPS */, _hoisted_100)
                                                     ], 8 /* PROPS */, _hoisted_99))
                                                   : (_openBlock(), _createElementBlock("div", {
@@ -17521,7 +17521,7 @@ return function render(_ctx, _cache) {
                                       ])
                                     ]))
                                   : _createCommentVNode("v-if", true),
-                                (group.tavernInfo.scripts || group.tavernInfo.templates)
+                                (group.tavernInfo.scripts || group.tavernInfo.templates || group.tavernInfo.pages)
                                   ? (_openBlock(), _createElementBlock("label", _hoisted_657, [
                                       _createElementVNode("span", null, [
                                         _cache[243] || (_cache[243] = _createElementVNode("strong", null, "运行自带的脚本", -1 /* CACHED */)),

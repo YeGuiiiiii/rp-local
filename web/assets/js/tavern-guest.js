@@ -115,8 +115,8 @@
             sentRows.get(row).deep = deepText;
             changed = true;
         });
-        const removed = [...rowsByKey.keys()].filter(key => !order.includes(key));
-        if (removed.length) { changed = true; for (const key of removed) rowsByKey.delete(key); }
+        const alive = new Set(order);
+        for (const key of rowsByKey.keys()) if (!alive.has(key)) { changed = true; rowsByKey.delete(key); }
         return changed ? { rows, order } : null;
     };
     let booted = false;

@@ -56,10 +56,10 @@
         return { entries, record: { raw, useParams: true, useRegex: true } };
     };
     const usedInChat = entry => entry.enabled !== false && (!entry.tavern?.triggers || entry.tavern.triggers.includes('normal'));
-    const describe = (raw, entries = convert(raw, '').entries) => {
+    const describe = (raw, entries = convert(raw, '').entries, useRegex = true) => {
         const extensions = raw?.extensions || {};
         return {
-            entries: entries.length, regex: list(extensions.regex_scripts).length,
+            entries: entries.length, regex: list(extensions.regex_scripts).length, pages: hasScriptedPages({ raw, useRegex }),
             shortReply: number(raw.openai_max_tokens) !== null && number(raw.openai_max_tokens) < MIN_REPLY,
             history: entries.some(entry => entry.tavern?.id === 'chatHistory' && entry.tavern.marker && usedInChat(entry)),
             scripts: core.helperScripts(extensions).length, templates: entries.some(entry => /<%[\s\S]*?%>/.test(entry.content))
@@ -180,7 +180,19 @@
     };
     // 预设的正则会换出整页的界面，里面要用酒馆的函数。做个记号：平台自己的卡配着这套预设时，只有这些界面放进酒馆环境，卡片自己的照旧。
     const PAGE_MARK = '<!--rp-tavern-page-->';
-    const markPages = script => typeof script.replacement === 'string' && script.replacement.includes('```') ? { ...script, replacement: script.replacement.replace(/(```[^\n`]*\n)([\s\S]*?)(\n?```)/g, (all, open, body, close) => /<(?:!doctype|html|head|body|script)\b/i.test(body) ? `${open}${body}\n${PAGE_MARK}${close}` : all) } : script;
+    const hasPageCode = html => /<script\b|\bon[a-z]+\s*=/i.test(html);
+    const markPages = script => {
+        if (!script.replacement.includes('```')) return script;
+        let scriptedPage = false;
+        const replacement = script.replacement.replace(/(```[^\n`]*\n)([\s\S]*?)(\n?```)/g, (all, open, body, close) => {
+            const scripted = hasPageCode(body);
+            if (!/<(?:!doctype|html|head|body|script)\b/i.test(body)
+                && !(scripted && (/\b(?:html|xml)\b/i.test(open) || /^\s*<(?:div|span|style|table|img)\b/i.test(body)))) return all;
+            if (scripted) scriptedPage = true;
+            return `${open}${body}\n${PAGE_MARK}${close}`;
+        });
+        return { ...script, replacement, scriptedPage };
+    };
     const converted = new WeakMap();
     const regexScripts = record => {
         if (!record || record.useRegex === false) return [];
@@ -189,6 +201,9 @@
         if (!converted.has(source)) converted.set(source, source.filter(script => script && typeof script === 'object' && script.findRegex).map(core.convertRegex).map(markPages));
         return converted.get(source);
     };
+    // 只会改写发给模型的文字、只用于世界书或已关掉的正则，不需要打开脚本环境。
+    const hasScriptedPages = record => regexScripts(record).some(script => script.scriptedPage && script.enabled !== false
+        && (script.markdownOnly || !script.promptOnly) && script.placement.some(place => place === 1 || place === 2));
 
     /* ───────── 按酒馆的顺序拼提示词 ───────── */
     // 示例对话：每段前面一条提示，段内换人说话时另起一条带名字的系统消息；没写名字的段落酒馆不会发出去。
@@ -284,5 +299,5 @@
         return kept.length ? ['<next_response>', ...kept, '</next_response>'].join('\n') : '';
     };
 
-    window.RPTavernPreset = Object.freeze({ isPreset, convert, describe, exportPreset, sampler, samplerText, regexScripts, assemble, trimReminder, orderOf, outlineRaw, outlineEntries, extensionText, compare, applyToEntries, PAGE_MARK, OWN_SCRIPTS: Object.freeze(OWN_SCRIPTS), markers: Object.freeze(markers) });
+    window.RPTavernPreset = Object.freeze({ isPreset, convert, describe, exportPreset, sampler, samplerText, regexScripts, hasScriptedPages, hasPageCode, assemble, trimReminder, orderOf, outlineRaw, outlineEntries, extensionText, compare, applyToEntries, PAGE_MARK, OWN_SCRIPTS: Object.freeze(OWN_SCRIPTS), markers: Object.freeze(markers) });
 })();

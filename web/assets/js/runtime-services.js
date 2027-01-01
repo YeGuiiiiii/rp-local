@@ -657,28 +657,29 @@
             pendingDisplay = null;
         };
 
-        const applyDisplayRegex = (text, role, skipRegex) => {
+        const applyDisplayRegex = (text, role, skipRegex, message) => {
             const input = role === 'assistant' ? protectCitations(text) : text;
             const replaced = replaceUserPlaceholder(input);
-            const processed = skipRegex ? replaced : processRegex(replaced, { isDisplay: true, role, source: text });
+            const processed = skipRegex ? replaced : processRegex(replaced, { isDisplay: true, role, source: text, message });
             return role === 'assistant' ? restoreCitations(processed) : processed;
         };
 
-        const takeDisplayForRender = (text, role, skipRegex) => {
+        const takeDisplayForRender = (text, role, skipRegex, message, depthKey) => {
             const pending = pendingDisplay;
             pendingDisplay = null;
-            return pending?.text === text && pending.role === role && pending.skipRegex === skipRegex
-                ? pending.result : applyDisplayRegex(text, role, skipRegex);
+            return pending?.text === text && pending.role === role && pending.skipRegex === skipRegex && pending.depthKey === depthKey
+                ? pending.result : applyDisplayRegex(text, role, skipRegex, message);
         };
 
-        const contentUsesHtmlFrame = (text, role = 'assistant', skipRegex = false) => {
+        const contentUsesHtmlFrame = (text, role = 'assistant', skipRegex = false, message = null) => {
             if (!text) return false;
-            const cacheKey = `${role}_${skipRegex}_${getDisplayDepthKey(text)}_${text}`;
+            const depthKey = skipRegex ? '' : getDisplayDepthKey(text, message);
+            const cacheKey = `${role}_${skipRegex}_${depthKey}_${text}`;
             if (frameDetectionCache.has(cacheKey)) return frameDetectionCache.get(cacheKey);
 
-            const result = applyDisplayRegex(text, role, skipRegex);
+            const result = applyDisplayRegex(text, role, skipRegex, message);
             // Share the probe's result once with its renderer, as in RP-Hub, without retaining a large chapter.
-            pendingDisplay = text.length + result.length <= 512 * 1024 ? { text, role, skipRegex, result } : null;
+            pendingDisplay = text.length + result.length <= 512 * 1024 ? { text, role, skipRegex, depthKey, result } : null;
             const trimmed = result.trim();
             let usesFrame = false;
             const codeFencePattern = /```([^\n`]*)\n?([\s\S]*?)```/g;
@@ -860,15 +861,16 @@
         // 分组要保留：split 之后单数位就是整个代码块。
         const BARE_PAGE_FENCE = /(^ {0,3}```[^\S\n]*\n\s*(?:<!--[\s\S]*?-->\s*)*<(?:!doctype|html|head|body)\b[\s\S]*?\n {0,3}```[^\S\n]*$)/gim;
 
-        const renderMarkdown = (text, role = 'assistant', skipRegex = false, allowHtml = true) => {
+        const renderMarkdown = (text, role = 'assistant', skipRegex = false, allowHtml = true, message = null) => {
             if (!text) return '';
             // 记忆的轮次会随删改楼层变化，带引用的回复按当前对照表缓存，轮次变了角标跟着更新。
             const citationVersion = role === 'assistant' && text.includes('[M') ? getMemoryCitationVersion() : '';
             const typeset = !!getTypesetter();
-            const cacheKey = `${role}_${skipRegex}_${allowHtml}_${typeset}_${citationVersion}_${skipRegex ? '' : getDisplayDepthKey(text)}_${text}`;
+            const depthKey = skipRegex ? '' : getDisplayDepthKey(text, message);
+            const cacheKey = `${role}_${skipRegex}_${allowHtml}_${typeset}_${citationVersion}_${depthKey}_${text}`;
             if (renderedCache.has(cacheKey)) return renderedCache.get(cacheKey);
 
-            let processed = takeDisplayForRender(text, role, skipRegex);
+            let processed = takeDisplayForRender(text, role, skipRegex, message, depthKey);
             if (!allowHtml) {
                 const html = DOMPurify.sanitize(marked.parse(processed, { renderer: markdownOnlyRenderer }));
                 return cacheValue(renderedCache, cacheKey, decorateHtml(html, role));

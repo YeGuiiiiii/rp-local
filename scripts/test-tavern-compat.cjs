@@ -339,6 +339,43 @@ async function presets(browser) {
     } finally { await context.close(); }
 }
 
+// 平台卡的世界书与正则只数真正的聊天楼层，酒馆预设中途插入、末尾补上的同角色消息不算。
+async function mixedTail(browser) {
+    const context = await newContext(browser, { init: [fakeSite] });
+    try {
+        const page = await openApp(context);
+        await prepare(page);
+        await page.evaluate(async () => {
+            const rule = (position, content, depth) => ({ position, content, depth, comment: position, keys: ['船票'], scanDepth: 1 });
+            await importCard({ data: { name: '船工', description: '【简介】', personality: '【人设】', first_mes: '【开场】',
+                extensions: { rp_hub_watermark: 'rp-hub', regex_scripts: [{ scriptName: '只改当前输入', findRegex: '/原词/g', replaceString: '新词', placement: [1], promptOnly: true, maxDepth: 0 }] },
+                character_book: { entries: [rule('global_note', '【港口】'), rule('user_top', '【玩家前】'), rule('assistant_top', '【角色前】'),
+                    rule('at_depth', '【深度零{{user}}】', 0), rule('at_depth', '【深度一】', 1)] } } });
+            const prompt = (identifier, role, content) => ({ identifier, name: identifier, role, content, system_prompt: false });
+            const prompts = [
+                ...['worldInfoBefore', 'charDescription', 'chatHistory'].map(identifier => ({ identifier, marker: true })),
+                { ...prompt('insert', 'assistant', '【插入】'), injection_position: 1, injection_depth: 1 },
+                prompt('suffixA', 'assistant', '【末尾助手】'), prompt('suffixU', 'user', '【末尾原词】')
+            ];
+            qa.navigateWorkspace('presets');
+            qa.importPresets(file('渡口.json', { prompts, new_chat_prompt: '' }));
+            await until(() => qa.globalConfirmModal.show && qa.globalConfirmModal.title.includes('已导入'));
+            press('现在使用');
+            await until(() => qa.activeTavernPreset?.name === '渡口');
+            answer = '【旧回复】';
+            await say('【旧原词】');
+        });
+        const send = () => page.evaluate(async () => (await say('【船票原词】')).messages.map(({ role, content }) =>
+            [role, ...(content.match(/【[^】]+】/g) || [])]).filter(row => row.length > 1));
+        const head = [['system', '【港口】'], ['system', '【人设】']], tail = [['assistant', '【末尾助手】'], ['user', '【末尾原词】']];
+        assert.deepEqual(await send(), [...head, ['assistant', '【开场】'], ['user', '【旧原词】'], ['user', '【深度一】'],
+            ['assistant', '【角色前】', '【旧回复】'], ['assistant', '【插入】'], ['user', `【深度零${golden.prompt.user.name}】`], ['user', '【玩家前】', '【船票新词】'], ...tail]);
+        await page.evaluate(() => { qa.activeTavernPreset.entries.find(entry => entry.tavern.id === 'chatHistory').enabled = false; });
+        assert.deepEqual(await send(), [...head, ...tail], 'without history no chat-only world entries or regexes reach the preset');
+        assert.deepEqual(page.errors, []);
+    } finally { await context.close(); }
+}
+
 async function mixed(browser) {
     const context = await newContext(browser, { init: [fakeSite] });
     try {
@@ -423,6 +460,6 @@ async function mixed(browser) {
 (async () => {
     rules();
     const browser = await chromium.launch({ channel: 'msedge', headless: true });
-    try { await Promise.all([cards(browser), presets(browser), mixed(browser)]); }
+    try { await Promise.all([cards(browser), presets(browser), mixed(browser), mixedTail(browser)]); }
     finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

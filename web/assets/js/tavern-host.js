@@ -120,7 +120,8 @@
             const text = order.join();
             if (!full && text === self.order && !Object.keys(rows).length) return null;
             self.order = text;
-            for (const key of self.sent.keys()) if (!order.includes(key)) self.sent.delete(key);
+            const alive = new Set(order);
+            for (const key of self.sent.keys()) if (!alive.has(key)) self.sent.delete(key);
             return { order, rows };
         };
         const statePatch = self => { const chat = chatPatch(self); return chat ? { chat } : undefined; };
@@ -144,9 +145,10 @@
             const order = Array.isArray(patch.order) ? patch.order.map(String) : null;
             const created = actions.applyChat({ rows, order, byKey });
             for (const [key, message] of created || []) keys.set(toRaw(message), key);
+            const changed = new Set(rows.map(item => item.key));
             for (const message of rowsOf(actions.getChat())) {
                 const raw = toRaw(message), key = keyOf(message);
-                if (rows.some(item => item.key === key)) self.sent.set(key, { content: raw.content, hidden: !!raw.tavernHidden, vars: toRaw(raw.tavernVars), extra: toRaw(raw.tavernExtra), greeting: raw.greeting, name: raw.name });
+                if (changed.has(key)) self.sent.set(key, { content: raw.content, hidden: !!raw.tavernHidden, vars: toRaw(raw.tavernVars), extra: toRaw(raw.tavernExtra), greeting: raw.greeting, name: raw.name });
             }
             self.order = rowsOf(actions.getChat()).map(keyOf).join();
         };
