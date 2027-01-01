@@ -296,6 +296,77 @@
         }
     };
 
+    // 正在写的回复每来一小段就有一份新的完整内容。只动变了的段落：写好的部分原样留着，不用重新排版，
+    // 读者选中的字、点开的折叠、放着的图片和界面也就不受影响。写完换成正式内容的那一下也一样。
+    // 比的是前后两份内容，不看页面上的样子，所以读者点开折叠不算“变了”；页面结构和上一份对不上（别的代码增删过）时，那一层整个重设。
+    const paper = document.implementation.createHTMLDocument('');
+    const replyDrafts = new WeakMap();
+    // 这一条的内容被重新放过几次：酒馆脚本改过的样子要跟着重新补上。
+    const replyTurns = new WeakMap();
+    const replyTurn = body => replyTurns.get(body) || 0;
+    const readReply = html => {
+        const box = paper.createElement('div');
+        box.innerHTML = html;
+        return box;
+    };
+    // 消息自带的样式每次排版都换一个新编号，沿用上一份的，不然每次都会被当成全变了。
+    const styleScopes = html => html.includes('rphub-inline-style-') ? [...new Set(html.match(/rphub-inline-style-\d+/g))] : [];
+    const keepScopes = (html, used) => {
+        const fresh = styleScopes(html);
+        if (!fresh.length || fresh.length !== used.length) return { html, scopes: fresh };
+        return { html: html.replace(/rphub-inline-style-\d+/g, name => used[fresh.indexOf(name)]), scopes: used };
+    };
+    const ownStyle = node => node.hasAttribute('data-rphub-css-scope')
+        ? node.querySelector(':scope > style, :scope > rphub-message-styles') : null;
+    // 外壳一样才往里面比。带样式的一整块，样式变了就整块换，因为装样式的元素会记住自己的编号。
+    const sameShell = (a, b) => {
+        if (a.nodeType !== 1 || b.nodeType !== 1 || !a.cloneNode(false).isEqualNode(b.cloneNode(false))) return false;
+        const before = ownStyle(a), after = ownStyle(b);
+        return before ? !!after && before.isEqualNode(after) : !after;
+    };
+    const patchText = (node, text) => {
+        const had = node.data;
+        let same = 0;
+        while (same < had.length && same < text.length && had.charCodeAt(same) === text.charCodeAt(same)) same++;
+        node.replaceData(same, had.length - same, text.slice(same));
+    };
+    const patchReply = (live, before, after) => {
+        const shown = [...live.childNodes], old = [...before.childNodes], next = [...after.childNodes];
+        let i = 0;
+        if (shown.length === old.length && shown.every((node, at) => node.nodeName === old[at].nodeName)) {
+            for (; i < old.length && i < next.length; i++) {
+                if (old[i].isEqualNode(next[i])) continue;
+                if (old[i].nodeType === 3 && next[i].nodeType === 3) patchText(shown[i], next[i].data);
+                else if (sameShell(old[i], next[i])) patchReply(shown[i], old[i], next[i]);
+                else shown[i].replaceWith(document.importNode(next[i], true));
+            }
+        }
+        for (const node of shown.slice(i)) node.remove();
+        live.append(...next.slice(i).map(node => document.importNode(node, true)));
+    };
+    const replyHtml = {
+        created(body, { value }) { body.innerHTML = value.html; },
+        beforeUpdate(body, { value, oldValue }) {
+            const draft = replyDrafts.get(body);
+            if (value.html === oldValue.html) {
+                if (draft && !value.live) draft.tree = null;
+                return;
+            }
+            replyTurns.set(body, replyTurn(body) + 1);
+            // <template> 里的内容比不出来，遇到就照旧整条换。
+            if (!(value.live || oldValue.live) || [value, oldValue].some(({ html }) => /<template\b/i.test(html))) {
+                replyDrafts.delete(body);
+                body.innerHTML = value.html;
+                return;
+            }
+            const before = draft?.tree || readReply(draft ? keepScopes(oldValue.html, draft.scopes).html : oldValue.html);
+            const { html, scopes } = keepScopes(value.html, draft?.scopes || styleScopes(oldValue.html));
+            const tree = readReply(html);
+            patchReply(body, before, tree);
+            replyDrafts.set(body, { tree: value.live ? tree : null, scopes });
+        }
+    };
+
     // Only measured, static history rows participate. The intrinsic block size is the
     // content box; a transformed bounding box includes borders and animation scale.
     const measuredRows = new Set();
@@ -454,6 +525,6 @@
     window.addEventListener('rp-ui-theme-change', resetHistoryLayout);
     document.fonts?.addEventListener('loadingdone', resetHistoryLayout);
 
-    window.RPLocalWorkspace = Object.freeze({ cardSurface, historyLayout, historyPlaceholderHeight, restoreHistoryMessage,
+    window.RPLocalWorkspace = Object.freeze({ cardSurface, replyHtml, replyTurn, historyLayout, historyPlaceholderHeight, restoreHistoryMessage,
         resetMeasurements: resetHistoryLayout, restoreStyledHistory, FloatingNavigation, WorkspaceSettings, createReaderSession, createResourceBatch, createTapGuard });
 })();

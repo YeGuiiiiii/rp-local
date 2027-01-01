@@ -22,6 +22,29 @@ if (fs.existsSync(baselinePath)) {
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const files = fs.readdirSync(web, { recursive: true }).filter(name => fs.statSync(path.join(web, name)).isFile());
 const errors = [];
+
+// 没有限定元素的 :has() 会让浏览器对整页每个元素反查，聊天里每写一段字就把所有消息的样式重算一遍。
+// 每一节选择器里，去掉括号和伪类以后还要剩下标签、类名、编号或属性。
+function unboundedHas(css) {
+    const found = [], text = css.replace(/\/\*[\s\S]*?\*\//g, '');
+    for (const [, head] of text.matchAll(/([^{}]+)\{/g)) {
+        if (!head.includes(':has(') || head.trim().startsWith('@')) continue;
+        const parts = [''];
+        let depth = 0;
+        for (const char of head) {
+            if (char === '(' || char === '[') depth++;
+            if (char === ')' || char === ']') depth--;
+            if (!depth && /[\s>+~,]/.test(char)) parts.push(''); else parts[parts.length - 1] += char;
+        }
+        for (const part of parts) {
+            if (!part.includes(':has(')) continue;
+            let rest = part;
+            while (/\([^()]*\)/.test(rest)) rest = rest.replace(/\([^()]*\)/g, '');
+            if (!rest.replace(/::?[\w-]+/g, '').trim()) found.push(part);
+        }
+    }
+    return found;
+}
 const baselineDifferences = [];
 let scripts = 0;
 let unchangedScripts = 0;
@@ -30,6 +53,7 @@ for (const name of files) {
     if (/\.(woff2?|ttf|otf|original|map)$/i.test(name)) errors.push('Build-only or font file: ' + name);
     const file = path.join(web, name);
     const text = fs.readFileSync(file, 'utf8');
+    if (name.endsWith('.css') && !name.includes('vendor')) for (const part of unboundedHas(text)) errors.push('Unbounded :has() slows every page: ' + name + ' -> ' + part);
     if (name.endsWith('.js')) {
         try { new vm.Script(text, { filename: name }); scripts++; }
         catch (error) { errors.push(error.message); }

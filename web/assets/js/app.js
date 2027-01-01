@@ -78,8 +78,11 @@ const {
     injectContextMessages,
     isRoleMemoryContextContent,
     postprocessContextMessages,
-    resolveWorldInfoEntries
+    resolveWorldInfoEntries,
+    worldInfoText
 } = window.RPHubContextUtils;
+// 酒馆卡和酒馆预设的规则都在这两个模块里；没有 tavern 字段的卡、条目、正则和预设不受影响。
+const { RPTavern, RPTavernPreset, RPTavernBridge } = window;
 const {
     STORY_BRANCH_CHAT_EXPORT_TYPE,
     STORY_BRANCH_CHAT_EXPORT_VERSION,
@@ -196,6 +199,11 @@ RphubChatDraft.render = window.RPCompiledRenders?.RphubChatDraft;
 const RphubChatMessages = {
     render() { return this.$slots.default(); }
 };
+// 每条消息各有自己的更新范围：回复一段段写出来时，只重画正在写的那条，别的楼层不用跟着检查。
+// 每条只有一个最外层元素，直接拿来用，不多套一层，滚动定位和样式照旧。
+const RphubChatRow = {
+    render() { return this.$slots.default()[0]; }
+};
 
 let activeMainRender;
 const app = createApp({
@@ -209,6 +217,7 @@ const app = createApp({
     components: {
         RphubChatDraft,
         RphubChatMessages,
+        RphubChatRow,
         ActionConfirmModal,
         ActiveToolEditorModal,
         AddCharacterModal,
@@ -593,6 +602,7 @@ const app = createApp({
             const imageDownload = document.querySelector('.image-download-sheet[open]');
             if (imageDownload) { imageDownload.close(); return true; }
             if (streamImportPanel.value?.handleBack()) return true;
+            if (tavernBridge.back()) return true;
             if (backupModalOpen.value) return true;
             if (autoBackupFailureModal.value.show) { dismissAutoBackupFailure(); return true; }
             if (cloudBackup.busy) return true;
@@ -1124,6 +1134,26 @@ const app = createApp({
                 ? text.replace(/\{\{\s*user\s*\}\}/gi, () => String(user.name || '').trim())
                 : text;
         };
+        // 酒馆的变量宏：聊天变量跟着故事分支，全局变量跟着本机。只在真正发送时写回。
+        const TAVERN_VARS_PREFIX = 'rp-tavern-vars::', TAVERN_GLOBALS_KEY = 'rp-tavern-globals';
+        const readTavernVars = key => {
+            try { const value = JSON.parse(localStorage.getItem(key) || '{}'); return value && typeof value === 'object' && !Array.isArray(value) ? value : {}; }
+            catch (_) { return {}; }
+        };
+        const writeTavernVars = (key, value) => {
+            const next = JSON.stringify(value);
+            try {
+                if (next === '{}') localStorage.removeItem(key);
+                else if (localStorage.getItem(key) !== next) localStorage.setItem(key, next);
+                return true;
+            } catch (error) { console.warn('[酒馆兼容] 变量没有存下来：', error.message); return false; }
+        };
+        let tavernBridge = null;
+        const createTavernContext = (extra = {}) => {
+            const scope = getCurrentStoryBranchScopeId();
+            return RPTavern.createContext({ char: currentCharacter.value || {}, user, history: chatHistory.value, seed: scope,
+                locals: readTavernVars(TAVERN_VARS_PREFIX + scope), globals: readTavernVars(TAVERN_GLOBALS_KEY), model: settings.model, ...extra });
+        };
         const buildUserInfoPrompt = () => BUILTIN_PROMPTS.buildUserInfoPrompt(user);
         const getCurrentCharacterPrompt = () => BUILTIN_PROMPTS.buildCharacterPrompt(currentCharacter.value);
 
@@ -1194,6 +1224,7 @@ const app = createApp({
             chatIdleTimeoutSec: chatTimeoutDefaults.idle,
             chatTotalTimeoutSec: chatTimeoutDefaults.total,
             activeToolAggressiveness: 'adaptive',
+            tavernPreset: '',
             activeToolProviderId: '',
             activeToolModel: '',
 
@@ -2112,7 +2143,7 @@ const app = createApp({
             settings.temperature = Number(values[mode] ?? values.quality ?? 1);
         };
         const slotTemperature = computed({
-            get: () => Number(readSlotTemperatures()[currentModelMode.value] ?? 1),
+            get: () => tavernTemperature.value ?? Number(readSlotTemperatures()[currentModelMode.value] ?? 1),
             set: value => {
                 const next = Math.max(0, Math.min(1, Number(value)));
                 if (!Number.isFinite(next)) return;
@@ -2215,10 +2246,77 @@ const app = createApp({
         const presetGroupDraft = ref('');
         const presetGroupEditing = ref(false);
         const presetGroupError = ref('');
+        // 酒馆预设：条目就是普通的预设条目，整套参数、自带正则另存在这里，按分组名对应。
+        // 正在用的那套记在 settings.tavernPreset；用着它时软件自带的预设整体停用，换回来原样恢复。
+        const tavernPresets = Vue.shallowRef({});
+        const keepTavernRecord = record => ({ ...record, raw: Vue.markRaw(record.raw) });
+        const activeTavernPreset = computed(() => {
+            const name = settings.tavernPreset, record = name ? tavernPresets.value[name] : null;
+            if (!record) return null;
+            const entries = presets.value.filter(preset => presetLibrary.groupOf(preset) === name);
+            return entries.length ? { name, record, entries } : null;
+        });
+        // 照用预设参数时，快捷面板里的温度不起作用，要说明白。
+        const tavernTemperature = computed(() => activeTavernPreset.value ? RPTavernPreset.sampler(activeTavernPreset.value.record)?.temperature ?? null : null);
+        const tavernPresetScripts = computed(() => activeTavernPreset.value ? RPTavernPreset.regexScripts(activeTavernPreset.value.record) : []);
+        // 软件按名字找自己的内置预设，酒馆预设里的同名条目不能混进来。
+        const findOwnPreset = check => presets.value.find(preset => preset && !preset.tavern && check(preset));
+        const useTavernPreset = async name => {
+            settings.tavernPreset = name && tavernPresets.value[name] ? name : '';
+            await saveConfigNow();
+            showToast(settings.tavernPreset ? `已改用酒馆预设「${settings.tavernPreset}」` : '已换回软件自带的预设', 'success', 3000);
+        };
+        // 脚本改了预设的条目：原来的留在原位，新加的补上，顺序照它给的。
+        const putTavernEntries = (name, entries) => {
+            const mine = preset => presetLibrary.groupOf(preset) === name, before = presets.value.filter(mine);
+            if (before.length === entries.length && before.every((preset, index) => Vue.toRaw(preset) === Vue.toRaw(entries[index]))) return;
+            const old = new Set(before.map(preset => Vue.toRaw(preset))), at = presets.value.findIndex(mine);
+            presets.value = [...presets.value.slice(0, at), ...entries.map(entry => old.has(Vue.toRaw(entry)) ? entry : normalizePreset(entry)), ...presets.value.slice(at).filter(preset => !mine(preset))];
+        };
+        const setTavernOption = (name, option, value) => {
+            const record = tavernPresets.value[name];
+            if (!record) return;
+            tavernPresets.value = { ...tavernPresets.value, [name]: { ...record, [option]: value } };
+            saveConfigNow();
+        };
+        const dropTavernPresets = names => {
+            const removed = names.filter(name => tavernPresets.value[name]);
+            if (removed.length) tavernPresets.value = Object.fromEntries(Object.entries(tavernPresets.value).filter(([name]) => !removed.includes(name)));
+            if (names.includes(settings.tavernPreset)) settings.tavernPreset = '';
+        };
+        const presetGroupTaken = name => presetLibrary.names(presets.value, presetGroupNames.value).includes(name);
+        const freePresetGroupName = (base, reserved = new Set()) => {
+            let name = base;
+            for (let index = 2; presetGroupTaken(name) || reserved.has(name); index++) name = `${base} (${index})`;
+            reserved.add(name);
+            return name;
+        };
+        const importTavernPreset = async (raw, title) => {
+            let name = normalizePresetGroup(title).replace(/\.json$/i, '') || '酒馆预设';
+            if (name === presetLibrary.officialGroup) name += '（酒馆）';
+            if (presetGroupTaken(name)) {
+                const replace = tavernPresets.value[name] && await showVueConfirmModal('已经有同名的酒馆预设', `「${name}」之前导入过。替换会覆盖你在软件里对它的改动，也可以另存成一份新的。`,
+                    { confirmText: '替换', cancelText: '另存一份' });
+                if (replace) presets.value = presets.value.filter(preset => presetLibrary.groupOf(preset) !== name);
+                else name = freePresetGroupName(name);
+            }
+            const { entries, record } = RPTavernPreset.convert(raw, name);
+            if (!entries.length) throw new Error('这份酒馆预设里没有条目');
+            presets.value = [...presets.value, ...entries.map(normalizePreset)];
+            presetGroupNames.value = [...new Set([...presetGroupNames.value, name])];
+            tavernPresets.value = { ...tavernPresets.value, [name]: keepTavernRecord(record) };
+            await saveConfigNow();
+            const info = RPTavernPreset.describe(raw, entries), enabled = entries.filter(entry => entry.enabled).length;
+            const extra = [info.scripts ? `${info.scripts} 个脚本` : '', info.templates ? '提示词模板' : ''].filter(Boolean);
+            const use = await showVueConfirmModal(`酒馆预设「${name}」已导入`, `共 ${info.entries} 条，开着 ${enabled} 条${info.regex ? `，自带 ${info.regex} 条正则` : ''}。`
+                + (extra.length ? `\n还带了${extra.join('和')}，使用时会再问你要不要运行。` : '')
+                + '\n\n现在就用它吗？用着它时按酒馆的方式发送，软件自带的预设暂时停用，随时可以在这里换回来。', { confirmText: '现在使用', cancelText: '先不用' });
+            if (use) await useTavernPreset(name);
+        };
         // 抗截断只临时停用 COT，不改写用户保存的开关状态。
         const isPresetEnabled = preset => preset.enabled !== false
-            && (preset.name !== 'COT' || !isTruncationEnabled.value);
-        const isStoryPanelsEnabled = computed(() => presets.value.some(preset => preset.name === BUILTIN_PRESETS.storyPanels.name
+            && (preset.name !== 'COT' || !!preset.tavern || !isTruncationEnabled.value);
+        const isStoryPanelsEnabled = computed(() => !activeTavernPreset.value && presets.value.some(preset => !preset.tavern && preset.name === BUILTIN_PRESETS.storyPanels.name
             && preset.enabled !== false && String(preset.content || '').trim()));
         const normalizePresetRole = (role) => (
             ['system', 'user', 'assistant'].includes(role) ? role : 'system'
@@ -2234,7 +2332,7 @@ const app = createApp({
         });
         const presetGroups = computed(() => {
             const groups = new Map(presetLibrary.names(presets.value, presetGroupNames.value)
-                .map(name => [name, { key: name, label: name, items: [] }]));
+                .map(name => [name, { key: name, label: name, items: [], tavern: tavernPresets.value[name] || null, active: activeTavernPreset.value?.name === name }]));
             presets.value.forEach((preset, index) => {
                 if (preset.name === '第二人称' || preset.name === '第三人称') return;
                 groups.get(presetLibrary.groupOf(preset)).items.push({ index, preset });
@@ -2273,6 +2371,11 @@ const app = createApp({
                     if (presetLibrary.groupOf(preset) === previous) preset.group = name;
                 });
                 presetGroupNames.value = presetGroupNames.value.filter(item => item !== previous);
+                if (tavernPresets.value[previous]) {
+                    const using = settings.tavernPreset === previous;
+                    tavernPresets.value = Object.fromEntries(Object.entries(tavernPresets.value).map(([key, record]) => [key === previous ? name : key, record]));
+                    if (using) settings.tavernPreset = name;
+                }
             }
             presetGroupNames.value = [...new Set([...presetGroupNames.value, name])];
             openPresetGroup(name);
@@ -2282,10 +2385,13 @@ const app = createApp({
         const presetGroupToggleableItems = (group) => (group && group.items ? group.items : [])
             .filter(({ preset }) => !(preset && preset.name === 'COT' && isTruncationEnabled.value));
         const isPresetGroupAllEnabled = (group) => {
+            // 酒馆预设的开关是“用不用这一套”，里面每条的开关保持作者的安排。
+            if (group?.tavern) return group.active;
             const items = presetGroupToggleableItems(group);
             return items.length > 0 && items.every(({ preset }) => preset.enabled !== false);
         };
         const togglePresetGroupEnabled = (group) => {
+            if (group?.tavern) { useTavernPreset(group.active ? '' : group.key); return; }
             const items = presetGroupToggleableItems(group);
             if (!items.length) return;
             const next = !isPresetGroupAllEnabled(group);
@@ -2403,6 +2509,7 @@ const app = createApp({
                 && presetGroupNames.value.includes(name) && !alive.has(name));
             if (!removed.length) return [];
             presetGroupNames.value = presetGroupNames.value.filter(name => !removed.includes(name));
+            dropTavernPresets(removed);
             if (removed.includes(activePresetGroupName.value)) {
                 activePresetGroupName.value = null;
                 isPresetBatchManaging.value = false;
@@ -2482,11 +2589,11 @@ const app = createApp({
                 after
             } = __rpPreset;
             const names = new Set([name, ...aliases]);
-            const existing = presets.value.find(preset => names.has(preset?.name));
+            const existing = findOwnPreset(preset => names.has(preset.name));
             if (existing) return existing;
             const preset = normalizePreset({ name, content, role, enabled });
-            const beforeIndex = before ? presets.value.findIndex(item => item?.name === before) : -1;
-            const afterIndex = after ? presets.value.findIndex(item => item?.name === after) : -1;
+            const beforeIndex = before ? presets.value.findIndex(item => !item?.tavern && item?.name === before) : -1;
+            const afterIndex = after ? presets.value.findIndex(item => !item?.tavern && item?.name === after) : -1;
             const index = beforeIndex !== -1 ? beforeIndex : afterIndex !== -1 ? afterIndex + 1 : presets.value.length;
             presets.value.splice(index, 0, preset);
             return preset;
@@ -2496,6 +2603,8 @@ const app = createApp({
             return presetRoleOptions.find(option => option.value === role)?.label || '系统提示词';
         };
         const getPresetRoleDisplayLabel = (preset) => {
+            if (preset?.tavern?.marker) return '自动填入';
+            if (preset?.tavern?.inChat) return `聊天内 · 深度 ${preset.tavern.depth}`;
             const role = normalizePresetRole(preset?.role);
             return presetRoleDisplayLabels[role] || '系统';
         };
@@ -2548,6 +2657,14 @@ const app = createApp({
             if (lastIndex < text.length) segments.push({ text: text.slice(lastIndex), matched: false });
             return segments.length ? segments : [{ text, matched: false }];
         };
+        // 酒馆卡的变量更新写在正文里，是给脚本读的命令和 JSON，少一个逗号整条就失效，文风过滤不能碰。
+        const tavernBlockPattern = /<(update(?:variable)?|jsonpatch|initvar)\b[^>]*>[\s\S]*?(?:<\/\1>|$)/gi;
+        const keepTavernBlocks = (text, transform) => {
+            if (!/<(?:update|jsonpatch|initvar)/i.test(text)) return transform(text);
+            let result = '', cursor = 0;
+            for (const match of text.matchAll(tavernBlockPattern)) { result += transform(text.slice(cursor, match.index)) + match[0]; cursor = match.index + match[0].length; }
+            return result + transform(text.slice(cursor));
+        };
         const filterBlockedStyleText = (text, { log = false, collect = null } = {}) => {
             const source = String(text || '');
             if (!settings.styleFilterEnabled) return source;
@@ -2555,7 +2672,7 @@ const app = createApp({
             const removedFragments = [];
             const updateBlock = findUiTemplateUpdateBlock(source);
             const filterEnd = updateBlock?.index ?? source.length;
-            const filtered = cardUtils.transformUnprotectedText(source.slice(0, filterEnd), part => part
+            const filtered = keepTavernBlocks(source.slice(0, filterEnd), text => cardUtils.transformUnprotectedText(text, part => part
                 .split(quotedDialoguePattern)
                 .map((fragment, index) => index % 2 ? fragment : fragment
                     .replace(standaloneWordCountSentencePattern, (match, prefix = '') => {
@@ -2571,7 +2688,7 @@ const app = createApp({
                     .replace(/[，,；;]+([。！？!?])/g, '$1')
                     .replace(/[ \t]+\n/g, '\n')
                     .replace(/\n{3,}/g, '\n\n'))
-                .join(''));
+                .join('')));
             if (Array.isArray(collect)) {
                 collect.push(...removedFragments.map(normalizeStyleFilterHit).filter(Boolean));
             }
@@ -5685,7 +5802,7 @@ const app = createApp({
             if (key === 'global_ui_templates') return 'UI 模板';
             if (key === 'branches' || key.startsWith('branches_')) return '分支';
             if (key === 'token_usage_history') return '用量记录';
-            if (key === 'presets' || key === 'preset_groups') return '预设';
+            if (key === 'presets' || key === 'preset_groups' || key === 'tavern_presets') return '预设';
             if (key === 'regex' || key === 'global_regex') return '正则';
             if (key === 'settings' || key === 'worldinfo_settings' || key === 'memory_settings') return '设置';
             if (key === 'user' || key === 'user_profiles' || key === 'active_profile_id') return '个人设定';
@@ -7044,7 +7161,7 @@ const app = createApp({
         const isCoreBackupKey = (logicalKey) => [
             'active_profile_id', 'active_tools', 'branches', 'characters', 'global_regex',
             'global_ui_templates', 'global_worldinfo', 'last_active_char', 'memory_settings',
-            'presets', 'preset_groups', 'regex', 'settings', 'user', 'user_profiles', 'worldinfo', 'worldinfo_settings'
+            'presets', 'preset_groups', 'tavern_presets', 'regex', 'settings', 'user', 'user_profiles', 'worldinfo', 'worldinfo_settings'
         ].includes(logicalKey);
         const snapshotBackupSettings = async (scope) => {
             const imageProviderBackup = await imageApi.backupSnapshot();
@@ -9999,9 +10116,17 @@ const app = createApp({
         //   初始的空数组，写进库就是「用空覆盖 N 条」。2.8.109 只挡住了 startupConfigOnly 那一支，
         //   挡不住启动窗口里的全量 saveData（debouncedSave / 各处显式调用）。
         let _chatHydrated = false;
-        const saveChatHistoryNow = (storyScopeId = getCurrentStoryBranchScopeId(), history = chatHistory.value, extraGuard = () => true, explicitChange = false) => {
+        // 改、删消息是整份一起提交的。提交途中界面上还是旧内容，这时的其他保存会用旧内容盖掉刚提交的，
+        // 提交后的核对也会因此报「保存失败」。所以先等提交做完，再按那时的聊天保存。
+        let chatCommit = null;
+        const saveChatHistoryNow = (storyScopeId = getCurrentStoryBranchScopeId(), history = chatHistory.value, extraGuard = () => true, explicitChange = false, committing = false) => {
             // 乐观删除中的临时数组不得被其他自动保存路径提前写入。
             if (_chatDeletionPending && !explicitChange) return Promise.resolve(false);
+            if (chatCommit && !committing) {
+                const live = history === chatHistory.value, epoch = _b1ScopeEpoch;
+                return chatCommit.then(() => epoch === _b1ScopeEpoch
+                    && saveChatHistoryNow(storyScopeId, live ? chatHistory.value : history, extraGuard, explicitChange));
+            }
             if (chatHistorySaveTimer) {
                 clearTimeout(chatHistorySaveTimer);
                 chatHistorySaveTimer = null;
@@ -10205,6 +10330,7 @@ const app = createApp({
 
         const flushPendingChatHistorySave = async () => {
             if (_chatDeletionPending) throw new Error('删除尚未完成，请稍后重试');
+            if (chatCommit) await chatCommit;
             // 正在接收的正文没有排队中的保存，切到后台时也要立刻存下来。
             let saved = chatHistorySaveTimer || isGenerating.value ? await saveChatHistoryNow() : await chatHistorySaveQueue;
             if (saved !== true) saved = await saveChatHistoryNow();
@@ -10519,6 +10645,7 @@ const app = createApp({
                         { key: keyOf('settings'), value: { ...retainedSettingsExtras, ...settings } },
                         { key: keyOf('presets'), value: presets.value },
                         { key: keyOf('preset_groups'), value: presetGroupNames.value },
+                        { key: keyOf('tavern_presets'), value: tavernPresets.value },
                         { key: keyOf('worldinfo_settings'), value: worldInfoSettings },
                         { key: keyOf('global_ui_templates'), value: globalUiTemplates.value }
                     );
@@ -10668,11 +10795,15 @@ const app = createApp({
                 return { ok: current(), published: current(), committed: true };
             };
             if (!current()) return { ok: false, published: false };
-            if (!intent) {
-                const ok = await saveChatHistoryNow(storyScopeId, history, current, true);
-                return ok ? publish() : { ok: false, published: false };
-            }
+            let finishCommit;
+            const ownCommit = chatCommit = new Promise(resolve => { finishCommit = resolve; });
+            const savePending = !!chatHistorySaveTimer;
+            if (savePending) { clearTimeout(chatHistorySaveTimer); chatHistorySaveTimer = null; }
             try {
+                if (!intent) {
+                    const ok = await saveChatHistoryNow(storyScopeId, history, current, true, true);
+                    return ok ? await publish() : { ok: false, published: false };
+                }
                 if (!getMainDb()) await initDB();
                 // 先让排在队列里的旧聊天写失效，否则它稍后仍会按自己的 guard 把旧文本盖回来
                 chatWriteIntents.set(storyScopeId, (chatWriteIntents.get(storyScopeId) || 0) + 1);
@@ -10697,10 +10828,17 @@ const app = createApp({
                     changes: [{ key: chatKey, operation: 'set', value: chatPayload, plain: true }]
                 });
                 if (!result.published) return { ok: false, published: false, committed: result.committed };
-                return publish();
+                return await publish();
             } catch (error) {
                 console.error('Commit conversation state failed:', error);
                 return { ok: false, published: false, committed: error?.committed === true, error };
+            } finally {
+                // 晚一拍再放行：调用的地方要先把新内容放进聊天，后台保存才不会又拿到旧的。
+                setTimeout(() => {
+                    if (chatCommit === ownCommit) chatCommit = null;
+                    finishCommit();
+                    if (savePending && current()) scheduleChatHistorySave();
+                }, 0);
             }
         };
 
@@ -10858,6 +10996,9 @@ const app = createApp({
 
                 const savedPresets = await getStoredValue('presets');
                 if (savedPresets) presets.value = savedPresets.map(normalizePreset);
+                const savedTavernPresets = await getStoredValue('tavern_presets');
+                if (savedTavernPresets && typeof savedTavernPresets === 'object') tavernPresets.value = Object.fromEntries(Object.entries(savedTavernPresets)
+                    .filter(([, record]) => record?.raw && typeof record.raw === 'object').map(([name, record]) => [name, keepTavernRecord(record)]));
                 const savedPresetGroups = await getStoredValue('preset_groups');
                 presetGroupNames.value = presetLibrary.names(presets.value,
                     Array.isArray(savedPresetGroups) ? savedPresetGroups : []);
@@ -11585,7 +11726,7 @@ const app = createApp({
         };
         const imageOpeningNeedsAnchor = (slot, message) => _chatScopePristineRead.has(slot.scope)
             && slot.index === 0 && chatHistory.value.length === 1 && message.role === 'assistant'
-            && message.content === currentCharacter.value?.first_mes;
+            && (message.greeting !== undefined || message.content === currentCharacter.value?.first_mes);
         const anchorImageOpening = (slot, message) => {
             const { scope } = slot;
             if (pendingImageOpenings.has(scope)) return pendingImageOpenings.get(scope);
@@ -12843,7 +12984,7 @@ const app = createApp({
             if (_initComplete && !suspendCharacterAutoSave && !_isApplyingCharacterScopedData) debouncedCharacterSave();
         });
         // [编辑保存 2.9.032] worldInfoSettings 纳入自动保存 watcher，扫描深度/最大扫描深度改动不再漏存。
-        watch([settings, worldInfoSettings, presets, presetGroupNames, regexScripts, globalRegexScripts, worldInfo, globalWorldInfo, globalUiTemplates, activeTools, recentGenerationTimes], () => {
+        watch([settings, worldInfoSettings, presets, presetGroupNames, tavernPresets, regexScripts, globalRegexScripts, worldInfo, globalWorldInfo, globalUiTemplates, activeTools, recentGenerationTimes], () => {
             if (!_initComplete) return;
             debouncedSave();
         }, { deep: true });
@@ -14744,23 +14885,24 @@ const app = createApp({
 
         // Regex Processing
         // 辅助函数：当自动生图关闭时，只从发送给模型的上下文里移除可生图替换的内容
-        const stripDisabledImageGenContext = (text) => {
+        const stripDisabledImageGenContext = (text, keepBlank = false) => {
             if (!text) return text;
             if (isAutoImageGenEnabled.value) return text; // 生图开启时保留
             let source = String(text);
             if (source.includes('<')) source = source.replace(/<image\b[^>]*>[\s\S]*?<\/image>/gi, '');
             if (source.includes('###')) source = source.replace(getImageTagRegex(), '');
-            if (source.includes('\n')) source = source.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n');
+            // 酒馆卡和预设的空行也照原样发；确实拿掉了内容才收拾留下的空行。
+            if (source.includes('\n') && !(keepBlank && source === text)) source = source.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n');
             return source.trim();
         };
-        const cleanHistoryText = (content, keepUiTemplateUpdates = false) => {
+        const cleanHistoryText = (content, keepUiTemplateUpdates = false, keepBlank = false) => {
             let text = parseCot(content || '').main;
             if (text.includes('<')) {
                 text = stripUiTemplateContextInjection(text);
                 if (!keepUiTemplateUpdates) text = stripUiTemplateUpdateBlock(text);
                 text = stripNextResponsePrompt(text);
             }
-            text = stripDisabledImageGenContext(text);
+            text = stripDisabledImageGenContext(text, keepBlank);
             return text.includes('[M') ? stripMemoryCitations(text) : text;
         };
         // 先确认能匹配再替换：全局替换不论命中与否都会先解析整段替换文本，
@@ -14773,16 +14915,52 @@ const app = createApp({
         };
         // Keep the RP-Hub execution order: the user/card order, then the reserved image rule.
         const isImageScript = script => (script.name || script.scriptName) === 'NAI画图正则';
-        const orderedScripts = computed(() => [...regexScripts.value].sort((a, b) => isImageScript(a) - isImageScript(b)));
+        // 酒馆预设自带的正则排在卡片正则前面，只在用着那套预设时生效。
+        const orderedScripts = computed(() => [...tavernPresetScripts.value,
+            ...[...regexScripts.value].sort((a, b) => isImageScript(a) - isImageScript(b))]);
+        const tavernScripts = computed(() => orderedScripts.value.filter(script => script.tavern && script.enabled !== false));
+        // 显示时的深度：这条消息后面还有几条。只有设了深度范围的正则才需要查。
+        // 楼层增减时才需要重算，所以只跟踪条数，不跟踪每条的内容，不然写新回复时所有楼层都会跟着重画。
+        const displayedDepth = source => {
+            void chatHistory.value.length;
+            const rows = Vue.toRaw(chatHistory.value).map(Vue.toRaw).filter(message => message && message.role !== 'system');
+            for (let index = rows.length - 1; index >= 0; index--) if (rows[index].content === source || messageCot(rows[index]).main === source) return rows.length - 1 - index;
+            return 0;
+        };
+        // 有的显示正则只对最近几条生效，聊天变长后同一段话显示出来就不一样了，缓存要跟着分开。
+        const depthLimitedScripts = computed(() => tavernScripts.value.filter(script => (script.markdownOnly || !script.promptOnly) && (script.minDepth !== null || script.maxDepth !== null)));
+        const displayDepthKey = depth => depthLimitedScripts.value.map(script => (script.minDepth === null || depth >= script.minDepth) && (script.maxDepth === null || depth <= script.maxDepth) ? '1' : '0').join('');
+        let depthTable = { list: null, length: 0, map: new Map() };
+        const messageDepthKey = message => {
+            if (!message || !depthLimitedScripts.value.length) return '';
+            const list = chatHistory.value, raw = Vue.toRaw(message);
+            if (depthTable.list !== list || depthTable.length !== list.length || !depthTable.map.has(raw)) {
+                const rows = list.filter(item => item && item.role !== 'system');
+                depthTable = { list, length: list.length, map: new Map(rows.map((item, index) => [Vue.toRaw(item), rows.length - 1 - index])) };
+            }
+            return displayDepthKey(depthTable.map.get(raw) ?? 0);
+        };
         const processRegex = (text, options = {}) => {
             if (!text) return '';
             // options: { isDisplay, isPrompt, role, depth }
             const { isDisplay = false, isPrompt = false, role = null, depth = 0 } = options;
             let result = replaceUserNamePlaceholder(text);
             if (role === 'system') return result;
+            let tavernContext, tavernDepth;
             orderedScripts.value.forEach(script => {
                 // 明确检查 enabled 字段：只有显式设置为 false 才跳过
                 if (script.enabled === false) return;
+                if (script.tavern) {
+                    // 发送用的已经在整理聊天时跑过，见 prepareTavernRun。
+                    if (!isDisplay) return;
+                    if (script.minDepth !== null || script.maxDepth !== null) tavernDepth ??= displayedDepth(options.source ?? text);
+                    const shown = RPTavern.runRegex(script, result, { isDisplay, role, depth: tavernDepth ?? null, context: tavernContext ||= createTavernContext() });
+                    if (shown === result) return;
+                    result = tavernBridge.active ? shown : RPTavern.explainMissingPages(shown);
+                    // 平台卡片的正文样式多半保留换行，预设的标签拿掉后留下的一串空行会撑出大片空白。
+                    if (!currentCharacter.value?.tavern) result = RPTavern.squeezeBlank(result);
+                    return;
+                }
 
                 // Placement Check (1=User, 2=AI)
                 // 如果 placement 未定义，默认为全部生效 (兼容旧数据)
@@ -14869,7 +15047,7 @@ const app = createApp({
         } = createMessageRenderer({
             processRegex,
             replaceUserPlaceholder: replaceUserNamePlaceholder,
-            createExecutableHtmlIframe,
+            createExecutableHtmlIframe: (html, extraClass) => tavernBridge.pageFrame(html, extraClass) || createExecutableHtmlIframe(html, extraClass),
             marked,
             DOMPurify,
             getMemoryCitationLabel: no => {
@@ -14881,7 +15059,9 @@ const app = createApp({
                 }
                 return memoryCitationLabels.value.get(no);
             },
-            getMemoryCitationVersion: () => memoryCitationVersion.value
+            getMemoryCitationVersion: () => memoryCitationVersion.value,
+            getDisplayDepthKey: text => depthLimitedScripts.value.length ? displayDepthKey(displayedDepth(text)) : '',
+            getTypesetter: () => tavernBridge.typesetter()
         });
         watch(() => [getCurrentStoryBranchScopeId(), settings.styleFilterEnabled, regexScripts.value, user.name], ([scope], [previousScope]) => {
             clearMessageRenderCaches();
@@ -14898,10 +15078,11 @@ const app = createApp({
         //   就整条失效（编辑、流式增量都会换新字符串，因此天然不会读到旧结果）。
         // renderMarkdown 的输入还会随记忆角标版本变化，这里一并让正文缓存失效。
         watch(memoryCitationVersion, () => { bumpMessageBodyGeneration(); });
-        let messageBodyGeneration = 0;
+        // 每条消息各自更新，缓存作废时要逐条通知到，所以这个编号得是能被跟踪的。
+        const messageBodyGeneration = ref(0);
         let messageBodyCache = new WeakMap();
         const bumpMessageBodyGeneration = () => {
-            messageBodyGeneration += 1;
+            messageBodyGeneration.value += 1;
             messageBodyCache = new WeakMap();
             clearLazyMsgFrameStore();
         };
@@ -14915,15 +15096,16 @@ const app = createApp({
             const visible = new Set(items.map(row => Vue.toRaw(row.msg)));
             for (const row of previous || []) {
                 const owner = Vue.toRaw(row.msg);
-                if (!visible.has(owner)) messageBodyCache.delete(owner);
+                if (!visible.has(owner)) { messageBodyCache.delete(owner); plainBodies.delete(owner); }
             }
         });
+        const plainBodies = new WeakSet();
         const getMessageBodyEntry = (message) => {
             const cacheOwner = message && Vue.toRaw(message);
             const content = typeof message?.content === 'string' ? message.content : '';
-            const cached = cacheOwner ? messageBodyCache.get(cacheOwner) : null;
-            if (cached && cached.content === content && cached.generation === messageBodyGeneration) return cached;
-            const entry = { content, generation: messageBodyGeneration, cot: null, settled: null, settledLazy: null, live: null };
+            const cached = cacheOwner ? messageBodyCache.get(cacheOwner) : null, depthKey = messageDepthKey(message);
+            if (cached && cached.content === content && cached.generation === messageBodyGeneration.value && cached.depthKey === depthKey) return cached;
+            const entry = { content, generation: messageBodyGeneration.value, depthKey, cot: null, settled: null, settledLazy: null, live: null };
             if (cacheOwner) messageBodyCache.set(cacheOwner, entry);
             return entry;
         };
@@ -14932,20 +15114,26 @@ const app = createApp({
             if (!entry.cot) entry.cot = parseCot(entry.content);
             return entry.cot;
         };
+        const isLiveReply = index => isGenerating.value && index === chatHistory.value.length - 1;
         const messageBody = (message, streaming = false, deferBody = false) => {
+            void tavernBridge.versionOf(message);
             const entry = getMessageBodyEntry(message);
             const key = streaming ? 'live' : 'settled';
             if (!entry[key]) {
+                // 酒馆里，回复写到一半时脚本就看得到已经写出来的部分。
+                if (streaming && tavernBridge.active) messageBody(message);
                 const main = messageCot(message).main || '';
                 const processed = main ? processMainContent(main, streaming) : { text: '', showSpinner: false };
                 entry[key] = {
                     hasMain: Boolean(main),
                     text: processed.text,
                     showSpinner: Boolean(processed.showSpinner),
-                    html: processed.text ? renderMarkdown(processed.text, message?.role || 'assistant') : ''
+                    html: tavernBridge.resolveDisplay(message, processed.text ? renderMarkdown(processed.text, message?.role || 'assistant') : '', streaming)
                 };
             }
-            if (!streaming && deferBody
+            // 酒馆卡的界面已经显示着，就别因为成了旧楼而拆掉重来；离得远了，软件会另外把它换成占位。
+            const shown = tavernBridge.active && message ? Vue.toRaw(message) : null;
+            if (!streaming && deferBody && !(shown && plainBodies.has(shown))
                 && entry.settled.html && entry.settled.html.includes('executable-html-frame')) {
                 if (!entry.settledLazy) {
                     const lazyHtml = deferMessageBodyFrames(entry.settled.html);
@@ -14955,8 +15143,46 @@ const app = createApp({
                 }
                 return entry.settledLazy;
             }
+            if (shown && !streaming) plainBodies.add(shown);
             return entry[key];
         };
+
+        const runForScript = async start => {
+            for (let waited = 0; isConversationBusy.value; waited += 100) {
+                if (waited >= 15000) throw new Error('正在生成中，请稍后再试');
+                await new Promise(resolve => setTimeout(resolve, 100));
+            }
+            await start();
+        };
+        // 酒馆卡和预设自带的脚本。相关逻辑在 tavern-bridge.js，这里只把需要的状态和函数交给它。
+        tavernBridge = RPTavernBridge.create({
+            Vue, settings, user, currentCharacter, chatHistory, worldInfo, regexScripts, presets, activeTavernPreset, tavernPresets, isGenerating, generateUUID, renderMarkdown, showToast, normalizeWorldInfoEntry: entry => normalizeWorldInfoEntry(entry),
+            confirm: showVueConfirmModal, getScope: getCurrentStoryBranchScopeId, isSwitching: computed(() => switchingCharacterIndex.value !== -1), isChangingChat: computed(() => storyBranchSwitching.value), newChat: () => createStoryBranch(null, { fresh: true }),
+            inChat: computed(() => currentView.value === 'chat'), dialogFree: () => !globalConfirmModal.value.show, canAsk: () => currentView.value === 'chat' && !globalConfirmModal.value.show && !showAutoImageGenModal.value,
+            readChatVars: () => readTavernVars(TAVERN_VARS_PREFIX + getCurrentStoryBranchScopeId()), writeChatVars: (value, scope = getCurrentStoryBranchScopeId()) => writeTavernVars(TAVERN_VARS_PREFIX + scope, value),
+            readGlobalVars: () => readTavernVars(TAVERN_GLOBALS_KEY), writeGlobalVars: value => writeTavernVars(TAVERN_GLOBALS_KEY, value),
+            scheduleSave: () => scheduleChatHistorySave(), saveCard: () => { saveCharactersNow().catch(error => console.warn('[酒馆脚本] 角色卡没有存下来：', error.message)); }, saveConfig: () => saveConfigNow(),
+            putPresetEntries: putTavernEntries, usePreset: name => useTavernPreset(name),
+            resetDisplay: () => { clearMessageRenderCaches(); bumpMessageBodyGeneration(); }, resetMessage: message => { messageBodyCache.delete(message); }, displayEra: () => messageBodyGeneration,
+            setInput: text => { userInput.value = text; nextTick(() => inputBox.value?.focus()); }, scroll: () => scrollChatToBottom(), getInput: () => userInput.value, chatContainer, stop: () => stopGeneration(),
+            // 这一楼照现在的内容显示出来是什么样，脚本要在收到“已显示”之前就看得到。
+            renderBody: message => { const main = messageCot(message).main || '', shown = main ? processMainContent(main, false).text : ''; return shown ? renderMarkdown(shown, message.role || 'assistant') : ''; },
+            isStreaming: message => isGenerating.value && Vue.toRaw(message) === Vue.toRaw(chatHistory.value.at(-1)),
+            send: text => { if (isConversationBusy.value) throw new Error('正在生成中，请稍后再发送'); userInput.value = text; nextTick(() => sendMessage()); },
+            // 酒馆里等 Generate 就是等它写完，脚本接着要看写出来的内容。
+            trigger: () => runForScript(() => generateResponse(Date.now(), { announced: true })),
+            regenerate: () => runForScript(() => { const index = lastChatAssistantIndex.value; return index > 0 ? regenerateMessage(index) : null; }),
+            extend: () => runForScript(() => {
+                const last = chatHistory.value.at(-1), raw = activeTavernPreset.value?.record.raw || {};
+                if (last?.role !== 'assistant' || !String(last.content || '').trim()) return generateResponse(Date.now(), { announced: true });
+                if (!last.id) last.id = generateUUID();
+                const nudge = RPTavern.expand(String(raw.continue_nudge_prompt || '[Continue your last message without repeating its original content.]'), createTavernContext({ lastChatMessage: last.content }));
+                return generateResponse(Date.now(), { announced: true, continueAssistantMessageId: last.id, extend: { nudge, joint: typeof raw.continue_postfix === 'string' ? raw.continue_postfix : '' } });
+            }),
+            buildPrompt: config => buildScriptPrompt(config), buildRawPrompt: config => buildRawScriptPrompt(config),
+            saveFile: async (blob, name) => { exportFeedback(await cardUtils.downloadBlob(blob, name), name); },
+            request: options => { const connection = getChatApiConnection(); return requestTrackedChatCompletion({ url: buildApiEndpoint(connection.apiUrl, 'chat/completions'), apiKey: connection.apiKey, nativeConnection: connection.nativeConnection, model: settings.model, reasoningEffort: settings.reasoningEffort, ...options }, 'tavern_script'); }
+        });
 
         const messageUsesHtmlFrame = (msg) => {
             if (!msg || !msg.content) return false;
@@ -16417,8 +16643,11 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                     if (!current()) return;
                     if (committed.committed) {
                         _chatScopePristineRead.delete(storyScopeId);
+                        writeTavernVars(TAVERN_VARS_PREFIX + storyScopeId, {});
+                        tavernBridge.remove(storyScopeId);
                         resetChatRenderWindow();
                         chatHistory.value = nextHistory;
+                        tavernBridge.restart();
                     }
                     if (!committed.ok) throw committed.error || new Error('请重试');
                     if (carryPrevious && restored !== drafts?.length) {
@@ -16762,6 +16991,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 }
                 clearMessageEditState(msg);
                 showToast('消息已保存', 'success');
+                tavernBridge.edited(msg);
                 return true;
             } catch (error) {
                 console.error('Save edited message failed:', error);
@@ -17158,6 +17388,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                         return;
                     }
                     await saveMemorySettingsNow();
+                    tavernBridge.deleted();
                     showToast(`${deletesUserTurn ? '该轮次' : 'AI 消息'}已删除，相关项已一并清除`, 'success');
                 } catch (error) {
                     if (!current()) return;
@@ -17336,7 +17567,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                     handedOff = true;
                     regenerateNotice.value = '';
                     const scopeId = getCurrentStoryBranchScopeId();
-                    await generateResponse(startTime, { reuseGeneratingState: true, beforeRequestStartedAt });
+                    await generateResponse(startTime, { reuseGeneratingState: true, beforeRequestStartedAt, generationType: 'regenerate' });
                     await settleRegeneration(scopeId);
                 } finally {
                     if (!handedOff) stopRegenerationStatus();
@@ -17403,7 +17634,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                         removeOrphanedUiTemplateCorrections();
                         await saveMemorySettingsNow();
                         handedOff = true;
-                        await generateResponse(startTime, { reuseGeneratingState: true, beforeRequestStartedAt });
+                        await generateResponse(startTime, { reuseGeneratingState: true, beforeRequestStartedAt, generationType: 'regenerate' });
                         await settleRegeneration(scopeId);
                     } finally {
                         if (!handedOff) stopRegenerationStatus();
@@ -17528,7 +17759,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
         const wrapAnalysis = (tag, text) => text
             ? `<${tag}>\n${text.replace(/<\s*\/?\s*(?:thinking|think|cot)\s*>/gi, '')}\n</${tag}>\n`
             : '';
-        const appendNextResponsePrompt = (messageList, { cotEnabled = false, useThinkingTag = false, writingStylePrompt = '' } = {}) => {
+        const appendNextResponsePrompt = (messageList, { cotEnabled = false, useThinkingTag = false, writingStylePrompt = '', leading = '', softwareOnly = false } = {}) => {
             const target = [...messageList].reverse().find(message => (
                 message?.role === 'user'
                 && Array.isArray(message._sourceIndexes)
@@ -17536,7 +17767,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             ));
             if (!target) return;
 
-            const prompt = BUILTIN_PROMPTS.buildNextResponsePrompt({
+            const reminder = BUILTIN_PROMPTS.buildNextResponsePrompt({
                 autoImageGenEnabled: isAutoImageGenEnabled.value,
                 cotEnabled,
                 imageGenCount: settings.imageGenCount,
@@ -17548,7 +17779,8 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             });
             const replyToolReminder = isTruncationEnabled.value
                 ? `(${BUILTIN_PROMPTS.replyToolInstruction.replace(/。$/, '')})` : '';
-            target.content = `${String(target.content || '').trimEnd()}${replyToolReminder}\n\n${prompt}`;
+            const prompt = softwareOnly ? RPTavernPreset.trimReminder(reminder) : reminder;
+            target.content = [String(target.content || '').trimEnd() + replyToolReminder, leading, prompt].filter(Boolean).join('\n\n');
         };
         // 站点说“写完了”但其实没写完的几种情况。正常结束返回空字符串。
         const describeReplyFinish = ({ finishReason, completed }, message) => {
@@ -17569,18 +17801,84 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             return '';
         };
 
+        // 酒馆的正则和宏要在整理聊天时逐条处理：深度只数聊天，世界书扫描看的也是处理后的文字。
+        const prepareTavernRun = (history, model, type = 'normal') => {
+            const rows = history.filter(message => message && message.role !== 'system'), scope = getCurrentStoryBranchScopeId();
+            const context = createTavernContext({ history: rows, model, type }), scripts = tavernScripts.value, texts = new Map();
+            const depths = new Map(rows.map((row, index) => [row, rows.length - 1 - index]));
+            const textOf = row => {
+                if (!texts.has(row)) texts.set(row, RPTavern.expand(scripts.reduce((text, script) => RPTavern.runRegex(script, text,
+                    { isPrompt: true, role: row.role, depth: depths.get(row) ?? null, context }), tavernBridge.cleanHistory(String(row.content || ''))), context));
+                return texts.get(row);
+            };
+            // 更早的楼层扫描不到，只占位，不必处理。
+            const reach = Math.max(Number(tavernBridge.scanSettings()?.scanDepth ?? worldInfoSettings.scanDepth) || 0, ...worldInfo.value.filter(entry => entry.tavern).map(entry => Number(entry.scanDepth) || 0));
+            let recorded = null;
+            for (let index = rows.length - 2; index >= 0 && !recorded; index--) recorded = rows[index].tavernTimed || null;
+            return {
+                context, scripts, textOf, timed: recorded, settings: tavernBridge.scanSettings(),
+                messages: rows.map((row, index) => ({ role: row.role, name: row.role === 'user' ? user.name : row.name || currentCharacter.value.name,
+                    content: rows.length - index <= reach ? textOf(row) : '' })),
+                commit(timed) {
+                    writeTavernVars(TAVERN_VARS_PREFIX + scope, context.locals);
+                    writeTavernVars(TAVERN_GLOBALS_KEY, context.globals);
+                    tavernBridge.syncVariables();
+                    const last = rows[rows.length - 1];
+                    if (!last) return;
+                    if (timed) last.tavernTimed = timed;
+                    else if (last.tavernTimed) delete last.tavernTimed;
+                }
+            };
+        };
+        // 卡片脚本自己请求模型时用的提示词：一种照当前预设完整组装，一种只按脚本列出的顺序拼。
+        const scriptHistory = ({ user_input: input, max_chat_history: limit }) => {
+            const rows = chatHistory.value.filter(message => message && message.role !== 'system' && !message.tavernHidden);
+            return [...(Number.isInteger(limit) ? rows.slice(Math.max(0, rows.length - limit)) : rows), ...(String(input || '').trim() ? [{ role: 'user', name: user.name, content: String(input), isSelf: true }] : [])];
+        };
+        const scriptInjections = list => (Array.isArray(list) ? list : []).filter(item => item?.content && item.position !== 'none').map((item, index) => ({ depth: Math.max(0, Number(item.depth) || 0), order: 100, role: normalizePresetRole(item.role), key: 'TH-once-' + index, content: String(item.content) }));
+        const buildScriptPrompt = async config => {
+            let built = null;
+            await generateResponse(null, { history: scriptHistory(config), injects: scriptInjections(config.injects), collect: value => { built = value; } });
+            if (!built) throw new Error('现在还不能组装提示词，请稍后再试');
+            return built;
+        };
+        const buildRawScriptPrompt = async config => {
+            const history = scriptHistory(config), run = prepareTavernRun(history, settings.model), { context } = run, rules = currentCharacter.value?.tavern || {}, given = config.overrides || {};
+            const { tavernEntries = [] } = resolveWorldInfoEntries(await tavernBridge.prepareWorldInfo(worldInfo.value), getPostprocessedChatMessages(history, { includeSystem: false }), worldInfoSettings, run);
+            const book = place => tavernEntries.filter(entry => RPTavern.entryPosition(entry) === place).map(entry => entry.content).join('\n'), input = String(config.user_input || '').trim() ? history[history.length - 1] : null;
+            const parts = {
+                world_info_before: book(0), world_info_after: book(1), persona_description: context.persona, char_description: currentCharacter.value?.personality, char_personality: rules.personality, scenario: rules.scenario,
+                dialogue_examples: currentCharacter.value ? RPTavern.examplePrompt(currentCharacter.value, context) : ''
+            };
+            const messages = [];
+            for (const item of config.ordered_prompts || []) {
+                if (typeof item !== 'string') messages.push({ role: normalizePresetRole(item?.role), content: RPTavern.expand(item?.content || '', context) });
+                else if (item === 'chat_history') {
+                    const rows = Array.isArray(given.chat_history?.prompts) ? given.chat_history.prompts.map(row => ({ role: normalizePresetRole(row.role), content: String(row.content || '') }))
+                        : history.filter(row => row !== input).map(row => ({ role: row.role, content: run.textOf(row) }));
+                    messages.push(...RPTavern.inject(rows, [...(given.chat_history?.with_depth_entries === false ? [] : RPTavern.depthItems(tavernEntries, currentCharacter.value, context)), ...scriptInjections(config.injects)]));
+                } else if (item === 'user_input') { if (input) messages.push({ role: 'user', content: RPTavern.expand(input.content, context) }); }
+                else messages.push({ role: 'system', content: RPTavern.expand(given[item] ?? parts[item] ?? '', context) });
+            }
+            const sampler = activeTavernPreset.value ? RPTavernPreset.sampler(activeTavernPreset.value.record) : null;
+            return { messages: messages.filter(message => message.content.trim()), temperature: sampler?.temperature ?? settings.temperature, extraBody: sampler?.extra };
+        };
         const generateResponse = async (startTime = null, options = {}) => {
             if (!canStartChatGeneration()) return;
             const beforeRequestStartedAt = options.beforeRequestStartedAt ?? performance.now();
             const reuseGeneratingState = options.reuseGeneratingState === true;
-            if (isGenerating.value && !reuseGeneratingState) return;
-            if (needsGenerationMemoryRead()) {
+            // 卡片脚本要用同一套提示词时只组装、不发送，也不动界面状态。
+            const collect = typeof options.collect === 'function' ? options.collect : null;
+            if (isGenerating.value && !reuseGeneratingState && !collect) return;
+            if (!collect && needsGenerationMemoryRead()) {
                 if (!await prepareGenerationMemories(reuseGeneratingState)) return;
                 if (!canStartChatGeneration() || (isGenerating.value && !reuseGeneratingState)) return;
             }
             const activeToolDepth = Number(options.activeToolDepth) || 0;
             const continueAssistantMessageId = options.continueAssistantMessageId || null;
             const continuationToolCallId = options.continuationToolCallId || null;
+            // 接着上一条写：原文照发，新写的直接接在后面。工具续写走的是另一种，原文由工具消息带着。
+            const extend = options.extend || null;
             const chatConnection = options.chatConnection || { ...getChatApiConnection(), model: settings.model };
             const requestModel = chatConnection.model;
             const obfuscateInput = /gemini/i.test(String(requestModel || '')) && settings.inputObfuscation === true;
@@ -17608,6 +17906,9 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             const continuationTargetMessage = continueAssistantMessageId
                 ? chatHistory.value.find(msg => msg && msg.role === 'assistant' && msg.id === continueAssistantMessageId) || null
                 : null;
+            let generationStartTime = startTime || Date.now();
+            const generationType = options.generationType || (continuationTargetMessage ? 'continue' : 'normal');
+            if (!collect) {
             if (!continuationTargetMessage && activeToolDepth === 0) {
                 resetActiveToolResultContext();
             }
@@ -17623,7 +17924,6 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             activeToolContinuationHasResponse.value = false;
             abortController.value = new AbortController();
             window.RPHubChatAbortRequested = false;
-            let generationStartTime = startTime || Date.now();
 
             // Start Timer
             const startTimer = () => {
@@ -17637,23 +17937,42 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             startTimer(); // Start timer immediately upon request initiation
             // 组装上下文是一段较长的同步计算，先让刚发出的气泡和等待动画画到屏幕上。
             await yieldForChatPaint();
+            if (activeToolDepth === 0) await tavernBridge.beginTurn(options.announced || generationType !== 'normal' ? null : latestUserMessage, generationType);
+            }
 
 
             // --- Advanced World Info Processing ---
 
             // 中途检索的 assistant 已由原生调用消息携带，不能再作为普通聊天重复注入。
-            const contextHistory = continuationTargetMessage
-                ? chatHistory.value.map(message => message === continuationTargetMessage ? null : message)
-                : chatHistory.value;
+            // 脚本隐藏的楼层只给玩家看，不发给模型。
+            const contextHistory = collect ? options.history
+                : continuationTargetMessage || chatHistory.value.some(message => message?.tavernHidden)
+                    ? chatHistory.value.map(message => message === continuationTargetMessage || message?.tavernHidden ? null : message)
+                    : chatHistory.value;
             const postprocessedChatHistory = getPostprocessedChatMessages(contextHistory, { includeSystem: false });
+            const tavernPreset = activeTavernPreset.value;
+            const tavernSampler = tavernPreset ? RPTavernPreset.sampler(tavernPreset.record) : null;
+            const tavernCard = currentCharacter.value.tavern ? currentCharacter.value : null;
+            const tavernRun = tavernCard || tavernPreset || worldInfo.value.some(entry => entry.tavern && entry.enabled !== false)
+                ? prepareTavernRun(contextHistory, requestModel, generationType) : null;
+            const scripted = await tavernBridge.injections();
             const {
                 entries: budgetedEntries,
                 groups: wiGroups,
-                triggerMap: triggeredEntries
-            } = resolveWorldInfoEntries(worldInfo.value, postprocessedChatHistory, worldInfoSettings);
+                triggerMap: triggeredEntries,
+                timed: tavernTimed,
+                tavernEntries = []
+            } = resolveWorldInfoEntries(await tavernBridge.prepareWorldInfo(worldInfo.value), postprocessedChatHistory, worldInfoSettings, tavernRun && { ...tavernRun, settings: { ...tavernRun.settings, injected: scripted.scan } });
+            await tavernBridge.scanned(tavernEntries);
+            const tavernInjected = [...scripted.inChat, ...(options.injects || [])];
+            // 酒馆条目的深度算法与平台不同，单独插入，不走平台那一套。
+            if (tavernRun) wiGroups.at_depth = wiGroups.at_depth.filter(entry => !entry.tavern);
+            const tavernDepth = tavernRun && !tavernPreset ? [...RPTavern.depthItems(tavernEntries, tavernCard, tavernRun.context), ...tavernInjected] : [];
 
             // Construct Prompt Parts
-            const enabledPresets = presets.value
+            // 用酒馆预设时只发那一套，软件自带的预设整体停用；没在用的酒馆预设也不参与。
+            const enabledPresets = tavernPreset ? [] : presets.value
+                .filter(preset => !tavernPresets.value[presetLibrary.groupOf(preset)])
                 .map(normalizePreset)
                 .filter(p => isPresetEnabled(p) && p.content.trim());
             const writingStylePresets = enabledPresets.filter(p => p.name === BUILTIN_PRESETS.writingStyle.name);
@@ -17669,13 +17988,13 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 .join('\n\n');
             const otherPresets = systemPresets.filter(p => p.name !== '破限');
 
-            const charPrompt = getCurrentCharacterPrompt();
-            const mesExample = currentCharacter.value.mes_example;
+            const charPrompt = tavernCard ? RPTavern.characterPrompt(tavernCard, tavernRun.context) : getCurrentCharacterPrompt();
+            const mesExample = tavernCard ? RPTavern.examplePrompt(tavernCard, tavernRun.context) : currentCharacter.value.mes_example;
 
             let userPrompt = buildUserInfoPrompt();
 
             // Helper to join content with comments
-            const joinContent = (entries) => entries.map(e => `[${e.comment || 'Entry'}]\n${e.content}`).join('\n\n');
+            const joinContent = (entries) => entries.map(worldInfoText).join('\n\n');
             // Build System Prompt
             let systemPromptParts = [];
 
@@ -17692,6 +18011,10 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             if (otherPresets.length > 0) {
                 systemPromptParts.push(`[System Presets]\n${otherPresets.map(p => p.content).join('\n\n---\n\n')}`);
             }
+
+            // 酒馆卡自带的主提示词。{{original}} 指酒馆预设的原文，这里没有对应内容，去掉即可。
+            const cardInstruction = tavernCard ? RPTavern.expand(tavernCard.tavern.system_prompt || '', { ...tavernRun.context, original: '' }).trim() : '';
+            if (cardInstruction) systemPromptParts.push(`[Card Instructions]\n${cardInstruction}`);
 
             // 5. Character pre-dialogue context (user side)
             const characterPreludeParts = [];
@@ -17715,18 +18038,21 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             // 聊天还没超过保留楼层时上下文里没有总结记忆，不发送引用要求。
             const memoryCitationEnabled = memorySettings.enabled && classicMemories.value.length > 0
                 && postprocessedChatHistory.length > memorySettings.summaryKeepFloors;
-            if (memoryCitationEnabled) systemPromptParts.push(BUILTIN_PROMPTS.memoryCitationInstruction);
+            // 软件自己的系统提示另记一份，用酒馆预设时放在聊天记录前面。
+            const softwareParts = [];
+            const pushSoftwarePart = part => { systemPromptParts.push(part); softwareParts.push(part); };
+            if (memoryCitationEnabled) pushSoftwarePart(BUILTIN_PROMPTS.memoryCitationInstruction);
 
             const activeToolPrompt = buildActiveToolSystemPrompt(requestTools);
-            if (activeToolPrompt) systemPromptParts.push(activeToolPrompt);
-            else if (toolApi) systemPromptParts.push('若消息含有【本轮工具结果】，按实际结果回复。随机判定使用返回的 value，检索片段仅供查证。');
-            else if (activeToolDepth > 0) systemPromptParts.push('本轮工具调用已结束，请依据已有结果完成回复，不再调用工具；无法确认的信息明确说明。');
+            if (activeToolPrompt) pushSoftwarePart(activeToolPrompt);
+            else if (toolApi) pushSoftwarePart('若消息含有【本轮工具结果】，按实际结果回复。随机判定使用返回的 value，检索片段仅供查证。');
+            else if (activeToolDepth > 0) pushSoftwarePart('本轮工具调用已结束，请依据已有结果完成回复，不再调用工具；无法确认的信息明确说明。');
 
             const uiTemplateContextPrompt = buildUiTemplateContextSystemPrompt();
-            if (uiTemplateContextPrompt) systemPromptParts.push(uiTemplateContextPrompt);
+            if (uiTemplateContextPrompt) pushSoftwarePart(uiTemplateContextPrompt);
 
             const mainModelUiTemplatePrompt = buildMainModelUiTemplateUpdatePrompt();
-            if (mainModelUiTemplatePrompt) systemPromptParts.push(mainModelUiTemplatePrompt);
+            if (mainModelUiTemplatePrompt) pushSoftwarePart(mainModelUiTemplatePrompt);
 
             if (cotPresets.length > 0) {
                 const cotContent = cotPresets.map(p => p.content).join('\n\n---\n\n');
@@ -17775,7 +18101,9 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             // 后面碰巧相同的台词仍是普通历史，不能当成开场或丢掉它的思考内容。
             const openingText = String(currentCharacter.value.first_mes || '').trim();
             const firstSource = chatHistory.value[postprocessedChatHistory[0]?._sourceIndexes?.[0]];
-            const openingSourceMessage = openingText && firstSource?.role === 'assistant'
+            // 酒馆卡的开场白已经展开过宏，还可能换成了别的一条，看标记而不比文字。
+            const openingSourceMessage = tavernCard ? (firstSource?.role === 'assistant' && firstSource.greeting !== undefined ? firstSource : null)
+                : openingText && firstSource?.role === 'assistant'
                 && parseCot(firstSource.content || '').main.trim() === openingText ? firstSource : null;
             const hasFirstMesInHistory = openingSourceMessage !== null || (firstSource?.role === 'assistant'
                 && firstSource.content === currentCharacter.value.first_mes);
@@ -17787,7 +18115,8 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 }))
                 : '';
 
-            if (!hasFirstMesInHistory && currentCharacter.value.first_mes) {
+            const chatStart = messages.length;
+            if (!hasFirstMesInHistory && currentCharacter.value.first_mes && !tavernCard) {
                 messages.push({
                     role: 'assistant',
                     name: currentCharacter.value.name,
@@ -17805,7 +18134,11 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                     if (thinking) recentThinkingByMessage.set(source, thinking);
                 }
             }
-            let chatHistoryForContext = postprocessedChatHistory.map((message, index) => ({
+            // 酒馆不合并连着的同一方消息，深度也是一条一条数。脚本把旧回复换成总结时，玩家的话会连在一起，合并了就插不进去。
+            const separateRows = tavernPreset || tavernInjected.some(item => item.depth > 0);
+            let chatHistoryForContext = (separateRows
+                ? getPostprocessedChatMessages(contextHistory.map(message => message && { ...message, _preventContextMerge: true }), { includeSystem: false })
+                : postprocessedChatHistory).map((message, index) => ({
                 ...message,
                 _contextFloor: index + 1
             }));
@@ -17899,7 +18232,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                         : [m];
                     const cleanSourceContent = (source) => {
                         // Remove internal thinking/COT from history before sending, then restore only the retained recent blocks.
-                        let content = cleanHistoryText(source.content, settings.uiTemplateEnabled && settings.uiTemplateMainModelAnalysis);
+                        let content = cleanHistoryText(tavernRun && !m._classicMemory ? tavernRun.textOf(source) : source.content, settings.uiTemplateEnabled && settings.uiTemplateMainModelAnalysis, !!tavernRun);
                         const recentThinking = source.role === 'assistant' ? recentThinkingByMessage.get(source) : '';
                         if (recentThinking) content = `${wrapAnalysis(retainedThinkingTag, recentThinking)}${content}`;
                         if (source === openingSourceMessage && openingThinking) content = `${openingThinking}${content}`;
@@ -17935,8 +18268,28 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 })
                 .filter(m => String(m.content || '').trim())
             );
+            if (tavernPreset) {
+                // 平台的世界书分组并进酒馆的“角色前 / 角色后”，按深度插入的留给后面照常处理。
+                const placed = [...[...wiGroups.system_top, ...wiGroups.global_note, ...wiGroups.before_char].map(entry => [entry, 0]), ...wiGroups.after_char.map(entry => [entry, 1])]
+                    .filter(([entry]) => !entry.tavern).map(([entry, place]) => {
+                        const placedEntry = { ...entry, content: worldInfoText(entry), position: place ? 'after_char' : 'before_char', tavern: place ? { position: 1 } : {} };
+                        triggeredEntries.set(placedEntry, triggeredEntries.get(entry)); // 上下文查看器按条目对象查触发原因
+                        return placedEntry;
+                    });
+                const built = RPTavernPreset.assemble({
+                    record: tavernPreset.record, entries: tavernPreset.entries, history: messages.slice(chatStart), card: currentCharacter.value, context: tavernRun.context, extras: softwareParts, injections: tavernInjected,
+                    worldInfo: [...placed, ...tavernEntries].map((entry, index) => ({ entry, index })).sort((a, b) => (a.entry.order || 0) - (b.entry.order || 0) || a.index - b.index).map(({ entry }) => entry)
+                });
+                messages = built.messages;
+                safeTargetLimit = built.historyStart;
+            }
+            if (!collect) tavernRun?.commit(tavernTimed);
             appendPendingUiTemplateCorrection(messages);
             appendNextResponsePrompt(messages, {
+                // 历史后指令和深度 0 的内容要紧跟在最新一句后面，排在软件自己的提醒之前。
+                leading: tavernPreset ? '' : [...tavernDepth.filter(item => item.depth === 0).map(item => item.content),
+                    tavernCard ? RPTavern.expand(tavernCard.tavern.post_history_instructions || '', { ...tavernRun.context, original: '' }) : ''].map(item => item.trim()).filter(Boolean).join('\n\n'),
+                softwareOnly: !!tavernPreset,
                 cotEnabled: cotPresets.length > 0,
                 useThinkingTag,
                 writingStylePrompt: writingStylePresets
@@ -17953,15 +18306,26 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 worldInfoGroups: wiGroups,
                 safeTargetLimit
             });
+            // 软件自带预设的系统提示集中在最前面，聊天中间插的内容沿用平台的做法，以玩家消息的身份发送。
+            if (tavernDepth.length) messages = RPTavern.inject(messages, tavernDepth.filter(item => item.depth > 0).map(item => ({ ...item, role: item.role === 'assistant' ? 'assistant' : 'user' })),
+                message => Array.isArray(message._sourceIndexes), safeTargetLimit);
             if (activeToolDepth === 0 && !toolApi) messages = appendActiveToolReminderToLatestUserMessage(messages);
             messages = postprocessContextMessages(messages).map((message, index, array) => ({
                 ...message,
-                content: processRegex(message.content || '', {
+                // 卡片、世界书、预设和聊天里的宏都已在各自的来源处展开；这里只补软件自带提示词里的角色名，
+                // 不整段再展开，免得碰到界面模板里的双花括号。
+                content: processRegex(tavernCard ? String(message.content || '').replace(/\{\{\s*char\s*\}\}/gi, () => tavernCard.name || '') : message.content || '', {
                     isPrompt: true,
                     role: message.role,
                     depth: array.length - 1 - index
                 })
             }));
+
+            if (extend && continuationTargetMessage) {
+                const text = tavernRun ? tavernRun.textOf(continuationTargetMessage) : cleanHistoryText(continuationTargetMessage.content);
+                messages.push({ role: 'assistant', content: text, _preventContextMerge: true }, { role: tavernPreset ? 'system' : 'user', content: extend.nudge, _preventContextMerge: true });
+            }
+            if (collect) return collect({ messages, temperature: tavernSampler?.temperature ?? settings.temperature, extraBody: tavernSampler?.extra });
 
             let generatedAssistantMessageId = null;
             let assistantMessage = null;
@@ -17999,6 +18363,11 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 const hasStarted = field === 'reasoning' ? continuationReasoningStarted : continuationContentStarted;
 
                 const existing = String(message[field] || '');
+                if (extend && isContinuation && field === 'content') {
+                    message.content = existing + (hasStarted ? '' : extend.joint) + text;
+                    continuationContentStarted = true;
+                    return;
+                }
                 const appendValue = isContinuation && field === 'content' && !hasStarted
                     ? String(text).replace(/^\s+/, '')
                     : text;
@@ -18081,6 +18450,9 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                     }
                 }
 
+                messages = await tavernBridge.finishPrompt(messages, generationType);
+                if (requestSignal.aborted) throw createAbortReason();
+
                 // 最后再搬移整条用户消息，连同世界书、召回和本轮附加要求一起交给工具。
                 const inputIndex = obfuscateInput ? messages.findIndex(message => message.role === 'user'
                     && message._sourceIndexes?.includes(latestUserIndex)
@@ -18129,7 +18501,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                         lastTriggeredWorldInfos.value = contextViewerState.triggeredWorldInfos;
                     }, 0);
                 };
-                const responseResult = await requestTrackedChatCompletion({
+                const responseResult = await tavernBridge.request({
                     url: buildApiEndpoint(chatConnection.apiUrl, 'chat/completions'),
                     apiKey: chatConnection.apiKey,
                     nativeConnection: chatConnection.nativeConnection,
@@ -18141,7 +18513,8 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                     replyInTool: isTruncationEnabled.value,
                     tools: buildActiveToolDefinitions(requestTools),
                     requireTool: activeToolDepth === 0 && requestTools.length > 0 && getActiveToolAggressiveness() === 'force',
-                    temperature: settings.temperature,
+                    temperature: tavernSampler?.temperature ?? settings.temperature,
+                    extraBody: tavernSampler?.extra,
                     reasoningEffort: settings.reasoningEffort,
                     stream: settings.stream,
                     signal: requestSignal,
@@ -18177,7 +18550,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                         if (!toolApi && toolCalls?.length) syncNativeActiveToolUis(assistantMessage, toolCalls, requestToolUis, requestTools);
                         scheduleStreamSave();
                     }
-                }, activeToolDepth > 0 ? 'tool_continuation' : 'chat');
+                }, request => requestTrackedChatCompletion(request, activeToolDepth > 0 ? 'tool_continuation' : 'chat'));
                 if (requestSignal.aborted) throw createAbortReason();
                 if (toolApi && responseResult.toolCalls.length) throw new Error('聊天模型返回了未提供的工具调用');
                 if ((activeToolDepth > 0 || continuationToolCall) && !responseResult.toolCalls.length && !responseResult.content.trim()) {
@@ -18232,7 +18605,10 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                     toolUi.error = error.name === 'AbortError' ? '生成已中止' : (error.message || '工具调用未完整返回');
                 }
                 const cancelled = error.name === 'AbortError';
-                const errorMessage = cancelled ? '生成已中止' : (error.message || '生成失败');
+                let errorMessage = cancelled ? '生成已中止' : (error.message || '生成失败');
+                // 有的站点不收其中几项（例如温度和 top_p 不能一起传），玩家看原话看不出该去哪里关。
+                if (!cancelled && tavernSampler && /\b(?:temperature|top_p|max_(?:completion_|output_)?tokens|(?:presence|frequency)_penalty|seed)\b/i.test(errorMessage))
+                    errorMessage += `\n这次照用了酒馆预设「${tavernPreset.name}」的参数，站点可能不支持其中几项。请到「预设管理」点开这套预设，关掉「照用这套预设的参数」再试。`;
                 const targetMessage = assistantMessage || continuingAssistantMessage;
                 if (cancelled) {
                     wasCancelled = true;
@@ -18268,6 +18644,8 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 collapseActiveNativeReasoning();
                 cancelStreamSave();
                 if (assistantMessage) delete assistantMessage.receiving;
+                // 变量要和这条回复一起存下来，所以先等脚本处理完。
+                if (!toolResponse) await tavernBridge.finishTurn(assistantMessage, generationType, { cancelled: generationFailed });
                 const chatSaved = await saveChatHistoryNow();
                 isThinking.value = false;
                 isGenerating.value = false;
@@ -19836,7 +20214,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 : '';
             if (canCache) {
                 const hit = timelineStepsCache.get(rawMessage);
-                if (hit && hit.generation === messageBodyGeneration
+                if (hit && hit.generation === messageBodyGeneration.value
                     && hit.content === content && hit.rawReasoning === rawReasoning && hit.toolSig === toolSig) {
                     return hit.steps;
                 }
@@ -19899,7 +20277,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
 
             if (canCache) {
                 timelineStepsCache.set(rawMessage, {
-                    generation: messageBodyGeneration,
+                    generation: messageBodyGeneration.value,
                     content,
                     rawReasoning,
                     toolSig,
@@ -20416,6 +20794,12 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             if (!opened) editingUiTemplate.data = {};
         });
 
+        // 以前导入的酒馆卡，人设留在「描述」里，模型看不到。
+        const moveDescriptionToPersonality = () => {
+            editingCharacter.data.personality = editingCharacter.data.description || '';
+            editingCharacter.data.description = '';
+            editorTab.value = 'personality';
+        };
         const saveCharacter = async () => {
             if (characterAvatarLoading.value) return;
             const characterRegexScripts = (editingCharacter.data.regexScripts || [])
@@ -20632,7 +21016,10 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 try { localStorage.removeItem(IMAGE_FREEZE_LS_PREFIX + scopeId); } catch (_) {}
                 try { localStorage.removeItem('rp-reading::' + scopeId); } catch (_) {}
                 try { localStorage.removeItem(DRAFT_PREFIX + scopeId); } catch (_) {}
+                try { localStorage.removeItem(TAVERN_VARS_PREFIX + scopeId); } catch (_) {}
+                tavernBridge.remove(scopeId);
             });
+            tavernBridge.forgetCard(char.uuid);
             try {
                 const rawNight = localStorage.getItem('rp-card-night');
                 if (rawNight) {
@@ -20955,11 +21342,36 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 return msg;
             });
 
-        const createInitialChatHistory = (char) => char?.first_mes ? [{
-            role: 'assistant',
-            name: char.name,
-            content: char.first_mes
-        }] : [];
+        // 酒馆卡可以有好几个开场白。宏在这里就展开（随机、掷骰子只算一次），玩家名字留着跟人设走。
+        const createInitialChatHistory = (char, greeting = 0) => {
+            if (char?.tavern) {
+                const options = RPTavern.greetings(char), index = Math.min(Math.max(0, greeting), options.length - 1);
+                return options.length ? [{ role: 'assistant', name: char.name, content: RPTavern.expand(options[index], createTavernContext({ char, history: [], keepUser: true })), greeting: index }] : [];
+            }
+            return char?.first_mes ? [{
+                role: 'assistant',
+                name: char.name,
+                content: char.first_mes
+            }] : [];
+        };
+
+        const greetingOptions = computed(() => currentCharacter.value?.tavern ? RPTavern.greetings(currentCharacter.value) : []);
+        const greetingIndex = computed(() => chatHistory.value[0]?.greeting ?? -1);
+        // 只在还没开始聊时能换，和酒馆一样。
+        const canSwitchGreeting = computed(() => greetingOptions.value.length > 1 && chatHistory.value.length === 1 && greetingIndex.value >= 0
+            && !isConversationBusy.value && !_chatDeletionPending);
+        const switchGreeting = async step => {
+            if (!canSwitchGreeting.value) return;
+            const total = greetingOptions.value.length, scope = getCurrentStoryBranchScopeId();
+            const previous = chatHistory.value[0], next = createInitialChatHistory(currentCharacter.value, (greetingIndex.value + step + total) % total);
+            // 每个开场白各有一份初始变量，换的时候一起带过去。
+            if (next[0] && previous?.tavernVars) next[0].tavernVars = previous.tavernVars;
+            chatHistory.value = next;
+            await saveChatHistoryNow(scope, chatHistory.value, undefined, true);
+            tavernBridge.event('message_swiped', 0);
+            await nextTick();
+            if (chatContainer.value) chatContainer.value.scrollTop = 0;
+        };
 
         // [rphub 2.9.177] 2.9.171～2.9.176 的 local-site 包里这个方法只有调用、没有定义：
         //   读一次失败就在这里抛 ReferenceError，直接冒到 selectCharacter 的 catch，
@@ -21281,6 +21693,8 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                         try { localStorage.removeItem(IMAGE_FREEZE_LS_PREFIX + scopeId); } catch (_) {}
                         try { localStorage.removeItem('rp-reading::' + scopeId); } catch (_) {}
                         try { localStorage.removeItem(DRAFT_PREFIX + scopeId); } catch (_) {}
+                        try { localStorage.removeItem(TAVERN_VARS_PREFIX + scopeId); } catch (_) {}
+                        tavernBridge.remove(scopeId);
                         chatDrafts.delete(scopeId);
                         getUiTemplatesForRuntime(char).forEach(template => {
                             if (!template.runtimeByCharacter) return;
@@ -21303,7 +21717,8 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             );
         };
 
-        const createStoryBranch = async (forkMessageIndex = null) => {
+        // fresh：从开场另起一条线，原来的聊天留在原来的分支里。酒馆卡导入存档、脚本要新开聊天时用。
+        const createStoryBranch = async (forkMessageIndex = null, { fresh = false } = {}) => {
             if (switchingCharacterIndex.value !== -1) return;
             if (isAnyMessageEditing.value && !await finishMessageEditBeforeLeaving()) return;
             const char = currentCharacter.value;
@@ -21336,7 +21751,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 const branchNumber = storyBranches.value.filter(branch => branch.id !== STORY_BRANCH_MAIN_ID).length + 1;
                 const branchName = `分支 ${branchNumber}`;
                 const now = Date.now();
-                const [loadedChatHistory, sourceClassicMemories] = await Promise.all([
+                const [loadedChatHistory, sourceClassicMemories] = fresh ? [createInitialChatHistory(char), []] : await Promise.all([
                     loadStoredChatHistory(char, null, parentScopeId, forkFromMessage
                         ? { length: forkMessageIndex + 1, id: forkMessageId } : { length: Number.MAX_SAFE_INTEGER }),
                     getScopedStoredValue('classic_memories', parentScopeId)
@@ -21368,12 +21783,17 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 });
                 if (branchCommit.status !== 'committed') throw memoryOperationError('MemoryCommitError', '新分支未完整提交，请检查存储', { committed: branchCommit.committed });
                 createdBranch.memoryState = branchCommit.state;
+                // 酒馆的变量跟着分支走，新分支从原来的数值接着算。
+                if (!fresh) {
+                    writeTavernVars(TAVERN_VARS_PREFIX + branchScopeId, readTavernVars(TAVERN_VARS_PREFIX + parentScopeId));
+                    tavernBridge.copyScope(parentScopeId, branchScopeId);
+                }
 
                 getUiTemplatesForRuntime(char).forEach(template => {
                     if (!template.runtimeByCharacter || typeof template.runtimeByCharacter !== 'object') {
                         template.runtimeByCharacter = {};
                     }
-                    const sourceRuntime = template.runtimeByCharacter[parentScopeId] || {
+                    const sourceRuntime = fresh ? { variableState: template.initialVariableState || {}, changeLog: [] } : template.runtimeByCharacter[parentScopeId] || {
                         variableState: template.variableState || template.initialVariableState || {},
                         changeLog: template.changeLog || []
                     };
@@ -21409,7 +21829,8 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 clearStoryBranchTransientContext();
                 finishApplyingCharacterScopedData();
                 selectedStoryBranchId.value = branchId;
-                showToast(`已创建并进入“${branchName}”`, 'success');
+                showToast(fresh ? `已在“${branchName}”里从开场开始，原来的聊天还在原来的分支` : `已创建并进入“${branchName}”`, 'success');
+                return true;
             } catch (error) {
                 _isApplyingCharacterScopedData = false;
                 if (createdBranch) {
@@ -21918,7 +22339,8 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
         };
 
         const importCharacterData = async (rawData, avatarUrl, { askImageGeneration = true, activate = true, sourceBytes = 0 } = {}) => {
-                    const imported = cardUtils.parseImportedCharacterCard(rawData);
+                    const tavernSource = RPTavern.isCard(rawData) ? RPTavern.convertCard(rawData) : null;
+                    const imported = tavernSource || cardUtils.parseImportedCharacterCard(rawData);
             // [rphub 2.8.117] 体积用文件自身字节数，不再为体检把整张卡 stringify 一遍
             inspectImportedCharacterCard(imported, avatarUrl, sourceBytes);
             const char = {
@@ -21930,6 +22352,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 avatar: avatarUrl || defaultAvatar,
                 personality: imported.personality,
                 creator_notes: imported.creator_notes,
+                ...(tavernSource ? { tavern: tavernSource.tavern } : {}),
                 worldInfo: imported.worldInfoEntries
                     .map(entry => normalizeWorldInfoEntry({ ...entry, scope: 'character' }))
                     .filter(entry => entry.scope !== 'global'),
@@ -21986,7 +22409,12 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 debouncedCharacterSave.cancel();
             }
             if (_importError) throw _importError;
+            if (tavernSource) reportTavernImport(tavernSource.summary);
             return char;
+        };
+        const reportTavernImport = ({ greetings, entries, regex }) => {
+            const parts = [greetings > 1 ? `${greetings} 个开场白` : '', entries ? `${entries} 条世界书` : '', regex ? `${regex} 条正则` : ''].filter(Boolean);
+            showToast('已按酒馆卡导入' + (parts.length ? '：' + parts.join('、') : ''), 'success', 5000);
         };
 
         // [rphub 2.8.117] 原实现把整张卡 JSON.stringify 一遍，只为算体积和找重复图。
@@ -22162,6 +22590,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                             if(memories.length)setTimeout(()=>showToast('已还原逐轮总结 '+memories.length+' 个分支','success'),900);
                             clearStoryBranchTransientContext();
                             finishApplyingCharacterScopedData();
+                            tavernBridge.restart();
                             currentView.value = 'chat';
                             await scrollChatToBottom();
 
@@ -22185,6 +22614,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                         updateStoryBranchSummary();
                         await saveStoryBranchesForCharacter(char);
                         finishApplyingCharacterScopedData();
+                        tavernBridge.restart();
                         showToast(`成功为 ${char.name} 导入 ${importedChat.length} 条聊天记录`, 'success');
                     } catch (err) {
                         _isApplyingCharacterScopedData = false;
@@ -22687,14 +23117,26 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
         const exportPresetGroups = async (groupName) => {
             const groups = typeof groupName === 'string' ? [groupName] : presetGroups.value.map(group => group.key);
             const label = groups.length === 1 ? '预设分组-' + window.RPLocalStore.safeName(groups[0]) : '全部预设分组';
-            const verdict = await downloadJsonFile(presetLibrary.exportGroups(presets.value, groups), 'RP本地版-' + label + '.json');
+            // 单独导出一套酒馆预设时用酒馆的格式，拿回酒馆能直接导入。
+            const tavernRecord = groups.length === 1 && tavernPresets.value[groups[0]];
+            if (tavernRecord) {
+                const raw = RPTavernPreset.exportPreset(tavernRecord, presets.value.filter(preset => presetLibrary.groupOf(preset) === groups[0]));
+                exportFeedback(await downloadJsonFile(raw, window.RPLocalStore.safeName(groups[0]) + '.json'), '酒馆预设', '已按酒馆格式导出');
+                return;
+            }
+            const verdict = await downloadJsonFile(presetLibrary.exportGroups(presets.value, groups, tavernPresets.value), 'RP本地版-' + label + '.json');
             exportFeedback(verdict, '预设分组', `成功导出 ${groups.length} 个分组`);
         };
         const importPresets = (event, targetGroup = activePresetGroupName.value) => {
+            const fileName = event.target.files?.[0]?.name || '';
             return readJsonFileInput(event, data => {
-                const groups = presetLibrary.readImport(data, targetGroup);
+                if (RPTavernPreset.isPreset(data)) return importTavernPreset(data, fileName.replace(/\.json$/i, ''));
+                const reserved = new Set(); // 同一个文件里的几组也不能撞名
+                const groups = presetLibrary.readImport(data, targetGroup).map(group => group.tavern ? { ...group, name: freePresetGroupName(group.name, reserved) } : group);
                 const imported = groups.flatMap(group => group.presets.map(preset => normalizePreset({ ...preset, group: group.name })));
                 presetGroupNames.value = [...new Set([...presetGroupNames.value, ...groups.map(group => group.name)])];
+                const records = groups.filter(group => group.tavern).map(group => [group.name, keepTavernRecord(group.tavern)]);
+                if (records.length) tavernPresets.value = { ...tavernPresets.value, ...Object.fromEntries(records) };
                 presets.value = [...presets.value, ...imported];
                 saveConfigNow();
                 showToast(`成功导入 ${imported.length} 条预设`, 'success');
@@ -22846,7 +23288,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
 
             // 1. Enforce Default Preset (破限)
             BUILTIN_CORE_PRESETS.forEach(preset => {
-                if (!presets.value.some(existing => existing?.name === preset.name)) {
+                if (!findOwnPreset(existing => existing.name === preset.name)) {
                     presets.value.push(normalizePreset(preset));
                 }
             });
@@ -22903,14 +23345,14 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                     storyPanelsEnabled: isStoryPanelsEnabled.value,
                     useThinkingOpening
                 });
-                let existingCotPreset = presets.value.find(p => p.name === cotPresetName);
+                let existingCotPreset = findOwnPreset(p => p.name === cotPresetName);
                 if (!existingCotPreset) {
                     presets.value.push(normalizePreset({
                         name: cotPresetName,
                         content: cotPresetContent,
                         enabled: true
                     }));
-                    existingCotPreset = presets.value.find(p => p.name === cotPresetName);
+                    existingCotPreset = findOwnPreset(p => p.name === cotPresetName);
                 } else if (existingCotPreset.customContent !== true && existingCotPreset.content !== cotPresetContent) {
                     existingCotPreset.content = cotPresetContent;
                 }
@@ -22921,7 +23363,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                         : preset.name === '破限预注入 · AI 2' ? 2
                             : 0;
                     if (!prefillPhase) return;
-                    const existingPreset = presets.value.find(item => item.name === preset.name);
+                    const existingPreset = findOwnPreset(item => item.name === preset.name);
                     if (!existingPreset || existingPreset.customContent === true) return;
                     existingPreset.content = buildCotPresetContent({
                         memoryEnabled: memorySettings.enabled,
@@ -22942,7 +23384,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 isStoryPanelsEnabled,
                 () => settings.model,
                 isTruncationEnabled,
-                () => presets.value.find(preset => preset.name === cotPresetName)?.enabled
+                () => findOwnPreset(preset => preset.name === cotPresetName)?.enabled
             ], syncDynamicPresetContent);
             removeLegacyUserRegex();
 
@@ -23388,8 +23830,8 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
 
         const applyPersonPresetSelection = (person) => {
             user.person = person === 'third' ? 'third' : 'second';
-            const secondPersonPreset = presets.value.find(preset => preset.name === '第二人称');
-            const thirdPersonPreset = presets.value.find(preset => preset.name === '第三人称');
+            const secondPersonPreset = findOwnPreset(preset => preset.name === '第二人称');
+            const thirdPersonPreset = findOwnPreset(preset => preset.name === '第三人称');
             if (secondPersonPreset) secondPersonPreset.enabled = user.person === 'second';
             if (thirdPersonPreset) thirdPersonPreset.enabled = user.person === 'third';
         };
@@ -23598,7 +24040,11 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             createPreset, editPreset, autoBackupConfig, autoBackupFolderPath, autoBackupHistory, isAutoBackingUp, isRestoringAutoBackup, performDailyAutoBackup, backupOverdueDays, maybeRemindDailyBackup, analyzeBackupSize, openBackupSizeModal, backupSizeReport, showBackupSizeModal, exportLegacyBackups, purgeLegacyBackups, restoreAutoBackupRecord, backupManagerFiles, backupManagerLoading, backupRenameId, backupRenameDraft, formatBackupFileTime, loadBackupManagerFiles, startRenameBackupFile, cancelRenameBackupFile, commitRenameBackupFile, deleteBackupManagerFile, exportBackupManagerFile, savePreset, deletePreset, presetGroups, isPresetGroupAllEnabled, togglePresetGroupEnabled, isPresetBatchManaging, selectedPresetIndices, showPresetBatchMoveModal, presetBatchTargetGroup, togglePresetBatchMode, toggleSelectPreset, isPresetSelected, toggleSelectGroupPresets, isPresetGroupAllSelected, selectAllPresets, clearSelectedPresets, openPresetBatchMoveModal, applyPresetBatchMove, batchTogglePresetsEnabled, batchDeletePresets, deletePresetGroup,
             activePresetGroupName, activePresetGroup, visiblePresetGroups, openPresetGroup, showPresetGroupForm,
             presetGroupDraft, presetGroupEditing, presetGroupError, openPresetGroupForm, savePresetGroup, exportPresetGroups, importPresets,
-            renderMarkdown, messageBody, messageCot, messageUsesWideLayout, parseCot, historyPlaceholderHeight: window.RPLocalWorkspace.historyPlaceholderHeight,
+            activeTavernPreset, tavernTemperature, useTavernPreset, setTavernOption, tavernSamplerText: record => RPTavernPreset.samplerText(record), tavernPresetInfo: record => RPTavernPreset.describe(record.raw),
+            tavernPresetScriptText: record => { const info = RPTavernPreset.describe(record.raw); return [info.scripts ? `共 ${info.scripts} 个脚本` : '', info.templates ? '含提示词模板' : ''].filter(Boolean).join('，') + '，只在使用这套预设时运行'; },
+            greetingOptions, greetingIndex, canSwitchGreeting, switchGreeting, moveDescriptionToPersonality,
+            tavernButtons: tavernBridge.buttons, tavernScriptStatus: tavernBridge.status, tavernScripts: tavernBridge.view, pressTavernButton: tavernBridge.press,
+            renderMarkdown, messageBody, isLiveReply, messageCot, messageUsesWideLayout, parseCot, historyPlaceholderHeight: window.RPLocalWorkspace.historyPlaceholderHeight,
             closeCharacterEditor: () => showCharacterEditor.value = false,
             openExportModal: (type) => {
                 exportType.value = type;
@@ -23665,7 +24111,10 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             importRegex: (event) => readJsonFileInput(event, data => {
                 const items = Array.isArray(data) ? data : [data];
                 const fallbackScope = resourceScope.value;
-                const normalized = items.map(script => {
+                // 给酒馆卡导入酒馆的正则时按酒馆的规矩跑；其他卡沿用原来的换算，不改变已有的用法。
+                const asTavern = fallbackScope === 'character' && !!currentCharacter.value?.tavern;
+                const normalized = items.map(source => {
+                    const script = asTavern && !source?.tavern && source?.findRegex ? RPTavern.convertRegex(source) : source;
                     const scope = fallbackScope;
                     const result = cardUtils.normalizeImportedRegexScript(
                         { ...script, scope },
@@ -23764,7 +24213,9 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                     entries = Object.values(data.entries);
                 }
                 if (entries.length > 0) {
-                    const normalizedEntries = entries.map(entry => {
+                    const normalizedEntries = entries.map(source => {
+                        // 酒馆导出的世界书按酒馆的规矩触发。
+                        const entry = !source?.tavern && RPTavern.isBookEntry(source) ? RPTavern.convertEntry(source) : source;
                         const result = normalizeWorldInfoEntry(entry);
                         if (!systemWorldInfoNames.includes(result.comment)) result.scope = resourceScope.value;
                         return result;
@@ -23951,6 +24402,7 @@ app.component('ShellUtilities', window.RPAppShell.Utilities);
 app.component('CompetitionDetail', window.RPAppShell.CompetitionDetail);
 app.component('GalleryPage', window.RPGalleryPage);
 app.component('ReleaseAnnouncement', window.RPAppShell.ReleaseAnnouncement);
+app.directive('reply-html', window.RPLocalWorkspace.replyHtml);
 app.directive('card-surface', window.RPLocalWorkspace.cardSurface);
 app.directive('history-layout', window.RPLocalWorkspace.historyLayout);
 app.directive('chat-ui-panel', {

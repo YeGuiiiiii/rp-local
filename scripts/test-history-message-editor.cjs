@@ -12,20 +12,25 @@ const revised = '第一楼已修改。' + panel;
 const latest = '第三楼原文。';
 const draft = '还没发送的输入栏草稿';
 
-async function testLayout(browser, skin) {
+async function openContext(browser, skin) {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 },
         isMobile: true, hasTouch: true, reducedMotion: 'reduce', serviceWorkers: 'block' });
+    await context.addInitScript(installFileBridge, { skin });
+    await context.route('**/*', route => {
+        const requestUrl = route.request().url();
+        if (!requestUrl.startsWith(site)) return route.abort();
+        const relative = new URL(requestUrl).pathname.slice('/RP-Hub/'.length) || 'index.html';
+        const file = path.resolve(web, relative);
+        if (!file.startsWith(web + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile())
+            return route.fulfill({ status: 404, body: '' });
+        return route.fulfill({ path: file });
+    });
+    return context;
+}
+
+async function testLayout(browser, skin) {
+    const context = await openContext(browser, skin);
     try {
-        await context.addInitScript(installFileBridge, { skin });
-        await context.route('**/*', route => {
-            const requestUrl = route.request().url();
-            if (!requestUrl.startsWith(site)) return route.abort();
-            const relative = new URL(requestUrl).pathname.slice('/RP-Hub/'.length) || 'index.html';
-            const file = path.resolve(web, relative);
-            if (!file.startsWith(web + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile())
-                return route.fulfill({ status: 404, body: '' });
-            return route.fulfill({ path: file });
-        });
         const page = await context.newPage();
         const errors = [];
         page.on('pageerror', error => errors.push(error.message));
@@ -119,9 +124,69 @@ async function testLayout(browser, skin) {
     }
 }
 
+// 消息刚变动过会排一次后台保存，切到后台时会立刻保存。撞上正在提交的修改时，
+// 不能用旧内容盖掉刚提交的，也不能让修改报「保存失败」。
+async function testSaveCollision(browser) {
+    const context = await openContext(browser, 'journal');
+    try {
+        const page = await context.newPage();
+        await page.goto(site);
+        await page.waitForFunction(() => window.__rpDataReady && !document.querySelector('.entry-transition'));
+        for (const [index, label] of ['聊天和记忆一起提交', '记忆读不出来，只提交聊天'].entries()) {
+            const result = await page.evaluate(async index => {
+                const state = document.getElementById('app').__vue_app__._container._vnode.component.setupState;
+                const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+                const storage = window.RPHubStorage, put = IDBObjectStore.prototype.put;
+                if (!index) {
+                    state.showUserSetupModal = false;
+                    state.closeAnnouncement();
+                    state.characters = [0, 1].map(at => ({ uuid: 'save-collision-' + at, name: '后台保存测试' + at,
+                        first_mes: '第一楼原文。', regexScripts: [], worldInfo: [], uiTemplates: [] }));
+                    await storage.setStoredValue('characters', storage.cloneForStorage(state.characters));
+                } else window.RPHubStorage = { ...storage, readMemoryState: async () => { throw new Error('模拟记忆读取失败'); } };
+                try {
+                    await state.selectCharacter(index);
+                    await wait(500);
+                    state.toasts.splice(0);
+                    let collided = false;
+                    // 修改写进库的那一刻切到后台：此时界面上还是旧内容。
+                    IDBObjectStore.prototype.put = function (value, key) {
+                        const request = put.apply(this, arguments);
+                        if (collided || !String(key).startsWith('rp_hub_chat_')) return request;
+                        collided = true;
+                        Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+                        document.dispatchEvent(new Event('visibilitychange'));
+                        delete document.visibilityState;
+                        return request;
+                    };
+                    state.chatHistory.push({ role: 'user', content: '请继续。', isSelf: true, skipReveal: true });
+                    await Vue.nextTick();
+                    state.editMessage(0);
+                    state.chatHistory[0].editMessageContent = '第一楼已修改。';
+                    await state.saveEditMessage(0);
+                    await wait(700);
+                    const { value } = await storage.readChatPage(state.currentCharacter.uuid, { start: 0, limit: 5 });
+                    return { collided, toasts: state.toasts.map(item => item.message), stored: value.map(item => item.content) };
+                } finally {
+                    IDBObjectStore.prototype.put = put;
+                    window.RPHubStorage = storage;
+                }
+            }, index);
+            assert.equal(result.collided, true);
+            assert.deepEqual(result.stored, ['第一楼已修改。', '请继续。'], label);
+            assert.ok(result.toasts.includes('消息已保存') && !result.toasts.some(text => text.includes('失败')), label + '：' + result.toasts);
+        }
+        console.log('PASS 修改与后台保存撞上时，两边的内容都在');
+    } finally {
+        await context.close();
+    }
+}
+
 (async () => {
     const browser = await chromium.launch({ channel: 'msedge', headless: true });
     try {
+        try { await testSaveCollision(browser); }
+        catch (error) { console.error('FAIL 后台保存:', error); process.exitCode = 1; }
         for (const skin of ['journal', 'classic']) {
             try { await testLayout(browser, skin); }
             catch (error) { console.error(`FAIL ${skin}:`, error); process.exitCode = 1; }

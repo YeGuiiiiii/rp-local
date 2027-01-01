@@ -200,8 +200,10 @@ const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 
         assert.equal(await frame.evaluate(() => nv.chapters[0].content), '滞后的本页正文');
         assert.deepEqual(await db(), restored);
         await frame.getByRole('button', { name: '重读已保存书架', exact: true }).click();
+        // 点下去之后页面会整个重新载入，要等到新的那一页，不能在旧页上取值。
+        await frame.evaluate(() => { window.beforeReload = true; });
         await frame.getByRole('button', { name: '放弃修改并重读', exact: true }).click();
-        await frame.waitForFunction(() => Boolean(window.RPNovelNavigation && document.querySelector('#app')?.__vue_app__?._container?._vnode?.component?.setupState?.currentBookId));
+        await frame.waitForFunction(() => Boolean(!window.beforeReload && window.RPNovelNavigation && document.querySelector('#app')?.__vue_app__?._container?._vnode?.component?.setupState?.currentBookId));
         assert.equal(await frame.evaluate(() => document.querySelector('#app').__vue_app__._container._vnode.component.setupState.chapters[0].content), '恢复操作写入的正文');
         assert.deepEqual(await db(), restored);
         assert.deepEqual(pageErrors, []);

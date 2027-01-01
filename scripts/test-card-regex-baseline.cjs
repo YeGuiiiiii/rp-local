@@ -21,7 +21,7 @@ function engine(root) {
     context.document = { currentScript: { src: 'https://fixture.invalid/assets/js/core-utils.js' } };
     vm.runInContext(fs.readFileSync(path.join(assets, 'core-utils.js'), 'utf8'), context, { filename: 'core-utils.js' });
     return vm.runInContext([
-        'const { computed, ref } = Vue;\nconst regexScripts = ref([]);',
+        'const { computed, ref } = Vue;\nconst regexScripts = ref([]), tavernPresetScripts = ref([]);',
         'const cardUtils = window.RPHubCardUtils;\nconst { getImageTagRegex } = window.RPHubUtils;',
         'const replaceUserNamePlaceholder = text => text.replaceAll("{{user}}", "玩家");',
         'const filterBlockedStyleText = text => text, getStyleFilteredContent = text => text;',

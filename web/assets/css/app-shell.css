@@ -402,8 +402,8 @@ body.rphub-character-deck .app-navigation-item {
 .worldinfo-view::-webkit-scrollbar { display: block !important; width: 8px !important; }
 .worldinfo-view::-webkit-scrollbar-thumb { background: var(--yy-line); border: 2px solid transparent; background-clip: content-box; border-radius: 8px; min-height: 32px; }
 .worldinfo-view::-webkit-scrollbar-track { background: transparent; }
-.shell-settings-detail[data-section="image"] .shell-api-card .settings-card__body > :not(.shell-image-section):not(:has(.shell-image-section)) { display: none; }
-.shell-settings-detail[data-section="image"] .shell-api-card .settings-card__body > :has(.shell-image-section) > :not(.shell-image-section) { display: none; }
+/* 别在这里用 :has()：前面不限定元素时，浏览器要对整页每个元素反查，聊天里每写一段字都要把所有消息重算一遍。 */
+.shell-settings-detail[data-section="image"] .shell-api-card .settings-card__body > :not(.shell-image-section) { display: none; }
 .shell-settings-detail[data-section="image"] .shell-image-section { margin: 0 !important; padding-top: 0 !important; border: 0 !important; }
 .shell-settings-detail[data-section="api"] .shell-image-section { display: none; }
 .settings-page-header .app-nav-trigger { width: 40px; height: 40px; margin-right: 8px; }
@@ -471,6 +471,20 @@ body.rphub-character-deck .app-navigation-item {
 @media (max-height: 600px) { .transfer-mascot { width: 112px; height: 80px; margin-bottom: 8px; } .transfer-dialog { padding: 20px; } .transfer-actions { margin-top: 16px; } }
 @media (prefers-reduced-motion: reduce) { .transfer-dialog,.transfer-dialog progress:indeterminate { animation: none; } .transfer-dialog progress::-webkit-progress-value { transition: none; } }
 .preset-group { border-bottom: 1px solid var(--yy-line); }
+.preset-group.is-idle .preset-group-row > label, .preset-group.is-idle .preset-group-open > :is(strong, small, .shell-icon) { opacity: 0.5; }
+.tavern-badge { flex: none; padding: 1px 8px; border: 1px solid var(--yy-line); border-radius: 999px; color: var(--yy-muted); font-size: 0.75rem; }
+.tavern-preset-bar { display: flex; align-items: center; gap: 12px; margin: 4px 0 12px; padding: 14px 16px; border: 1px solid var(--yy-line); border-radius: 10px; background: var(--yy-paper); color: var(--yy-ink); }
+.tavern-preset-bar > div { flex: 1; min-width: 0; }
+.tavern-preset-bar strong { font-size: 0.9375rem; overflow-wrap: anywhere; }
+.tavern-preset-bar p { margin: 4px 0 0; color: var(--yy-muted); font-size: 0.8125rem; line-height: 1.6; }
+.tavern-preset-bar > button { flex: none; }
+.tavern-preset-options { margin-bottom: 12px; padding: 4px 12px; border: 1px solid var(--yy-line); border-radius: 10px; }
+.tavern-preset-options > label { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; cursor: pointer; }
+.tavern-preset-options > label + label { border-top: 1px solid var(--yy-line); }
+.tavern-preset-options strong { display: block; color: var(--yy-ink); font-size: 0.875rem; }
+.tavern-preset-options :is(small, p) { color: var(--yy-muted); font-size: 0.75rem; line-height: 1.6; }
+.tavern-preset-options p { margin: 4px 0 8px; }
+@media (max-width: 480px) { .tavern-preset-bar { flex-direction: column; align-items: stretch; } }
 .preset-group-row { display: flex; align-items: center; gap: 12px; padding-right: 8px; }
 .preset-group-row > label { min-width: 44px; min-height: 44px; justify-content: center; }
 .preset-group-open { --preset-hover: #f1f4ff; display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; min-height: 68px; padding: 12px 8px; text-align: left; -webkit-tap-highlight-color: transparent; }

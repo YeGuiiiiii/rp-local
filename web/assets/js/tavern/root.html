@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>酒馆环境</title>
+<style>
+/* 这一页平时看不见；脚本弹窗或挂了悬浮按钮时才露出对应的部分。 */
+/* 配色用酒馆默认的深色主题：脚本的面板大多按它配色，换成浅底会看不清。整页仍标成 light，否则浏览器会给透明的内嵌页垫一层不透明的底。 */
+:root { color-scheme: light; --SmartThemeBodyColor: rgba(220, 220, 210, 1); --SmartThemeEmColor: rgba(145, 145, 145, 1); --SmartThemeUnderlineColor: rgba(188, 231, 207, 1); --SmartThemeQuoteColor: rgba(225, 138, 36, 1); --SmartThemeBlurTintColor: rgba(23, 23, 23, 1); --SmartThemeChatTintColor: rgba(23, 23, 23, 1); --SmartThemeUserMesBlurTintColor: rgba(30, 30, 30, .9); --SmartThemeBotMesBlurTintColor: rgba(30, 30, 30, .9); --SmartThemeShadowColor: rgba(0, 0, 0, 1); --SmartThemeBorderColor: rgba(0, 0, 0, .5); --mainFontSize: 15px; --mainFontFamily: system-ui, sans-serif; --black50a: rgba(0, 0, 0, .5); --sheldWidth: 100vw; }
+html, body { margin: 0; min-height: 100vh; background: transparent; color: var(--SmartThemeBodyColor); font: 15px/1.6 system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+/* 脚本看得到、玩家看不到的酒馆页面。要有真实的尺寸，有的脚本会先看元素在不在屏幕上。 */
+#rp-tavern-stage { position: fixed; inset: 0; z-index: -1; overflow: hidden; visibility: hidden; opacity: 0; pointer-events: none; }
+#sheld { display: flex; flex-direction: column; height: 100%; }
+#chat { flex: 1; min-height: 0; overflow: auto; }
+.rp-script-frame { display: none; }
+dialog.popup { box-sizing: border-box; width: min(520px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); padding: 0; border: 1px solid rgba(255, 255, 255, .12); border-radius: 14px; background: var(--SmartThemeBlurTintColor); color: var(--SmartThemeBodyColor); color-scheme: dark; box-shadow: 0 12px 32px rgba(0, 0, 0, .32); overflow: hidden; }
+dialog.popup:focus, .popup-content:focus { outline: none; }
+dialog.popup.wide_dialogue_popup { width: min(760px, calc(100vw - 32px)); }
+dialog.popup.wider_dialogue_popup, dialog.popup.large_dialogue_popup { width: min(1080px, calc(100vw - 32px)); }
+dialog.popup::backdrop { background: rgba(0, 0, 0, .4); }
+.popup-body { position: relative; display: flex; flex-direction: column; gap: 14px; max-height: calc(100dvh - 48px); padding: 20px; box-sizing: border-box; }
+.popup-content { overflow: auto; text-align: center; min-height: 0; }
+.left_aligned_dialogue_popup .popup-content { text-align: left; }
+.popup-content h3 { margin: 0 0 8px; font-size: 17px; }
+.popup-inputs:empty { display: none; }
+.popup-inputs { display: grid; gap: 8px; }
+.popup-inputs label { display: flex; align-items: center; gap: 8px; }
+.popup-controls { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+.text_pole { box-sizing: border-box; width: 100%; padding: 9px 11px; border: 1px solid rgba(255, 255, 255, .2); border-radius: 9px; background: rgba(255, 255, 255, .05); color: inherit; font: inherit; }
+.menu_button { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 0 18px; border: 1px solid rgba(255, 255, 255, .2); border-radius: 9px; background: rgba(255, 255, 255, .08); color: inherit; cursor: pointer; user-select: none; }
+.menu_button:focus-visible { outline: 2px solid #dcdcd2; outline-offset: 2px; }
+.popup-button-ok { border-color: transparent; background: #dcdcd2; color: #171717; }
+.popup-button-close { position: absolute; top: 10px; right: 10px; min-height: 36px; width: 36px; padding: 0; font-size: 20px; }
+[hidden] { display: none !important; }
+</style>
+<script src="../old-webview.js"></script>
+<script src="../../vendor/tavern/lodash.min.js"></script>
+<script src="../../vendor/tavern/jquery.min.js"></script>
+<script src="../../vendor/tavern/yaml.min.js"></script>
+<script src="../../vendor/tavern/showdown.min.js"></script>
+<script src="../../vendor/purify.min.js"></script>
+<script src="../../vendor/localforage.min.js"></script>
+<script src="../tavern-compat.js"></script>
+<script src="../tavern-preset.js"></script>
+<script src="../tavern-markdown.js"></script>
+</head>
+<body>
+<!-- 酒馆页面里常被脚本查找的几个位置。内容不显示，只让脚本找得到。 -->
+<div id="rp-tavern-stage">
+  <div id="top-settings-holder"></div>
+  <div id="sheld"><div id="chat"></div>
+    <div id="form_sheld"><div id="send_form"><div id="leftSendForm"><div id="options_button"></div><div id="extensionsMenuButton"></div></div><textarea id="send_textarea"></textarea><div id="rightSendForm"><div id="mes_stop"></div><div id="send_but"></div></div></div></div>
+  </div>
+  <div id="options"><div class="options-content"></div></div>
+  <div id="extensionsMenu"></div><div id="extensions_settings"></div><div id="extensions_settings2"></div>
+  <div id="tavern_helper"></div><div id="movingDivs"></div>
+</div>
+<script src="../tavern-chat-page.js"></script>
+<script src="../tavern-files.js"></script>
+<script src="../tavern-live-preset.js"></script>
+<script src="../tavern-guest.js"></script>
+</body>
+</html>

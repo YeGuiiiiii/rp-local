@@ -216,8 +216,13 @@
                         <p class="chat-empty__title">开始与 {{ currentCharacter.name }} 对话吧</p>
                     </div>
 
+                    <div v-if="canSwitchGreeting" class="chat-greeting-switch" role="group" aria-label="切换开场白">
+                        <button type="button" @click="switchGreeting(-1)" title="上一个开场白" aria-label="上一个开场白"><shell-icon name="ChevronLeft"></shell-icon></button>
+                        <span aria-live="polite">开场白 {{ greetingIndex + 1 }} / {{ greetingOptions.length }}</span>
+                        <button type="button" @click="switchGreeting(1)" title="下一个开场白" aria-label="下一个开场白"><shell-icon name="ChevronRight"></shell-icon></button>
+                    </div>
                     <rphub-chat-messages v-if="currentCharacter &amp;&amp; chatHistory.length > 0">
-                    <template v-for="({ msg, index, hasUserBefore, hasSelfAfter, skipReveal, shouldAnimate, keepUi, deferBody, staticHistory, measurePlain }, displayIndex) in displayedChatMessages" :key="msg.id || ('idx-' + index)">
+                    <rphub-chat-row v-for="({ msg, index, hasUserBefore, hasSelfAfter, skipReveal, shouldAnimate, keepUi, deferBody, staticHistory, measurePlain }, displayIndex) in displayedChatMessages" :key="msg.id || ('idx-' + index)">
                     <div ref="messageElements" v-history-layout="staticHistory ? { message: msg, content: msg.content, measurePlain } : null" :data-role="msg.role" :data-chat-index="index" :data-parked-history="staticHistory &amp;&amp; historyPlaceholderHeight(msg) ? '' : null" v-show="!(msg.role === 'assistant' &amp;&amp; index === chatHistory.length - 1 &amp;&amp; isThinking &amp;&amp; !(msg.reasoning || messageCot(msg).cot || messageCot(msg).main || (msg.toolCalls &amp;&amp; msg.toolCalls.length)))" :class="['flex w-full scroll-reveal-container', settings.immersiveMode ? 'immersive-message-row' : 'standard-message-row', msg.isSelf ? 'justify-end' : 'justify-start', skipReveal ? 'reveal-active' : (settings.immersiveMode ? 'scroll-reveal-center' : (msg.isSelf ? 'scroll-reveal-right' : 'scroll-reveal-left'))]" :style="{ transitionDelay: (displayIndex % 5) * 50 + 'ms', minHeight: staticHistory ? historyPlaceholderHeight(msg) : undefined }">
                         <div v-if="!staticHistory || !historyPlaceholderHeight(msg)" :class="['flex centered-message-shell max-w-[99%]', settings.immersiveMode ? 'immersive-message-shell' : 'standard-message-shell', messageUsesWideLayout(msg) || msg.isEditing_Message ? 'w-full' : '', msg.isSelf ? 'flex-row-reverse' : 'flex-row']">
                             <!-- Avatar -->
@@ -316,7 +321,7 @@
                                                                                 </span>
                                                                             </summary>
                                                                             <div class="mt-2 bg-gray-50 border border-gray-100/60 rounded-xl p-3 text-[13px] text-gray-700 overflow-x-auto custom-scrollbar shadow-inner select-text" :class="{ 'timeline-thinking-detail': step.type === 'thinking' }">
-                                                                                <div v-if="step.type === 'thinking'" class="markdown-body" :style="settings.fontSize ? { fontSize: (settings.fontSize - 1.5) + 'px' } : {}" v-html="step.renderedHtml ?? renderMarkdown(step.text, 'assistant', true, false)">
+                                                                                <div v-if="step.type === 'thinking'" class="markdown-body" :style="settings.fontSize ? { fontSize: (settings.fontSize - 1.5) + 'px' } : {}" v-reply-html="{ html: step.renderedHtml ?? renderMarkdown(step.text, 'assistant', true, false), live: !!step.isLive }">
                                                                                 </div>
                                                                                 <div v-else="" class="tool-call-detail flex flex-col gap-3 text-[13px]">
                                                                                     <div class="flex justify-between items-center text-[13px] border-b border-gray-200 pb-2">
@@ -358,20 +363,14 @@
                                                 <ui-template-pending></ui-template-pending>
                                             </div>
                                             <!-- Main Part -->
-                                            <template v-if="messageBody(msg, false, deferBody).hasMain">
-                                                <template v-if="index === chatHistory.length - 1 &amp;&amp; isGenerating">
-                                                    <div v-if="messageBody(msg, true).text" class="markdown-body" :style="settings.fontSize ? { fontSize: settings.fontSize + 'px' } : {}" v-card-surface="messageBody(msg, true).html" v-html="messageBody(msg, true).html">
-                                                    </div>
-                                                    <div v-if="messageBody(msg, true).showSpinner" class="flex flex-col items-center justify-center p-8 w-full mt-2 gap-4 opacity-90">
-                                                        <div class="ui-build-dots" aria-hidden="true"><i></i><i></i><i></i></div>
-                                                        <span class="text-[16px] font-bold tracking-wider text-blue-600/80">正在构建
-                                                            UI 界面</span>
-                                                    </div>
-                                                </template>
-                                                <template v-else="">
-                                                    <div class="markdown-body" :style="settings.fontSize ? { fontSize: settings.fontSize + 'px' } : {}" v-card-surface="messageBody(msg, false, deferBody).html" v-html="messageBody(msg, false, deferBody).html">
-                                                    </div>
-                                                </template>
+                                            <template v-if="messageBody(msg, isLiveReply(index), deferBody).hasMain">
+                                                <div v-if="!isLiveReply(index) || messageBody(msg, true).text" class="markdown-body" :style="settings.fontSize ? { fontSize: settings.fontSize + 'px' } : {}" v-reply-html="{ html: messageBody(msg, isLiveReply(index), deferBody).html, live: isLiveReply(index) }" v-card-surface="messageBody(msg, isLiveReply(index), deferBody).html">
+                                                </div>
+                                                <div v-if="isLiveReply(index) &amp;&amp; messageBody(msg, true).showSpinner" class="flex flex-col items-center justify-center p-8 w-full mt-2 gap-4 opacity-90">
+                                                    <div class="ui-build-dots" aria-hidden="true"><i></i><i></i><i></i></div>
+                                                    <span class="text-[16px] font-bold tracking-wider text-blue-600/80">正在构建
+                                                        UI 界面</span>
+                                                </div>
                                             </template>
 
                                             <div v-if="msg.role === 'assistant' &amp;&amp; msg.uiTemplateBlocks &amp;&amp; msg.uiTemplateBlocks.bottom &amp;&amp; msg.uiTemplateBlocks.bottom.length" class="ui-template-message-block ui-template-message-block-bottom">
@@ -453,7 +452,7 @@
 
                         </div>
                     </div>
-                    </template>
+                    </rphub-chat-row>
                     </rphub-chat-messages>
 
                     <div v-if="replyRestore" class="chat-restore-bar" role="status">
@@ -586,10 +585,10 @@
                                         </div>
                                         <div class="min-w-0 border-t border-gray-200/70 pt-2">
                                             <div class="mb-1 flex flex-wrap items-center justify-between gap-x-1 text-xs">
-                                                <span class="font-bold text-gray-500">温度</span>
-                                                <span class="font-mono font-semibold text-gray-500 tabular-nums">{{ Number(settings.temperature).toFixed(2) }}</span>
+                                                <span class="font-bold text-gray-500">{{ tavernTemperature === null ? '温度' : '温度（照用酒馆预设）' }}</span>
+                                                <span class="font-mono font-semibold text-gray-500 tabular-nums">{{ Number(tavernTemperature ?? settings.temperature).toFixed(2) }}</span>
                                             </div>
-                                            <input v-model.number="slotTemperature" type="range" min="0" max="1" step="0.01" class="compact-range block w-full appearance-none cursor-pointer accent-primary-500" aria-label="温度">
+                                            <input v-model.number="slotTemperature" :disabled="tavernTemperature !== null" type="range" min="0" max="1" step="0.01" class="disabled:opacity-40 compact-range block w-full appearance-none cursor-pointer accent-primary-500" aria-label="温度">
                                         </div>
                                     </div>
                                     <div class="flex flex-col gap-1 rounded-xl bg-gray-50">
@@ -627,6 +626,7 @@
                                 </div>
                             </div>
                         </transition>
+                        <div v-if="tavernButtons.length" class="tavern-script-buttons" role="group" aria-label="卡片脚本的按钮"><button v-for="item in tavernButtons" :key="item.event" type="button" :title="'来自脚本：' + item.script" @click="pressTavernButton(item)">{{ item.name }}</button></div>
                         <p v-if="backupCapturingData" class="backup-chat-hint" role="status">{{ backupChatHint }}</p>
                         <rphub-chat-draft :field="chatDraftField" @input="autoResizeInput" @focus="handleChatInputFocus" @blur="handleChatInputBlur" enterkeyhint="enter" @keydown="handleChatInputEnter" :placeholder="'输入消息...'" class="island-input chat-input-scrollbar" rows="1"></rphub-chat-draft>
                         <div class="island-toolbar" @pointerdown="chatTools.sortDown" @pointermove="chatTools.sortSlide" @pointerup="chatTools.sortEnd" @pointercancel="chatTools.sortEnd" @lostpointercapture="chatTools.sortEnd" @click.capture="chatTools.sortClick">
@@ -2028,21 +2028,42 @@
                     </div>
                     <p v-if="presetGroupError" id="preset-group-error" role="alert">{{ presetGroupError }}</p>
                 </form>
+                <section v-if="activeTavernPreset" class="tavern-preset-bar" role="status">
+                    <div>
+                        <strong>正在使用酒馆预设「{{ activeTavernPreset.name }}」</strong>
+                        <p>按酒馆的顺序和参数发送，软件自带的预设暂时停用，换回来后保持原样。</p>
+                    </div>
+                    <button type="button" class="settings-action" @click="useTavernPreset('')">换回软件预设</button>
+                </section>
                 <div id="presets-list" class="preset-group-directory" aria-label="全部预设分组">
-                    <section v-for="(group, groupIndex) in presetGroups" :key="group.key" class="preset-group" :class="{'is-expanded': activePresetGroupName === group.key}">
+                    <section v-for="(group, groupIndex) in presetGroups" :key="group.key" class="preset-group" :class="{'is-expanded': activePresetGroupName === group.key, 'is-idle': activeTavernPreset &amp;&amp; !group.active}">
                         <div class="preset-group-row">
                             <button type="button" class="preset-group-open" @click="openPresetGroup(activePresetGroupName === group.key ? null : group.key)" :aria-expanded="activePresetGroupName === group.key" :aria-controls="'preset-group-' + groupIndex" :aria-label="'打开分组：' + group.label">
                                 <shell-icon name="ChevronRight"></shell-icon>
-                                <strong>{{ group.label }}</strong><small>{{ group.items.length }} 项</small>
+                                <strong>{{ group.label }}</strong><span v-if="group.tavern" class="tavern-badge">酒馆</span><small>{{ group.items.length }} 项</small>
                             </button>
-                            <label class="relative inline-flex items-center flex-shrink-0 cursor-pointer" :title="isPresetGroupAllEnabled(group) ? '关闭该组全部预设' : '开启该组全部预设'">
-                                <input type="checkbox" role="switch" :aria-label="'启用分组：' + group.label" :disabled="!group.items.length" :checked="isPresetGroupAllEnabled(group)" @change="togglePresetGroupEnabled(group)" class="settings-toggle-input sr-only">
+                            <label class="relative inline-flex items-center flex-shrink-0 cursor-pointer" :title="group.tavern ? (group.active ? '停用这套酒馆预设' : '使用这套酒馆预设') : isPresetGroupAllEnabled(group) ? '关闭该组全部预设' : '开启该组全部预设'">
+                                <input type="checkbox" role="switch" :aria-label="(group.tavern ? '使用酒馆预设：' : '启用分组：') + group.label" :disabled="!group.items.length" :checked="isPresetGroupAllEnabled(group)" @change="togglePresetGroupEnabled(group)" class="settings-toggle-input sr-only">
                                 <div class="settings-toggle settings-toggle--compact"></div>
                             </label>
                         </div>
                         <div v-if="activePresetGroupName === group.key" :id="'preset-group-' + groupIndex" class="preset-group-body">
+                            <div v-if="group.tavern" class="tavern-preset-options">
+                                <label>
+                                    <span><strong>照用这套预设的参数</strong><small>{{ tavernSamplerText(group.tavern) || '这套预设没有带参数' }}</small></span>
+                                    <span class="relative inline-flex"><input type="checkbox" role="switch" class="settings-toggle-input sr-only" :checked="group.tavern.useParams !== false" @change="setTavernOption(group.key, 'useParams', $event.target.checked)" aria-label="照用这套预设的参数"><div class="settings-toggle settings-toggle--compact"></div></span>
+                                </label>
+                                <label v-if="tavernPresetInfo(group.tavern).regex">
+                                    <span><strong>启用自带的正则</strong><small>共 {{ tavernPresetInfo(group.tavern).regex }} 条，只在使用这套预设时生效</small></span>
+                                    <span class="relative inline-flex"><input type="checkbox" role="switch" class="settings-toggle-input sr-only" :checked="group.tavern.useRegex !== false" @change="setTavernOption(group.key, 'useRegex', $event.target.checked)" aria-label="启用自带的正则"><div class="settings-toggle settings-toggle--compact"></div></span>
+                                </label>
+                                <label v-if="tavernPresetInfo(group.tavern).scripts || tavernPresetInfo(group.tavern).templates">
+                                    <span><strong>运行自带的脚本</strong><small>{{ tavernPresetScriptText(group.tavern) }}</small></span>
+                                    <span class="relative inline-flex"><input type="checkbox" role="switch" class="settings-toggle-input sr-only" :checked="tavernScripts.isPresetAllowed(group.key)" @change="tavernScripts.allowPreset(group.key, $event.target.checked)" aria-label="运行自带的脚本"><div class="settings-toggle settings-toggle--compact"></div></span>
+                                </label>
+                            </div>
                             <div class="preset-group-toolbar">
-                                <label class="settings-action preset-group-import" title="导入到此分组">
+                                <label v-if="!group.tavern" class="settings-action preset-group-import" title="导入到此分组">
                                     <shell-icon name="Upload"></shell-icon><span>导入预设</span>
                                     <input type="file" accept=".json" class="sr-only" :aria-label="'导入到分组：' + group.label" @change="importPresets($event, group.key)">
                                 </label>
@@ -2052,7 +2073,7 @@
                                     <div @click="$event.currentTarget.parentElement.open = false">
                                         <button type="button" @click="togglePresetBatchMode"><shell-icon name="Check"></shell-icon>{{isPresetBatchManaging ? '退出批量管理' : '批量管理'}}</button>
                                         <button type="button" @click="openExportModal('presets')"><shell-icon name="Download"></shell-icon>导出组内预设</button>
-                                        <button type="button" @click="exportPresetGroups(group.key)"><shell-icon name="FolderOpen"></shell-icon>导出整个分组</button>
+                                        <button type="button" @click="exportPresetGroups(group.key)"><shell-icon name="FolderOpen"></shell-icon>{{ group.tavern ? '导出成酒馆格式' : '导出整个分组' }}</button>
                                         <button v-if="group.key !== 'STA1N官方分组'" type="button" @click="openPresetGroupForm(true)"><shell-icon name="NotebookPen"></shell-icon>重命名分组</button>
                                         <button type="button" @click="deletePresetGroup(group)" :disabled="group.key === 'STA1N官方分组' && !group.items.length"><shell-icon name="Trash2"></shell-icon>{{ group.key !== 'STA1N官方分组' && !group.items.length ? '删除空分组' : '删除组内预设' }}</button>
                                     </div>
@@ -2078,7 +2099,7 @@
                             <div class="flex-1 min-w-0">
                                 <div class="sortable-item-heading">
                                     <h3 class="truncate">{{ entry.preset.name }}</h3>
-                                    <span class="meta-badge meta-badge--desktop" :class="getPresetRoleBadgeClass(entry.preset)">
+                                    <span class="meta-badge" :class="[getPresetRoleBadgeClass(entry.preset), entry.preset.tavern?.marker || entry.preset.tavern?.inChat ? '' : 'meta-badge--desktop']">
                                         {{ getPresetRoleDisplayLabel(entry.preset) }}
                                     </span>
                                 </div>
@@ -2090,7 +2111,7 @@
                                 <div class="settings-toggle"></div>
                             </label>
                             <div class="sortable-item-buttons">
-                                <button @click="editPreset(entry.index)" class="item-action-button item-action-button--edit" title="编辑">
+                                <button v-if="!entry.preset.tavern?.marker" @click="editPreset(entry.index)" class="item-action-button item-action-button--edit" title="编辑">
                                     <svg class="w-5 h-5" fill="none" stroke="currentColor"><use href="#icon-edit"></use></svg>
                                 </button>
                                 <button @click="deletePreset(entry.index)" class="item-action-button item-action-button--delete" title="删除">
@@ -3595,9 +3616,9 @@
 
         <add-character-modal :show="showAddCharacterMenu" @close="showAddCharacterMenu = false" @create="createNewCharacter(); showAddCharacterMenu = false" @generate="showAddCharacterMenu = false; navigateWorkspace('character-workshops')" @import-character="importCharacter($event); showAddCharacterMenu = false"></add-character-modal>
 
-        <character-editor-modal :show="showCharacterEditor" :character="editingCharacter.data" :avatar-loading="characterAvatarLoading" :editing="editingCharacter.id !== undefined" :tab="editorTab" @close="closeCharacterEditor" @save="saveCharacter" @avatar-upload="handleAvatarUpload" @update:tab="editorTab = $event" @update-field="editingCharacter.data[$event.field] = $event.value"></character-editor-modal>
+        <character-editor-modal :scripts="tavernScripts" @move-description="moveDescriptionToPersonality" :show="showCharacterEditor" :character="editingCharacter.data" :avatar-loading="characterAvatarLoading" :editing="editingCharacter.id !== undefined" :tab="editorTab" @close="closeCharacterEditor" @save="saveCharacter" @avatar-upload="handleAvatarUpload" @update:tab="editorTab = $event" @update-field="editingCharacter.data[$event.field] = $event.value"></character-editor-modal>
 
-        <preset-editor-modal :show="showPresetEditor" :preset="editingPreset.data" :editing="editingPreset.id !== undefined" :role-options="presetRoleOptions" :role-label="getPresetRoleLabel(editingPreset.data)" :preset-groups="presetGroups" @close="showPresetEditor = false" @save="savePreset" @update:name="editingPreset.data.name = $event" @update:role="editingPreset.data.role = $event" @update:content="editingPreset.data.content = $event" @update:group="editingPreset.data.group = $event"></preset-editor-modal>
+        <preset-editor-modal @update:tavern="editingPreset.data.tavern = $event" :show="showPresetEditor" :preset="editingPreset.data" :editing="editingPreset.id !== undefined" :role-options="presetRoleOptions" :role-label="getPresetRoleLabel(editingPreset.data)" :preset-groups="presetGroups" @close="showPresetEditor = false" @save="savePreset" @update:name="editingPreset.data.name = $event" @update:role="editingPreset.data.role = $event" @update:content="editingPreset.data.content = $event" @update:group="editingPreset.data.group = $event"></preset-editor-modal>
 
         <ui-template-editor-modal :show="showUiTemplateEditor" :template-data="editingUiTemplate.data" :editing="editingUiTemplate.id !== undefined" :tab="editingUiTemplate.tab" :preview-html="showUiTemplateEditor &amp;&amp; editingUiTemplate.tab === 'edit' ? renderEditingUiTemplatePreview() : ''" :scope-options="scopeOptions" :placement-options="uiTemplatePlacementOptions" @close="showUiTemplateEditor = false" @save="saveUiTemplate" @update:tab="editingUiTemplate.tab = $event" @update-field="editingUiTemplate.data[$event.field] = $event.value"></ui-template-editor-modal>
 

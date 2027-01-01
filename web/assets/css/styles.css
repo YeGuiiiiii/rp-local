@@ -702,6 +702,11 @@ label:is(:active, :focus-within) .settings-toggle::after { transition: transform
 .segmented-switch--four .segmented-switch__indicator.is-position-2 { transform: translateX(100%); }
 .segmented-switch--four .segmented-switch__indicator.is-position-3 { transform: translateX(200%); }
 .segmented-switch--four .segmented-switch__indicator.is-position-4 { transform: translateX(300%); }
+.segmented-switch--five .segmented-switch__indicator { width: calc(20% - 0.1rem); }
+.segmented-switch--five .segmented-switch__indicator.is-position-2 { transform: translateX(100%); }
+.segmented-switch--five .segmented-switch__indicator.is-position-3 { transform: translateX(200%); }
+.segmented-switch--five .segmented-switch__indicator.is-position-4 { transform: translateX(300%); }
+.segmented-switch--five .segmented-switch__indicator.is-position-5 { transform: translateX(400%); }
 .segmented-switch--three .segmented-switch__indicator { width: calc(33.333% - 0.1667rem); }
 .segmented-switch--three .segmented-switch__indicator.is-position-2 { transform: translateX(100%); }
 .segmented-switch--three .segmented-switch__indicator.is-position-3 { transform: translateX(200%); }

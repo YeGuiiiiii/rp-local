@@ -115,7 +115,8 @@ async function exercise(browser, skin) {
             // This floor is in the expanded normal window and its shell has been reclaimed.
             return qa.chatFloor.jump(3);
         });
-        await page.waitForFunction(() => rowAt(2)?.querySelector('.story') && offsetOf(2) >= 70 && offsetOf(2) < 160);
+        // 跳到的那一楼立刻恢复，相邻的晚一帧。
+        await page.waitForFunction(() => [2, 3, 7].every(i => rowAt(i)?.querySelector('.story')) && offsetOf(2) >= 70 && offsetOf(2) < 160);
         const restored = await page.evaluate(() => ({
             color: getComputedStyle(rowAt(2).querySelector('.story')).color,
             adjacent: getComputedStyle(rowAt(3).querySelector('.story')).color,

@@ -278,3 +278,54 @@
 .chat-restore-bar>div{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.6rem}
 .chat-restore-bar button{min-height:2.5rem;padding:0 .875rem;border:1px solid var(--c-border);border-radius:.5rem;background:transparent;color:inherit;font-weight:600}
 .chat-restore-bar .is-primary{border-color:rgb(var(--primary-600));background:rgb(var(--primary-600));color:#fff}
+/* 酒馆卡：开始聊天前切换开场白 */
+.chat-greeting-switch{display:flex;align-items:center;width:max-content;max-width:100%;margin:0 auto -1.75rem;border:1px solid var(--c-border);border-radius:999px;background:var(--c-surface);color:var(--c-text);font-size:.8125rem;font-weight:600}
+.chat-greeting-switch span{min-width:6.5rem;text-align:center;font-variant-numeric:tabular-nums}
+.chat-greeting-switch button{display:grid;place-items:center;width:2.75rem;height:2.75rem;border-radius:999px;color:inherit}
+.chat-greeting-switch .shell-icon{width:1.125rem;height:1.125rem}
+/* 角色编辑：人设写错了地方时的提醒 */
+.tavern-hint{display:flex;align-items:center;gap:.75rem;margin-top:.75rem;padding:.75rem;border:1px solid rgb(var(--amber-500) / .4);border-radius:.5rem;background:rgb(var(--amber-500) / .08);color:var(--c-text);font-size:.8125rem;line-height:1.6}
+.tavern-hint p{flex:1;margin:0}
+.tavern-hint button{flex:none;min-height:2.5rem;padding:0 .875rem;border:1px solid var(--c-border);border-radius:.5rem;background:var(--c-surface);font-weight:600}
+
+/* 酒馆环境：脚本都在这一页里跑，平时看不见也点不到。脚本的悬浮按钮压在聊天上、让开软件的弹窗；脚本自己弹窗时才盖住全部。 */
+.tavern-root-frame { position: fixed; inset: 0; z-index: -1; width: 100vw; height: 100vh; height: 100dvh; border: 0; background: transparent; color-scheme: light; opacity: 0; pointer-events: none; }
+.tavern-root-frame.is-visible { z-index: 45; opacity: 1; pointer-events: auto; }
+.tavern-root-frame.is-full { z-index: 2000; }
+.tavern-root-frame.is-parked { visibility: hidden; pointer-events: none; }
+.tavern-page-frame { border: 0; background: transparent; color-scheme: light; }
+/* 酒馆卡的正文外面会多包一层放脚本的样式，消息自己带样式时再多一层。留白加在最外层，里面各块像酒馆里那样左右对齐，界面照旧占满气泡。 */
+:where([data-tavern-css] > .rphub-inline-css-root) { display: flex; flex-direction: column; min-width: 0; max-width: 100%; }
+.rphub-inline-css-root:where([data-tavern-card] .markdown-body:not(.card-prose) > [data-rphub-css-scope] > *) { padding: .75rem .8rem .75rem .9rem; }
+.rphub-inline-css-root:where([data-tavern-card] .markdown-body:not(.card-prose) [data-rphub-css-scope] > *) > * { min-width: 0; max-width: 100%; margin-bottom: .75em; }
+.rphub-inline-css-root:where([data-tavern-card] .markdown-body:not(.card-prose) [data-rphub-css-scope] > *) > *:last-child { margin-bottom: 0; }
+.rphub-inline-css-root:where([data-tavern-card] .markdown-body [data-rphub-css-scope] > *) > .html-card-container { max-width: none; padding: 0; overflow: hidden; }
+.rphub-inline-css-root:where([data-tavern-card] .markdown-body:not(.card-prose) [data-rphub-css-scope] > *) > .html-card-container { margin-right: -.8rem; margin-left: -.9rem; }
+[data-tavern-card] .markdown-body > :is(center, [align="center"]) { text-align: center; }
+.TH-render > iframe { display: block; width: 100%; min-width: 0; }
+/* 酒馆卡的样式常用酒馆主题里的颜色名，对上软件现在这套配色。台词用琥珀色，深底浅底都看得清。 */
+.msg-bubble-glass { --SmartThemeBodyColor: var(--c-text); --SmartThemeEmColor: var(--c-text-3); --SmartThemeUnderlineColor: var(--c-text-2); --SmartThemeQuoteColor: rgb(168, 93, 10); --SmartThemeBlurTintColor: var(--c-surface); --SmartThemeChatTintColor: var(--c-canvas); --SmartThemeUserMesBlurTintColor: var(--c-raised); --SmartThemeBotMesBlurTintColor: var(--c-surface); --SmartThemeShadowColor: rgba(0, 0, 0, .3); --SmartThemeBorderColor: var(--c-border); --mainFontSize: 1rem; }
+:root[data-app-theme="dark"] .msg-bubble-glass { --SmartThemeQuoteColor: rgb(225, 138, 36); }
+/* 引号已经写在字里，不让浏览器再加一对；玩家自己的气泡底色深，不另上色。 */
+.markdown-body q { quotes: none; }
+.markdown-body q::before, .markdown-body q::after { content: none; }
+:where(.msg-bubble-glass:not(.msg-bubble--self) .markdown-body) q { color: var(--SmartThemeQuoteColor); }
+:where(.markdown-body font[color]) q { color: inherit; }
+/* 界面铺满窗口时，放开外面几层：它们的滤镜、变形和层级会把它困在气泡里。 */
+[data-tavern-spread] { transform: none !important; filter: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; contain: none !important; will-change: auto !important; perspective: none !important; clip-path: none !important; mask: none !important; content-visibility: visible !important; container-type: normal !important; animation: none !important; z-index: auto !important; isolation: auto !important; opacity: 1 !important; }
+.tavern-page-wait { margin: 8px 0; padding: 12px 14px; border: 1px solid var(--c-border); border-radius: 10px; color: var(--c-text-muted, #6b7280); font-size: .875rem; line-height: 1.6; }
+.tavern-script-buttons { display: flex; gap: 8px; margin: 2px 6px 4px; overflow-x: auto; scrollbar-width: none; }
+.tavern-script-buttons::-webkit-scrollbar { display: none; }
+.tavern-script-buttons button { flex: none; max-width: 14rem; min-height: 36px; padding: 0 14px; overflow: hidden; border: 1px solid var(--c-border); border-radius: 999px; color: inherit; font-size: .8125rem; text-overflow: ellipsis; white-space: nowrap; }
+.tavern-script-buttons button:active { background: rgba(127, 127, 127, .14); }
+.tavern-scripts { padding: 4px 14px; border: 1px solid #e2e3ea; border-radius: 12px; }
+.tavern-scripts__row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; padding: 8px 0; cursor: pointer; }
+.tavern-scripts__row + .tavern-scripts__row { border-top: 1px solid #ecedf2; }
+.tavern-scripts__row strong { display: block; color: #374151; font-size: .875rem; }
+.tavern-scripts__row small, .tavern-scripts__note { color: #6b7280; font-size: .75rem; line-height: 1.6; }
+.tavern-scripts__note { margin: 4px 0 8px; }
+.tavern-scripts details { padding: 6px 0; border-top: 1px solid #ecedf2; color: #374151; font-size: .8125rem; }
+.tavern-scripts summary { min-height: 36px; line-height: 36px; cursor: pointer; }
+.tavern-scripts pre { max-height: 20rem; margin: 0 0 8px; padding: 10px; overflow: auto; border-radius: 8px; background: #f5f6f9; font-size: .75rem; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.tavern-scripts li { padding: 4px 0; overflow-wrap: anywhere; line-height: 1.5; }
+.tavern-scripts li b { margin-right: 6px; font-weight: 600; }

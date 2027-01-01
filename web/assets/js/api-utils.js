@@ -691,6 +691,7 @@
                 if (logResponse) rawResponse = text;
             }, body: {
                 model: options.model, messages: options.messages, temperature: options.temperature,
+                ...(options.extraBody || {}),
                 ...(options.reasoningEffort ? { reasoning_effort: options.reasoningEffort } : {}),
                 ...(tools.length ? {
                     tools,

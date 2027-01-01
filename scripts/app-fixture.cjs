@@ -6,14 +6,16 @@ const installFiles = require('./mock-files.cjs');
 const site = 'https://sta1n156.github.io/RP-Hub/';
 const types = { '.html': 'text/html', '.js': 'application/javascript', '.css': 'text/css', '.webp': 'image/webp', '.png': 'image/png', '.svg': 'image/svg+xml', '.json': 'application/json' };
 
-async function newContext(browser, { web = path.join(__dirname, '../web'), persistFiles = false, init = [] } = {}) {
+// guest：再开一个域名放同一份网页，酒馆卡的脚本会改到那里运行。
+async function newContext(browser, { web = path.join(__dirname, '../web'), persistFiles = false, init = [], guest = '' } = {}) {
     const root = path.resolve(web);
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce', serviceWorkers: 'block' });
     await context.addInitScript(installFiles, { skin: null, persistFiles });
+    if (guest) await context.addInitScript(base => { window.RPLocalGuestBase = base; }, guest);
     for (const script of init) await context.addInitScript(script);
     await context.route('**/*', route => {
         const url = new URL(route.request().url());
-        if (!url.href.startsWith(site)) return route.abort();
+        if (!url.href.startsWith(site) && !(guest && url.href.startsWith(guest))) return route.abort();
         const file = path.resolve(root, decodeURIComponent(url.pathname.slice('/RP-Hub/'.length)) || 'index.html');
         if (!file.startsWith(root + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return route.fulfill({ status: 404, body: '' });
         return route.fulfill({ path: file, contentType: types[path.extname(file)] || 'application/octet-stream' });

@@ -26,6 +26,8 @@
                 if (!group || typeof group.name !== 'string' || !groupName(group.name)) {
                     throw new Error('分组文件缺少分组名称');
                 }
+                // 酒馆预设是完整的一套，不并进别的分组。
+                if (group.tavern?.raw) return { name: groupName(group.name), presets: checkPresets(group.presets), tavern: group.tavern };
                 return { name: target || groupName(group.name), presets: checkPresets(group.presets) };
             });
         }
@@ -33,10 +35,11 @@
         if (!items.length) throw new Error('文件中没有预设');
         return [{ name: target || defaultGroup, presets: items }];
     };
-    const exportGroups = (presets, groupNames) => ({
+    const exportGroups = (presets, groupNames, tavernPresets = {}) => ({
         type, version: 1,
         groups: groupNames.map(name => ({
-            name, presets: presets.filter(preset => groupOf(preset) === name)
+            name, presets: presets.filter(preset => groupOf(preset) === name),
+            ...(tavernPresets[name] ? { tavern: tavernPresets[name] } : {})
         }))
     });
     window.RPPresetLibrary = Object.freeze({ officialGroup, defaultGroup, groupName, groupOf, names, readImport, exportGroups });

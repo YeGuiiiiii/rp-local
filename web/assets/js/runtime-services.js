@@ -318,6 +318,9 @@
                 // Match those conditions there and keep the styled target inside this message.
                 if (/^\s*[+~]/.test(tail)) return [];
                 const [condition, pseudo] = splitPseudoElement(head);
+                // 后面接着正文或气泡的，按它们自己的规则对应，只把整页的条件加在最前面。
+                const inner = /^\s+[^>+~\s]/.test(tail) ? tail.trimStart() : '';
+                if (inner && (markdownBodyLead.test(splitLeadingCompound(inner)[0]) || messageShellLead.test(splitLeadingCompound(inner)[0]))) return scopeFor(scope)(inner).map(item => condition + ' ' + item);
                 return [condition + ' ' + root + ' > ' + localRoot + pseudo + tail];
             }
             return [root + ' ' + selector.replace(leadingRoot, localRoot)];
@@ -632,9 +635,12 @@
         return false;
     };
 
+    // 样式里内嵌了 SVG 图案时，过滤组件会把尖括号当成标签，整段样式都删掉。换成 CSS 自己的转义写法，效果一样。
+    const guardStyles = html => html.replace(/(<style\b[^>]*>)([\s\S]*?)(?=<\/style>)/gi, (_whole, open, css) => open + css.replace(/<(?=[\w/!])/g, '\\3c '));
+
     const createMessageRenderer = ({
         processRegex, replaceUserPlaceholder, createExecutableHtmlIframe, marked, DOMPurify,
-        getMemoryCitationLabel, getMemoryCitationVersion
+        getMemoryCitationLabel, getMemoryCitationVersion, getDisplayDepthKey = () => '', getTypesetter = () => null
     }) => {
         const renderedCache = window.RPHubUtils.createTextCache(8 * 1048576);
         const frameDetectionCache = window.RPHubUtils.createTextCache(2 * 1048576);
@@ -654,7 +660,7 @@
         const applyDisplayRegex = (text, role, skipRegex) => {
             const input = role === 'assistant' ? protectCitations(text) : text;
             const replaced = replaceUserPlaceholder(input);
-            const processed = skipRegex ? replaced : processRegex(replaced, { isDisplay: true, role });
+            const processed = skipRegex ? replaced : processRegex(replaced, { isDisplay: true, role, source: text });
             return role === 'assistant' ? restoreCitations(processed) : processed;
         };
 
@@ -667,7 +673,7 @@
 
         const contentUsesHtmlFrame = (text, role = 'assistant', skipRegex = false) => {
             if (!text) return false;
-            const cacheKey = `${role}_${skipRegex}_${text}`;
+            const cacheKey = `${role}_${skipRegex}_${getDisplayDepthKey(text)}_${text}`;
             if (frameDetectionCache.has(cacheKey)) return frameDetectionCache.get(cacheKey);
 
             const result = applyDisplayRegex(text, role, skipRegex);
@@ -700,9 +706,10 @@
         };
 
         const { normalizeNetEasePlayerFrames } = window.RPHubUiTemplateUtils;
-        const sanitizeCardHtml = html => DOMPurify.sanitize(normalizeNetEasePlayerFrames(html), cleanConfig);
+        const sanitizeCardHtml = html => DOMPurify.sanitize(guardStyles(normalizeNetEasePlayerFrames(html)), cleanConfig);
         const cleanFragmentConfig = { ...cleanConfig, RETURN_DOM_FRAGMENT: true };
-        const sanitizeMarkdown = text => sanitizeCardHtml(marked.parse(text));
+        // 酒馆卡有自己的排版规则，其他内容用软件原来的。
+        const sanitizeMarkdown = text => sanitizeCardHtml((getTypesetter() || marked.parse)(text));
         const markdownOnlyRenderer = new marked.Renderer();
         markdownOnlyRenderer.html = token => String(typeof token === 'string' ? token : token.text)
             .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -713,7 +720,8 @@
             documentNode.querySelectorAll('pre code').forEach(block => {
                 const rawHtml = block.textContent;
                 const hasHtmlLanguage = block.classList.contains('language-html') || block.classList.contains('language-xml');
-                const looksLikeHtml = /^\s*<(!doctype|html|head|body|div|span|style|script|table|img)/i.test(rawHtml);
+                // 作者常在整页网页前面先写几行注释，跳过去再看。
+                const looksLikeHtml = /^\s*(?:<!--[\s\S]*?-->\s*)*<(!doctype|html|head|body|div|span|style|script|table|img)/i.test(rawHtml);
                 if (!hasHtmlLanguage && !looksLikeHtml) return;
                 const pre = block.parentElement;
                 if (!pre?.parentNode) return;
@@ -849,11 +857,15 @@
         const protectCitations = text => text.replace(/\[M(\d{1,6})\]/g, '\uE000M$1\uE001');
         const restoreCitations = text => text.replace(/\uE000M(\d{1,6})\uE001/g, '[M$1]');
 
+        // 分组要保留：split 之后单数位就是整个代码块。
+        const BARE_PAGE_FENCE = /(^ {0,3}```[^\S\n]*\n\s*(?:<!--[\s\S]*?-->\s*)*<(?:!doctype|html|head|body)\b[\s\S]*?\n {0,3}```[^\S\n]*$)/gim;
+
         const renderMarkdown = (text, role = 'assistant', skipRegex = false, allowHtml = true) => {
             if (!text) return '';
             // 记忆的轮次会随删改楼层变化，带引用的回复按当前对照表缓存，轮次变了角标跟着更新。
             const citationVersion = role === 'assistant' && text.includes('[M') ? getMemoryCitationVersion() : '';
-            const cacheKey = `${role}_${skipRegex}_${allowHtml}_${citationVersion}_${text}`;
+            const typeset = !!getTypesetter();
+            const cacheKey = `${role}_${skipRegex}_${allowHtml}_${typeset}_${citationVersion}_${skipRegex ? '' : getDisplayDepthKey(text)}_${text}`;
             if (renderedCache.has(cacheKey)) return renderedCache.get(cacheKey);
 
             let processed = takeDisplayForRender(text, role, skipRegex);
@@ -887,9 +899,10 @@
                 return cacheValue(renderedCache, cacheKey, result);
             }
 
-            if (/^\s*<(div|table|section|article|aside|header|footer|style|script)/i.test(trimmed)
+            // 以标签开头的内容当成写好的网页原样显示；酒馆里这种内容照样排版，所以酒馆卡不走这条。
+            if (!typeset && /^\s*<(div|table|section|article|aside|header|footer|style|script)/i.test(trimmed)
                 && !trimmed.includes('```')) {
-                const normalized = normalizeNetEasePlayerFrames(processed);
+                const normalized = guardStyles(normalizeNetEasePlayerFrames(processed));
                 // Keep the sanitized fragment inert and use the same isolation path for every
                 // styled reply. Reparse only for markup whose serialization affects the result.
                 if (/<style\b/i.test(processed)) {
@@ -909,11 +922,14 @@
 
             const lowerTrimmed = trimmed.toLowerCase();
             if (lowerTrimmed.includes('<html') || lowerTrimmed.includes('<!doctype')) {
-                processed = processed
+                const stripPageTags = part => part
                     .replace(/<!DOCTYPE html>/gi, '')
                     .replace(/<\/?html[^>]*>/gi, '')
-                    .replace(/<\/?head[^>]*>/gi, '')
+                    .replace(/<\/?head(?![\w-])[^>]*>/gi, '') // 别把 <header> 也删了
                     .replace(/<\/?body[^>]*>/gi, '');
+                // 没写语言名的代码块全靠开头的标签认出是网页，删掉就会把源码当文字显示（酒馆卡的开局界面多是这种写法）。
+                processed = processed.split(BARE_PAGE_FENCE)
+                    .map((part, index) => index % 2 ? part : stripPageTags(part)).join('');
             }
 
             const html = sanitizeMarkdown(processed);
@@ -937,7 +953,10 @@
         return { clearCaches, contentUsesHtmlFrame, decorateMemoryCitations, renderMarkdown };
     };
 
-    window.RPHubMessageRenderer = Object.freeze({ createMessageRenderer });
+    // 酒馆卡的脚本给整个聊天加的样式：和消息自带的样式按同一套规则限定范围，所有消息共用一个编号。
+    const compileSharedCss = (css, scope) => compileScoped(makeSheets([{ text: css, media: '' }]), scope, document.createElement('div'));
+
+    window.RPHubMessageRenderer = Object.freeze({ createMessageRenderer, guardStyles, localRootClass, compileSharedCss });
 })();
 
 // --- Application composables ---

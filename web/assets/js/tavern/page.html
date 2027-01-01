@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>卡片界面</title>
+<script>
+// 楼层里的一个界面。内容由同一域名下的酒馆环境写进来，这里只负责找到它并报到。
+(() => {
+    const software = window.parent, nonce = Math.random().toString(36).slice(2) + Date.now().toString(36), begin = Date.now();
+    const find = () => { for (let index = 0; index < software.length; index++) { try { if (software[index].__rpTavern) return software[index].__rpTavern; } catch (_) { /* 别的域名的页面 */ } } return null; };
+    const open = () => {
+        const tavern = find();
+        if (tavern) { tavern.openPage(window, nonce); software.postMessage({ rpTavernPage: nonce }, '*'); }
+        else if (Date.now() - begin < 30000) setTimeout(open, 80);
+    };
+    open();
+})();
+</script>
+</head>
+<body></body>
+</html>

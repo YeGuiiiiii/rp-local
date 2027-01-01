@@ -1100,7 +1100,7 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
 
     // Keep only the last verified local edit per configuration key. A separate
     // connection's edit must not be overwritten by an unrelated settings save.
-    const configKeys = new Set(['settings', 'presets', 'preset_groups', 'worldinfo_settings', 'global_ui_templates',
+    const configKeys = new Set(['settings', 'presets', 'preset_groups', 'tavern_presets', 'worldinfo_settings', 'global_ui_templates',
         'regex', 'global_regex', 'worldinfo', 'global_worldinfo', 'active_tools', 'user', 'user_profiles',
         'memory_settings', 'active_profile_id', 'last_active_char'].map(storageKey));
     const configStamps = new WeakMap();
@@ -3696,8 +3696,13 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
         }
     };
 
-    const resolveWorldInfoEntries = (entries, messages, settings) => {
-        const activeEntries = (Array.isArray(entries) ? entries : []).filter(entry => entry?.enabled !== false);
+    // 酒馆条目只发正文，不加标题；标题在酒馆里是给作者自己看的。
+    const worldInfoText = entry => entry.tavern ? String(entry.content || '') : `[${entry.comment || 'Entry'}]\n${entry.content}`;
+
+    // tavernScan：{ context, messages, scripts, timed }。带 tavern 的条目按酒馆的规矩触发，其余条目照旧。
+    const resolveWorldInfoEntries = (entries, messages, settings, tavernScan = null) => {
+        const enabledEntries = (Array.isArray(entries) ? entries : []).filter(entry => entry?.enabled !== false);
+        const activeEntries = tavernScan ? enabledEntries.filter(entry => !entry.tavern) : enabledEntries;
         const chatMessages = Array.isArray(messages) ? messages : [];
         const probabilityResults = new Map();
         const triggerMap = new Map();
@@ -3752,9 +3757,29 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
             const position = Object.prototype.hasOwnProperty.call(groups, entry.position) ? entry.position : 'at_depth';
             groups[position].push(entry);
         });
+        let timed = null;
+        const tavernEntries = [], outlets = {};
+        if (tavernScan) {
+            const tavern = window.RPTavern, { context, scripts = [] } = tavernScan;
+            const result = tavern.activate(enabledEntries.filter(entry => entry.tavern), tavernScan.messages,
+                { scanDepth: settings.scanDepth, maxDepth: settings.maxDepth, ...tavernScan.settings, timed: tavernScan.timed }, context);
+            timed = result.timed;
+            for (const { entry, content, reason } of result.entries) {
+                const place = tavern.entryPosition(entry);
+                const shown = { ...entry, content: scripts.reduce((text, script) => tavern.runRegex(script, text,
+                    { isPrompt: true, role: 'world', depth: place === 4 ? Number(entry.depth) || 0 : null, context }), content) };
+                if (!shown.content) continue;
+                triggerMap.set(shown, { score: entry.constant ? Infinity : reason.length, matchedKeys: reason });
+                if (place === 7) { const name = entry.tavern.outletName; if (name) outlets[name] = [outlets[name], shown.content].filter(Boolean).join('\n'); continue; }
+                tavernEntries.push(shown);
+                // 同一处次序相同时，保持上面算好的先后。
+                groups[Object.prototype.hasOwnProperty.call(groups, shown.position) ? shown.position : 'at_depth'].push(shown);
+            }
+            context.outlets = outlets;
+        }
         Object.values(groups).forEach(group => group.sort((a, b) => (a.order || 0) - (b.order || 0)));
 
-        return { entries: resolvedEntries, groups, triggerMap };
+        return { entries: [...resolvedEntries, ...tavernEntries], groups, triggerMap, timed, tavernEntries };
     };
 
     const buildContextViewerState = ({
@@ -3874,9 +3899,7 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
         safeTargetLimit
     }) => {
         const finalMessages = [...messages];
-        const joinEntries = (entries) => entries
-            .map(entry => `[${entry.comment || 'Entry'}]\n${entry.content}`)
-            .join('\n\n');
+        const joinEntries = (entries) => entries.map(worldInfoText).join('\n\n');
         const findDepthIndex = (depth) => {
             const reversedMessages = [...finalMessages].reverse();
             let countdown = depth;
@@ -3896,7 +3919,7 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
         depthEntries.forEach(entry => {
             finalMessages.splice(findDepthIndex(entry.depth !== undefined ? entry.depth : 4), 0, {
                 role: 'user',
-                content: `[${entry.comment || 'Entry'}]\n${entry.content}`,
+                content: worldInfoText(entry),
                 _worldInfoEntries: [entry]
             });
         });
@@ -3997,7 +4020,8 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
         injectContextMessages,
         isRoleMemoryContextContent,
         postprocessContextMessages,
-        resolveWorldInfoEntries
+        resolveWorldInfoEntries,
+        worldInfoText
     };
 })();
 

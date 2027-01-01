@@ -1052,7 +1052,7 @@
                         <div class="choice-modal__list">
                             <label class="choice-card">
                                 <span class="choice-card__icon"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg></span>
-                                <span class="choice-card__body"><span class="choice-card__title">导入角色卡</span><span class="choice-card__desc">导入 .png 或 .json 文件</span></span>
+                                <span class="choice-card__body"><span class="choice-card__title">导入角色卡</span><span class="choice-card__desc">支持 RP-Hub 和酒馆的 .png、.json 卡</span></span>
                                 <input type="file" accept=".png,.json" @change="$emit('import-character', $event)" class="hidden">
                             </label>
                             <label class="choice-card">
@@ -1205,7 +1205,7 @@
             roleLabel: { type: String, default: '' },
             presetGroups: { type: Array, default: () => [] }
         },
-        emits: ['close', 'save', 'update:name', 'update:role', 'update:content', 'update:group'],
+        emits: ['close', 'save', 'update:name', 'update:role', 'update:content', 'update:group', 'update:tavern'],
         computed: {
             groupOptions() {
                 return (this.presetGroups || []).filter(g => g && g.key);
@@ -1250,6 +1250,10 @@
                             <label class="block text-xs font-bold text-gray-500 uppercase tracking-wide mb-1.5">注入位置</label>
                             <custom-select :model-value="preset.role" @update:modelValue="$emit('update:role', $event)" :options="roleOptions" button-class="font-medium"></custom-select>
                         </div>
+                        <div v-if="preset.tavern?.inChat" class="grid grid-cols-2 gap-3">
+                            <label class="text-xs text-gray-500">插在聊天内的深度<input type="number" min="0" :value="preset.tavern.depth" @input="$emit('update:tavern', { ...preset.tavern, depth: Math.max(0, Number($event.target.value) || 0) })" class="w-full bg-white border border-gray-200 rounded-lg px-3 py-1.5 text-sm focus:ring-2 focus:ring-primary-500 focus:outline-none"></label>
+                            <label class="text-xs text-gray-500">同一深度里的次序<input type="number" :value="preset.tavern.order" @input="$emit('update:tavern', { ...preset.tavern, order: Number($event.target.value) || 0 })" class="w-full bg-white border border-gray-200 rounded-lg px-3 py-1.5 text-sm focus:ring-2 focus:ring-primary-500 focus:outline-none"></label>
+                        </div>
                         <div>
                             <label class="block text-xs font-bold text-gray-500 uppercase tracking-wide mb-1.5 flex justify-between">
                                 <span>{{ roleLabel }}内容</span>
@@ -1281,20 +1285,46 @@
         props: {
             show: Boolean,
             character: { type: Object, required: true },
+            scripts: { type: Object, default: null },
             editing: Boolean,
             avatarLoading: Boolean,
             tab: { type: String, default: 'basic' }
         },
-        emits: ['close', 'save', 'avatar-upload', 'update:tab', 'update-field'],
+        emits: ['close', 'save', 'avatar-upload', 'update:tab', 'update-field', 'move-description'],
         data: () => ({
-            tabs: [
+            baseTabs: [
                 { value: 'basic', label: '基础' },
                 { value: 'description', label: '描述' },
                 { value: 'personality', label: '人设' },
                 { value: 'first_mes', label: '开场白' }
-            ]
+            ],
+            tavernFields: [
+                { key: 'personality', label: '性格', rows: 3, hint: '对性格的概括，接在人设后面发送。' },
+                { key: 'scenario', label: '场景', rows: 3, hint: '故事开始时的处境。' },
+                { key: 'mes_example', label: '示例对话', rows: 6, hint: '每段以 <START> 开头，用 {{user}}: 和 {{char}}: 标明是谁在说话。' },
+                { key: 'system_prompt', label: '主提示词', rows: 4, hint: '用酒馆预设时替换预设的主提示词，用软件自带的预设时附在系统提示里。' },
+                { key: 'post_history_instructions', label: '历史后指令', rows: 4, hint: '每次都附在最新一条消息后面。' }
+            ],
+            tavernRoles: [{ value: 'system', label: '系统' }, { value: 'user', label: '玩家' }, { value: 'assistant', label: '角色' }]
         }),
-        methods: { updateField },
+        computed: {
+            // 酒馆卡比平台多几项设定，单独放一页。
+            tabs() { return this.character.tavern ? [...this.baseTabs, { value: 'tavern', label: '酒馆' }] : this.baseTabs; },
+            greetings() { return this.character.tavern?.greetings || []; },
+            depthPrompt() { return { prompt: '', depth: 4, role: 'system', ...(this.character.tavern?.depth_prompt || {}) }; },
+            scriptInfo() { return this.character.tavern && this.scripts ? this.scripts.cardInfo(this.character) : null; },
+            variableText() { return this.scriptInfo?.current ? this.scripts.variableText() : ''; },
+            personaMisplaced() { return !this.character.tavern && !String(this.character.personality || '').trim() && !!String(this.character.description || '').trim(); }
+        },
+        methods: {
+            updateField,
+            updateTavern(key, value) { this.updateField('tavern', { ...this.character.tavern, [key]: value }); },
+            firstLine(text) { return String(text || '').split('\n')[0]; },
+            updateDepthPrompt(key, value) { this.updateTavern('depth_prompt', { ...this.depthPrompt, [key]: value }); },
+            updateGreeting(index, value) { this.updateTavern('greetings', this.greetings.map((item, at) => at === index ? value : item)); },
+            addGreeting() { this.updateTavern('greetings', [...this.greetings, '']); },
+            removeGreeting(index) { this.updateTavern('greetings', this.greetings.filter((_, at) => at !== index)); }
+        },
         template: `
             <modal-shell :show="show" overlay-class="z-50 p-0 md:p-4"
                 panel-class="bg-white md:rounded-2xl border-0 md:border border-gray-200 w-full max-w-2xl h-full md:h-[750px] flex flex-col shadow-2xl overflow-hidden">
@@ -1308,11 +1338,12 @@
                                 <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
                             </button>
                         </div>
-                        <div class="segmented-switch segmented-switch--compact segmented-switch--four w-full">
+                        <div class="segmented-switch segmented-switch--compact w-full" :class="character.tavern ? 'segmented-switch--five' : 'segmented-switch--four'">
                             <div class="segmented-switch__indicator" :class="{
                                 'is-position-2': tab === 'description',
                                 'is-position-3': tab === 'personality',
-                                'is-position-4': tab === 'first_mes'
+                                'is-position-4': tab === 'first_mes',
+                                'is-position-5': tab === 'tavern'
                             }"></div>
                             <button v-for="item in tabs" :key="item.value" @click="$emit('update:tab', item.value)"
                                 class="segmented-switch__option" :class="{ 'is-active': tab === item.value }">
@@ -1347,6 +1378,10 @@
                             <div class="flex justify-between items-center mb-2"><label class="block text-sm font-bold text-gray-600">简短描述</label><span class="text-[10px] text-gray-400 font-mono bg-gray-100 px-1.5 py-0.5 rounded">{{ (character.description || '').length }} 字</span></div>
                             <textarea :value="character.description" @input="updateField('description', $event.target.value)"
                                 class="w-full bg-gray-50/60 border border-gray-300 rounded-xl px-4 py-3 text-gray-800 focus:ring-2 focus:ring-primary-500 focus:border-primary-500 focus:outline-none flex-1 resize-none shadow-inner transition-all leading-relaxed" placeholder="对角色的简短介绍..."></textarea>
+                            <div v-if="personaMisplaced" class="tavern-hint" role="status">
+                                <p>「人设」还是空的。描述只给玩家看，不会发给模型；如果人设写在这里（酒馆卡常这样），请移过去。</p>
+                                <button type="button" @click="$emit('move-description')">移到人设</button>
+                            </div>
                         </div>
                         <div v-if="tab === 'personality'" class="animate-fade-in h-full flex flex-col">
                             <div class="flex justify-between items-center mb-2"><label class="block text-sm font-bold text-gray-600">具体人设</label><span class="text-[10px] text-gray-400 font-mono bg-gray-100 px-1.5 py-0.5 rounded">{{ (character.personality || '').length }} 字</span></div>
@@ -1356,7 +1391,48 @@
                         <div v-if="tab === 'first_mes'" class="animate-fade-in h-full flex flex-col">
                             <div class="flex justify-between items-center mb-2"><label class="block text-sm font-bold text-gray-600">开场白</label><span class="text-[10px] text-gray-400 font-mono bg-gray-100 px-1.5 py-0.5 rounded">{{ (character.first_mes || '').length }} 字</span></div>
                             <textarea :value="character.first_mes" @input="updateField('first_mes', $event.target.value)"
-                                class="w-full bg-gray-50/60 border border-gray-300 rounded-xl px-4 py-3 text-gray-800 focus:ring-2 focus:ring-primary-500 focus:border-primary-500 focus:outline-none flex-1 resize-none shadow-inner transition-all leading-relaxed" placeholder="角色在对话开始时说的第一句话..."></textarea>
+                                class="w-full bg-gray-50/60 border border-gray-300 rounded-xl px-4 py-3 text-gray-800 focus:ring-2 focus:ring-primary-500 focus:border-primary-500 focus:outline-none flex-1 resize-none shadow-inner transition-all leading-relaxed" :class="{ 'min-h-[40vh]': character.tavern }" placeholder="角色在对话开始时说的第一句话..."></textarea>
+                            <template v-if="character.tavern">
+                                <div v-for="(greeting, index) in greetings" :key="'greeting-' + index" class="mt-5">
+                                    <div class="flex justify-between items-center mb-2">
+                                        <label class="block text-sm font-bold text-gray-600">开场白 {{ index + 2 }}</label>
+                                        <button type="button" class="settings-icon-button" @click="removeGreeting(index)" :aria-label="'删除开场白 ' + (index + 2)" title="删除"><shell-icon name="Trash2"></shell-icon></button>
+                                    </div>
+                                    <textarea :value="greeting" @input="updateGreeting(index, $event.target.value)" rows="8" class="w-full bg-gray-50/60 border border-gray-300 rounded-xl px-4 py-3 text-gray-800 focus:ring-2 focus:ring-primary-500 focus:border-primary-500 focus:outline-none resize-y shadow-inner transition-all leading-relaxed" :aria-label="'开场白 ' + (index + 2)"></textarea>
+                                </div>
+                                <button type="button" class="settings-action mt-5 self-start" @click="addGreeting"><shell-icon name="Plus"></shell-icon><span>再加一个开场白</span></button>
+                            </template>
+                        </div>
+                        <div v-if="tab === 'tavern' && character.tavern" class="animate-fade-in flex flex-col gap-5">
+                            <section v-if="editing && scriptInfo && scriptInfo.summary" class="tavern-scripts">
+                                <label class="tavern-scripts__row">
+                                    <span><strong>运行这张卡的脚本</strong><small>带了 {{ scriptInfo.summary }}。变量、状态栏和部分界面要靠它们。</small></span>
+                                    <span class="relative inline-flex"><input type="checkbox" role="switch" class="settings-toggle-input sr-only" :checked="scriptInfo.allowed" @change="scripts.allowCard(character, $event.target.checked)" aria-label="运行这张卡的脚本"><div class="settings-toggle settings-toggle--compact"></div></span>
+                                </label>
+                                <template v-if="scriptInfo.allowed">
+                                    <label v-for="item in scriptInfo.scripts" :key="item.key" class="tavern-scripts__row">
+                                        <span><strong>{{ item.name }}</strong></span>
+                                        <span class="relative inline-flex"><input type="checkbox" role="switch" class="settings-toggle-input sr-only" :disabled="!item.enabled" :checked="scripts.isScriptEnabled(item)" @change="scripts.setScriptEnabled(item, $event.target.checked)" :aria-label="'运行脚本：' + item.name"><div class="settings-toggle settings-toggle--compact"></div></span>
+                                    </label>
+                                </template>
+                                <p class="tavern-scripts__note">{{ scripts.isolated ? '脚本在单独的页面里运行，读不到接口密钥和其他卡片的聊天。' : '脚本由作者编写，能读到本软件在这台设备上的数据。请只运行你信任的卡。' }}</p>
+                                <details v-if="variableText"><summary>查看当前变量</summary><pre>{{ variableText }}</pre></details>
+                                <details v-if="scriptInfo.current && scripts.logs.length"><summary>运行记录（{{ scripts.logs.length }} 条）</summary><ul><li v-for="(item, at) in scripts.logs.slice(-12)" :key="at"><b>{{ item.where }}</b>{{ firstLine(item.text) }}</li></ul></details>
+                            </section>
+                            <div v-for="field in tavernFields" :key="field.key">
+                                <label class="block text-sm font-bold text-gray-600 mb-1" :for="'tavern-' + field.key">{{ field.label }}</label>
+                                <p class="text-xs text-gray-500 mb-2">{{ field.hint }}</p>
+                                <textarea :id="'tavern-' + field.key" :value="character.tavern[field.key] || ''" @input="updateTavern(field.key, $event.target.value)" :rows="field.rows" class="w-full bg-gray-50/60 border border-gray-300 rounded-xl px-4 py-3 text-gray-800 focus:ring-2 focus:ring-primary-500 focus:border-primary-500 focus:outline-none resize-y shadow-inner transition-all leading-relaxed"></textarea>
+                            </div>
+                            <div>
+                                <label class="block text-sm font-bold text-gray-600 mb-1" for="tavern-depth">深度提示</label>
+                                <p class="text-xs text-gray-500 mb-2">插在聊天中间反复提醒。深度 0 是最后面，1 是最新一条之前。</p>
+                                <textarea id="tavern-depth" :value="depthPrompt.prompt" @input="updateDepthPrompt('prompt', $event.target.value)" rows="3" class="w-full bg-gray-50/60 border border-gray-300 rounded-xl px-4 py-3 text-gray-800 focus:ring-2 focus:ring-primary-500 focus:border-primary-500 focus:outline-none resize-y shadow-inner transition-all leading-relaxed"></textarea>
+                                <div class="grid grid-cols-2 gap-3 mt-2">
+                                    <label class="text-xs text-gray-500">深度<input type="number" min="0" :value="depthPrompt.depth" @input="updateDepthPrompt('depth', Math.max(0, Number($event.target.value) || 0))" class="w-full bg-white border border-gray-200 rounded-lg px-3 py-1.5 text-sm focus:ring-2 focus:ring-primary-500 focus:outline-none"></label>
+                                    <label class="text-xs text-gray-500">身份<select :value="depthPrompt.role" @change="updateDepthPrompt('role', $event.target.value)" class="w-full bg-white border border-gray-200 rounded-lg px-3 py-1.5 text-sm focus:ring-2 focus:ring-primary-500 focus:outline-none"><option v-for="role in tavernRoles" :key="role.value" :value="role.value">{{ role.label }}</option></select></label>
+                                </div>
+                            </div>
                         </div>
                     </div>
 
@@ -1390,7 +1466,8 @@
             },
             toggleMode(key, checked) {
                 this.updateField(key, checked);
-                if (checked) this.updateField(key === 'markdownOnly' ? 'promptOnly' : 'markdownOnly', false);
+                // 酒馆的正则可以两个都勾：显示和发送都处理。
+                if (checked && !this.script.tavern) this.updateField(key === 'markdownOnly' ? 'promptOnly' : 'markdownOnly', false);
             },
             updateNumber
         },
@@ -1455,7 +1532,7 @@
                                 <div>
                                     <label class="block text-xs font-bold text-gray-500 uppercase tracking-wide mb-2">生效位置</label>
                                     <div class="grid grid-cols-2 gap-3">
-                                        <label v-for="(label, val) in {1: '用户消息', 2: 'AI消息'}" :key="val"
+                                        <label v-for="(label, val) in script.tavern ? {1: '用户消息', 2: 'AI消息', 5: '世界书'} : {1: '用户消息', 2: 'AI消息'}" :key="val"
                                             class="message-placement" :class="{ 'is-selected': script.placement && script.placement.includes(Number(val)) }">
                                             <input type="checkbox" :checked="script.placement && script.placement.includes(Number(val))" @change="togglePlacement(Number(val))" class="sr-only">
                                             <div class="message-placement-check">
@@ -1724,7 +1801,28 @@
             updateRegexMode(checked) {
                 this.updateField('useRegex', checked);
                 this.$emit('update-keys', this.keysText);
+            },
+            updateRule(key, value) { this.updateField('tavern', { ...this.entry.tavern, [key]: value }); },
+            updateRuleNumber(key, value) { this.updateRule(key, value === '' ? null : Math.max(0, Number(value) || 0)); },
+            updateSecondary(value) {
+                this.secondaryText = value;
+                this.updateRule('secondary', value.split(/[,，]/).map(item => item.trim()).filter(Boolean));
             }
+        },
+        data: () => ({
+            secondaryText: '',
+            logicOptions: window.RPTavern.logicNames,
+            ruleSwitches: [
+                { key: 'excludeRecursion', label: '不被其他条目带出' }, { key: 'preventRecursion', label: '不再带出其他条目' },
+                { key: 'matchWholeWords', label: '整词匹配', fallback: true }, { key: 'caseSensitive', label: '区分大小写' }
+            ],
+            ruleNumbers: [
+                { key: 'sticky', label: '触发后持续几条' }, { key: 'cooldown', label: '结束后冷却几条' }, { key: 'delay', label: '聊到几条后才触发' },
+                { key: 'delayUntilRecursion', label: '推迟到第几轮递归' }
+            ]
+        }),
+        watch: {
+            show: { immediate: true, handler(show) { if (show) this.secondaryText = (this.entry.tavern?.secondary || []).join(', '); } }
         },
         template: `
             <modal-shell :show="show" overlay-class="z-50 p-2 md:p-3"
@@ -1765,7 +1863,7 @@
                                     </div>
                                 </div>
                                 <div class="flex flex-wrap gap-2">
-                                    <label :class="['flex-1 flex items-center justify-center space-x-1.5 cursor-pointer px-3 py-1.5 border rounded-xl transition-all select-none shadow-sm active:scale-95', entry.useRegex ? 'bg-primary-50 border-primary-200 text-primary-700' : 'bg-white border-gray-200 text-gray-600 hover:border-primary-300']">
+                                    <label v-if="!entry.tavern" :class="['flex-1 flex items-center justify-center space-x-1.5 cursor-pointer px-3 py-1.5 border rounded-xl transition-all select-none shadow-sm active:scale-95', entry.useRegex ? 'bg-primary-50 border-primary-200 text-primary-700' : 'bg-white border-gray-200 text-gray-600 hover:border-primary-300']">
                                         <input type="checkbox" :checked="entry.useRegex" @change="updateRegexMode($event.target.checked)" class="hidden">
                                         <svg v-if="entry.useRegex" class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"></path></svg>
                                         <span class="text-xs font-bold">正则匹配</span>
@@ -1816,6 +1914,31 @@
                                 </div>
                             </div>
                         </div>
+
+                        <details v-if="entry.tavern" class="group border border-gray-200 rounded-xl bg-white shadow-sm overflow-hidden">
+                            <summary class="flex items-center justify-between p-4 cursor-pointer bg-gray-50 select-none">
+                                <span class="text-sm font-bold text-gray-700">酒馆触发规则</span>
+                                <shell-icon name="ChevronDown"></shell-icon>
+                            </summary>
+                            <div class="p-4 border-t border-gray-200 space-y-4">
+                                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                                    <label class="text-xs text-gray-500">第二关键词<input type="text" :value="secondaryText" @input="updateSecondary($event.target.value)" class="w-full bg-white border border-gray-200 rounded-lg px-3 py-1.5 text-sm focus:ring-2 focus:ring-primary-500 focus:outline-none" placeholder="逗号分隔，留空则只看主关键词"></label>
+                                    <label class="text-xs text-gray-500">第二关键词怎么算<select :value="entry.tavern.logic || 0" @change="updateRule('logic', Number($event.target.value))" class="w-full bg-white border border-gray-200 rounded-lg px-3 py-1.5 text-sm focus:ring-2 focus:ring-primary-500 focus:outline-none"><option v-for="(name, index) in logicOptions" :key="index" :value="index">{{ name }}</option></select></label>
+                                    <label v-if="entry.position === 'at_depth'" class="text-xs text-gray-500">插入时的身份<select :value="entry.tavern.role || 0" @change="updateRule('role', Number($event.target.value))" class="w-full bg-white border border-gray-200 rounded-lg px-3 py-1.5 text-sm focus:ring-2 focus:ring-primary-500 focus:outline-none"><option :value="0">系统</option><option :value="1">玩家</option><option :value="2">角色</option></select></label>
+                                    <label class="text-xs text-gray-500">互斥分组<input type="text" :value="entry.tavern.group || ''" @input="updateRule('group', $event.target.value.trim())" class="w-full bg-white border border-gray-200 rounded-lg px-3 py-1.5 text-sm focus:ring-2 focus:ring-primary-500 focus:outline-none" placeholder="同组只触发一条"></label>
+                                </div>
+                                <div class="grid grid-cols-2 gap-3">
+                                    <label v-for="item in ruleSwitches" :key="item.key" class="message-placement" :class="{ 'is-selected': entry.tavern[item.key] ?? item.fallback }">
+                                        <input type="checkbox" :checked="entry.tavern[item.key] ?? item.fallback ?? false" @change="updateRule(item.key, $event.target.checked)" class="sr-only">
+                                        <div class="message-placement-check"><svg v-if="entry.tavern[item.key] ?? item.fallback" class="w-3 h-3 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="4" d="M5 13l4 4L19 7"></path></svg></div>
+                                        <span class="text-xs font-bold">{{ item.label }}</span>
+                                    </label>
+                                </div>
+                                <div class="grid grid-cols-2 gap-3">
+                                    <label v-for="item in ruleNumbers" :key="item.key" class="text-xs text-gray-500">{{ item.label }}<input type="number" min="0" :value="entry.tavern[item.key] === true ? 1 : entry.tavern[item.key]" @input="updateRuleNumber(item.key, $event.target.value)" class="w-full bg-white border border-gray-200 rounded-lg px-3 py-1.5 text-sm focus:ring-2 focus:ring-primary-500 focus:outline-none" placeholder="不设"></label>
+                                </div>
+                            </div>
+                        </details>
 
                         <div>
                             <label class="block text-xs font-bold text-gray-500 uppercase tracking-wide mb-1.5 flex justify-between">

@@ -693,7 +693,19 @@ window.RPHubUtils = {
         return !!value;
     };
 
+    const regexScope = (script, options) => script.scope === 'global'
+        || options.fallbackScope === 'global'
+        || options.systemNames.includes(script.name || script.scriptName)
+        ? 'global'
+        : 'character';
     const normalizeRegexScript = (script = {}, options) => {
+        // 酒馆的正则没写标志就只换第一处，两个勾也可以同时打，不能套用下面的默认值。
+        if (script.tavern) return {
+            ...script, name: script.name || '未命名正则', regex: String(script.regex || ''), flags: String(script.flags || ''),
+            replacement: String(script.replacement ?? ''), placement: Array.isArray(script.placement) ? script.placement : [2],
+            markdownOnly: script.markdownOnly === true, promptOnly: script.promptOnly === true, runOnEdit: script.runOnEdit === true,
+            minDepth: toNumber(script.minDepth), maxDepth: toNumber(script.maxDepth), enabled: script.enabled !== false, scope: regexScope(script, options)
+        };
         const normalized = { ...script };
         if (normalized.disabled !== undefined) normalized.enabled = !normalized.disabled;
         else if (normalized.enabled === undefined) normalized.enabled = true;
@@ -709,16 +721,13 @@ window.RPHubUtils = {
         if (normalized.runOnEdit === undefined) normalized.runOnEdit = false;
         if (normalized.minDepth === undefined) normalized.minDepth = null;
         if (normalized.maxDepth === undefined) normalized.maxDepth = null;
-        normalized.scope = normalized.scope === 'global'
-            || options.fallbackScope === 'global'
-            || options.systemNames.includes(normalized.name || normalized.scriptName)
-            ? 'global'
-            : 'character';
+        normalized.scope = regexScope(normalized, options);
         delete normalized.disabled;
         return normalized;
     };
 
     const normalizeImportedRegexScript = (script = {}, options) => {
+        if (script.tavern) return normalizeRegexScript(script, options);
         const normalized = { ...script };
         if (!normalized.name) normalized.name = normalized.scriptName || 'Regex Script';
         if (!normalized.regex) normalized.regex = normalized.findRegex || '';
@@ -806,7 +815,8 @@ window.RPHubUtils = {
             depth: toNumber(getValue(['depth'], 4), 4),
             scanDepth: toNumber(getValue(['scan_depth', 'scanDepth'], null), null),
             probability: toNumber(getValue(['probability'], 100), 100),
-            useProbability: normalizeBoolean(getValue(['useProbability', 'use_probability'], true), true)
+            useProbability: normalizeBoolean(getValue(['useProbability', 'use_probability'], true), true),
+            ...(mergedEntry.tavern && typeof mergedEntry.tavern === 'object' ? { tavern: mergedEntry.tavern } : {})
         };
     };
 
@@ -891,10 +901,12 @@ window.RPHubUtils = {
         depth: toNumber(entry.depth, 4),
         scanDepth: toNumber(entry.scanDepth, null),
         probability: toNumber(entry.probability, 100),
-        useProbability: toBoolean(entry.useProbability, true)
+        useProbability: toBoolean(entry.useProbability, true),
+        ...(entry.tavern ? { tavern: entry.tavern } : {})
     });
 
     const toRegexExportEntry = (script = {}) => {
+        if (script.tavern) return { ...script, disabled: script.enabled === false };
         const placement = Array.isArray(script.placement)
             ? script.placement.map(Number).filter(value => value === 1 || value === 2)
             : [1, 2];
@@ -938,6 +950,9 @@ window.RPHubUtils = {
     };
 
     const buildCharacterCardData = (character = {}, options = {}) => {
+        // 酒馆卡导出成酒馆的格式，拿回酒馆也能直接用。
+        if (character.tavern) return window.RPTavern.exportCard(character, options.includeUiTemplates === false ? []
+            : mapExportItems(character.uiTemplates, options.uiTemplateMapper || toUiTemplateExportEntry));
         const worldInfoMapper = options.worldInfoMapper || toWorldInfoExportEntry;
         const regexScriptMapper = options.regexScriptMapper || toRegexExportEntry;
         const uiTemplateMapper = options.uiTemplateMapper || toUiTemplateExportEntry;
