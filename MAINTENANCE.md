@@ -2,7 +2,13 @@
 
 ## U154 酒馆脚本的聊天上下文、切卡取消与预设设置
 
-- **U154 认领**（AKkzzzz / Codex，feat/data-safety-errors-startup，基线 652d1ce）：修复脚本提问漏发输入或取错历史、脚本启动时切卡导致生成卡住的问题，说明酒馆预设与本机保留楼层的关系，并补回归验证。
+- **U154 认领**（AKkzzzz / Codex，feat/data-safety-errors-startup，基线 `652d1ce`，认领 `80d4619`，修复提交 `695abc6`）。源码与桌面专项验证完成，待合并、打包和真机验证。
+- **脚本提问**按本次选中的历史查原文和记忆。先去掉系统消息和隐藏楼层，再按 `max_chat_history` 取最近的旧消息，最后加入本次临时输入。传 0 时不补开场白。跨越裁剪边界的合并总结不带回已排除的楼层。临时请求不改写聊天，也不消耗会话待发的纠错。
+- **启动中止**时解除等待，清理计时器和生成状态。切卡后旧事件不再交给新卡。手动停止等待时脚本可以继续载入，若已经卡在生成开始或发送消息的事件中，则重新载入脚本环境，避免迟到的回调改动下一轮。
+- **预设管理**在导入后展开分组，显示实际采用的参数、正则、脚本与模板开关。聊天记录沿用本机的保留楼层，可直达记忆设置。关闭记忆时使用全部可见对话，预设未启用聊天记录时单独提醒。
+- **构建与检查**通过 `node scripts/build-stream.cjs`（仅依赖路径注释变化，已排除）、`node scripts/compile-ui.cjs`、`node scripts/check-resources.mjs`、`node scripts/test-card-regex-baseline.cjs`、`node scripts/test-native-api-queue.cjs`、改动脚本的 `node --check` 和 `git diff --check`。`scripts/test-tavern-compat.cjs` 的 `rules()` 通过 41 个世界书扫描、64 个宏及导出对照和新增的预设规则检查。
+- **浏览器专项验证**用 ego lite 和本地模拟接口运行 `scripts/test-tavern-scripts.cjs` 新增的 `scriptPrompts` 与两种 `cancelScriptStartup` 场景。默认、0、1、14 条历史和跨界总结均符合预期。启动时切卡或停止均无旧请求，之后可以再次发送。另测不同域切卡、生成开始和消息发送回调阻塞、两套布局的预设提示与记忆设置跳转。标准预设请求的 17 条消息及采样参数与仓库样例一致。
+- **U154 待验**。尚未完整运行 Edge 回归，未打包或上真机。手机上需用加载较慢的脚本卡验证停止、切卡和再次发送，核对预设导入、记忆开关与保留楼层。
 
 ## U153 写回复时只更新变了的部分
 
