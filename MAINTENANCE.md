@@ -2,14 +2,19 @@
 
 ## P292 备份目录和聊天标题栏双版测试包
 
-- **P292 认领**（RFLinggg / Codex，分支 `feat/backup-download-folders`，基线 `cb8adc3`）。合并验证 U158、U159 的功能，制作 `2.9.292 / 675`、`2.9.292-S / 676` 本地原签名测试包，核对旧版覆盖、两版网页和 S 版审核台。
+- ~~**P292 认领及本地双版出包**（RFLinggg / Codex，分支 `feat/backup-download-folders`，基线 `cb8adc3`，认领 `42bb682`）。合并验证 U158、U159 的功能，制作 `2.9.292 / 675`、`2.9.292-S / 676` 本地原签名测试包，核对旧版覆盖、两版网页和 S 版审核台。~~
+- **构建**。U158 `0894c03`、U159 `f5d8eae`，版本及更新日志 `6df43e1`。首轮模拟器发现「立即备份」提示中出现 JSON 回执，`92a8ad5` 把空间诊断使用的卷与返回值格式分开，补齐提示断言后按该提交重打两版。
+- **最终包**。普通版 12,492,429 字节，SHA-256 `ffa279ef0c113150041fc77f2e73675ed7100447746950fbdfa88d199d816f71`。S 版 13,111,081 字节，SHA-256 `c08b1f0588642803880ed71216675a605f48825b5d76cf86ba7cec51e56ae769`。原证书 v1/v2/v3、安装序号、ZIP 对齐、CRC、DEX 逐类回读、266 / 268 个网页文件回读通过。
+- **验证**。`node scripts/build-stream.cjs`、`node scripts/compile-ui.cjs`、`node scripts/check-resources.mjs`、`test-release-notes.cjs`、`test-download-location.cjs`、`test-low-storage-reliability.cjs` 和 `git diff --check` 通过。`test_release_preflight.py` 6/6、`test_sync.py` 7/7。对两份最终 APK 分别解出的网页运行 `test-backup-managed-flow.cjs`、`test-rolling-backup.cjs`、`test-history-message-editor.cjs`、`test-startup-data-protection.cjs` 均通过。S 版 v5.2.2 在两个布局实点悬浮球、PNG 导入、2000 条世界书分页和审核意见检查通过。
+- **覆盖安装**。Android 14 隔离模拟器 `adb install -r` 从 291 正式版依次覆盖到 292 初版、292 最终版、292-S 最终版。核对已安装 APK 哈希、首次安装时间、冷启动、立即备份和成功路径提示，1 份旧应用目录及 3 份新下载目录备份均可回读测试人设。
+- **后续**。本轮交付本地测试包，主线合并、正式发布、Android 6–9 权限及反馈手机实测待安排。
 
 ## U159 恢复透明的聊天标题栏
 
 - ~~**U159 认领及源码验证**（RFLinggg / Codex，分支 `feat/backup-download-folders`，基线 `8713f5e`，认领 `bd5f6e5`，修复 `f5d8eae`）。按截图移除聊天标题下方遮罩，核对标题栏操作与两套布局。~~
 - 标准和经典布局恢复 `705f225` 的透明标题背景，滚动正文进入标题区域时淡出。浅色封面上的图标加细阴影。隐藏输入栏或显示备份进度时取消正文淡出。
 - `node scripts/compile-ui.cjs`、`node scripts/check-resources.mjs`、`node scripts/test-history-message-editor.cjs`、`node scripts/test-chat-return.cjs`、`node scripts/test-chat-ui-panels.cjs`、`node scripts/test-chat-delete.cjs`、`git diff --check` 通过。Edge 手机视口下两套布局实点隐藏和恢复输入栏，核对标题背景、滚动正文与备份进度状态并回看截图。
-- **U159 待验**。合并和出包待安排，真机待用反馈卡回看正文及封面。
+- **U159 待验**。P292 双版测试包已完成，待合并及真机用反馈卡回看正文及封面。
 
 ## U158 统一下载目录下的备份与导出位置
 
@@ -17,7 +22,7 @@
 - Android 10 起使用 MediaStore，核对写入长度后发布。Android 6–9 按需申请存储权限、同目录暂存并改名。历史列表按来源标记旧 `files/backups` 条目，允许查看、另存、手动管理和恢复，自动轮换仅处理当前目录的每日备份。聊天 JSONL 与普通导出进入「导出文件」，定时增量备份使用「自动备份」。
 - `node scripts/build-stream.cjs`、`node scripts/compile-ui.cjs`、`node scripts/test-backup-managed-flow.cjs`、`node scripts/test-backup-simple.cjs`、`node scripts/test-image-settings.cjs`、`node scripts/test-download-location.cjs`、`node scripts/test-storage-operations.cjs`、`node scripts/test-low-storage-reliability.cjs`、`node scripts/test-rolling-backup.cjs`、`node scripts/test-startup-data-protection.cjs` 和 `git diff --check` 通过。
 - Android 14 隔离模拟器使用同一测试签名，从 2.9.291 原生代码覆盖到本次代码，按 `adb install -r` 覆盖和 `adb shell am force-stop` 重启回读。核对三个下载子目录及原私有目录，列表、回执、直接与流式读取、同名保护、取消、强退回收、改名、删除指定测试文件、目录隔离、自选目录授权重启后读写均通过。
-- **U158 待验**。合并和正式包待安排，Android 6–9 权限流程及用户手机的历史文件和目录授权待实机核对。
+- **U158 待验**。P292 双版测试包已完成，合并和正式发布待安排，Android 6–9 权限流程及用户手机的历史文件和目录授权待实机核对。
 
 ## R291 2.9.291 正式发布
 
