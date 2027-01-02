@@ -1082,7 +1082,7 @@
                         </div>
                     </div>
                     <div class="p-6 space-y-4">
-                        <p class="text-gray-600 leading-relaxed text-center text-lg font-medium">是否为此角色卡开启 <span class="font-bold text-primary-600">自动生图</span> 功能？</p>
+                        <p class="text-gray-600 leading-relaxed text-center text-lg font-medium">是否为所有角色开启 <span class="font-bold text-primary-600">自动生图</span>？</p>
                         <div class="bg-yellow-50 border border-yellow-200 rounded-xl p-4">
                             <div class="flex items-start mb-3">
                                 <div class="flex-shrink-0">
@@ -1093,8 +1093,8 @@
                                 <h4 class="ml-2 text-sm font-bold text-yellow-800">注意事项</h4>
                             </div>
                             <ul class="list-disc list-outside ml-9 space-y-1.5 text-sm text-yellow-700">
-                                <li>您可以在 “世界书 -> 自动生图” 手动管理此功能。</li>
-                                <li>前往 “设置” 可以切换生图版本、风格与比例。</li>
+                                <li>在「世界书」或「生图设置」中选择生图世界书组。</li>
+                                <li>在「生图设置」中调整接口、画风与比例。</li>
                             </ul>
                         </div>
                     </div>
@@ -1847,7 +1847,7 @@
                                     <input :value="entry.comment" @input="updateField('comment', $event.target.value)" type="text"
                                         class="w-full bg-white border border-gray-200 rounded-xl px-4 py-2.5 text-gray-800 focus:ring-2 focus:ring-primary-500 focus:border-primary-500 focus:outline-none transition-all shadow-sm font-medium" placeholder="例如：主城描述">
                                 </div>
-                                <div>
+                                <div v-if="scopeOptions.length">
                                     <label class="block text-xs font-bold text-gray-500 uppercase tracking-wide mb-1.5">作用范围</label>
                                     <custom-select :model-value="entry.scope" @update:modelValue="updateField('scope', $event)" :options="scopeOptions"></custom-select>
                                 </div>

@@ -299,6 +299,110 @@
           </div>
       </div>`
     };
+    const ImageWorldbookPicker = {
+        props: { books: { type: Object, required: true } },
+        setup(props) {
+            const expanded = ref(false);
+            const form = ref('');
+            const draft = ref('');
+            const nameField = ref(null);
+            const page = ref(1);
+            const pageSize = 20;
+            const enabledCount = computed(() => props.books.entries.reduce((sum, entry) => sum + Number(entry.enabled !== false), 0));
+            const pageCount = computed(() => Math.max(1, Math.ceil(props.books.entries.length / pageSize)));
+            const rows = computed(() => {
+                const offset = (page.value - 1) * pageSize;
+                return props.books.entries.slice(offset, offset + pageSize).map((entry, index) => ({
+                    entry, index: offset + index, name: entry.comment || ('条目 ' + (offset + index + 1))
+                }));
+            });
+            watch(() => props.books.selectedId, () => {
+                page.value = 1;
+                form.value = '';
+            });
+            watch(pageCount, pages => { if (page.value > pages) page.value = pages; });
+            const startForm = mode => {
+                form.value = mode;
+                draft.value = mode === 'rename' ? props.books.current.name : '';
+                nextTick(() => nameField.value?.focus());
+            };
+            const saveName = async () => {
+                const name = draft.value.trim();
+                if (!name || !form.value) return;
+                const saved = form.value === 'rename' ? await props.books.rename(name) : await props.books.create(name);
+                if (saved !== false) form.value = '';
+            };
+            return { expanded, form, draft, nameField, page, pageCount, enabledCount, rows, startForm, saveName };
+        },
+        template: `<section class="image-worldbook-picker" aria-label="生图世界书">
+          <div class="image-book-row">
+            <strong class="settings-subheading">生图世界书</strong>
+            <span v-if="books.current" class="image-book-count">已启用 {{ enabledCount }}/{{ books.entries.length }} 条</span>
+            <label class="image-book-switch">自动生图
+              <input class="settings-toggle-input sr-only" type="checkbox" role="switch" aria-label="自动生图"
+                :checked="books.enabled" @change="books.toggle()">
+              <span class="settings-toggle settings-toggle--compact"></span>
+            </label>
+          </div>
+          <div class="image-book-row">
+            <select class="image-book-field" aria-label="生图世界书组" :value="books.selectedId" @change="books.select($event.target.value)">
+              <option value="">内置自动生图</option>
+              <option v-for="group in books.groups" :key="group.id" :value="group.id">{{ group.name }}</option>
+            </select>
+            <label class="settings-action image-book-import">导入
+              <input type="file" aria-label="导入生图世界书" accept=".json,application/json" @change="books.importFile($event)">
+            </label>
+            <button type="button" class="settings-action" :aria-expanded="expanded" @click="expanded = !expanded">
+              {{ expanded ? '收起' : '管理' }}<shell-icon name="ChevronDown"/>
+            </button>
+          </div>
+          <p v-if="books.current || expanded">所有角色共用当前组。选用自定义组后，生图规则和张数由组内条目决定。</p>
+          <div v-if="expanded" class="image-book-manager">
+            <p>开启自动生图后，已启用的条目按各自的条件触发。请让模型按 <code>image###提示词###</code> 格式输出。</p>
+            <p v-if="!books.current">内置规则可在世界书列表中编辑「自动生图」条目。</p>
+            <form v-if="form" class="image-book-row" @submit.prevent="saveName">
+              <input ref="nameField" class="image-book-field" type="text" aria-label="生图世界书组名" placeholder="输入组名"
+                v-model="draft" required @keydown.esc.stop="form = ''">
+              <button type="submit" class="settings-action" :disabled="!draft.trim()">保存</button>
+              <button type="button" class="settings-action" @click="form = ''">取消</button>
+            </form>
+            <div v-else class="image-book-row image-book-actions">
+              <button type="button" class="settings-action" @click="startForm('create')">新建组</button>
+              <template v-if="books.current">
+                <button type="button" class="settings-action" @click="startForm('rename')">重命名</button>
+                <button type="button" class="settings-action image-book-delete" @click="books.remove()">删除组</button>
+              </template>
+            </div>
+            <template v-if="books.current">
+              <div class="image-book-row image-book-entries">
+                <strong>组内条目</strong>
+                <button type="button" class="settings-action" @click="books.edit()">新增条目</button>
+              </div>
+              <p v-if="!books.entries.length">此组为空，添加条目后即可使用。</p>
+              <div v-if="pageCount > 1" class="image-book-row image-book-pager">
+                <button type="button" class="settings-action" :disabled="page === 1" @click="page--">上一页</button>
+                <span aria-live="polite">{{ page }} / {{ pageCount }}</span>
+                <button type="button" class="settings-action" :disabled="page === pageCount" @click="page++">下一页</button>
+              </div>
+              <ul v-if="rows.length" :key="books.selectedId + ':' + page" class="image-book-list custom-scrollbar">
+                <li v-for="row in rows" :key="row.index" class="image-book-row">
+                  <button type="button" class="image-book-entry" :aria-label="'编辑 ' + row.name" @click="books.edit(row.index)">
+                    <span>{{ row.name }}</span>
+                    <small>{{ row.entry.constant ? '常驻' : row.entry.useRegex ? '正则匹配' : '关键词匹配' }}</small>
+                  </button>
+                  <label class="image-book-switch">
+                    <input type="checkbox" role="switch" class="settings-toggle-input sr-only" :aria-label="'启用 ' + row.name"
+                      :checked="row.entry.enabled !== false" @change="books.setEntryEnabled(row.index, $event.target.checked)">
+                    <span class="settings-toggle settings-toggle--compact"></span>
+                  </label>
+                  <button type="button" class="settings-icon-button" :aria-label="'编辑条目 ' + row.name" title="编辑条目" @click="books.edit(row.index)"><shell-icon name="Pencil"/></button>
+                  <button type="button" class="settings-icon-button image-book-delete" :aria-label="'删除条目 ' + row.name" title="删除条目" @click="books.removeEntry(row.index)"><shell-icon name="Trash2"/></button>
+                </li>
+              </ul>
+            </template>
+          </div>
+        </section>`
+    };
     const ImageProviderSettings = {
         props: { api: Object },
         emits: ['remove'],
@@ -1771,5 +1875,5 @@
         },
         template: '<button ref="element" type="button" class="review-desk-bubble" aria-label="打开审卡台" title="点击打开审卡台，拖动调整位置" :style="positionStyle" :inert="disabled" @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="up" @lostpointercapture="up" @click="isTap($event) && open()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h8l4 4v14H7z"></path><path d="M15 3v5h5M10 12h6M10 16h6"></path></svg></button>'
     };
-    window.RPAppShell = Object.freeze({ Icon, ReturnChat, ResourceBatchActions, ThemeMascot, PersonaAvatar, PokeMascot, MascotHeader, Dock, WorkshopPicker, ChatMenu, CardNightSelect, ImageArtistEditor, ImageProviderSettings, ReplyNotificationSetting, BackupPage, CompetitionList, CompetitionDetail, Advanced, ImageManagement, CoverBackgroundSetting, Settings, Utilities, UpdatePanel, UpdateNotice, ImageDownloadSheet, ClockFace, PageClock, ChatArtistPicker, ChatFloorPicker, ChatFloorReader, ChatMessageEditor, ReviewDeskFloatingBall, ReleaseAnnouncement });
+    window.RPAppShell = Object.freeze({ Icon, ReturnChat, ResourceBatchActions, ThemeMascot, PersonaAvatar, PokeMascot, MascotHeader, Dock, WorkshopPicker, ChatMenu, CardNightSelect, ImageArtistEditor, ImageWorldbookPicker, ImageProviderSettings, ReplyNotificationSetting, BackupPage, CompetitionList, CompetitionDetail, Advanced, ImageManagement, CoverBackgroundSetting, Settings, Utilities, UpdatePanel, UpdateNotice, ImageDownloadSheet, ClockFace, PageClock, ChatArtistPicker, ChatFloorPicker, ChatFloorReader, ChatMessageEditor, ReviewDeskFloatingBall, ReleaseAnnouncement });
 })();

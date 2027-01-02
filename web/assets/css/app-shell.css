@@ -402,6 +402,37 @@ body.rphub-character-deck .app-navigation-item {
 .worldinfo-view::-webkit-scrollbar { display: block !important; width: 8px !important; }
 .worldinfo-view::-webkit-scrollbar-thumb { background: var(--yy-line); border: 2px solid transparent; background-clip: content-box; border-radius: 8px; min-height: 32px; }
 .worldinfo-view::-webkit-scrollbar-track { background: transparent; }
+.image-worldbook-picker {
+    grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px;
+    min-width: 0; padding: 10px 12px 12px; border: 1px solid var(--c-border); border-radius: var(--r-md);
+    background: var(--c-surface); color: var(--c-text); font-size: .8125rem;
+}
+.worldinfo-view > .image-worldbook-picker { margin-bottom: 14px; }
+.image-book-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.image-book-count, .image-worldbook-picker p, .image-book-entry small {
+    font-size: .75rem; line-height: 1.6; color: var(--c-text-3); overflow-wrap: anywhere;
+}
+.image-worldbook-picker > .image-book-row > .image-book-switch { margin-left: auto; flex: none; }
+.image-book-switch { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; cursor: pointer; }
+.image-worldbook-picker .settings-action { flex: none; padding-inline: 10px; gap: 4px; }
+.image-worldbook-picker .shell-icon { width: 16px; height: 16px; }
+.image-worldbook-picker [aria-expanded="true"] .shell-icon { transform: rotate(180deg); }
+.image-book-field {
+    flex: 1; min-width: 0; height: 42px; padding: 0 8px; color: var(--c-text);
+    background: var(--c-field); border: 1px solid var(--c-border); border-radius: var(--r-md); text-overflow: ellipsis;
+}
+.image-book-import { position: relative; overflow: hidden; }
+.image-book-import input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.image-book-import:focus-within, .image-book-field:focus-visible { box-shadow: var(--ring); }
+.image-book-manager { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.image-book-actions { flex-wrap: wrap; }
+.image-book-entries { justify-content: space-between; border-top: 1px solid var(--c-border); padding-top: 8px; }
+.image-book-pager { justify-content: center; gap: 12px; }
+.image-book-list { max-height: min(40vh, 360px); overflow-y: auto; }
+.image-book-list li { padding: 6px 0; border-top: 1px solid var(--c-border); }
+.image-worldbook-picker .image-book-delete { color: rgb(var(--red-600)); }
+.image-book-entry { flex: 1; min-width: 0; text-align: left; overflow-wrap: anywhere; }
+.image-book-entry span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 /* 别在这里用 :has()：前面不限定元素时，浏览器要对整页每个元素反查，聊天里每写一段字都要把所有消息重算一遍。 */
 .shell-settings-detail[data-section="image"] .shell-api-card .settings-card__body > :not(.shell-image-section) { display: none; }
 .shell-settings-detail[data-section="image"] .shell-image-section { margin: 0 !important; padding-top: 0 !important; border: 0 !important; }

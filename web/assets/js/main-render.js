@@ -896,9 +896,12 @@ const _hoisted_465 = {
   key: 1,
   class: "min-w-0"
 }
-const _hoisted_466 = { class: "min-w-0" }
-const _hoisted_467 = {
+const _hoisted_466 = {
   key: 2,
+  class: "min-w-0"
+}
+const _hoisted_467 = {
+  key: 3,
   class: "col-span-1 md:col-span-2 rounded-xl border border-gray-200/80 dark:border-gray-700/70 bg-white/70 dark:bg-gray-800/50 px-3 py-2"
 }
 const _hoisted_468 = { class: "mt-3 grid grid-cols-1 md:grid-cols-2 gap-3" }
@@ -1889,6 +1892,7 @@ return function render(_ctx, _cache) {
     const _component_backup_page = _resolveComponent("backup-page")
     const _component_persona_avatar = _resolveComponent("persona-avatar")
     const _component_custom_select = _resolveComponent("custom-select")
+    const _component_image_worldbook_picker = _resolveComponent("image-worldbook-picker")
     const _component_reply_notification_setting = _resolveComponent("reply-notification-setting")
     const _component_cover_background_setting = _resolveComponent("cover-background-setting")
     const _component_modal_shell = _resolveComponent("modal-shell")
@@ -5826,16 +5830,19 @@ return function render(_ctx, _cache) {
                                     ]))
                                   : _createCommentVNode("v-if", true),
                                 _createCommentVNode(" Image Count "),
-                                _createElementVNode("div", _hoisted_466, [
-                                  _cache[158] || (_cache[158] = _createElementVNode("label", { class: "settings-label" }, "期望生图数量", -1 /* CACHED */)),
-                                  _createVNode(_component_custom_select, {
-                                    modelValue: settings.imageGenCount,
-                                    "onUpdate:modelValue": $event => ((settings.imageGenCount) = $event),
-                                    options: imageGenCountOptions,
-                                    "button-class": "settings-control",
-                                    "menu-class": "text-sm"
-                                  }, null, 8 /* PROPS */, ["modelValue", "onUpdate:modelValue", "options"])
-                                ]),
+                                (!imageBooks.current)
+                                  ? (_openBlock(), _createElementBlock("div", _hoisted_466, [
+                                      _cache[158] || (_cache[158] = _createElementVNode("label", { class: "settings-label" }, "期望生图数量", -1 /* CACHED */)),
+                                      _createVNode(_component_custom_select, {
+                                        modelValue: settings.imageGenCount,
+                                        "onUpdate:modelValue": $event => ((settings.imageGenCount) = $event),
+                                        options: imageGenCountOptions,
+                                        "button-class": "settings-control",
+                                        "menu-class": "text-sm"
+                                      }, null, 8 /* PROPS */, ["modelValue", "onUpdate:modelValue", "options"])
+                                    ]))
+                                  : _createCommentVNode("v-if", true),
+                                _createVNode(_component_image_worldbook_picker, { books: imageBooks }, null, 8 /* PROPS */, ["books"]),
                                 _createCommentVNode(" 高级生图参数（rphub 2.8.65） "),
                                 (imageApi.current.protocol !== 'openai')
                                   ? (_openBlock(), _createElementBlock("details", _hoisted_467, [
@@ -8591,6 +8598,7 @@ return function render(_ctx, _cache) {
                     }, "删除所选", 8 /* PROPS */, _hoisted_827)
                   ]))
                 : _createCommentVNode("v-if", true),
+              _createVNode(_component_image_worldbook_picker, { books: imageBooks }, null, 8 /* PROPS */, ["books"]),
               _createCommentVNode(" Activation Settings "),
               _createElementVNode("div", _hoisted_828, [
                 _createElementVNode("button", {
@@ -9052,7 +9060,7 @@ return function render(_ctx, _cache) {
         entry: editingWorldInfo.data,
         editing: editingWorldInfo.id !== undefined,
         "keys-text": worldInfoKeysText,
-        "scope-options": scopeOptions,
+        "scope-options": editingWorldInfo.imageBookId ? [] : scopeOptions,
         "position-options": worldInfoPositionOptions,
         onClose: $event => (showWorldInfoEditor = false),
         onSave: saveWorldInfo,
@@ -10932,9 +10940,12 @@ const _hoisted_488 = {
   key: 1,
   class: "min-w-0"
 }
-const _hoisted_489 = { class: "min-w-0" }
-const _hoisted_490 = {
+const _hoisted_489 = {
   key: 2,
+  class: "min-w-0"
+}
+const _hoisted_490 = {
+  key: 3,
   class: "col-span-1 md:col-span-2 rounded-xl border border-gray-200/80 dark:border-gray-700/70 bg-white/70 dark:bg-gray-800/50 px-3 py-2"
 }
 const _hoisted_491 = { class: "mt-3 grid grid-cols-1 md:grid-cols-2 gap-3" }
@@ -11840,9 +11851,12 @@ const _hoisted_1022 = {
   key: 1,
   class: "min-w-0"
 }
-const _hoisted_1023 = { class: "min-w-0" }
-const _hoisted_1024 = {
+const _hoisted_1023 = {
   key: 2,
+  class: "min-w-0"
+}
+const _hoisted_1024 = {
+  key: 3,
   class: "col-span-1 md:col-span-2 rounded-xl border border-gray-200/80 dark:border-gray-700/70 bg-white/70 dark:bg-gray-800/50 px-3 py-2"
 }
 const _hoisted_1025 = { class: "mt-3 grid grid-cols-1 md:grid-cols-2 gap-3" }
@@ -12393,6 +12407,7 @@ return function render(_ctx, _cache) {
     const _component_backup_page = _resolveComponent("backup-page")
     const _component_settings_page_header = _resolveComponent("settings-page-header")
     const _component_custom_select = _resolveComponent("custom-select")
+    const _component_image_worldbook_picker = _resolveComponent("image-worldbook-picker")
     const _component_update_panel = _resolveComponent("update-panel")
     const _component_reply_notification_setting = _resolveComponent("reply-notification-setting")
     const _component_cover_background_setting = _resolveComponent("cover-background-setting")
@@ -16368,16 +16383,19 @@ return function render(_ctx, _cache) {
                                     ]))
                                   : _createCommentVNode("v-if", true),
                                 _createCommentVNode(" Image Count "),
-                                _createElementVNode("div", _hoisted_489, [
-                                  _cache[167] || (_cache[167] = _createElementVNode("label", { class: "settings-label" }, "期望生图数量", -1 /* CACHED */)),
-                                  _createVNode(_component_custom_select, {
-                                    modelValue: settings.imageGenCount,
-                                    "onUpdate:modelValue": $event => ((settings.imageGenCount) = $event),
-                                    options: imageGenCountOptions,
-                                    "button-class": "settings-control",
-                                    "menu-class": "text-sm"
-                                  }, null, 8 /* PROPS */, ["modelValue", "onUpdate:modelValue", "options"])
-                                ]),
+                                (!imageBooks.current)
+                                  ? (_openBlock(), _createElementBlock("div", _hoisted_489, [
+                                      _cache[167] || (_cache[167] = _createElementVNode("label", { class: "settings-label" }, "期望生图数量", -1 /* CACHED */)),
+                                      _createVNode(_component_custom_select, {
+                                        modelValue: settings.imageGenCount,
+                                        "onUpdate:modelValue": $event => ((settings.imageGenCount) = $event),
+                                        options: imageGenCountOptions,
+                                        "button-class": "settings-control",
+                                        "menu-class": "text-sm"
+                                      }, null, 8 /* PROPS */, ["modelValue", "onUpdate:modelValue", "options"])
+                                    ]))
+                                  : _createCommentVNode("v-if", true),
+                                _createVNode(_component_image_worldbook_picker, { books: imageBooks }, null, 8 /* PROPS */, ["books"]),
                                 _createCommentVNode(" 高级生图参数（rphub 2.8.65） "),
                                 (imageApi.current.protocol !== 'openai')
                                   ? (_openBlock(), _createElementBlock("details", _hoisted_490, [
@@ -19166,6 +19184,7 @@ return function render(_ctx, _cache) {
                     }, "删除所选", 8 /* PROPS */, _hoisted_850)
                   ]))
                 : _createCommentVNode("v-if", true),
+              _createVNode(_component_image_worldbook_picker, { books: imageBooks }, null, 8 /* PROPS */, ["books"]),
               _createCommentVNode(" Activation Settings "),
               _createElementVNode("div", _hoisted_851, [
                 _createElementVNode("button", {
@@ -20389,16 +20408,19 @@ return function render(_ctx, _cache) {
                                     ]))
                                   : _createCommentVNode("v-if", true),
                                 _createCommentVNode(" Image Count "),
-                                _createElementVNode("div", _hoisted_1023, [
-                                  _cache[388] || (_cache[388] = _createElementVNode("label", { class: "settings-label" }, "期望生图数量", -1 /* CACHED */)),
-                                  _createVNode(_component_custom_select, {
-                                    modelValue: settings.imageGenCount,
-                                    "onUpdate:modelValue": $event => ((settings.imageGenCount) = $event),
-                                    options: imageGenCountOptions,
-                                    "button-class": "settings-control",
-                                    "menu-class": "text-sm"
-                                  }, null, 8 /* PROPS */, ["modelValue", "onUpdate:modelValue", "options"])
-                                ]),
+                                (!imageBooks.current)
+                                  ? (_openBlock(), _createElementBlock("div", _hoisted_1023, [
+                                      _cache[388] || (_cache[388] = _createElementVNode("label", { class: "settings-label" }, "期望生图数量", -1 /* CACHED */)),
+                                      _createVNode(_component_custom_select, {
+                                        modelValue: settings.imageGenCount,
+                                        "onUpdate:modelValue": $event => ((settings.imageGenCount) = $event),
+                                        options: imageGenCountOptions,
+                                        "button-class": "settings-control",
+                                        "menu-class": "text-sm"
+                                      }, null, 8 /* PROPS */, ["modelValue", "onUpdate:modelValue", "options"])
+                                    ]))
+                                  : _createCommentVNode("v-if", true),
+                                _createVNode(_component_image_worldbook_picker, { books: imageBooks }, null, 8 /* PROPS */, ["books"]),
                                 _createCommentVNode(" 高级生图参数（rphub 2.8.65） "),
                                 (imageApi.current.protocol !== 'openai')
                                   ? (_openBlock(), _createElementBlock("details", _hoisted_1024, [
@@ -21481,7 +21503,7 @@ return function render(_ctx, _cache) {
         entry: editingWorldInfo.data,
         editing: editingWorldInfo.id !== undefined,
         "keys-text": worldInfoKeysText,
-        "scope-options": scopeOptions,
+        "scope-options": editingWorldInfo.imageBookId ? [] : scopeOptions,
         "position-options": worldInfoPositionOptions,
         onClose: $event => (showWorldInfoEditor = false),
         onSave: saveWorldInfo,
@@ -24055,9 +24077,9 @@ return function render(_ctx, _cache) {
         ], -1 /* CACHED */)),
         _cache[1] || (_cache[1] = _createElementVNode("div", { class: "p-6 space-y-4" }, [
           _createElementVNode("p", { class: "text-gray-600 leading-relaxed text-center text-lg font-medium" }, [
-            _createTextVNode("是否为此角色卡开启 "),
+            _createTextVNode("是否为所有角色开启 "),
             _createElementVNode("span", { class: "font-bold text-primary-600" }, "自动生图"),
-            _createTextVNode(" 功能？")
+            _createTextVNode("？")
           ]),
           _createElementVNode("div", { class: "bg-yellow-50 border border-yellow-200 rounded-xl p-4" }, [
             _createElementVNode("div", { class: "flex items-start mb-3" }, [
@@ -24077,8 +24099,8 @@ return function render(_ctx, _cache) {
               _createElementVNode("h4", { class: "ml-2 text-sm font-bold text-yellow-800" }, "注意事项")
             ]),
             _createElementVNode("ul", { class: "list-disc list-outside ml-9 space-y-1.5 text-sm text-yellow-700" }, [
-              _createElementVNode("li", null, "您可以在 “世界书 -> 自动生图” 手动管理此功能。"),
-              _createElementVNode("li", null, "前往 “设置” 可以切换生图版本、风格与比例。")
+              _createElementVNode("li", null, "在「世界书」或「生图设置」中选择生图世界书组。"),
+              _createElementVNode("li", null, "在「生图设置」中调整接口、画风与比例。")
             ])
           ])
         ], -1 /* CACHED */)),
@@ -25592,67 +25614,68 @@ const _hoisted_3 = { class: "flex-1 p-6 space-y-6 bg-gray-50/30 overflow-y-auto 
 const _hoisted_4 = { class: "grid grid-cols-1 md:grid-cols-2 gap-6" }
 const _hoisted_5 = { class: "space-y-4" }
 const _hoisted_6 = ["value", "onInput"]
-const _hoisted_7 = ["value", "onInput"]
-const _hoisted_8 = {
+const _hoisted_7 = { key: 0 }
+const _hoisted_8 = ["value", "onInput"]
+const _hoisted_9 = {
   key: 0,
   class: "mt-2 flex flex-wrap gap-1.5"
 }
-const _hoisted_9 = ["title"]
-const _hoisted_10 = { class: "flex flex-wrap gap-2" }
-const _hoisted_11 = ["checked", "onChange"]
-const _hoisted_12 = {
+const _hoisted_10 = ["title"]
+const _hoisted_11 = { class: "flex flex-wrap gap-2" }
+const _hoisted_12 = ["checked", "onChange"]
+const _hoisted_13 = {
   key: 0,
   class: "w-3.5 h-3.5",
   fill: "none",
   stroke: "currentColor",
   viewBox: "0 0 24 24"
 }
-const _hoisted_13 = ["checked", "onChange"]
-const _hoisted_14 = {
+const _hoisted_14 = ["checked", "onChange"]
+const _hoisted_15 = {
   key: 0,
   class: "w-3.5 h-3.5",
   fill: "none",
   stroke: "currentColor",
   viewBox: "0 0 24 24"
 }
-const _hoisted_15 = { class: "bg-white border border-gray-200 rounded-xl p-4 shadow-sm flex flex-col justify-between" }
-const _hoisted_16 = { class: "space-y-4" }
-const _hoisted_17 = { class: "grid grid-cols-2 gap-3" }
-const _hoisted_18 = ["value", "onInput"]
-const _hoisted_19 = ["onClick"]
-const _hoisted_20 = ["value", "onInput", "disabled"]
-const _hoisted_21 = ["value", "onInput"]
-const _hoisted_22 = {
+const _hoisted_16 = { class: "bg-white border border-gray-200 rounded-xl p-4 shadow-sm flex flex-col justify-between" }
+const _hoisted_17 = { class: "space-y-4" }
+const _hoisted_18 = { class: "grid grid-cols-2 gap-3" }
+const _hoisted_19 = ["value", "onInput"]
+const _hoisted_20 = ["onClick"]
+const _hoisted_21 = ["value", "onInput", "disabled"]
+const _hoisted_22 = ["value", "onInput"]
+const _hoisted_23 = {
   key: 0,
   class: "pt-2 border-t border-gray-100"
 }
-const _hoisted_23 = ["value", "onInput"]
-const _hoisted_24 = {
+const _hoisted_24 = ["value", "onInput"]
+const _hoisted_25 = {
   key: 0,
   class: "group border border-gray-200 rounded-xl bg-white shadow-sm overflow-hidden"
 }
-const _hoisted_25 = { class: "flex items-center justify-between p-4 cursor-pointer bg-gray-50 select-none" }
-const _hoisted_26 = { class: "p-4 border-t border-gray-200 space-y-4" }
-const _hoisted_27 = { class: "grid grid-cols-1 md:grid-cols-2 gap-3" }
-const _hoisted_28 = { class: "text-xs text-gray-500" }
-const _hoisted_29 = ["value", "onInput"]
-const _hoisted_30 = { class: "text-xs text-gray-500" }
-const _hoisted_31 = ["value", "onChange"]
-const _hoisted_32 = ["value"]
-const _hoisted_33 = {
+const _hoisted_26 = { class: "flex items-center justify-between p-4 cursor-pointer bg-gray-50 select-none" }
+const _hoisted_27 = { class: "p-4 border-t border-gray-200 space-y-4" }
+const _hoisted_28 = { class: "grid grid-cols-1 md:grid-cols-2 gap-3" }
+const _hoisted_29 = { class: "text-xs text-gray-500" }
+const _hoisted_30 = ["value", "onInput"]
+const _hoisted_31 = { class: "text-xs text-gray-500" }
+const _hoisted_32 = ["value", "onChange"]
+const _hoisted_33 = ["value"]
+const _hoisted_34 = {
   key: 0,
   class: "text-xs text-gray-500"
 }
-const _hoisted_34 = ["value", "onChange"]
-const _hoisted_35 = ["value"]
+const _hoisted_35 = ["value", "onChange"]
 const _hoisted_36 = ["value"]
 const _hoisted_37 = ["value"]
-const _hoisted_38 = { class: "text-xs text-gray-500" }
-const _hoisted_39 = ["value", "onInput"]
-const _hoisted_40 = { class: "grid grid-cols-2 gap-3" }
-const _hoisted_41 = ["checked", "onChange"]
-const _hoisted_42 = { class: "message-placement-check" }
-const _hoisted_43 = {
+const _hoisted_38 = ["value"]
+const _hoisted_39 = { class: "text-xs text-gray-500" }
+const _hoisted_40 = ["value", "onInput"]
+const _hoisted_41 = { class: "grid grid-cols-2 gap-3" }
+const _hoisted_42 = ["checked", "onChange"]
+const _hoisted_43 = { class: "message-placement-check" }
+const _hoisted_44 = {
   key: 0,
   class: "w-3 h-3 text-white",
   fill: "none",
@@ -25660,19 +25683,19 @@ const _hoisted_43 = {
   viewBox: "0 0 24 24",
   "aria-hidden": "true"
 }
-const _hoisted_44 = { class: "text-xs font-bold" }
-const _hoisted_45 = { class: "grid grid-cols-2 gap-3" }
-const _hoisted_46 = ["value", "onInput"]
-const _hoisted_47 = { class: "block text-xs font-bold text-gray-500 uppercase tracking-wide mb-1.5 flex justify-between" }
-const _hoisted_48 = { class: "text-[10px] font-normal normal-case bg-gray-100 px-1.5 rounded text-gray-500" }
-const _hoisted_49 = ["value", "onInput"]
-const _hoisted_50 = { class: "p-4 md:p-5 border-t border-gray-100 flex justify-end space-x-3 bg-gray-50/80 backdrop-blur-sm flex-shrink-0 wi-footer" }
-const _hoisted_51 = ["onClick"]
+const _hoisted_45 = { class: "text-xs font-bold" }
+const _hoisted_46 = { class: "grid grid-cols-2 gap-3" }
+const _hoisted_47 = ["value", "onInput"]
+const _hoisted_48 = { class: "block text-xs font-bold text-gray-500 uppercase tracking-wide mb-1.5 flex justify-between" }
+const _hoisted_49 = { class: "text-[10px] font-normal normal-case bg-gray-100 px-1.5 rounded text-gray-500" }
+const _hoisted_50 = ["value", "onInput"]
+const _hoisted_51 = { class: "p-4 md:p-5 border-t border-gray-100 flex justify-end space-x-3 bg-gray-50/80 backdrop-blur-sm flex-shrink-0 wi-footer" }
 const _hoisted_52 = ["onClick"]
+const _hoisted_53 = ["onClick"]
 
 return function render(_ctx, _cache) {
   with (_ctx) {
-    const { createElementVNode: _createElementVNode, openBlock: _openBlock, createElementBlock: _createElementBlock, toDisplayString: _toDisplayString, resolveComponent: _resolveComponent, withCtx: _withCtx, createVNode: _createVNode, renderList: _renderList, Fragment: _Fragment, normalizeClass: _normalizeClass, createCommentVNode: _createCommentVNode, createTextVNode: _createTextVNode, createBlock: _createBlock } = _Vue
+    const { createElementVNode: _createElementVNode, openBlock: _openBlock, createElementBlock: _createElementBlock, toDisplayString: _toDisplayString, resolveComponent: _resolveComponent, withCtx: _withCtx, createVNode: _createVNode, createCommentVNode: _createCommentVNode, renderList: _renderList, Fragment: _Fragment, normalizeClass: _normalizeClass, createTextVNode: _createTextVNode, createBlock: _createBlock } = _Vue
 
     const _component_modal_header = _resolveComponent("modal-header")
     const _component_custom_select = _resolveComponent("custom-select")
@@ -25726,14 +25749,16 @@ return function render(_ctx, _cache) {
                   placeholder: "例如：主城描述"
                 }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_6)
               ]),
-              _createElementVNode("div", null, [
-                _cache[3] || (_cache[3] = _createElementVNode("label", { class: "block text-xs font-bold text-gray-500 uppercase tracking-wide mb-1.5" }, "作用范围", -1 /* CACHED */)),
-                _createVNode(_component_custom_select, {
-                  "model-value": entry.scope,
-                  "onUpdate:modelValue": $event => (updateField('scope', $event)),
-                  options: scopeOptions
-                }, null, 8 /* PROPS */, ["model-value", "onUpdate:modelValue", "options"])
-              ]),
+              (scopeOptions.length)
+                ? (_openBlock(), _createElementBlock("div", _hoisted_7, [
+                    _cache[3] || (_cache[3] = _createElementVNode("label", { class: "block text-xs font-bold text-gray-500 uppercase tracking-wide mb-1.5" }, "作用范围", -1 /* CACHED */)),
+                    _createVNode(_component_custom_select, {
+                      "model-value": entry.scope,
+                      "onUpdate:modelValue": $event => (updateField('scope', $event)),
+                      options: scopeOptions
+                    }, null, 8 /* PROPS */, ["model-value", "onUpdate:modelValue", "options"])
+                  ]))
+                : _createCommentVNode("v-if", true),
               _createElementVNode("div", null, [
                 _cache[4] || (_cache[4] = _createElementVNode("label", { class: "block text-xs font-bold text-gray-500 uppercase tracking-wide mb-1.5" }, "主关键词 (Keys)", -1 /* CACHED */)),
                 _createElementVNode("input", {
@@ -25742,9 +25767,9 @@ return function render(_ctx, _cache) {
                   type: "text",
                   class: "w-full bg-white border border-gray-200 rounded-xl px-4 py-2.5 text-gray-800 focus:ring-2 focus:ring-primary-500 focus:border-primary-500 focus:outline-none transition-all shadow-sm",
                   placeholder: "逗号分隔，留空则需勾选'常驻'"
-                }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_7),
+                }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_8),
                 (entry.keys && entry.keys.length)
-                  ? (_openBlock(), _createElementBlock("div", _hoisted_8, [
+                  ? (_openBlock(), _createElementBlock("div", _hoisted_9, [
                       (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(entry.keys, (key, keyIndex) => {
                         return (_openBlock(), _createElementBlock("span", {
                           key: 'wi-key-' + keyIndex + '-' + key,
@@ -25754,12 +25779,12 @@ return function render(_ctx, _cache) {
                           _createElementVNode("span", {
                             class: _normalizeClass(entry.useRegex ? 'break-all whitespace-normal leading-relaxed' : 'truncate')
                           }, _toDisplayString(key), 3 /* TEXT, CLASS */)
-                        ], 8 /* PROPS */, _hoisted_9))
+                        ], 8 /* PROPS */, _hoisted_10))
                       }), 128 /* KEYED_FRAGMENT */))
                     ]))
                   : _createCommentVNode("v-if", true)
               ]),
-              _createElementVNode("div", _hoisted_10, [
+              _createElementVNode("div", _hoisted_11, [
                 (!entry.tavern)
                   ? (_openBlock(), _createElementBlock("label", {
                       key: 0,
@@ -25770,9 +25795,9 @@ return function render(_ctx, _cache) {
                         checked: entry.useRegex,
                         onChange: $event => (updateRegexMode($event.target.checked)),
                         class: "hidden"
-                      }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_11),
+                      }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_12),
                       (entry.useRegex)
-                        ? (_openBlock(), _createElementBlock("svg", _hoisted_12, [...(_cache[5] || (_cache[5] = [
+                        ? (_openBlock(), _createElementBlock("svg", _hoisted_13, [...(_cache[5] || (_cache[5] = [
                             _createElementVNode("path", {
                               "stroke-linecap": "round",
                               "stroke-linejoin": "round",
@@ -25793,9 +25818,9 @@ return function render(_ctx, _cache) {
                     checked: entry.constant,
                     onChange: $event => (updateField('constant', $event.target.checked)),
                     class: "hidden"
-                  }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_13),
+                  }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_14),
                   (entry.constant)
-                    ? (_openBlock(), _createElementBlock("svg", _hoisted_14, [...(_cache[7] || (_cache[7] = [
+                    ? (_openBlock(), _createElementBlock("svg", _hoisted_15, [...(_cache[7] || (_cache[7] = [
                         _createElementVNode("path", {
                           "stroke-linecap": "round",
                           "stroke-linejoin": "round",
@@ -25808,8 +25833,8 @@ return function render(_ctx, _cache) {
                 ], 2 /* CLASS */)
               ])
             ]),
-            _createElementVNode("div", _hoisted_15, [
-              _createElementVNode("div", _hoisted_16, [
+            _createElementVNode("div", _hoisted_16, [
+              _createElementVNode("div", _hoisted_17, [
                 _createElementVNode("div", null, [
                   _cache[9] || (_cache[9] = _createElementVNode("label", { class: "block text-xs font-bold text-gray-500 uppercase tracking-wide mb-1.5" }, "插入位置", -1 /* CACHED */)),
                   _createVNode(_component_custom_select, {
@@ -25820,7 +25845,7 @@ return function render(_ctx, _cache) {
                     "menu-class": "text-sm"
                   }, null, 8 /* PROPS */, ["model-value", "onUpdate:modelValue", "options"])
                 ]),
-                _createElementVNode("div", _hoisted_17, [
+                _createElementVNode("div", _hoisted_18, [
                   _createElementVNode("div", null, [
                     _cache[10] || (_cache[10] = _createElementVNode("label", { class: "block text-xs text-gray-500 mb-1" }, "顺序", -1 /* CACHED */)),
                     _createElementVNode("input", {
@@ -25829,7 +25854,7 @@ return function render(_ctx, _cache) {
                       onInput: $event => (updateNumber('order', $event.target.value)),
                       class: "w-full bg-white border border-gray-200 rounded-lg px-3 py-1.5 text-sm focus:ring-2 focus:ring-primary-500 focus:outline-none",
                       placeholder: "100"
-                    }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_18)
+                    }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_19)
                   ]),
                   _createElementVNode("div", null, [
                     _cache[12] || (_cache[12] = _createElementVNode("label", { class: "block text-xs font-bold text-gray-500 uppercase tracking-wide mb-1.5" }, "触发概率", -1 /* CACHED */)),
@@ -25841,7 +25866,7 @@ return function render(_ctx, _cache) {
                         class: _normalizeClass(['px-3 py-2 transition-colors border-r', entry.useProbability ? 'bg-primary-600 text-white border-primary-600' : 'bg-gray-100 text-gray-400 border-gray-200'])
                       }, [...(_cache[11] || (_cache[11] = [
                         _createElementVNode("span", { class: "block w-4 h-4 text-sm font-bold leading-4 text-center" }, "%", -1 /* CACHED */)
-                      ]))], 10 /* CLASS, PROPS */, _hoisted_19),
+                      ]))], 10 /* CLASS, PROPS */, _hoisted_20),
                       _createElementVNode("input", {
                         type: "number",
                         value: entry.probability,
@@ -25851,7 +25876,7 @@ return function render(_ctx, _cache) {
                         class: "w-full bg-white px-3 py-1.5 text-sm font-bold text-gray-700 focus:outline-none",
                         disabled: !entry.useProbability,
                         placeholder: "100"
-                      }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_20)
+                      }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_21)
                     ], 2 /* CLASS */)
                   ])
                 ]),
@@ -25863,10 +25888,10 @@ return function render(_ctx, _cache) {
                     onInput: $event => (updateNumber('scanDepth', $event.target.value)),
                     class: "w-full bg-white border border-gray-200 rounded-lg px-3 py-1.5 text-sm focus:ring-2 focus:ring-primary-500 focus:outline-none",
                     placeholder: "默认"
-                  }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_21)
+                  }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_22)
                 ]),
                 (entry.position === 'at_depth')
-                  ? (_openBlock(), _createElementBlock("div", _hoisted_22, [
+                  ? (_openBlock(), _createElementBlock("div", _hoisted_23, [
                       _cache[14] || (_cache[14] = _createElementVNode("label", { class: "block text-xs text-gray-500 mb-1" }, [
                         _createTextVNode("插入深度 "),
                         _createElementVNode("span", { class: "text-[10px] text-gray-400" }, "@D")
@@ -25877,21 +25902,21 @@ return function render(_ctx, _cache) {
                         onInput: $event => (updateNumber('depth', $event.target.value)),
                         class: "w-full bg-white border border-gray-200 rounded-lg px-3 py-1.5 text-sm focus:ring-2 focus:ring-primary-500 focus:outline-none",
                         placeholder: "4"
-                      }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_23)
+                      }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_24)
                     ]))
                   : _createCommentVNode("v-if", true)
               ])
             ])
           ]),
           (entry.tavern)
-            ? (_openBlock(), _createElementBlock("details", _hoisted_24, [
-                _createElementVNode("summary", _hoisted_25, [
+            ? (_openBlock(), _createElementBlock("details", _hoisted_25, [
+                _createElementVNode("summary", _hoisted_26, [
                   _cache[15] || (_cache[15] = _createElementVNode("span", { class: "text-sm font-bold text-gray-700" }, "酒馆触发规则", -1 /* CACHED */)),
                   _createVNode(_component_shell_icon, { name: "ChevronDown" })
                 ]),
-                _createElementVNode("div", _hoisted_26, [
-                  _createElementVNode("div", _hoisted_27, [
-                    _createElementVNode("label", _hoisted_28, [
+                _createElementVNode("div", _hoisted_27, [
+                  _createElementVNode("div", _hoisted_28, [
+                    _createElementVNode("label", _hoisted_29, [
                       _cache[16] || (_cache[16] = _createTextVNode("第二关键词", -1 /* CACHED */)),
                       _createElementVNode("input", {
                         type: "text",
@@ -25899,9 +25924,9 @@ return function render(_ctx, _cache) {
                         onInput: $event => (updateSecondary($event.target.value)),
                         class: "w-full bg-white border border-gray-200 rounded-lg px-3 py-1.5 text-sm focus:ring-2 focus:ring-primary-500 focus:outline-none",
                         placeholder: "逗号分隔，留空则只看主关键词"
-                      }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_29)
+                      }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_30)
                     ]),
-                    _createElementVNode("label", _hoisted_30, [
+                    _createElementVNode("label", _hoisted_31, [
                       _cache[17] || (_cache[17] = _createTextVNode("第二关键词怎么算", -1 /* CACHED */)),
                       _createElementVNode("select", {
                         value: entry.tavern.logic || 0,
@@ -25912,25 +25937,25 @@ return function render(_ctx, _cache) {
                           return (_openBlock(), _createElementBlock("option", {
                             key: index,
                             value: index
-                          }, _toDisplayString(name), 9 /* TEXT, PROPS */, _hoisted_32))
+                          }, _toDisplayString(name), 9 /* TEXT, PROPS */, _hoisted_33))
                         }), 128 /* KEYED_FRAGMENT */))
-                      ], 40 /* PROPS, NEED_HYDRATION */, _hoisted_31)
+                      ], 40 /* PROPS, NEED_HYDRATION */, _hoisted_32)
                     ]),
                     (entry.position === 'at_depth')
-                      ? (_openBlock(), _createElementBlock("label", _hoisted_33, [
+                      ? (_openBlock(), _createElementBlock("label", _hoisted_34, [
                           _cache[18] || (_cache[18] = _createTextVNode("插入时的身份", -1 /* CACHED */)),
                           _createElementVNode("select", {
                             value: entry.tavern.role || 0,
                             onChange: $event => (updateRule('role', Number($event.target.value))),
                             class: "w-full bg-white border border-gray-200 rounded-lg px-3 py-1.5 text-sm focus:ring-2 focus:ring-primary-500 focus:outline-none"
                           }, [
-                            _createElementVNode("option", { value: 0 }, "系统", 8 /* PROPS */, _hoisted_35),
-                            _createElementVNode("option", { value: 1 }, "玩家", 8 /* PROPS */, _hoisted_36),
-                            _createElementVNode("option", { value: 2 }, "角色", 8 /* PROPS */, _hoisted_37)
-                          ], 40 /* PROPS, NEED_HYDRATION */, _hoisted_34)
+                            _createElementVNode("option", { value: 0 }, "系统", 8 /* PROPS */, _hoisted_36),
+                            _createElementVNode("option", { value: 1 }, "玩家", 8 /* PROPS */, _hoisted_37),
+                            _createElementVNode("option", { value: 2 }, "角色", 8 /* PROPS */, _hoisted_38)
+                          ], 40 /* PROPS, NEED_HYDRATION */, _hoisted_35)
                         ]))
                       : _createCommentVNode("v-if", true),
-                    _createElementVNode("label", _hoisted_38, [
+                    _createElementVNode("label", _hoisted_39, [
                       _cache[19] || (_cache[19] = _createTextVNode("互斥分组", -1 /* CACHED */)),
                       _createElementVNode("input", {
                         type: "text",
@@ -25938,10 +25963,10 @@ return function render(_ctx, _cache) {
                         onInput: $event => (updateRule('group', $event.target.value.trim())),
                         class: "w-full bg-white border border-gray-200 rounded-lg px-3 py-1.5 text-sm focus:ring-2 focus:ring-primary-500 focus:outline-none",
                         placeholder: "同组只触发一条"
-                      }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_39)
+                      }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_40)
                     ])
                   ]),
-                  _createElementVNode("div", _hoisted_40, [
+                  _createElementVNode("div", _hoisted_41, [
                     (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(ruleSwitches, (item) => {
                       return (_openBlock(), _createElementBlock("label", {
                         key: item.key,
@@ -25952,10 +25977,10 @@ return function render(_ctx, _cache) {
                           checked: entry.tavern[item.key] ?? item.fallback ?? false,
                           onChange: $event => (updateRule(item.key, $event.target.checked)),
                           class: "sr-only"
-                        }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_41),
-                        _createElementVNode("div", _hoisted_42, [
+                        }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_42),
+                        _createElementVNode("div", _hoisted_43, [
                           (entry.tavern[item.key] ?? item.fallback)
-                            ? (_openBlock(), _createElementBlock("svg", _hoisted_43, [...(_cache[20] || (_cache[20] = [
+                            ? (_openBlock(), _createElementBlock("svg", _hoisted_44, [...(_cache[20] || (_cache[20] = [
                                 _createElementVNode("path", {
                                   "stroke-linecap": "round",
                                   "stroke-linejoin": "round",
@@ -25965,11 +25990,11 @@ return function render(_ctx, _cache) {
                               ]))]))
                             : _createCommentVNode("v-if", true)
                         ]),
-                        _createElementVNode("span", _hoisted_44, _toDisplayString(item.label), 1 /* TEXT */)
+                        _createElementVNode("span", _hoisted_45, _toDisplayString(item.label), 1 /* TEXT */)
                       ], 2 /* CLASS */))
                     }), 128 /* KEYED_FRAGMENT */))
                   ]),
-                  _createElementVNode("div", _hoisted_45, [
+                  _createElementVNode("div", _hoisted_46, [
                     (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(ruleNumbers, (item) => {
                       return (_openBlock(), _createElementBlock("label", {
                         key: item.key,
@@ -25983,7 +26008,7 @@ return function render(_ctx, _cache) {
                           onInput: $event => (updateRuleNumber(item.key, $event.target.value)),
                           class: "w-full bg-white border border-gray-200 rounded-lg px-3 py-1.5 text-sm focus:ring-2 focus:ring-primary-500 focus:outline-none",
                           placeholder: "不设"
-                        }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_46)
+                        }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_47)
                       ]))
                     }), 128 /* KEYED_FRAGMENT */))
                   ])
@@ -25991,9 +26016,9 @@ return function render(_ctx, _cache) {
               ]))
             : _createCommentVNode("v-if", true),
           _createElementVNode("div", null, [
-            _createElementVNode("label", _hoisted_47, [
+            _createElementVNode("label", _hoisted_48, [
               _cache[21] || (_cache[21] = _createElementVNode("span", null, "内容", -1 /* CACHED */)),
-              _createElementVNode("span", _hoisted_48, _toDisplayString((entry.content || '').length) + " 字符", 1 /* TEXT */)
+              _createElementVNode("span", _hoisted_49, _toDisplayString((entry.content || '').length) + " 字符", 1 /* TEXT */)
             ]),
             _createElementVNode("textarea", {
               value: entry.content,
@@ -26001,14 +26026,14 @@ return function render(_ctx, _cache) {
               rows: "12",
               class: "w-full bg-white border border-gray-200 rounded-xl px-4 py-3 text-gray-800 focus:ring-2 focus:ring-primary-500 focus:border-primary-500 focus:outline-none text-sm shadow-inner leading-relaxed resize-y min-h-[260px]",
               placeholder: "在此输入世界书条目的具体内容..."
-            }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_49)
+            }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_50)
           ])
         ]),
-        _createElementVNode("div", _hoisted_50, [
+        _createElementVNode("div", _hoisted_51, [
           _createElementVNode("button", {
             onClick: $event => ($emit('close')),
             class: "modal-secondary-button"
-          }, "取消", 8 /* PROPS */, _hoisted_51),
+          }, "取消", 8 /* PROPS */, _hoisted_52),
           _createElementVNode("button", {
             onClick: $event => ($emit('save')),
             class: "modal-primary-button"
@@ -26027,7 +26052,7 @@ return function render(_ctx, _cache) {
               })
             ], -1 /* CACHED */),
             _createTextVNode(" 保存条目 ", -1 /* CACHED */)
-          ]))], 8 /* PROPS */, _hoisted_52)
+          ]))], 8 /* PROPS */, _hoisted_53)
         ])
       ]),
       _: 1 /* STABLE */
@@ -30051,6 +30076,272 @@ return function render(_ctx, _cache) {
               ], -1 /* CACHED */),
               _createTextVNode(" + 添加新画师串 ", -1 /* CACHED */)
             ]))], 8 /* PROPS */, _hoisted_20)
+          ]))
+        : _createCommentVNode("v-if", true)
+    ]))
+  }
+}
+})();
+window.RPCompiledRenders.ImageWorldbookPicker = (function () {
+const _Vue = Vue
+const { createVNode: _createVNode, createElementVNode: _createElementVNode, createCommentVNode: _createCommentVNode, createTextVNode: _createTextVNode } = _Vue
+
+const _hoisted_1 = {
+  class: "image-worldbook-picker",
+  "aria-label": "生图世界书"
+}
+const _hoisted_2 = { class: "image-book-row" }
+const _hoisted_3 = {
+  key: 0,
+  class: "image-book-count"
+}
+const _hoisted_4 = { class: "image-book-switch" }
+const _hoisted_5 = ["checked", "onChange"]
+const _hoisted_6 = { class: "image-book-row" }
+const _hoisted_7 = ["value", "onChange"]
+const _hoisted_8 = ["value"]
+const _hoisted_9 = { class: "settings-action image-book-import" }
+const _hoisted_10 = ["onChange"]
+const _hoisted_11 = ["aria-expanded", "onClick"]
+const _hoisted_12 = { key: 0 }
+const _hoisted_13 = {
+  key: 1,
+  class: "image-book-manager"
+}
+const _hoisted_14 = { key: 0 }
+const _hoisted_15 = ["onSubmit"]
+const _hoisted_16 = ["onUpdate:modelValue", "onKeydown"]
+const _hoisted_17 = ["disabled"]
+const _hoisted_18 = ["onClick"]
+const _hoisted_19 = {
+  key: 2,
+  class: "image-book-row image-book-actions"
+}
+const _hoisted_20 = ["onClick"]
+const _hoisted_21 = ["onClick"]
+const _hoisted_22 = ["onClick"]
+const _hoisted_23 = { class: "image-book-row image-book-entries" }
+const _hoisted_24 = ["onClick"]
+const _hoisted_25 = { key: 0 }
+const _hoisted_26 = {
+  key: 1,
+  class: "image-book-row image-book-pager"
+}
+const _hoisted_27 = ["disabled", "onClick"]
+const _hoisted_28 = { "aria-live": "polite" }
+const _hoisted_29 = ["disabled", "onClick"]
+const _hoisted_30 = ["aria-label", "onClick"]
+const _hoisted_31 = { class: "image-book-switch" }
+const _hoisted_32 = ["aria-label", "checked", "onChange"]
+const _hoisted_33 = ["aria-label", "onClick"]
+const _hoisted_34 = ["aria-label", "onClick"]
+
+return function render(_ctx, _cache) {
+  with (_ctx) {
+    const { createElementVNode: _createElementVNode, toDisplayString: _toDisplayString, openBlock: _openBlock, createElementBlock: _createElementBlock, createCommentVNode: _createCommentVNode, createTextVNode: _createTextVNode, renderList: _renderList, Fragment: _Fragment, resolveComponent: _resolveComponent, createVNode: _createVNode, vModelText: _vModelText, withModifiers: _withModifiers, withKeys: _withKeys, withDirectives: _withDirectives } = _Vue
+
+    const _component_shell_icon = _resolveComponent("shell-icon")
+
+    return (_openBlock(), _createElementBlock("section", _hoisted_1, [
+      _createElementVNode("div", _hoisted_2, [
+        _cache[2] || (_cache[2] = _createElementVNode("strong", { class: "settings-subheading" }, "生图世界书", -1 /* CACHED */)),
+        (books.current)
+          ? (_openBlock(), _createElementBlock("span", _hoisted_3, "已启用 " + _toDisplayString(enabledCount) + "/" + _toDisplayString(books.entries.length) + " 条", 1 /* TEXT */))
+          : _createCommentVNode("v-if", true),
+        _createElementVNode("label", _hoisted_4, [
+          _cache[0] || (_cache[0] = _createTextVNode("自动生图 ", -1 /* CACHED */)),
+          _createElementVNode("input", {
+            class: "settings-toggle-input sr-only",
+            type: "checkbox",
+            role: "switch",
+            "aria-label": "自动生图",
+            checked: books.enabled,
+            onChange: $event => (books.toggle())
+          }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_5),
+          _cache[1] || (_cache[1] = _createElementVNode("span", { class: "settings-toggle settings-toggle--compact" }, null, -1 /* CACHED */))
+        ])
+      ]),
+      _createElementVNode("div", _hoisted_6, [
+        _createElementVNode("select", {
+          class: "image-book-field",
+          "aria-label": "生图世界书组",
+          value: books.selectedId,
+          onChange: $event => (books.select($event.target.value))
+        }, [
+          _cache[3] || (_cache[3] = _createElementVNode("option", { value: "" }, "内置自动生图", -1 /* CACHED */)),
+          (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(books.groups, (group) => {
+            return (_openBlock(), _createElementBlock("option", {
+              key: group.id,
+              value: group.id
+            }, _toDisplayString(group.name), 9 /* TEXT, PROPS */, _hoisted_8))
+          }), 128 /* KEYED_FRAGMENT */))
+        ], 40 /* PROPS, NEED_HYDRATION */, _hoisted_7),
+        _createElementVNode("label", _hoisted_9, [
+          _cache[4] || (_cache[4] = _createTextVNode("导入 ", -1 /* CACHED */)),
+          _createElementVNode("input", {
+            type: "file",
+            "aria-label": "导入生图世界书",
+            accept: ".json,application/json",
+            onChange: $event => (books.importFile($event))
+          }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_10)
+        ]),
+        _createElementVNode("button", {
+          type: "button",
+          class: "settings-action",
+          "aria-expanded": expanded,
+          onClick: $event => (expanded = !expanded)
+        }, [
+          _createTextVNode(_toDisplayString(expanded ? '收起' : '管理'), 1 /* TEXT */),
+          _createVNode(_component_shell_icon, { name: "ChevronDown" })
+        ], 8 /* PROPS */, _hoisted_11)
+      ]),
+      (books.current || expanded)
+        ? (_openBlock(), _createElementBlock("p", _hoisted_12, "所有角色共用当前组。选用自定义组后，生图规则和张数由组内条目决定。"))
+        : _createCommentVNode("v-if", true),
+      expanded
+        ? (_openBlock(), _createElementBlock("div", _hoisted_13, [
+            _cache[7] || (_cache[7] = _createElementVNode("p", null, [
+              _createTextVNode("开启自动生图后，已启用的条目按各自的条件触发。请让模型按 "),
+              _createElementVNode("code", null, "image###提示词###"),
+              _createTextVNode(" 格式输出。")
+            ], -1 /* CACHED */)),
+            (!books.current)
+              ? (_openBlock(), _createElementBlock("p", _hoisted_14, "内置规则可在世界书列表中编辑「自动生图」条目。"))
+              : _createCommentVNode("v-if", true),
+            form
+              ? (_openBlock(), _createElementBlock("form", {
+                  key: 1,
+                  class: "image-book-row",
+                  onSubmit: _withModifiers(saveName, ["prevent"])
+                }, [
+                  _withDirectives(_createElementVNode("input", {
+                    ref: "nameField",
+                    class: "image-book-field",
+                    type: "text",
+                    "aria-label": "生图世界书组名",
+                    placeholder: "输入组名",
+                    "onUpdate:modelValue": $event => ((draft) = $event),
+                    required: "",
+                    onKeydown: _withKeys(_withModifiers($event => (form = ''), ["stop"]), ["esc"])
+                  }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_16), [
+                    [_vModelText, draft]
+                  ]),
+                  _createElementVNode("button", {
+                    type: "submit",
+                    class: "settings-action",
+                    disabled: !draft.trim()
+                  }, "保存", 8 /* PROPS */, _hoisted_17),
+                  _createElementVNode("button", {
+                    type: "button",
+                    class: "settings-action",
+                    onClick: $event => (form = '')
+                  }, "取消", 8 /* PROPS */, _hoisted_18)
+                ], 40 /* PROPS, NEED_HYDRATION */, _hoisted_15))
+              : (_openBlock(), _createElementBlock("div", _hoisted_19, [
+                  _createElementVNode("button", {
+                    type: "button",
+                    class: "settings-action",
+                    onClick: $event => (startForm('create'))
+                  }, "新建组", 8 /* PROPS */, _hoisted_20),
+                  (books.current)
+                    ? (_openBlock(), _createElementBlock(_Fragment, { key: 0 }, [
+                        _createElementVNode("button", {
+                          type: "button",
+                          class: "settings-action",
+                          onClick: $event => (startForm('rename'))
+                        }, "重命名", 8 /* PROPS */, _hoisted_21),
+                        _createElementVNode("button", {
+                          type: "button",
+                          class: "settings-action image-book-delete",
+                          onClick: $event => (books.remove())
+                        }, "删除组", 8 /* PROPS */, _hoisted_22)
+                      ], 64 /* STABLE_FRAGMENT */))
+                    : _createCommentVNode("v-if", true)
+                ])),
+            (books.current)
+              ? (_openBlock(), _createElementBlock(_Fragment, { key: 3 }, [
+                  _createElementVNode("div", _hoisted_23, [
+                    _cache[5] || (_cache[5] = _createElementVNode("strong", null, "组内条目", -1 /* CACHED */)),
+                    _createElementVNode("button", {
+                      type: "button",
+                      class: "settings-action",
+                      onClick: $event => (books.edit())
+                    }, "新增条目", 8 /* PROPS */, _hoisted_24)
+                  ]),
+                  (!books.entries.length)
+                    ? (_openBlock(), _createElementBlock("p", _hoisted_25, "此组为空，添加条目后即可使用。"))
+                    : _createCommentVNode("v-if", true),
+                  (pageCount > 1)
+                    ? (_openBlock(), _createElementBlock("div", _hoisted_26, [
+                        _createElementVNode("button", {
+                          type: "button",
+                          class: "settings-action",
+                          disabled: page === 1,
+                          onClick: $event => (page--)
+                        }, "上一页", 8 /* PROPS */, _hoisted_27),
+                        _createElementVNode("span", _hoisted_28, _toDisplayString(page) + " / " + _toDisplayString(pageCount), 1 /* TEXT */),
+                        _createElementVNode("button", {
+                          type: "button",
+                          class: "settings-action",
+                          disabled: page === pageCount,
+                          onClick: $event => (page++)
+                        }, "下一页", 8 /* PROPS */, _hoisted_29)
+                      ]))
+                    : _createCommentVNode("v-if", true),
+                  (rows.length)
+                    ? (_openBlock(), _createElementBlock("ul", {
+                        key: books.selectedId + ':' + page,
+                        class: "image-book-list custom-scrollbar"
+                      }, [
+                        (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(rows, (row) => {
+                          return (_openBlock(), _createElementBlock("li", {
+                            key: row.index,
+                            class: "image-book-row"
+                          }, [
+                            _createElementVNode("button", {
+                              type: "button",
+                              class: "image-book-entry",
+                              "aria-label": '编辑 ' + row.name,
+                              onClick: $event => (books.edit(row.index))
+                            }, [
+                              _createElementVNode("span", null, _toDisplayString(row.name), 1 /* TEXT */),
+                              _createElementVNode("small", null, _toDisplayString(row.entry.constant ? '常驻' : row.entry.useRegex ? '正则匹配' : '关键词匹配'), 1 /* TEXT */)
+                            ], 8 /* PROPS */, _hoisted_30),
+                            _createElementVNode("label", _hoisted_31, [
+                              _createElementVNode("input", {
+                                type: "checkbox",
+                                role: "switch",
+                                class: "settings-toggle-input sr-only",
+                                "aria-label": '启用 ' + row.name,
+                                checked: row.entry.enabled !== false,
+                                onChange: $event => (books.setEntryEnabled(row.index, $event.target.checked))
+                              }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_32),
+                              _cache[6] || (_cache[6] = _createElementVNode("span", { class: "settings-toggle settings-toggle--compact" }, null, -1 /* CACHED */))
+                            ]),
+                            _createElementVNode("button", {
+                              type: "button",
+                              class: "settings-icon-button",
+                              "aria-label": '编辑条目 ' + row.name,
+                              title: "编辑条目",
+                              onClick: $event => (books.edit(row.index))
+                            }, [
+                              _createVNode(_component_shell_icon, { name: "Pencil" })
+                            ], 8 /* PROPS */, _hoisted_33),
+                            _createElementVNode("button", {
+                              type: "button",
+                              class: "settings-icon-button image-book-delete",
+                              "aria-label": '删除条目 ' + row.name,
+                              title: "删除条目",
+                              onClick: $event => (books.removeEntry(row.index))
+                            }, [
+                              _createVNode(_component_shell_icon, { name: "Trash2" })
+                            ], 8 /* PROPS */, _hoisted_34)
+                          ]))
+                        }), 128 /* KEYED_FRAGMENT */))
+                      ]))
+                    : _createCommentVNode("v-if", true)
+                ], 64 /* STABLE_FRAGMENT */))
+              : _createCommentVNode("v-if", true)
           ]))
         : _createCommentVNode("v-if", true)
     ]))

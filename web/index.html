@@ -2661,7 +2661,7 @@
                                     </div>
 
                                     <!-- Image Count -->
-                                    <div
+                                    <div v-if="!imageBooks.current"
                                         class="min-w-0">
                                         <label
                                             class="settings-label">期望生图数量</label>
@@ -2670,6 +2670,8 @@
                                             menu-class="text-sm">
                                         </custom-select>
                                     </div>
+
+                                    <image-worldbook-picker :books="imageBooks"></image-worldbook-picker>
 
                                     <!-- 高级生图参数（rphub 2.8.65） -->
                                     <details v-if="imageApi.current.protocol !== 'openai'"
@@ -3913,6 +3915,7 @@
                     <button type="button" class="resource-batch-remove" :disabled="!resourceBatch.count"
                         @click="resourceBatch.remove()">删除所选</button>
                 </div>
+                <image-worldbook-picker :books="imageBooks"></image-worldbook-picker>
                 <!-- Activation Settings -->
                 <div
                     class="bg-white/70 backdrop-blur-sm p-1 rounded-2xl border border-gray-200 shadow-sm mb-4 overflow-hidden">
@@ -4140,7 +4143,7 @@
 
         <world-info-editor-modal :show="showWorldInfoEditor" :entry="editingWorldInfo.data"
             :editing="editingWorldInfo.id !== undefined" :keys-text="worldInfoKeysText"
-            :scope-options="scopeOptions" :position-options="worldInfoPositionOptions"
+            :scope-options="editingWorldInfo.imageBookId ? [] : scopeOptions" :position-options="worldInfoPositionOptions"
             @close="showWorldInfoEditor = false" @save="saveWorldInfo"
             @update-field="editingWorldInfo.data[$event.field] = $event.value"
             @update-keys="updateEditingWorldInfoKeys"></world-info-editor-modal>

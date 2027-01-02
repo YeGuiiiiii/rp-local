@@ -1669,11 +1669,13 @@
                                     </div>
 
                                     <!-- Image Count -->
-                                    <div class="min-w-0">
+                                    <div v-if="!imageBooks.current" class="min-w-0">
                                         <label class="settings-label">期望生图数量</label>
                                         <custom-select v-model="settings.imageGenCount" :options="imageGenCountOptions" button-class="settings-control" menu-class="text-sm">
                                         </custom-select>
                                     </div>
+
+                                    <image-worldbook-picker :books="imageBooks"></image-worldbook-picker>
 
                                     <!-- 高级生图参数（rphub 2.8.65） -->
                                     <details v-if="imageApi.current.protocol !== 'openai'" class="col-span-1 md:col-span-2 rounded-xl border border-gray-200/80 dark:border-gray-700/70 bg-white/70 dark:bg-gray-800/50 px-3 py-2">
@@ -2702,6 +2704,7 @@
                     <button type="button" class="resource-batch-remove" :disabled="!resourceBatch.count"
                         @click="resourceBatch.remove()">删除所选</button>
                 </div>
+                <image-worldbook-picker :books="imageBooks"></image-worldbook-picker>
                 <!-- Activation Settings -->
                 <div
                     class="bg-white/70 backdrop-blur-sm p-1 rounded-2xl border border-gray-200 shadow-sm mb-4 overflow-hidden">
@@ -3285,11 +3288,13 @@
                                     </div>
 
                                     <!-- Image Count -->
-                                    <div class="min-w-0">
+                                    <div v-if="!imageBooks.current" class="min-w-0">
                                         <label class="settings-label">期望生图数量</label>
                                         <custom-select v-model="settings.imageGenCount" :options="imageGenCountOptions" button-class="settings-control" menu-class="text-sm">
                                         </custom-select>
                                     </div>
+
+                                    <image-worldbook-picker :books="imageBooks"></image-worldbook-picker>
 
                                     <!-- 高级生图参数（rphub 2.8.65） -->
                                     <details v-if="imageApi.current.protocol !== 'openai'" class="col-span-1 md:col-span-2 rounded-xl border border-gray-200/80 dark:border-gray-700/70 bg-white/70 dark:bg-gray-800/50 px-3 py-2">
@@ -3662,7 +3667,7 @@
             @close="closeVersionMigration" @confirm="runVersionMigration">
         </version-migrate-modal>
 
-        <world-info-editor-modal :show="showWorldInfoEditor" :entry="editingWorldInfo.data" :editing="editingWorldInfo.id !== undefined" :keys-text="worldInfoKeysText" :scope-options="scopeOptions" :position-options="worldInfoPositionOptions" @close="showWorldInfoEditor = false" @save="saveWorldInfo" @update-field="editingWorldInfo.data[$event.field] = $event.value" @update-keys="updateEditingWorldInfoKeys"></world-info-editor-modal>
+        <world-info-editor-modal :show="showWorldInfoEditor" :entry="editingWorldInfo.data" :editing="editingWorldInfo.id !== undefined" :keys-text="worldInfoKeysText" :scope-options="editingWorldInfo.imageBookId ? [] : scopeOptions" :position-options="worldInfoPositionOptions" @close="showWorldInfoEditor = false" @save="saveWorldInfo" @update-field="editingWorldInfo.data[$event.field] = $event.value" @update-keys="updateEditingWorldInfoKeys"></world-info-editor-modal>
 
         <memory-citation-modal :items="memoryCitationItems" @close="memoryCitationNos = []"></memory-citation-modal>
 

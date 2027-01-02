@@ -2830,6 +2830,16 @@ const app = createApp({
         };
         const globalWorldInfo = ref([]);
         const worldInfo = ref([]);
+        const isImageRule = entry => entry?.comment === '自动生图';
+        const imageBookState = reactive({ groups: [], selectedId: '', enabled: false, originals: [] });
+        const selectedImageBook = computed(() => imageBookState.groups.find(group => group.id === imageBookState.selectedId) || null);
+        // 自定义组只进入这一轮的扫描列表。普通世界书会反写到全局存储或当前角色卡。
+        const promptWorldInfo = computed(() => {
+            const book = selectedImageBook.value;
+            if (!book) return worldInfo.value;
+            const ordinary = worldInfo.value.filter(entry => !isImageRule(entry));
+            return imageBookState.enabled ? book.entries.concat(ordinary) : ordinary;
+        });
         const worldInfoViewport = ref(null);
         const worldInfoScrolled = ref(false);
         const globalFirst = (a, b) => Number(b.scope === 'global') - Number(a.scope === 'global');
@@ -5597,7 +5607,7 @@ const app = createApp({
         const editingPreset = reactive({ id: undefined, data: {} });
         const editingUiTemplate = reactive({ id: undefined, data: {}, tab: 'history' });
         const editingRegex = reactive({ id: undefined, data: {} });
-        const editingWorldInfo = reactive({ id: undefined, data: {} });
+        const editingWorldInfo = reactive({ id: undefined, data: {}, imageBookId: '' });
         const worldInfoKeysText = ref('');
         const editingActiveTool = reactive({ id: undefined, data: {} });
 
@@ -10717,7 +10727,7 @@ const app = createApp({
                         { key: keyOf('presets'), value: presets.value },
                         { key: keyOf('preset_groups'), value: presetGroupNames.value },
                         { key: keyOf('tavern_presets'), value: tavernPresets.value },
-                        { key: keyOf('worldinfo_settings'), value: worldInfoSettings },
+                        { key: keyOf('worldinfo_settings'), value: { ...worldInfoSettings, imageBooks: imageBookState } },
                         { key: keyOf('global_ui_templates'), value: globalUiTemplates.value }
                     );
                     // [rphub 2.8.115] 初始化完成前不写这四键。
@@ -11126,6 +11136,18 @@ const app = createApp({
                         if (savedWISettings[key] !== undefined) worldInfoSettings[key] = savedWISettings[key];
                     });
                 }
+                const books = savedWISettings?.imageBooks;
+                if (Array.isArray(books?.groups)) {
+                    for (const group of books.groups) {
+                        // 每次编辑替换整个数组，避免深层监听反复遍历大世界书。
+                        if (Array.isArray(group?.entries)) Vue.markRaw(group.entries);
+                    }
+                    imageBookState.groups = books.groups.filter(group => group?.id && Array.isArray(group.entries));
+                    imageBookState.selectedId = books.selectedId || '';
+                    imageBookState.originals = Array.isArray(books.originals) ? books.originals : [];
+                    imageBookState.enabled = books.enabled === true;
+                    if (!selectedImageBook.value && imageBookState.originals.length) activateImageBook('');
+                }
 
                 const savedUser = await getStoredValue('user');
                 const savedProfiles = await getStoredValue('user_profiles');
@@ -11257,17 +11279,10 @@ const app = createApp({
 
         // Auto Image Gen & Stream Linkage
         const isAutoImageGenEnabled = computed({
-            get: () => {
-                const entry = worldInfo.value.find(w => w.comment === '自动生图');
-                return entry ? entry.enabled : false;
-            },
-            set: (val) => {
-                const entry = worldInfo.value.find(w => w.comment === '自动生图');
-                if (entry) {
-                    entry.enabled = val;
-                } else {
-                    showToast('未找到“自动生图”世界书条目，请确认配置', 'warning');
-                }
+            get: () => selectedImageBook.value ? imageBookState.enabled : !!worldInfo.value.find(isImageRule)?.enabled,
+            set: enabled => {
+                if (selectedImageBook.value) imageBookState.enabled = enabled;
+                else ensureBuiltinImageRule().enabled = enabled;
             }
         });
 
@@ -11291,6 +11306,7 @@ const app = createApp({
 
         const toggleAutoImageGen = () => {
             setAutoImageGenEnabled(!isAutoImageGenEnabled.value);
+            return saveConfigNow();
         };
 
         // [rphub 2.9.181] 独立模型配图与原版自动生图互斥：两套同时开，一条回复会出两组图。
@@ -11303,7 +11319,7 @@ const app = createApp({
         });
 
         const setWorldInfoEnabled = (entry, enabled, event) => {
-            if (entry?.comment === '自动生图') {
+            if (isImageRule(entry) && !selectedImageBook.value) {
                 const changed = setAutoImageGenEnabled(enabled);
                 if (!changed && event?.target) event.target.checked = isAutoImageGenEnabled.value;
         // [编辑保存 2.9.032] 上游遗漏：此操作不落库，改完立即退出程序会回档。
@@ -13055,7 +13071,7 @@ const app = createApp({
             if (_initComplete && !suspendCharacterAutoSave && !_isApplyingCharacterScopedData) debouncedCharacterSave();
         });
         // [编辑保存 2.9.032] worldInfoSettings 纳入自动保存 watcher，扫描深度/最大扫描深度改动不再漏存。
-        watch([settings, worldInfoSettings, presets, presetGroupNames, tavernPresets, regexScripts, globalRegexScripts, worldInfo, globalWorldInfo, globalUiTemplates, activeTools, recentGenerationTimes], () => {
+        watch([settings, worldInfoSettings, imageBookState, presets, presetGroupNames, tavernPresets, regexScripts, globalRegexScripts, worldInfo, globalWorldInfo, globalUiTemplates, activeTools, recentGenerationTimes], () => {
             if (!_initComplete) return;
             debouncedSave();
         }, { deep: true });
@@ -17851,7 +17867,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
         const wrapAnalysis = (tag, text) => text
             ? `<${tag}>\n${text.replace(/<\s*\/?\s*(?:thinking|think|cot)\s*>/gi, '')}\n</${tag}>\n`
             : '';
-        const appendNextResponsePrompt = (messageList, { cotEnabled = false, useThinkingTag = false, writingStylePrompt = '', leading = '', softwareOnly = false } = {}) => {
+        const appendNextResponsePrompt = (messageList, { autoImageGenEnabled, cotEnabled = false, useThinkingTag = false, writingStylePrompt = '', leading = '', softwareOnly = false } = {}) => {
             const target = [...messageList].reverse().find(message => (
                 message?.role === 'user'
                 && Array.isArray(message._sourceIndexes)
@@ -17860,7 +17876,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             if (!target) return;
 
             const reminder = BUILTIN_PROMPTS.buildNextResponsePrompt({
-                autoImageGenEnabled: isAutoImageGenEnabled.value,
+                autoImageGenEnabled,
                 cotEnabled,
                 imageGenCount: settings.imageGenCount,
                 memoryEnabled: memorySettings.enabled,
@@ -17894,7 +17910,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
         };
 
         // 酒馆的正则和宏要在整理聊天时逐条处理：深度只数聊天，世界书扫描看的也是处理后的文字。
-        const prepareTavernRun = (history, model, type = 'normal') => {
+        const prepareTavernRun = (history, model, type, entries) => {
             const rows = history.filter(message => message && message.role !== 'system'), scope = getCurrentStoryBranchScopeId();
             const context = createTavernContext({ history: rows, model, type }), scripts = tavernScripts.value, texts = new Map();
             const depths = new Map(rows.map((row, index) => [row, rows.length - 1 - index]));
@@ -17904,7 +17920,10 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 return texts.get(row);
             };
             // 更早的楼层扫描不到，只占位，不必处理。
-            const reach = Math.max(Number(tavernBridge.scanSettings()?.scanDepth ?? worldInfoSettings.scanDepth) || 0, ...worldInfo.value.filter(entry => entry.tavern).map(entry => Number(entry.scanDepth) || 0));
+            let reach = Number(tavernBridge.scanSettings()?.scanDepth ?? worldInfoSettings.scanDepth) || 0;
+            for (const entry of entries) {
+                if (entry.tavern && entry.enabled !== false) reach = Math.max(reach, Number(entry.scanDepth) || 0);
+            }
             let recorded = null;
             for (let index = rows.length - 2; index >= 0 && !recorded; index--) recorded = rows[index].tavernTimed || null;
             return {
@@ -17949,8 +17968,9 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             return built;
         };
         const buildRawScriptPrompt = async config => {
-            const { history } = scriptHistory(config), run = prepareTavernRun(history, settings.model), { context } = run, rules = currentCharacter.value?.tavern || {}, given = config.overrides || {};
-            const { tavernEntries = [] } = resolveWorldInfoEntries(await tavernBridge.prepareWorldInfo(worldInfo.value), getPostprocessedChatMessages(history, { includeSystem: false }), worldInfoSettings, run);
+            const entries = promptWorldInfo.value;
+            const { history } = scriptHistory(config), run = prepareTavernRun(history, settings.model, 'normal', entries), { context } = run, rules = currentCharacter.value?.tavern || {}, given = config.overrides || {};
+            const { tavernEntries = [] } = resolveWorldInfoEntries(await tavernBridge.prepareWorldInfo(entries), getPostprocessedChatMessages(history, { includeSystem: false }), worldInfoSettings, run);
             const book = place => tavernEntries.filter(entry => RPTavern.entryPosition(entry) === place).map(entry => entry.content).join('\n'), input = String(config.user_input || '').trim() ? history[history.length - 1] : null;
             const parts = {
                 world_info_before: book(0), world_info_after: book(1), persona_description: context.persona, char_description: currentCharacter.value?.personality, char_personality: rules.personality, scenario: rules.scenario,
@@ -18081,8 +18101,11 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             const tavernPreset = activeTavernPreset.value;
             const tavernSampler = tavernPreset ? RPTavernPreset.sampler(tavernPreset.record) : null;
             const tavernCard = currentCharacter.value.tavern ? currentCharacter.value : null;
-            const tavernRun = tavernCard || tavernPreset || worldInfo.value.some(entry => entry.tavern && entry.enabled !== false)
-                ? prepareTavernRun(contextHistory, requestModel, generationType) : null;
+            // 同一轮使用同一组规则，等待脚本回调时切组也不会混入内置张数提醒。
+            const entriesForScan = promptWorldInfo.value;
+            const remindImageCount = !selectedImageBook.value && isAutoImageGenEnabled.value;
+            const tavernRun = tavernCard || tavernPreset || entriesForScan.some(entry => entry.tavern && entry.enabled !== false)
+                ? prepareTavernRun(contextHistory, requestModel, generationType, entriesForScan) : null;
             const scripted = await tavernBridge.injections();
             const {
                 entries: budgetedEntries,
@@ -18090,7 +18113,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 triggerMap: triggeredEntries,
                 timed: tavernTimed,
                 tavernEntries = []
-            } = resolveWorldInfoEntries(await tavernBridge.prepareWorldInfo(worldInfo.value), postprocessedChatHistory, worldInfoSettings, tavernRun && { ...tavernRun, settings: { ...tavernRun.settings, injected: scripted.scan } });
+            } = resolveWorldInfoEntries(await tavernBridge.prepareWorldInfo(entriesForScan), postprocessedChatHistory, worldInfoSettings, tavernRun && { ...tavernRun, settings: { ...tavernRun.settings, injected: scripted.scan } });
             await tavernBridge.scanned(tavernEntries);
             const tavernInjected = [...scripted.inChat, ...(options.injects || [])];
             // 酒馆条目的深度算法与平台不同，单独插入，不走平台那一套。
@@ -18419,6 +18442,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 appendPendingUiTemplateCorrection(messages);
             }
             appendNextResponsePrompt(messages, {
+                autoImageGenEnabled: remindImageCount,
                 // 历史后指令和深度 0 的内容要紧跟在最新一句后面，排在软件自己的提醒之前。
                 leading: tavernPreset ? '' : [...tavernDepth.filter(item => item.depth === 0).map(item => item.content),
                     tavernCard ? RPTavern.expand(tavernCard.tavern.post_history_instructions || '', { ...tavernRun.context, original: '' }) : ''].map(item => item.trim()).filter(Boolean).join('\n\n'),
@@ -21405,11 +21429,18 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             // 添加新的到首位
             regexScripts.value.unshift(imageGenRegexContent);
 
-            // 2. 自动生图世界书
-            const autoImageGenWIName = '自动生图';
+            if (!selectedImageBook.value) ensureBuiltinImageRule();
+        };
+
+        const ensureBuiltinImageRule = () => {
+            const existing = worldInfo.value.find(isImageRule);
             const imageGenCount = normalizeImageCount(settings.imageGenCount);
+            if (existing) {
+                if (existing.customContent !== true) existing.content = BUILTIN_PROMPTS.buildAutoImageGenPrompt(imageGenCount);
+                return existing;
+            }
             const autoImageGenWIContent = {
-                comment: autoImageGenWIName,
+                comment: '自动生图',
                 keys: [],
                 content: BUILTIN_PROMPTS.buildAutoImageGenPrompt(imageGenCount),
                 constant: true,
@@ -21422,14 +21453,8 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 probability: 100
             };
 
-            const wiIndex = worldInfo.value.findIndex(w => w.comment === autoImageGenWIName);
-            if (wiIndex !== -1) {
-                const existing = worldInfo.value[wiIndex];
-                if (existing.customContent !== true) existing.content = autoImageGenWIContent.content;
-            } else {
-                worldInfo.value.unshift(autoImageGenWIContent);
-            }
-
+            worldInfo.value.unshift(autoImageGenWIContent);
+            return worldInfo.value[0];
         };
 
         watch(() => settings.imageGenKey, () => {
@@ -22446,6 +22471,137 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
         const normalizeWorldInfoEntry = (entry) => ({
             ...cardUtils.normalizeWorldInfoEntry(entry, { systemNames: systemWorldInfoNames }),
             ...(entry?.customContent === true ? { customContent: true } : {})
+        });
+
+        const readWorldInfoEntries = data => {
+            if (Array.isArray(data)) return data;
+            const entries = data?.entries;
+            if (Array.isArray(entries)) return entries;
+            return entries && typeof entries === 'object' ? Object.values(entries) : [];
+        };
+        const importWorldInfoEntry = source => normalizeWorldInfoEntry(
+            !source?.tavern && RPTavern.isBookEntry(source) ? RPTavern.convertEntry(source) : source
+        );
+
+        // 切到自定义组时收起内置条目，保留用户对内置内容的修改。组内开关和总开关各自保存。
+        const activateImageBook = id => {
+            if (id) {
+                if (!selectedImageBook.value) {
+                    imageBookState.enabled = isAutoImageGenEnabled.value;
+                    imageBookState.originals = worldInfo.value.filter(isImageRule);
+                    worldInfo.value = worldInfo.value.filter(entry => !isImageRule(entry));
+                }
+                imageBookState.selectedId = id;
+            } else {
+                imageBookState.selectedId = '';
+                worldInfo.value = imageBookState.originals.concat(worldInfo.value);
+                imageBookState.originals = [];
+                ensureBuiltinImageRule().enabled = imageBookState.enabled;
+            }
+            resourceBatch.reset();
+        };
+        const imageBookNameTaken = (name, exceptId) => name === '内置自动生图'
+            || imageBookState.groups.some(group => group.id !== exceptId && group.name === name);
+        const addImageBook = (name, entries) => {
+            const id = generateUUID();
+            imageBookState.groups.push({ id, name, entries: Vue.markRaw(entries) });
+            activateImageBook(id);
+            return saveConfigNow();
+        };
+        const importImageBook = async event => {
+            const file = event.target.files?.[0];
+            if (!file) return false;
+            try {
+                const data = await new Promise((resolve, reject) => readJsonFileInput(event, resolve, reject));
+                const book = data?.data?.character_book ?? data?.character_book ?? data?.worldInfo ?? data;
+                const items = readWorldInfoEntries(book);
+                if (!items.length || items.some(entry => typeof entry?.content !== 'string')) {
+                    showToast('文件中没有可用的世界书条目，请选择世界书 JSON', 'error');
+                    return false;
+                }
+                const entries = items.map(source => ({ ...source, ...importWorldInfoEntry(source), scope: 'global' }));
+                const base = file.name.replace(/[.]json$/i, '').trim() || String(book?.name || '').trim() || '生图世界书';
+                let name = base;
+                for (let n = 2; imageBookNameTaken(name); n++) name = base + ' (' + n + ')';
+                const result = await addImageBook(name, entries);
+                if (result?.ok === false) return false;
+                const count = entries.filter(entry => entry.enabled).length;
+                showToast('已选择「' + name + '」，共 ' + entries.length + ' 条，启用 ' + count + ' 条', 'success');
+                return true;
+            } catch (error) {
+                showToast('生图世界书导入失败，请检查 JSON 格式', 'error');
+                return false;
+            }
+        };
+        const updateImageBookEntry = (book, index, entry) => {
+            const entries = book.entries.slice();
+            if (entry) entries[index ?? entries.length] = { ...entries[index], ...entry, scope: 'global' };
+            else entries.splice(index, 1);
+            book.entries = Vue.markRaw(entries);
+            return saveConfigNow();
+        };
+        const imageBooks = reactive({
+            get groups() { return imageBookState.groups; },
+            get selectedId() { return selectedImageBook.value?.id || ''; },
+            get current() { return selectedImageBook.value; },
+            get entries() { return selectedImageBook.value?.entries || worldInfo.value.filter(isImageRule); },
+            enabled: isAutoImageGenEnabled,
+            toggle: toggleAutoImageGen,
+            importFile: importImageBook,
+            select(id) {
+                if (id === this.selectedId || (id && !this.groups.some(group => group.id === id))) return;
+                activateImageBook(id);
+                return saveConfigNow();
+            },
+            create(name) {
+                if (!name || imageBookNameTaken(name)) {
+                    showToast('请填写不同的组名', 'warning');
+                    return false;
+                }
+                return addImageBook(name, []);
+            },
+            rename(name) {
+                if (!this.current || !name || imageBookNameTaken(name, this.selectedId)) {
+                    showToast('请填写不同的组名', 'warning');
+                    return false;
+                }
+                this.current.name = name;
+                return saveConfigNow();
+            },
+            async remove() {
+                const book = this.current;
+                if (!book || !await showVueConfirmModal('删除生图世界书组',
+                    '删除「' + book.name + '」及其中的 ' + book.entries.length + ' 条规则，并切回内置自动生图？',
+                    { confirmText: '删除组' })) return;
+                if (book !== this.current) return;
+                activateImageBook('');
+                imageBookState.groups = this.groups.filter(group => group !== book);
+                return saveConfigNow();
+            },
+            edit(index) {
+                if (!this.current) return;
+                const entry = this.entries[index];
+                const data = normalizeWorldInfoEntry({ scope: 'global', position: 'at_depth', depth: 4, order: 100, constant: true });
+                if (entry) {
+                    // 使用规范化后的字段编辑，保留源文件中的扩展字段与酒馆触发规则。
+                    for (const key of Object.keys(data)) data[key] = entry[key];
+                    if (entry.tavern) data.tavern = entry.tavern;
+                }
+                Object.assign(editingWorldInfo, { imageBookId: this.selectedId, id: index, data: JSON.parse(JSON.stringify(data)) });
+                setWorldInfoKeysText(data.keys);
+                showWorldInfoEditor.value = true;
+            },
+            setEntryEnabled(index, enabled) {
+                if (this.current && this.entries[index]) return updateImageBookEntry(this.current, index, { enabled });
+            },
+            async removeEntry(index) {
+                const book = this.current;
+                const entry = book?.entries[index];
+                if (!entry || !await showVueConfirmModal('删除生图条目',
+                    '从「' + book.name + '」中删除「' + (entry.comment || '条目 ' + (index + 1)) + '」？',
+                    { confirmText: '删除条目' })) return;
+                if (book === this.current && entry === book.entries[index]) return updateImageBookEntry(book, index, null);
+            }
         });
 
         const toWorldInfoExportEntry = (entry) => {
@@ -24095,7 +24251,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             isLighthouseLoading, lighthouseUrl, onLighthouseLoad, // Lighthouse exports
             openLighthouseWindow,
             editorTab, characterDisplayLimit, hasOpenedCharacterManager, hasOpenedChat, isDesktopCharacterLayout, characterGridView, characterDeck, useCharacterDeck, displayedCharacters, loadMoreCharacters, getCharacterWICount, getCharacterRegexCount,
-            isAutoImageGenEnabled,
+            isAutoImageGenEnabled, imageBooks,
             apiStatus, apiLatency, imageGenStatus, imageGenLatency, checkApiStatus, checkImageStatuses, checkAllStatuses,
             androidApiSupported, androidNativeApiConnection,
             toggleAutoImageGen, setWorldInfoEnabled, handleGeneratedImageReroll, toggleRerollGalleryCleanup, toggleKeepGeneratedImageOriginal,
@@ -24352,19 +24508,10 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
 
             // World Info Methods
             importWorldInfo: (event) => readJsonFileInput(event, data => {
-                let entries = [];
-                if (Array.isArray(data)) {
-                    entries = data;
-                } else if (Array.isArray(data?.entries)) {
-                    entries = data.entries;
-                } else if (data?.entries && typeof data.entries === 'object') {
-                    entries = Object.values(data.entries);
-                }
+                const entries = readWorldInfoEntries(data);
                 if (entries.length > 0) {
                     const normalizedEntries = entries.map(source => {
-                        // 酒馆导出的世界书按酒馆的规矩触发。
-                        const entry = !source?.tavern && RPTavern.isBookEntry(source) ? RPTavern.convertEntry(source) : source;
-                        const result = normalizeWorldInfoEntry(entry);
+                        const result = importWorldInfoEntry(source);
                         if (!systemWorldInfoNames.includes(result.comment)) result.scope = resourceScope.value;
                         return result;
                     });
@@ -24374,6 +24521,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 }
             }, () => showToast('导入失败: 格式错误', 'error')),
             createWorldInfo: () => {
+                editingWorldInfo.imageBookId = '';
                 editingWorldInfo.id = undefined;
                 editingWorldInfo.data = {
                     // Basic
@@ -24400,6 +24548,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 showWorldInfoEditor.value = true;
             },
             editWorldInfo: (index) => {
+                editingWorldInfo.imageBookId = '';
                 editingWorldInfo.id = index;
                 const data = JSON.parse(JSON.stringify(worldInfo.value[index]));
                 // Ensure defaults
@@ -24423,6 +24572,12 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             saveWorldInfo: () => {
                 editingWorldInfo.data.keys = parseWorldInfoKeysText(worldInfoKeysText.value, editingWorldInfo.data.useRegex);
                 const data = normalizeWorldInfoEntry(editingWorldInfo.data);
+                if (editingWorldInfo.imageBookId) {
+                    const book = imageBookState.groups.find(group => group.id === editingWorldInfo.imageBookId);
+                    if (!book) return showToast('该生图世界书组已移除', 'warning');
+                    showWorldInfoEditor.value = false;
+                    return updateImageBookEntry(book, editingWorldInfo.id, data);
+                }
                 if (editingWorldInfo.id !== undefined) {
                     if (data.content !== worldInfo.value[editingWorldInfo.id]?.content) data.customContent = true;
                     worldInfo.value[editingWorldInfo.id] = data;
@@ -24498,12 +24653,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             showAutoImageGenModal,
 
             setAutoImageGen: (enabled) => {
-                const autoImageGenWIName = '自动生图';
-                const entry = worldInfo.value.find(w => w.comment === autoImageGenWIName);
-                if (entry) {
-                    entry.enabled = enabled;
-                    showToast(enabled ? '自动生图已开启' : '已保持关闭状态', enabled ? 'success' : 'info');
-                }
+                setAutoImageGenEnabled(enabled);
                 showAutoImageGenModal.value = false;
                 saveConfigAndCardsNow();
             }
@@ -24537,6 +24687,7 @@ app.component('ImageDownloadSheet', window.RPAppShell.ImageDownloadSheet);
 app.component('CardNightSelect', window.RPAppShell.CardNightSelect);
 app.component('ImageProviderSettings', window.RPAppShell.ImageProviderSettings);
 app.component('ImageArtistEditor', window.RPAppShell.ImageArtistEditor);
+app.component('ImageWorldbookPicker', window.RPAppShell.ImageWorldbookPicker);
 app.component('ReplyNotificationSetting', window.RPAppShell.ReplyNotificationSetting);
 app.component('BackupPage', window.RPAppShell.BackupPage);
 app.component('ResourceBatchActions', window.RPAppShell.ResourceBatchActions);
