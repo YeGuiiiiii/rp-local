@@ -864,7 +864,6 @@
                     </svg>
                 </button>
                                 <div class="absolute top-0 left-0 right-0 z-10 pointer-events-none">
-                    <div v-show="!isInputBarHidden" class="chat-header-scrim" aria-hidden="true"></div>
                     <div data-chat-titlebar class="chat-titlebar relative h-12 flex items-center justify-between px-4 pointer-events-auto">
                         <div :style="isInputBarHidden ? { visibility: 'hidden' } : null" class="flex items-center min-w-0">
                             <button v-if="!isChatFullscreen" @click="toggleNavigation"
