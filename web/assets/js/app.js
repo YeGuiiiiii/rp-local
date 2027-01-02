@@ -455,7 +455,7 @@ const app = createApp({
                 ? context.target : session?.target || fallback);
             context.progressBytes = (session || fallback === 'picker') ? 0 : null;
             if (!output && target === context.target) return;
-            if (session) session.target = target;
+            // 空间诊断使用实际存储卷。保留会话的创建方式，以区分备份回执和下载路径。
             context.target = target;
             context.snapshot = { ...context.snapshot, output };
             showSpaceAssessment(context);
@@ -7379,7 +7379,8 @@ const app = createApp({
             if (!created.startsWith('OK:')) {
                 throw new Error(created.startsWith('ERR:') ? created.slice(4) : '创建备份文件失败');
             }
-            return { bridge, token: created.slice(3), target: toDownloads ? 'downloads' : 'folder' };
+            const folder = target === 'managed' && !appBackupFolder.value ? defaultDownloadBackupFolder.value : '';
+            return { bridge, token: created.slice(3), target: toDownloads ? 'downloads' : 'folder', folder };
         };
         const finishChunkedBackup = async (session, entryCount) => {
             try {
@@ -7394,7 +7395,7 @@ const app = createApp({
                     ? (finished.startsWith('OK:')
                         ? `已保存到 ${finished.slice(3)}（${entryCount} 项）`
                         : `备份已保存（${entryCount} 项），请查看下载记录`)
-                    : `已保存到当前备份文件夹（${entryCount} 项）`, 'success', 3000);
+                    : `已保存到${session.folder || '当前备份文件夹'}（${entryCount} 项）`, 'success', 3000);
             } catch (error) {
                 abortChunkedBackup(session);
                 throw error;

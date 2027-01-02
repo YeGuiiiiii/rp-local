@@ -33,6 +33,8 @@ async function replay(browser, skin, defaultFolder) {
                 getLatestManagedBackup: () => JSON.stringify(qa.receipt), listBackupFiles: () => qa.mode === 'permission'
                     ? 'ERR:无法读取所选备份目录，请重新授权或更换目录' : JSON.stringify(qa.files.map(({ text, ...rest }) => rest)),
                 prepareBackupFileRead: id => id,
+                backupOutputInfo: () => JSON.stringify({ target: qa.pending?.external ? 'picker'
+                    : qa.folder ? 'folder' : defaultPath.includes('/Download/') ? 'downloads' : 'appBackups' }),
                 deleteBackupFile: (id, isTreeDoc) => {
                     const index = qa.files.findIndex(row => row.id === id && row.isTreeDoc === isTreeDoc);
                     if (index < 0) return false;
@@ -266,6 +268,12 @@ async function replay(browser, skin, defaultFolder) {
         await failureAlert.getByRole('button', { name: '知道了' }).click();
         await failureAlert.waitFor({ state: 'hidden' });
         assert.equal(await page.evaluate(() => __managed.finished), 4, 'the failing daily backup did not publish a new file');
+        if (shared) {
+            await page.evaluate(async () => { __managed.mode = ''; await __qa.exportAllData('folder'); });
+            const notice = page.locator('.toast-item').filter({ hasText: '已保存到' + defaultFolder });
+            await notice.last().waitFor({ timeout: 2500 });
+            assert.equal(await page.locator('.toast-item').filter({ hasText: 'content://media/' }).count(), 0);
+        }
         assert.deepEqual(errors, []);
         console.log('PASS ' + skin + ': one-click save across pages, short timers held, chat draft and generation lock, verified output, restore preview, cancellation, write failures, new folder, save as');
     } finally { await context.close(); }
