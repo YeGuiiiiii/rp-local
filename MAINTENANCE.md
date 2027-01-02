@@ -1,5 +1,9 @@
 # 维护问题清单
 
+## U162 酒馆预设悬浮窗触摸与脚本卡切换联测
+
+- **U162 认领**（AKkzzzz / Codex，分支 `feat/data-safety-errors-startup`，基线 `68fbebc`）。接入 AKkzzzz / Claude 在 `feat/tavern-preset-scroll` 完成的本地改动，保留 U161 的存档和脚本请求保护。原本地记录用了 U158，该编号在备份目录分支已使用，合入时改记为 U162。待桌面联测和真机核对。
+
 ## U161 导入酒馆卡后切换角色和删除卡片
 
 - **U161 认领**（AKkzzzz / Codex，分支 `feat/data-safety-errors-startup`，基线 `8713f5e`，认领 `00da420`，修复 `3a4344f`）。源码及桌面专项已完成，待合并、打包和真机核对。
