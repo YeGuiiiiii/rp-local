@@ -2,7 +2,13 @@
 
 ## U162 酒馆预设悬浮窗触摸与脚本卡切换联测
 
-- **U162 认领**（AKkzzzz / Codex，分支 `feat/data-safety-errors-startup`，基线 `68fbebc`）。接入 AKkzzzz / Claude 在 `feat/tavern-preset-scroll` 完成的本地改动，保留 U161 的存档和脚本请求保护。原本地记录用了 U158，该编号在备份目录分支已使用，合入时改记为 U162。待桌面联测和真机核对。
+- **U162 认领**（AKkzzzz / Codex，分支 `feat/data-safety-errors-startup`，基线 `68fbebc`，认领 `357299d`，修复 `85f3afd`）。接入 AKkzzzz / Claude 在 `feat/tavern-preset-scroll` 完成的本地改动，保留 U161 的存档和脚本请求保护。原本地记录用了 U158，该编号在备份目录分支已使用，合入时改记为 U162。
+- ~~**U162 预设悬浮窗与嵌套开局页桌面修复**~~。透明外壳、隐藏面板和整屏装饰不再拦住聊天页，保留小按钮和展开面板的交互。旧浏览器有多边形裁剪兼容。预设脚本可根据条目标识定位角色设定，标识不发到模型。动态脚本和同源嵌套开局页能找到酒馆环境，保留直接父页通信。空闲时隐藏酒馆停止按钮，使卡片写入开局后能自动发出首条请求。
+- ~~**U162 切卡时旧配置与最近角色冲突**~~。放慢配置提交后回读，复现切卡后最近角色索引变化导致配置核对失败。索引和 UUID 由切卡、删卡负责，普通设置保存不再回写旧索引。沿用原回读校验。新增拦住旧配置、完成切卡后再放行的回归用例。
+- **自动检查通过**。运行 `node scripts/build-stream.cjs`（仅依赖路径注释变化，已排除）、`node scripts/compile-ui.cjs`、`node scripts/check-resources.mjs`，以及 `node scripts/test-<项目>.cjs` 的 png-card-import、card-regex-baseline、native-api-queue、style-filter、tavern-sync、history-reuse，另跑 `node scripts/test-incremental-chat-memory.cjs <基线 web>`、`node scripts/test-directory-loading.cjs 8713f5e`、test-tavern-compat 的 rules、脚本语法与 `git diff --check`。
+- **桌面浏览器专项通过**。ego lite 用隔离存储跑 test-character-import-switch 的两套布局。按 test-tavern-scripts 的 floating、consoles、scriptPrompts、cancelScriptStartup（停止与切卡）、presetPage 用例验证模拟触摸、嵌套页面、平台卡与酒馆预设混用、预设保存重载、提示词位置、脚本生成和取消。模拟不支持 path 的浏览器也能滑动聊天和点击悬浮按钮。未跑完整 Edge 套件。
+- **脚本卡联测**。两份本地 PNG 样本依次验证 2 个脚本、默认 19 个脚本和仅测试副本开启全部 20 个脚本，均观察到启用脚本执行至末尾。大卡用自带向导建档并自动生成，随后用原生输入栏连续两轮模拟聊天。三组均在请求期间切走、切回和删除，检查中止、旧聊天与变量保留、删除后继续收发、重载后目录与当前聊天。另测两卡直接互切。依赖使用本地副本，模型使用模拟流式接口，文件桥内存模拟，应用数据库正常读写。样本和外部依赖未入库。
+- **U162 待验**。尚未合并主线、打包或真机验证。本轮未取得原预设文件，需用原预设和反馈设备复测手指滑动、真实网络及模型回复。早期小卡界面曾报一次脚本变量重复声明，后续连续四次切回和最终联测未重现。低磁盘空间时曾出现浏览器写入失败，模拟文件桥另有限额，需在手机核对原生文件落盘与低容量提示。
 
 ## U161 导入酒馆卡后切换角色和删除卡片
 
