@@ -2,7 +2,12 @@
 
 ## U161 导入酒馆卡后切换角色和删除卡片
 
-- **U161 认领**（AKkzzzz / Codex，分支 `feat/data-safety-errors-startup`，基线 `8713f5e`）。排查导入酒馆卡后切换角色、删除卡片需要重启的问题，核对聊天、存档、脚本与界面状态。待复现和真机验证。
+- **U161 认领**（AKkzzzz / Codex，分支 `feat/data-safety-errors-startup`，基线 `8713f5e`，认领 `00da420`，修复 `3a4344f`）。源码及桌面专项已完成，待合并、打包和真机核对。
+- ~~**U161 导入、切换与删除的桌面复现及修复**~~。支持 PNG 中的 zTXt 和压缩 iTXt 角色数据，保留原有明文读取顺序，解压后上限 64 MiB。主应用在浏览器没有解压流时复用内置解码器。带数字位置的酒馆世界书条目可使用 at_depth，兼顾无标记旧平台卡的平铺世界书和正则。读文件失败或中断时给出提示。
+- 新卡先写入完整目录再打开。首次写入未提交时保留原会话和最近角色。导入、单删和批删与切卡交接时按 UUID 定位，不再为补存旧卡从目录排除切换目标。删当前卡后不再排队保存无角色的空聊天。删除前面的卡时保持当前记忆就绪。旧脚本的请求、流式回调和排队生成不再交给下一张卡。
+- **自动检查**。运行 `node scripts/build-stream.cjs`（仅依赖路径注释变化，已排除）、`node scripts/compile-ui.cjs`、`node scripts/check-resources.mjs`、`node scripts/test-png-card-import.cjs`、`node scripts/test-card-regex-baseline.cjs`、`node scripts/test-native-api-queue.cjs`、`node scripts/test-style-filter.cjs`、`node scripts/test-tavern-sync.cjs`、`node scripts/test-history-reuse.cjs`、`node scripts/test-incremental-chat-memory.cjs <基线 web>`、`node scripts/test-directory-loading.cjs 8713f5e`、酒馆兼容测试的 rules、改动脚本语法和 `git diff --check`，均通过。
+- **桌面浏览器**。ego lite 两套布局使用隔离存储和模拟接口，跑过 `scripts/test-character-import-switch.cjs` 的 runCharacterImportSwitch。两份压缩卡分别首次导入、切回、删除、再次导入、重载，另测两卡交替四次和注入首次封面写入失败后原文件重试。样本未入库，未执行样本脚本。合成脚本验证跨卡迟到的模型增量、启动期间停止与切卡、脚本提问和预设交互页面。未跑完整 Edge 套件。
+- **U161 待验**。收到的两份 PNG 在基线重复读取均缺角色数据，不能单独解释现场第二次成功。待反馈设备用相同来源文件核对第一次选择、手机文件读取和保存提示、切换与删除后继续聊天，并记录系统与 WebView 版本。实际第三方脚本的插件依赖尚未核对。
 
 ## R291 2.9.291 正式发布
 
