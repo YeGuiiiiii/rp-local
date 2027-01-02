@@ -9,9 +9,47 @@
     // 在酒馆里这一页就是最外层。脚本往上找的时候到这里为止，不会找到软件那边去。
     Object.defineProperty(window, 'parent', { get: () => window, set() {}, configurable: true });
     // 脚本和界面也常用 window.top 找酒馆的主页面。浏览器不许改这个名字，只好在运行前把代码里的写法换掉。
-    const homeward = code => String(code)
-        .replace(/\b(window|self|globalThis)(\s*\??\.\s*)top\b/g, '$1$2parent').replace(/\b(window|self|globalThis)\[\s*(['"])top\2\s*\]/g, '$1.parent')
-        .replace(/(^|[^\w$.'"`-])top(?=\s*\??\.\s*(?:(?:document|window|parent|location|frames|postMessage|SillyTavern|TavernHelper|Mvu|toastr|jQuery|eventSource|eventEmit|eventOn|triggerSlash|localStorage|sessionStorage|innerWidth|innerHeight)\b|[$_]))/g, '$1window.parent');
+    // 压缩过的代码先给窗口换个短名字，再拿它的 .top 和自己比（e.top!==e）。会这样比的只有窗口，附近的也一起换。
+    const shortNames = code => {
+        const found = [...code.matchAll(/(?<![\w$.])([\w$]+)\??\.top\s*[!=]==?\s*\1(?![\w$.])|(?<![\w$.])([\w$]+)\s*[!=]==?\s*\2\??\.top\b/g)].map(match => [match[1] || match[2], match.index]);
+        if (!found.length) return code;
+        return code.replace(/(?<![\w$.])([\w$]+)(\??\.)top\b/g, (all, name, dot, offset) => found.some(([alias, index]) => alias === name && Math.abs(index - offset) < 300
+            && !/}|=>|\bfunction\b/.test(code.slice(Math.min(index, offset), Math.max(index, offset)))) ? `${name}${dot}parent.__rpTavernRoot` : all);
+    };
+    const homeward = code => shortNames(String(code)
+        .replace(/\b(window|self|globalThis)(\s*\??\.\s*)top\b/g, '$1$2parent.__rpTavernRoot').replace(/\b(window|self|globalThis)\[\s*(['"])top\2\s*\]/g, '$1.parent.__rpTavernRoot')
+        .replace(/(^|[^\w$.'"`-])top(?=\s*\??\.\s*(?:(?:document|window|parent|location|frames|postMessage|SillyTavern|TavernHelper|Mvu|toastr|jQuery|eventSource|eventEmit|eventOn|triggerSlash|localStorage|sessionStorage|innerWidth|innerHeight)\b|[$_]))/g, '$1window.parent.__rpTavernRoot'))
+        // 打包的脚本运行时才把自己解开，解出来的代码也要先换过再执行。
+        .replace(/\(\s*0\s*,\s*(?:(?:window|self|globalThis)\s*\.\s*)?eval\s*\)\s*(?=\()|\b(?:window|self|globalThis)\s*\.\s*eval\s*(?=\()/g, 'window.parent.__rpTavernRoot.__rpEval(window)')
+        .replace(/\bnew\s+(?:(?:window|self|globalThis)\s*\.\s*)?Function\s*(?=\()/g, 'window.parent.__rpTavernRoot.__rpFunction(window)');
+    window.__rpEval = home => code => home.eval(typeof code === 'string' ? homeward(code) : code);
+    window.__rpFunction = home => (...args) => new home.Function(...args.slice(0, -1), homeward(args.length ? args[args.length - 1] : ''));
+    // 有的卡在脚本里创建界面，界面再用 srcdoc 打开第二层。保留它们之间的 parent 通信，
+    // 但显式找 window.top 时应该找到持有助手和变量的酒馆页面。只处理这里创建的同源内嵌页面。
+    const bindNestedPages = target => {
+        if (target.__rpBindNestedPages) return;
+        const proto = target.HTMLIFrameElement.prototype;
+        const srcdoc = Object.getOwnPropertyDescriptor(proto, 'srcdoc');
+        if (!srcdoc?.set) return;
+        Object.defineProperties(target, {
+            __rpBindNestedPages: { value: bindNestedPages, configurable: true },
+            __rpTavernRoot: { value: window, configurable: true }
+        });
+        Object.defineProperty(proto, 'srcdoc', { ...srcdoc, set(html) {
+            if (typeof html === 'string' && !this.hasAttribute('sandbox') && !this.classList.contains('rp-script-frame')) {
+                let bound = false;
+                html = html.replace(/(<script\b[^>]*>)([\s\S]*?)(<\/script\s*>)/gi, (all, tag, body, end) => {
+                    if (/\ssrc\s*=/i.test(tag) || /\stype\s*=/i.test(tag) && !/\stype\s*=\s*["']?(?:module|(?:application|text)\/javascript)\b/i.test(tag)) return all;
+                    const init = !bound && /\bsrcdoc\b/i.test(body);
+                    if (init) bound = true;
+                    const script = homeward(body);
+                    return (init ? '<script>window.parent.__rpBindNestedPages(window)</script>' : '') + tag + script + end;
+                });
+            }
+            srcdoc.set.call(this, html);
+        } });
+    };
+    bindNestedPages(window);
     const TAVERN_VERSION = '1.19.1', HELPER_VERSION = '4.13.0';
     const CDNS = ['https://testingcf.jsdelivr.net', 'https://cdn.jsdelivr.net', 'https://fastly.jsdelivr.net'];
     const isObject = value => _.isPlainObject(value);
@@ -542,7 +580,7 @@
 
     /* ───────── 预设 ───────── */
     // 改预设的几条路都在 tavern-live-preset.js 里归到一处。存好以后发出“设置已更新”，脚本等着它刷新自己的界面。
-    const livePreset = window.RPTavernLivePreset.create({ getState: () => state, call, unsupported, uuid, onSaved: () => { eventSource.emit(tavern_events.SETTINGS_UPDATED); } });
+    const livePreset = window.RPTavernLivePreset.create({ getState: () => state, call, unsupported, uuid, countTokens, onSaved: () => { eventSource.emit(tavern_events.SETTINGS_UPDATED); } });
 
     /* ───────── 弹窗与提示 ───────── */
     const POPUP_TYPE = { TEXT: 1, CONFIRM: 2, INPUT: 3, DISPLAY: 4, CROP: 5 }, POPUP_RESULT = { AFFIRMATIVE: 1, NEGATIVE: 0, CANCELLED: null, ...Object.fromEntries(_.range(1, 10).map(index => ['CUSTOM' + index, 1000 + index])) };
@@ -605,20 +643,41 @@
     let uiTimer = 0, shownUi = '', livelyUntil = 0;
     const isDrawn = node => node !== stage && node !== document.body && node !== document.head && !/^(?:SCRIPT|STYLE|LINK|TEMPLATE)$/.test(node.tagName) && !node.classList.contains('rp-script-frame');
     const drawn = () => [...document.body.children, ...root.children].filter(isDrawn);
-    const inside = node => { const found = [...node.querySelectorAll('*')]; for (const item of [node, ...found]) if (item.shadowRoot) found.push(...item.shadowRoot.querySelectorAll('*')); return found; };
+    const isClear = color => color === 'transparent' || /^rgba\([^)]*,\s*0\)$|\/\s*0\)$/.test(color);
+    const hasWords = node => [...node.childNodes].some(child => child.nodeType === 3 && child.nodeValue.trim());
+    // 看得见的阴影，伸到外面多远。
+    const shadowsOf = style => `${style.boxShadow === 'none' ? '' : style.boxShadow},${/drop-shadow/.test(style.filter) ? style.filter : ''}`
+        .match(/(?:rgba?|color)\([^)]*\)(?: -?[\d.]+px){2,4}(?: inset)?/g)?.filter(part => !isClear(part.slice(0, part.indexOf(')') + 1))) || [];
+    const reachOf = part => { const [x, y, blur = 0, spread = 0] = part.slice(part.indexOf(')')).match(/-?[\d.]+(?=px)/g).map(Number); return part.endsWith('inset') ? 0 : Math.ceil(Math.max(Math.abs(x), Math.abs(y)) + blur + spread); };
+    // 自己有没有画出东西：字、图片一类的元素、底色、图案、边框、阴影，或者用样式加在前后的。
+    const paints = (node, style) => hasWords(node) || /^(?:img|svg|canvas|video|iframe|input|textarea|select|button|progress|meter|hr)$/i.test(node.tagName)
+        || !isClear(style.backgroundColor) || style.backgroundImage !== 'none' || shadowsOf(style).length > 0
+        || ['Top', 'Right', 'Bottom', 'Left'].some(side => parseFloat(style[`border${side}Width`]) > 0 && !isClear(style[`border${side}Color`]))
+        || ['::before', '::after'].some(part => !/^(?:none|normal)$/.test(getComputedStyle(node, part).content));
+    // 露出来的那几块会接走手指，所以只算真正画了东西的，或者脚本要拿来接手指的。
+    // 脚本常用一整屏的透明外壳装悬浮球，手指本来能穿过去；把它算进来，软件自己的页面就滑不动、也点不到了。
     const visibleBoxes = nodes => {
         if (openPopups.size) return 'full';
-        const boxes = [];
-        for (const node of nodes) {
-            for (const item of [node, ...inside(node)].slice(0, 400)) {
-                const style = getComputedStyle(item);
-                if (item !== node && !['fixed', 'absolute'].includes(style.position)) continue;
-                const rect = item.getBoundingClientRect();
-                if (rect.width < 2 || rect.height < 2 || style.visibility === 'hidden' || style.display === 'none' || +style.opacity === 0 || style.pointerEvents === 'none' && !item.textContent.trim()) continue;
-                boxes.push([Math.floor(rect.left), Math.floor(rect.top), Math.ceil(rect.width), Math.ceil(rect.height)]);
+        const solid = [], decor = [], queue = nodes.map(node => [node, false]), screen = innerWidth * innerHeight;
+        for (let index = 0; index < queue.length && index < 500; index++) {
+            const [node, covered] = queue[index], style = getComputedStyle(node);
+            // 整块透明或者没摆出来的，里面也看不见。
+            if (style.display === 'none' || +style.opacity === 0) continue;
+            let mine = covered;
+            // 外面那块已经算过的，只再看会跑到外面去的。
+            if (style.visibility !== 'hidden' && (!covered || ['fixed', 'absolute'].includes(style.position))) {
+                const rect = node.getBoundingClientRect(), passes = style.pointerEvents === 'none';
+                // 手指能穿过去的只当装饰：太大的不显示，不能让它挡住操作；带字的是提示，放宽一些。
+                if (rect.width >= 2 && rect.height >= 2 && (!passes || rect.width * rect.height < screen / (hasWords(node) ? 2 : 8) && paints(node, style))) {
+                    // 最后一个数是阴影伸出去多少，软件那边看地方够不够再决定留不留。
+                    (passes ? decor : solid).push([Math.floor(rect.left), Math.floor(rect.top), Math.ceil(rect.width), Math.ceil(rect.height), Math.min(22, Math.max(0, ...shadowsOf(style).map(reachOf)))]);
+                    mine = true;
+                }
             }
+            for (const child of [...node.children, ...(node.shadowRoot?.children || [])]) queue.push([child, mine]);
         }
-        return boxes.length > 60 ? 'full' : boxes;
+        if (solid.length > 60) return 'full';
+        return solid.length + decor.length > 60 ? solid : [...solid, ...decor];
     };
     // 位置多半不动，平时一秒看一次就够；刚有动静、或者自己在动的时候看得勤一些。
     const watchUi = () => {
@@ -1134,7 +1193,7 @@
     const generateAs = async (type = 'normal', options = {}, dryRun = false) => {
         flush();
         if (dryRun) {
-            const ready = { chat: await call('prompt.preview'), dryRun: true };
+            const ready = { chat: livePreset.showPrompts(await call('prompt.preview')), dryRun: true };
             await eventSource.emit(tavern_events.CHAT_COMPLETION_PROMPT_READY, ready);
             await eventSource.emit(tavern_events.GENERATE_AFTER_DATA, { prompt: ready.chat }, true);
             flush();
@@ -1151,6 +1210,7 @@
         const ready = { chat: messages, dryRun: false };
         // 脚本登记的宏软件不认识，原样留到了这里。
         if (customMacros.size) for (const message of messages) if (typeof message.content === 'string' && message.content.includes('{{')) message.content = expandCustom(message.content);
+        livePreset.showPrompts(messages);
         await eventSource.emit(tavern_events.CHAT_COMPLETION_PROMPT_READY, ready);
         const data = { prompt: ready.chat };
         const eachText = (list, change) => Promise.all(list.map(async (message, index) => { if (typeof message.content === 'string') message.content = await change(message.content, message, index); else if (Array.isArray(message.content)) for (const part of message.content) if (part.type === 'text' && part.text) part.text = await change(part.text, message, index); }));
@@ -1280,7 +1340,8 @@
     // 卡片的界面常从上层页面取这几个函数；那里不属于哪个脚本，用脚本变量时要自己写明编号。
     Object.assign(TavernHelper, bindVariables(() => { throw new Error('在这里读写脚本变量，要写明 script_id'); }));
     const EjsTemplate = { evaltemplate: (code, context) => evaluateTemplate(code, context || templateContext()), evalTemplate: (code, context) => evaluateTemplate(code, context || templateContext()), prepareContext: async (env, floor) => templateContext({ ...env, floor }), getSyntaxErrorInfo: async code => { try { compileTemplate(String(code)); return ''; } catch (error) { return String(error.message); } }, allVariables: floor => copy(loadVariables(floor)), saveVariables: async () => flush(true), setFeatures: next => { Object.assign(features, next); }, resetFeatures: () => { Object.assign(features, defaultFeatures); }, getFeatures: () => ({ ...features }), refreshWorldInfo: () => preload(), defines: shared, get initialVariables() { return templateState.initial; }, parseJSON: looseJson, jsonPatch, compileTemplate: async code => compileTemplate(code) };
-    Object.assign(window, { TavernHelper, EjsTemplate, toastr, eventSource, event_types: tavern_events, localforage, showdown });
+    // promptManager：脚本在酒馆里要从 openai.js 里取，这里没有那个文件，直接摆在页面上。
+    Object.assign(window, { TavernHelper, EjsTemplate, toastr, eventSource, event_types: tavern_events, localforage, showdown, promptManager: livePreset.promptManager });
     Object.defineProperty(window, 'SillyTavern', { get: () => SillyTavern, configurable: true });
 
     /* ───────── 给每个脚本、每个界面装上属于它自己的接口 ───────── */
@@ -1301,6 +1362,7 @@
     };
     bridgeDownloads(window);
     const installApi = (target, identity) => {
+        bindNestedPages(target);
         const script = () => findScript(identity.scriptId), listeners = new Map(), name = () => identity.name;
         const scriptId = () => { if (!identity.scriptId) throw new Error('你只能在脚本里使用 getScriptId'); return identity.scriptId; };
         const messageId = () => { if (identity.floor === undefined) throw new Error('你只能在楼层里的界面使用 getCurrentMessageId'); return identity.floor(); };

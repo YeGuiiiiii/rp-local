@@ -149,6 +149,8 @@
         const checkBook = name => { if (!card.value || (name && name !== bookName.value)) throw new Error(`没有找到世界书「${name}」`); };
         const actions = {
             getChat: () => chatHistory.value, rowOptions, bootState, applyChat, refresh,
+            // 这个位置底下是不是聊天内容，不是输入栏、顶栏一类的。
+            overChat: (x, y) => { const node = document.elementsFromPoint(x, y).find(item => !item.classList.contains('tavern-root-frame')); return !node || !!app.chatContainer.value?.contains(node); },
             onRows: items => display.accept(items), onCss: (css, fonts) => display.setCss(css, fonts), onLook: page => display.setLook(page), onFile: (path, blob) => display.onFile(path, blob),
             // 脚本要在“已显示”事件里看得到这一楼，所以不等界面画出来，先按现在的内容算一份给它。
             body: floor => { const message = host.rowsOf(chatHistory.value)[floor]; if (!message) return null; return paper(message, entryFor(message, app.renderBody(message))); },
@@ -178,7 +180,7 @@
             },
             presetUse: name => app.usePreset(String(name)),
             // 只拼不发：给脚本估算长度用。
-            preview: async () => stripTemplates((await app.buildPrompt({})).messages).map(({ role, name, content }) => ({ role, ...(name ? { name } : {}), content })),
+            preview: async () => stripTemplates((await app.buildPrompt({})).messages).map(({ role, name, content, _from }) => ({ role, ...(name ? { name } : {}), content, _from })),
             setInput: app.setInput, scroll: app.scroll, send: app.send, trigger: app.trigger, regenerate: app.regenerate, extend: app.extend, stop: app.stop, generate: (kind, config) => generate(kind, config), model: (body, onDelta) => sendRouted(body, onDelta), stopGenerate: () => { for (const controller of controllers) controller.abort(); },
             format: text => app.renderMarkdown(String(text ?? ''), 'assistant'), copy: text => navigator.clipboard?.writeText(text).catch(() => {}),
             // 卡片导出的文件。名字去掉路径，免得写到别处去。
@@ -393,7 +395,7 @@
         const finishPrompt = async (messages, type) => {
             if (!host.active) return stripTemplates(messages);
             const ready = host.ready;
-            const sent = messages.map((message, index) => ({ role: message.role, ...(message.name ? { name: message.name } : {}), content: message.content, _index: index }));
+            const sent = messages.map((message, index) => ({ role: message.role, ...(message.name ? { name: message.name } : {}), content: message.content, _index: index, _from: message._from }));
             const sampler = activeTavernPreset.value ? RPTavernPreset.sampler(activeTavernPreset.value.record) : null;
             const answer = await host.prompt({ messages: sent, type, settings: { temperature: sampler?.temperature ?? settings.temperature } }), result = answer?.messages;
             if (host.ready !== ready) return stripTemplates(messages);

@@ -10757,9 +10757,7 @@ const app = createApp({
                     );
                     if (defaultProfile) writes.push({ key: keyOf('active_profile_id'), value: defaultProfile.uuid });
                 }
-                if (currentCharacterIndex.value >= 0) {
-                    writes.push({ key: keyOf('last_active_char'), value: currentCharacterIndex.value });
-                }
+                // 最近角色的索引和 UUID 由切卡、删卡一起维护。旧设置若也写索引，可能覆盖新选择或在回读时误报失败。
                 const config = await window.RPHubStorage.commitStoredValueBatch({ writes, writeEpoch, configDelta: true });
                 if (config.status !== 'committed' && config.status !== 'unchanged') {
                     return failed('config', config.error || Object.assign(new Error('设置分组未提交'), { name: config.status }));

@@ -225,11 +225,12 @@
     };
     /*
      * history：处理好的聊天（从旧到新，含开场白）；worldInfo：触发的条目（已展开宏）；extras：软件自己要加的系统提示。
-     * 返回新的消息列表，以及聊天从第几条开始。
+     * 返回新的消息列表，以及聊天从第几条开始。每条的 _from 记着它来自哪个条目，脚本要靠它找位置。
      */
     const assemble = ({ record, entries, history = [], worldInfo = [], card = {}, context, extras = [], injections = [] }) => {
         const raw = record.raw || {}, rules = card.tavern || {}, output = [], inChat = [], HISTORY = Symbol('history');
-        const push = (content, more) => { if (content) output.push({ role: 'system', content, ...more }); };
+        let from = '';
+        const push = (content, more) => { if (content) output.push({ role: 'system', content, _from: from, ...more }); };
         const at = place => worldInfo.filter(entry => core.entryPosition(entry) === place && entry.content);
         const bookText = items => { const value = items.map(entry => entry.content).join('\n'); return value ? core.expand(String(raw.wi_format || '{0}').replace(/\{0\}/g, () => value), context) : ''; };
         const formatted = (value, format) => String(value || '').trim() ? core.expand(format || value, context) : '';
@@ -238,6 +239,7 @@
         for (const entry of entries) {
             if (!usedInChat(entry)) continue;
             const item = entry.tavern || {};
+            from = entryId(entry);
             if (item.marker) {
                 switch (item.id) {
                     case 'chatHistory': if (!hasHistory) { hasHistory = true; output.push(HISTORY); } break;
@@ -247,7 +249,7 @@
                     case 'charPersonality': push(formatted(rules.personality, raw.personality_format)); break;
                     case 'scenario': push(formatted(rules.scenario, raw.scenario_format)); break;
                     case 'personaDescription': push(core.expand(context.persona || '', context)); break;
-                    case 'dialogueExamples': output.push(...examples(blocks, context, raw)); break;
+                    case 'dialogueExamples': output.push(...examples(blocks, context, raw).map(message => ({ ...message, _from: from }))); break;
                 }
                 continue;
             }
@@ -272,7 +274,7 @@
                 return next;
             }), [...inChat, ...core.depthItems(worldInfo, card, context), ...injections], message => message._chat);
             const opening = core.expand(raw.new_chat_prompt ?? '[Start a new Chat]', context);
-            output.splice(position, 1, ...own, ...(opening.trim() ? [{ role: 'system', content: opening, _keep: true }] : []), { _start: true }, ...chat);
+            output.splice(position, 1, ...own, ...(opening.trim() ? [{ role: 'system', content: opening, _keep: true, _from: 'chatHistory' }] : []), { _start: true }, ...chat.map(message => ({ ...message, _from: 'chatHistory' })));
         } else output.push(...own);
         let messages = [];
         for (const message of output) {

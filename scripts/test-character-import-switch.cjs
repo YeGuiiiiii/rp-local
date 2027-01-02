@@ -156,7 +156,28 @@ async function runCharacterImportSwitch(page) {
         await remove(preceding);
         await deleted(preceding);
         check(active(selected) && qa.classicMemoryLoad.status === 'ready', '删其他卡后当前记忆状态丢失');
-        await open(old);
+        // 卡在配置真正落库前切走。放行后，旧配置也不能把最近角色的索引改回去。
+        let resume, pending;
+        const hold = new Promise(resolve => { resume = resolve; });
+        window.RPHubStorage = { ...storage, commitStoredValueBatch: async command => {
+            if (command.configDelta && !pending) {
+                pending = true;
+                await hold;
+            }
+            return storage.commitStoredValueBatch(command);
+        } };
+        try {
+            const saving = qa.saveConfigNow();
+            await until(() => pending, '没有进入配置保存');
+            await open(old);
+            resume();
+            check((await saving).ok, '旧卡设置保存失败');
+            check(await storage.getStoredValue('last_active_char') === index(old)
+                && await storage.getStoredValue('last_active_char_id') === old, '延迟保存把最近角色写回旧卡');
+        } finally {
+            resume();
+            window.RPHubStorage = storage;
+        }
         await verify(old, selected);
         return 'PASS U161 酒馆卡导入、切换、单删和批删后目录与旧聊天一致';
     });

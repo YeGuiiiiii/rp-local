@@ -202,15 +202,32 @@
                 case 'log': actions.onLog(data); break;
             }
         };
+        // 悬浮球的阴影画在它外面，只露出它自己的话会被切成方块，所以留一圈边。这一圈也会接走手指，
+        // 只有底下全是聊天内容时才留，不能盖到输入栏、顶栏和别的按钮。大面板不留。
+        const edgeOf = ([x, y, width, height, edge = 0]) => {
+            if (![x, y, width, height, edge].every(Number.isFinite) || Math.abs(x) > innerWidth || Math.abs(y) > innerHeight) return 0;
+            const right = x + width + edge, bottom = y + height + edge;
+            // 大小是脚本那边报来的，离谱的数不算，免得没完没了地查。
+            if (!(edge > 0 && edge < 40) || !(width <= innerWidth && height <= innerHeight && width * height < innerWidth * innerHeight / 4)) return 0;
+            for (let left = x - edge; left <= right; left += 12) if (!actions.overChat(left, y - edge / 2) || !actions.overChat(left, bottom - edge / 2)) return 0;
+            for (let top = y - edge; top <= bottom; top += 12) if (!actions.overChat(x - edge / 2, top) || !actions.overChat(right - edge / 2, top)) return 0;
+            return edge;
+        };
         // 平时整页透明又不接收点击；脚本露出东西时，只让那几块可见、可点。
         const showUi = (self, boxes) => {
-            const style = self.frame.style, full = boxes === 'full', list = Array.isArray(boxes) ? boxes : [];
-            self.full = full;
+            const style = self.frame.style, full = boxes === 'full', list = Array.isArray(boxes) ? boxes.map(box => { const edge = edgeOf(box), [x, y, width, height] = box; return [x - edge, y - edge, width + edge * 2, height + edge * 2]; }) : [];
+            self.full = full; self.boxes = boxes;
             self.frame.classList.toggle('is-visible', full || list.length > 0);
             self.frame.classList.toggle('is-full', full);
             self.frame.setAttribute('aria-hidden', String(!(full || list.length)));
-            style.clipPath = full || !list.length ? '' : `path('${list.map(([x, y, width, height]) => `M${x} ${y}h${width}v${height}h${-width}z`).join('')}')`;
+            // 安卓系统浏览器 88 以前不认 path()，整页都会接走手指，换成一笔画过去的多边形。
+            style.clipPath = full || !list.length ? '' : CSS.supports('clip-path', 'path("M0 0z")')
+                ? `path('${list.map(([x, y, width, height]) => `M${x} ${y}h${width}v${height}h${-width}z`).join('')}')`
+                : `polygon(${list.map(([x, y, width, height]) => [[0, 0], [x, y], [x + width, y], [x + width, y + height], [x, y + height], [x, y], [0, 0]].map(([left, top]) => `${left}px ${top}px`).join()).join()})`;
         };
+
+        // 键盘弹出来、转屏，输入栏会换地方。
+        addEventListener('resize', () => { if (run?.boxes) showUi(run, run.boxes); });
 
         // 离开聊天页时把脚本画的东西收起来；系统返回键先关掉脚本的弹窗。
         let parked = false;

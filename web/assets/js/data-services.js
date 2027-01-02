@@ -3583,6 +3583,7 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size,inflateZlib})
         if (Number.isFinite(message._contextFloor)) nextMessage._contextFloor = message._contextFloor;
         if (message._preventContextMerge === true) nextMessage._preventContextMerge = true;
         if (message._classicMemory === true) nextMessage._classicMemory = true;
+        if (message._from) nextMessage._from = message._from;
         if (trackSources) nextMessage._sourceIndexes = getMessageSourceIndexes(message, index);
         else if (Array.isArray(message._sourceIndexes)) nextMessage._sourceIndexes = getMessageSourceIndexes(message, index);
         if (Array.isArray(message._worldInfoEntries)) nextMessage._worldInfoEntries = message._worldInfoEntries;

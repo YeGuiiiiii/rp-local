@@ -577,6 +577,7 @@ $home.append('<button id="球" style="position:fixed;right:12px;top:200px;width:
 home.露出 = () => { home.document.getElementById('球').style.display = 'block'; };
 eventOn(tavern_events.SETTINGS_UPDATED, () => { home.存过 = (home.存过 || 0) + 1; });
 eventOn(tavern_events.GENERATE_AFTER_DATA, (data, dry) => { (home.演算 ||= []).push([dry, data.prompt.length]); });
+eventOn(tavern_events.CHAT_COMPLETION_PROMPT_READY, data => { const rows = home.promptManager.messages.collection; home.条目 = [rows.map(row => row.identifier), rows.find(row => row.identifier === 'charDescription')?.collection[0].content, data.chat.some(message => '_from' in message)]; });
 eventOn(tavern_events.GENERATION_ENDED, () => { home.流 = { ...SillyTavern.getContext().streamingProcessor }; });
 let shown; eventOn(tavern_events.CHAT_COMPLETION_SETTINGS_READY, data => { shown = data; });
 const send = home.fetch; home.fetch = function (input, init) { if (shown && JSON.stringify(shown) === init?.body) { const body = JSON.parse(init.body); body.messages.at(-1).content += '（改过）'; init = { ...init, body: JSON.stringify(body) }; } return send.call(this, input, init); };`;
@@ -639,14 +640,18 @@ const send = home.fetch; home.fetch = function (input, init) { if (shown && JSON
         await inside(home => home.SillyTavern.getContext().generate('normal', {}, true));
         assert.deepEqual([await page.evaluate(() => [bodies.length, qa.chatHistory.length]), (await inside(home => home.演算)).at(-1)[0]], [[count, 3], true]);
         assert.deepEqual(await inside(home => [home.流.isFinished, home.流.isStopped, home.SillyTavern.getContext().streamingProcessor]), [true, false, null]);
+        // 有的脚本按条目的身份找位置（比如插在角色设定后面），试算和真发都要给得出；这个记号不能混进消息里。
+        assert.deepEqual(await inside(home => home.条目), [['main', 'jia', 'charDescription', 'chatHistory', 'new'], '平台的人设。', false]);
         await page.evaluate(() => { answers.push('，风把纸吹了一地。'); });
         const last = await page.evaluate(() => qa.chatHistory.at(-1).content);
         await inside(home => home.SillyTavern.getContext().generate('continue', { automatic_trigger: true }));
         assert.equal(await page.evaluate(() => qa.chatHistory.at(-1).content), last + '，风把纸吹了一地。');
         assert.deepEqual(await page.evaluate(() => bodies.at(-1).messages.slice(-2).map(item => item.role)), ['assistant', 'system']);
+        assert.equal(await page.evaluate(() => bodies.some(body => JSON.stringify(body).includes('_from'))), false);
 
-        // 重新打开，改过的都还在。
-        await page.evaluate(() => wait(900));
+        // 配置防抖要等约一秒。等到改动真正落库再重开，避免测试依赖浏览器速度。
+        await page.waitForFunction(async () => (await RPHubStorage.getStoredValue('presets'))
+            ?.find(item => item.group === '工具台' && item.name === '丙')?.enabled === false);
         assert.deepEqual(page.errors, []);
         await page.close();
         const again = await openApp(context);
@@ -797,11 +802,89 @@ ${fence}`;
     } finally { await context.close(); }
 }
 
+// 十一、脚本的悬浮东西只占它画出来的那几块。满屏的透明外壳、收着的面板、满屏的装饰都不能盖住聊天页，手指照样能滑、能点。
+async function floating(browser) {
+    const context = await newContext(browser, { init: [fakeSite] });
+    await stubs(context);
+    try {
+        const page = await openApp(context);
+        await prepare(page);
+        const script = `const home = window.parent, $home = $('body', home.document), cover = 'position:fixed;top:0;left:0;width:100vw;height:100vh;pointer-events:none;';
+$home.append('<div id="外壳" style="' + cover + 'z-index:99999">'
+    + '<div id="面板" style="position:absolute;top:10px;left:10px;right:10px;bottom:10px;opacity:0;pointer-events:auto;background:#fff">收着的面板</div>'
+    + '<button id="小人" style="position:absolute;left:30px;top:300px;width:60px;height:60px;border:0;pointer-events:auto;background:rgb(255,0,0);box-shadow:0 4px 12px rgba(0,0,0,.4)">人</button>'
+    + '<p style="position:absolute;left:120px;top:315px;width:120px;height:30px;margin:0">有一封信</p></div>'
+    + '<div style="' + cover + 'background:linear-gradient(transparent,rgba(0,0,255,.1))"></div>');
+$('#小人', home.document).on('click', () => { home.点过 = (home.点过 || 0) + 1; });
+// 打包的脚本运行时才解开，里面给窗口换了短名字；找到的都要是这一页，不能跑到软件自己的页面上去。
+const packed = mark => "(function(){var U=window,h=U.parent;try{if(U.top&&U.top!==U&&U.top.document)h=U.top}catch(e){}h.document.body.dataset." + mark + "='来过'})()";
+(0, eval)(packed('解开一')); new Function(packed('解开二'))();
+function inFrame(e) { return e.top !== e; }
+function getY(e) { return e.top; }
+home.坐标 = getY({ top: 12 });
+// 开局页嵌在脚本搭建的界面里。它应该能找到酒馆，又能和它自己的上级通信。
+const inner = '<script>parent.收件 = window.top.SillyTavern === parent.parent.酒馆 && window.top !== window.parent;</' + 'script>';
+const outer = document.createElement('iframe');
+window.酒馆 = home.SillyTavern;
+outer.srcdoc = '<script>const f=document.createElement("iframe"); f.srcdoc=decodeURIComponent("' + encodeURIComponent(inner) + '"); document.documentElement.append(f);</' + 'script>';
+document.body.append(outer);
+home.嵌套 = () => outer.contentWindow.收件;`;
+        await page.evaluate(async card => {
+            await importCard(card);
+            await until(() => qa.globalConfirmModal.show); press('运行'); await ready();
+            qa.chatHistory = [qa.chatHistory[0], ...Array.from({ length: 30 }, (_, index) => ({ id: 'line-' + index, role: index % 2 ? 'assistant' : 'user', name: index % 2 ? '店主' : '林夏', content: '说了很长的一段话。'.repeat(8), isSelf: !(index % 2), skipReveal: true }))];
+            qa.currentView = 'chat';
+        }, { spec: 'chara_card_v3', data: { name: '店主', description: '卖水果。', first_mes: '欢迎。', extensions: { tavern_helper: { scripts: [{ type: 'script', id: 'floating', name: '悬浮', enabled: true, content: script }] } } } });
+        const touch = await context.newCDPSession(page), list = '.chat-message-scroll';
+        const swipe = async (x, from, to) => {
+            await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y: from }] });
+            for (let step = 1; step <= 10; step++) { await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: from + (to - from) * step / 10 }] }); await page.waitForTimeout(16); }
+            await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+            await page.waitForTimeout(400);
+        };
+        const style = () => page.evaluate(() => document.querySelector('.tavern-root-frame').style.clipPath);
+        const works = async label => {
+            await page.evaluate(list => { const box = document.querySelector(list); box.scrollTop = 900; }, list);
+            await page.waitForTimeout(150);
+            const top = () => page.evaluate(list => Math.round(document.querySelector(list).scrollTop), list), before = await top(), clicks = await page.evaluate(() => guest().点过 || 0);
+            await swipe(300, 620, 340);
+            assert.ok(await top() - before > 100, `${label}：聊天页滑不动，${before} → ${await top()}，${await style()}`);
+            await page.touchscreen.tap(60, 330);
+            await page.waitForFunction(clicks => guest().点过 === clicks + 1, clicks);
+        };
+        await page.waitForFunction(() => /M30 300|M14 284/.test(document.querySelector('.tavern-root-frame').style.clipPath.replace(/M (-?\d+) (-?\d+)/g, 'M$1 $2')));
+        await works('悬浮球露出来时');
+        await page.waitForFunction(() => guest().嵌套?.() === true);
+        assert.equal(await page.evaluate(() => guest().坐标), 12);
+        assert.equal(await page.evaluate(() => guest().document.getElementById('mes_stop').offsetParent), null);
+        const marks = body => [body.dataset.解开一, body.dataset.解开二];
+        assert.deepEqual(await page.evaluate(`(${marks})(guest().document.body)`), ['来过', '来过']);
+        assert.deepEqual(await page.evaluate(`(${marks})(document.body)`), [undefined, undefined], 'a packed script must not reach the app page');
+        // 底下全是聊天内容，给阴影留一圈边；挪到输入栏旁边就不留，免得盖住按钮。
+        const ball = () => page.evaluate(() => [...document.querySelector('.tavern-root-frame').style.clipPath.matchAll(/h ?(\d+) ?v ?(\d+)/g)].map(item => +item[1]).filter(width => width < 110 && width >= 60));
+        assert.deepEqual(await ball(), [92]);
+        await page.evaluate(() => { const bar = document.querySelector('.island-input').getBoundingClientRect(); guest().document.getElementById('小人').style.top = bar.top - 70 + 'px'; });
+        await page.waitForFunction(() => /h ?60 ?v ?60/.test(document.querySelector('.tavern-root-frame').style.clipPath));
+        await page.evaluate(() => { guest().document.getElementById('小人').style.top = '300px'; });
+        await page.waitForFunction(() => /h ?92/.test(document.querySelector('.tavern-root-frame').style.clipPath));
+        // 面板真的打开时整块都接手指，收回去就让开。
+        await page.evaluate(() => { guest().document.getElementById('面板').style.opacity = '1'; });
+        await page.waitForFunction(() => /h ?370/.test(document.querySelector('.tavern-root-frame').style.clipPath));
+        await page.evaluate(() => { guest().document.getElementById('面板').style.opacity = '0'; });
+        await page.waitForFunction(() => !/h ?370/.test(document.querySelector('.tavern-root-frame').style.clipPath));
+        // 较旧的安卓系统浏览器不认 path()。
+        await page.evaluate(() => { const supports = CSS.supports.bind(CSS); CSS.supports = (name, value) => name === 'clip-path' && /^path/.test(value) ? false : supports(name, value); dispatchEvent(new Event('resize')); });
+        await page.waitForFunction(() => document.querySelector('.tavern-root-frame').style.clipPath.startsWith('polygon'));
+        await works('旧系统的写法');
+        assert.deepEqual(page.errors, []);
+    } finally { await context.close(); }
+}
+
 (async () => {
     const browser = await chromium.launch({ channel: 'msedge', headless: true });
     try {
         const results = await Promise.allSettled([templates(browser), scripts(browser), presets(browser), chatPage(browser), typesetting(browser), consoles(browser), lifecycle(browser), lifecycle(browser, 'https://cards.example.invalid/RP-Hub/'),
-            scriptPrompts(browser), presetPage(browser), cancelScriptStartup(browser, false), cancelScriptStartup(browser, true)]), failed = results.filter(item => item.status === 'rejected');
+            scriptPrompts(browser), presetPage(browser), floating(browser), cancelScriptStartup(browser, false), cancelScriptStartup(browser, true)]), failed = results.filter(item => item.status === 'rejected');
         for (const item of failed) console.error(item.reason);
         if (failed.length) throw new Error(`${failed.length} of ${results.length} parts failed`);
         console.log('Tavern scripts, templates and pages passed');
