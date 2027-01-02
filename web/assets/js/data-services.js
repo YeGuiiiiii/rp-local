@@ -1475,7 +1475,7 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
     const characterMetadata = ['uuid', 'name', 'importedName', 'storageFolder', 'createdAt', 'favoriteAt', 'lastPlayedAt', 'rphubDirectoryActivityOrder'];
     const CHARACTER_PREVIEW_MAX_EDGE = 1280;
     const characterPreview = async card => {
-        const source = String(card.avatar || '');
+        const source = typeof card.avatar === 'string' ? card.avatar : '';
         const cached = characterPreviews.get(card);
         if (cached && cached.source === source && cached.edge === CHARACTER_PREVIEW_MAX_EDGE) return cached.preview;
         const preview = !source.startsWith('data:') || source.length < 65536 ? source : await new Promise(resolve => {
@@ -1545,6 +1545,7 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
                 throw storageWriteError('StorageDataError', '本机副本的角色卡内容不完整或标识重复');
             ids.add(card.uuid);
             const summary = { ...await toCharacterStub(card), rphubCardRevision: revision };
+            if (card.avatar?.rphubCoverMissing === 1) summary.rphubCoverMissing = 1;
             const bodyKey = cardRecordKey(CARD_RECORD_PREFIX, summary);
             const imageKey = cardRecordKey(CARD_IMAGE_PREFIX, summary);
             retainedKeys.add(bodyKey);
@@ -1573,7 +1574,7 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
         return directory.cards.length;
     }
     // [2.9.220] 备份导出时允许封面缺失：一颗坏卡不该让整次导出失败。
-    // 正常读取路径仍然严格报错，避免把「封面真丢了」当成正常状态。
+    // 本机恢复时已标记缺封面的卡也可继续打开，取回原文件后仍优先显示原图。
     // 磁盘上的封面是 JSON 字符串（local-files.js 用 JSON.stringify(avatar) 写入）。
     const readCoverFromDisk = card => {
         try {
@@ -1606,9 +1607,9 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
                 const fromDisk = readCoverFromDisk(card);
                 if (fromDisk) {
                     value.avatar = fromDisk;
-                } else if (options.allowMissingCover) {
+                } else if (options.allowMissingCover || value.avatar.rphubCoverMissing === 1) {
                     options.onMissingCover?.(card.uuid);
-                    console.warn('备份导出跳过缺失封面:', card.uuid);
+                    if (options.allowMissingCover) console.warn('备份导出跳过缺失封面:', card.uuid);
                     value.avatar = '';
                 } else {
                     throw storageWriteError('StorageDataError', '角色卡封面缺失，请从备份恢复');
@@ -1663,20 +1664,28 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
                         card.previewEdge = saved.previewEdge;
                     }
                     if (saved.rphubCardRevision) card.rphubCardRevision = saved.rphubCardRevision;
+                    if (saved.rphubCoverMissing === 1) card.rphubCoverMissing = 1;
+                    else delete card.rphubCoverMissing;
                     return card;
                 }
                 const preview = characterPreviews.get(sources[index]);
                 if (preview) characterPreviews.set(card, preview);
                 const summary = await toCharacterStub(card);
                 if (saved?.rphubCardRevision) summary.rphubCardRevision = saved.rphubCardRevision;
+                if (saved?.rphubCoverMissing === 1 && !card.avatar) summary.rphubCoverMissing = 1;
                 return summary;
             }));
             const retainedKeys = new Set(summaries.flatMap(card =>
                 [cardRecordKey(CARD_RECORD_PREFIX, card), cardRecordKey(CARD_IMAGE_PREFIX, card)]));
             const directory = isCharacterDirectory(previous) ? { ...previous, cards: summaries } : { rphubCardLibrary: 1, cards: summaries };
             const directoryChanged = !sameStorableValue(previous, directory);
-            const bodies = payload.map(card => isCharacterStub(card) ? null : hasLargeCardImage(card)
-                ? { ...card, avatar: { rphubCardImage: 1 } } : card);
+            const bodies = payload.map((card, index) => {
+                if (isCharacterStub(card)) return null;
+                if (summaries[index].rphubCoverMissing === 1)
+                    return { ...card, avatar: { rphubCardImage: 1, rphubCoverMissing: 1 } };
+                if (hasLargeCardImage(card)) return { ...card, avatar: { rphubCardImage: 1 } };
+                return card;
+            });
             const perform = () => runStorageWriteTransaction(mainDb, (store, transaction, abortWith) => {
                 const request = store.get('rp_hub_characters');
                 request.onsuccess = () => {
@@ -1712,7 +1721,7 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
                                 if (!saved?.imageSaved || saved.source !== card.avatar || mirrorNeedsRepair(imageKey)
                                     || previousById.get(card.uuid)?.storageFolder !== card.storageFolder) store.put(image, imageKey);
                                 else putIfMissing(imageKey, image);
-                            } else if (!sameBody) store.delete(imageKey);
+                            } else if (!sameBody && summaries[index].rphubCoverMissing !== 1) store.delete(imageKey);
                             if (sameBody) putIfMissing(bodyKey, bodies[index]);
                             else store.put(bodies[index], bodyKey);
                         });

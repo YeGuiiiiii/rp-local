@@ -279,11 +279,15 @@
                         mirrorReads++;
                     }
                     if (body.avatar?.rphubCardImage === 1) {
+                        const coverWasMissing = body.avatar.rphubCoverMissing === 1;
                         const image = !fromMirror && header.rphubCardStub === 1 ? await source.get(layout.cardImageKey(header)) : undefined;
                         const avatar = image?.uuid === id ? image?.avatar : undefined;
                         const disk = typeof avatar !== 'string' ? readCover(folder) : undefined;
                         body.avatar = typeof avatar === 'string' ? avatar : typeof disk === 'string' ? disk : '';
-                        if (!body.avatar) { report('missing-cover', cardKey, id); body.avatar = typeof header.avatar === 'string' ? header.avatar : ''; }
+                        if (!body.avatar) {
+                            if (!snapshot || !coverWasMissing) report('missing-cover', cardKey, id);
+                            body.avatar = typeof header.avatar === 'string' ? header.avatar : '';
+                        }
                     }
                     for (const field of ['name', 'favoriteAt', 'createdAt', 'lastPlayedAt', 'importedName', 'storageFolder', 'rphubDirectoryActivityOrder']) {
                         if (owns(header, field)) body[field] = header[field];

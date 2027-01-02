@@ -131,7 +131,7 @@
             inventory[key] = file;
         }
     }
-    function* restoreCardsFromIndex(index, allowMissing) {
+    function* restoreCardsFromIndex(index, { allowMissing, missingCovers }) {
         const used = new Set();
         for (const card of index) {
             const value = read(`角色卡数据/${card.storageFolder}/角色卡.json`);
@@ -143,16 +143,18 @@
                 throw new Error('角色卡文件缺失，请从备份恢复');
             }
             if (value.avatar?.rphubCardImage === 1) {
-                const avatar = read(`角色卡数据/${card.storageFolder}/封面数据.json`);
-                if (typeof avatar !== 'string') {
-                    if (allowMissing) {
-                        console.warn('本地恢复跳过缺失封面:', card.storageFolder || card.uuid);
-                        value.avatar = '';
-                    } else {
-                        throw new Error('角色卡封面缺失，请从备份恢复');
-                    }
-                } else {
+                let avatar;
+                try {
+                    avatar = read(`角色卡数据/${card.storageFolder}/封面数据.json`);
+                } catch (error) {
+                    console.warn('本机副本封面读取失败:', card.storageFolder || card.uuid, error?.name);
+                }
+                if (typeof avatar === 'string' && avatar) {
                     value.avatar = avatar;
+                } else {
+                    // Keep the cover reference so a recovered file can still be picked up later.
+                    value.avatar.rphubCoverMissing = 1;
+                    missingCovers.push(card.name || value.name || '未命名角色卡');
                 }
             }
             ['name', 'favoriteAt', 'createdAt', 'lastPlayedAt', 'rphubDirectoryActivityOrder'].forEach(key => {
@@ -241,14 +243,16 @@
         const index = Array.isArray(savedIndex) ? savedIndex : [];
         if (!existing && (recoveryPending || index.length || (!entries.length && Object.keys(inventory).length))) {
             const active = new Set(entries.map(entry => entry.key));
+            const missingCovers = [];
+            const cardsToRecover = restoreCardsFromIndex(index, { allowMissing: entries.length > 0, missingCovers });
             let restoredCount = 0;
-            const recoveredCards = await recover(restoreCardsFromIndex(index, entries.length > 0), index.length, async directory => {
+            const recoveredCards = await recover(cardsToRecover, index.length, async directory => {
                 assignFolders(directory.cards);
                 restoredCount = await restoreFileEntries(active, putMissing, progress);
                 await mirrorEntries('同步主库保留的记录');
             });
             if (recoveredCards || restoredCount > 0) {
-                window.__rpLocalRecoveryNotice = { cards: recoveredCards, records: restoredCount, at: Date.now() };
+                window.__rpLocalRecoveryNotice = { cards: recoveredCards, records: restoredCount, missingCovers, at: Date.now() };
             }
             return;
         }

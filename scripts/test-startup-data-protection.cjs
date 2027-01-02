@@ -61,11 +61,16 @@ async function seed(page, databases) {
     }, databases);
 }
 
-async function pageFor(browser, { rescue = false, files = null, native = false, slow = false } = {}) {
+async function pageFor(browser, { rescue = false, files = null, native = false, slow = false, bootFromMirror = false } = {}) {
     const ctx = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 320, height: 480 } });
-    await ctx.addInitScript(({ rescue, files, native }) => {
+    await ctx.addInitScript(({ rescue, files, native, bootFromMirror }) => {
         if (location.pathname.endsWith('protection-seed')) return;
         if (!rescue) { localStorage.setItem('rp-local-release-shown', '99999999'); return; }
+        const fixtureKey = 'test-mirror-cover-fixture';
+        if (bootFromMirror) {
+            localStorage.setItem('rp-local-release-shown', '99999999');
+            files = JSON.parse(sessionStorage.getItem(fixtureKey)) || files;
+        }
         window.capture = { chunks: [], aborts: 0, originalWrites: [], files };
         for (const operation of ['put', 'add', 'delete', 'clear']) {
             const method = IDBObjectStore.prototype[operation];
@@ -81,7 +86,20 @@ async function pageFor(browser, { rescue = false, files = null, native = false, 
         };
         if (files) window.RPLocalFiles = {
             readText: file => JSON.stringify({ ok: true, value: files[file] ?? null }),
-            writeText: () => { capture.originalWrites.push('write mirror'); throw new Error('Unexpected mirror write'); },
+            writeText: (file, value) => {
+                capture.originalWrites.push('write mirror');
+                if (!bootFromMirror) throw new Error('Unexpected mirror write');
+                files[file] = value;
+                sessionStorage.setItem(fixtureKey, JSON.stringify(files));
+                return JSON.stringify({ ok: true });
+            },
+            remove: file => {
+                capture.originalWrites.push('remove mirror');
+                if (!bootFromMirror) throw new Error('Unexpected mirror removal');
+                delete files[file];
+                sessionStorage.setItem(fixtureKey, JSON.stringify(files));
+                return JSON.stringify({ ok: true });
+            },
         };
         if (native) window.AndroidBridge = {
             isNativeApp: () => true, copyText: text => { capture.clipboard = text; return true; },
@@ -99,13 +117,13 @@ async function pageFor(browser, { rescue = false, files = null, native = false, 
             createWritable: async () => ({ write: text => capture.chunks.push(text), close() {},
                 abort: () => { capture.aborts++; capture.chunks = []; } }),
         });
-    }, { rescue, files, native });
+    }, { rescue, files, native, bootFromMirror });
     await ctx.route('**/*', route => {
         const url = route.request().url().split('?')[0];
         if (!url.startsWith(origin)) return route.abort();
         const rel = url.slice(origin.length);
         if (rel === 'protection-seed') return route.fulfill({ contentType: 'text/html', body: '<!doctype html>' });
-        if (rescue && rel === 'assets/js/app.js') {
+        if (rescue && !bootFromMirror && rel === 'assets/js/app.js') {
             return route.fulfill({ contentType: 'text/javascript', body: slow
                 ? 'window.__rpBootStage = "打开主数据库"; const now = Date.now; Date.now = () => now() + 26000;'
                 : 'window.__rpDataError = true; window.__rpBootStage = "打开主数据库";' });
@@ -125,6 +143,129 @@ const beginCapture = page => page.evaluate(async () => {
     try { await window.RPLocalStore?.flush(); } catch (_) {}
     capture.originalWrites.length = 0;
 });
+
+async function restoreCardsWithMissingCovers(browser) {
+    const files = mirrorFiles([first], false);
+    const index = Array.from({ length: 16 }, (_, i) => {
+        if (i === 2) return { uuid, storageFolder: uuid, name: card.name };
+        const id = 'mirror-cover-test-' + (i + 1);
+        const header = { uuid: id, storageFolder: id, name: id };
+        files['角色卡数据/' + id + '/角色卡.json'] = JSON.stringify({ ...header, avatar: { rphubCardImage: 1 } });
+        files['角色卡数据/' + id + '/封面数据.json'] = i === 9 ? '{' : JSON.stringify(image);
+        return header;
+    });
+    files['个人数据/角色卡索引.json'] = JSON.stringify(index);
+    const page = await pageFor(browser, { rescue: true, files, native: true, bootFromMirror: true });
+    const coverPath = folder => '角色卡数据/' + folder + '/封面数据.json';
+    const bodyPath = '角色卡数据/' + uuid + '/角色卡.json';
+
+    async function checkRecovery() {
+        await page.waitForFunction(() => window.__rpDataReady || window.__rpDataError);
+        assert.equal(await page.evaluate(() => window.__rpDataErrorDetail || ''), '', 'A missing cover must not block startup');
+        const restored = await page.evaluate(async ids => {
+            const storage = RPHubStorage;
+            const list = await storage.readCharacterDirectory();
+            const cards = await Promise.all(ids.map(id => storage.readCharacter(list.find(item => item.uuid === id))));
+            return { ids: list.map(row => row.uuid), cards, chat: await storage.getScopedStoredValue('chat', ids[0]),
+                memory: (await storage.readMemoryState(ids[0])).list, files: capture.files };
+        }, [uuid, index[9].uuid, index[0].uuid]);
+        assert.deepEqual(restored.ids, index.map(row => row.uuid));
+        assert.equal(restored.cards[0].avatar, '');
+        assert.equal(restored.cards[1].avatar, '');
+        assert.equal(restored.cards[2].avatar, image);
+        assert.deepEqual(restored.cards[0].worldInfo, card.worldInfo);
+        assert.deepEqual(restored.cards[0].extraField, card.extraField);
+        assert.deepEqual(restored.chat.map(row => row.content), [first.content]);
+        assert.deepEqual(restored.memory.map(row => row.summary), memory.map(row => row.summary));
+        const mirroredCard = JSON.parse(restored.files[bodyPath]);
+        assert.equal(mirroredCard.avatar.rphubCardImage, 1);
+        assert.deepEqual(mirroredCard.extraField, card.extraField);
+        assert.equal(restored.files[coverPath(uuid)], undefined);
+        assert.equal(restored.files[coverPath(index[9].uuid)], '{');
+    }
+
+    try {
+        await page.goto(origin);
+        await checkRecovery();
+        const notice = page.getByText(/2 张角色卡暂用默认封面/);
+        await notice.waitFor();
+        assert.match(await notice.textContent(), /保护导出角色卡/);
+        await page.reload();
+        await checkRecovery();
+        const snapshots = await page.evaluate(async ({ cardKey, uuid }) => {
+            const storage = RPHubStorage;
+            const records = await storage.rollingInventory();
+            const directory = (await storage.readRollingRecord(records.get(cardKey))).value;
+            const card = directory.cards.find(item => item.uuid === uuid);
+            const bodyKey = storage.protectionLayout.cardBodyKey(card);
+            async function snapshot(unmarked = false) {
+                const chunks = [];
+                await RPStartupDataProtection.exportData({
+                    signal: new AbortController().signal,
+                    snapshot: {
+                        main: {
+                            keys: () => records.keys(),
+                            async get(key) {
+                                const record = records.get(key);
+                                if (!record) return undefined;
+                                const { value, changed } = await storage.readRollingRecord(record);
+                                if (changed) throw new Error('Test snapshot was changed');
+                                if (unmarked && key === bodyKey) delete value.avatar.rphubCoverMissing;
+                                return value;
+                            },
+                        },
+                        preferences: () => ({}),
+                    },
+                    sink: { write: text => chunks.push(text), finish() {}, abort() {} },
+                });
+                return JSON.parse(chunks.join(''));
+            }
+            const valid = await snapshot();
+            const invalid = await snapshot(true).then(() => '', error => error.message);
+            return { valid, invalid };
+        }, { cardKey, uuid });
+        const backupCards = lookup(snapshots.valid, cardKey);
+        assert.deepEqual(backupCards.map(row => row.uuid), index.map(row => row.uuid));
+        assert.equal(backupCards[2].avatar, '');
+        assert.equal(backupCards[9].avatar, '');
+        assert.equal(backupCards[0].avatar, image);
+        assert.deepEqual(lookup(snapshots.valid, chatKey), [first]);
+        assert.deepEqual(lookup(snapshots.valid, memoryKey), memory);
+        assert.match(snapshots.invalid, /自动备份的数据不完整/);
+
+        const recoveredCover = await page.evaluate(async ({ uuid, coverPath, image }) => {
+            const storage = RPHubStorage;
+            const list = await storage.readCharacterDirectory();
+            const position = list.findIndex(item => item.uuid === uuid);
+            const active = await storage.readCharacter(list[position], { forSession: true });
+            active.description = '编辑正文后保留封面引用';
+            list[position] = active;
+            const saved = await storage.saveCharacterLibrary(list);
+            await RPLocalStore.flush();
+            RPLocalStore.write(coverPath, image);
+            return (await storage.readCharacter(saved[position])).avatar;
+        }, { uuid, coverPath: coverPath(uuid), image });
+        assert.equal(recoveredCover, image);
+        await page.reload();
+        await page.waitForFunction(() => window.__rpDataReady || window.__rpDataError);
+        assert.equal(await page.evaluate(() => !!window.__rpDataReady), true);
+        const savedCard = await page.evaluate(async uuid => {
+            const directory = await RPHubStorage.readCharacterDirectory();
+            return await RPHubStorage.readCharacter(directory.find(item => item.uuid === uuid));
+        }, uuid);
+        assert.equal(savedCard.description, '编辑正文后保留封面引用');
+        assert.equal(savedCard.avatar, image);
+    } finally { await page.context().close(); }
+
+    const brokenFiles = { ...files, [bodyPath]: null };
+    const broken = await pageFor(browser, { rescue: true, files: brokenFiles, bootFromMirror: true });
+    try {
+        await broken.goto(origin);
+        await broken.getByText(/存档读取未完成.*角色卡文件缺失/).waitFor();
+        await protect(broken).waitFor();
+        assert.equal(await broken.evaluate(() => !!window.__rpDataReady), false);
+    } finally { await broken.context().close(); }
+}
 
 async function mainExport(browser, damaged, matchingCopy = false) {
     const chat = { rphubChat: 1, revision, parts: 3, length: 3, sizes: [1, 1, 1] };
@@ -267,6 +408,8 @@ async function restore(browser, content, { guard = false, renamed = false, damag
 (async () => {
     const browser = await chromium.launch({ channel: 'msedge' });
     try {
+        await restoreCardsWithMissingCovers(browser);
+        console.log('PASS absent and unreadable covers, mirror records, cover repair, rolling snapshot and missing card body protection');
         const good = await mainExport(browser, false);
         await mainExport(browser, false, true);
         const damaged = await mainExport(browser, true);

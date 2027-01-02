@@ -7,8 +7,8 @@ sdkInfo:
   minSdkVersion: 21
   targetSdkVersion: 33
 versionInfo:
-  versionCode: 671
-  versionName: '2.9.290'
+  versionCode: 673
+  versionName: '2.9.291'
 resourcesInfo:
   packageId: 127
   keepRawValues: true

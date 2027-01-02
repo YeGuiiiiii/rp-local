@@ -23652,11 +23652,14 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             if (window.__rpLocalRecoveryNotice) {
                 const notice = window.__rpLocalRecoveryNotice;
                 delete window.__rpLocalRecoveryNotice;
-                showToast(
-                    `检测到数据库曾被系统清理，已从本机存档自动找回 ${notice.cards} 张角色卡及相关记录（新聊天已保留）；请检查手机剩余空间并尽快备份。`,
-                    'warning',
-                    9000
-                );
+                const missingCovers = notice.missingCovers || [];
+                let message = `已从本机副本恢复 ${notice.cards} 张角色卡及相关记录。`;
+                if (missingCovers.length) {
+                    const names = missingCovers.slice(0, 3).map(name => String(name).slice(0, 30)).join('、');
+                    const suffix = missingCovers.length > 3 ? '等' : '';
+                    message += `${missingCovers.length} 张角色卡暂用默认封面（${names}${suffix}），可在编辑角色卡时补图。`;
+                }
+                showToast(message + '请尽快备份。', 'warning', 9000);
             }
             window.RPUpdates.start();
 
