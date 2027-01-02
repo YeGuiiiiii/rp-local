@@ -1,5 +1,9 @@
 # 维护问题清单
 
+## U163 酒馆卡世界书及自动生图首次切换的保存提示
+
+- **U163 认领**（AKkzzzz / Codex，分支 `feat/data-safety-errors-startup`，基线 `8a57386`）。排查切换酒馆卡世界书条目及首次开启自动生图时的设置保存提示，核对界面、切卡和重载后的实际存储。待复现及真机核对。
+
 ## U162 酒馆预设悬浮窗触摸与脚本卡切换联测
 
 - **U162 认领**（AKkzzzz / Codex，分支 `feat/data-safety-errors-startup`，基线 `68fbebc`，认领 `357299d`，修复 `85f3afd`）。接入 AKkzzzz / Claude 在 `feat/tavern-preset-scroll` 完成的本地改动，保留 U161 的存档和脚本请求保护。原本地记录用了 U158，该编号在备份目录分支已使用，合入时改记为 U162。
