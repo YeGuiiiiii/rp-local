@@ -2,7 +2,11 @@
 
 ## U161 自动生图的分角色提示词、坐标和 UC
 
-- **U161 认领**（RFLinggg / Codex，分支 `feat/auto-image-worldbook-groups`，基线 `7e6a414`）。识别结构化场景和角色，按接口发送角色正向词、位置、角色和全局负面词。对照旧格式请求、重绘、自定义负面词和历史图片关联。
+- ~~**U161 认领与源码验证**（RFLinggg / Codex，分支 `feat/auto-image-worldbook-groups`，基线 `7e6a414`，认领 `825ef4f`，实现 `ea423ec`）。识别结构化场景和角色，按接口发送角色正向词、位置、角色和全局负面词。对照旧格式请求、重绘、自定义负面词和历史图片关联。~~
+- 仅在聊天内置图卡发起请求时识别以 `Scene Composition` 开头的完整单行格式。NAI 4.5 / 5 按编号传递角色词和 UC，支持 A1 至 E5 坐标。Jobs、旧版 NAI 和超出角色数量的请求合并正、负面词到各自字段。OpenAI 和精简模式只发送正向词。「仅发送自定义负面词」排除正文中的全局和角色 UC。图卡索引保留原文，相册请求记录可回读角色和坐标。
+- `node scripts/build-stream.cjs`、`node scripts/compile-ui.cjs`、`node scripts/check-resources.mjs` 和 `git diff --check` 通过。`node scripts/test-image-providers.cjs`、`test-auto-image-worldbooks.cjs`、`test-image-history.cjs`、`test-image-task-persistence.cjs`、`test-image-artist-stability.cjs`、`test-image-workbench.cjs`、`test-album-image-parameters.cjs` 和 `test-independent-image-count.cjs` 通过。
+- Edge 模拟接口对照基线，NAI、Jobs、OpenAI 各 5 种普通格式的首图及重绘共 30 个请求体逐字节一致。自定义世界书 32 条的单人及双人模板等 10 组模拟回复通过，复核重绘后相册请求记录。另测网格、格式回退与数量边界 41 项通过。
+- **U161 待验**。待合并、打包和真机验证。实际生图站对分角色词、坐标和 UC 的执行效果待实测。
 
 ## U160 自动生图世界书组
 
