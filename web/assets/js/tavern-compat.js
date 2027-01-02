@@ -26,11 +26,15 @@
         if (extensions.rp_hub_watermark || raw.extensions?.rp_hub_watermark || raw.rphForumHeat
             || [data.uiTemplates, data.ui_templates, raw.uiTemplates, raw.ui_templates, extensions.ui_templates, extensions.rp_hub_ui_templates].some(Array.isArray)) return false;
         // 没有水印但条目、正则用的是 RP-Hub 写法的（别的工具做的卡），也按原来的方式导入。
-        const book = isObject(data.character_book) ? data.character_book.entries : null, entries = Array.isArray(book) ? book : isObject(book) ? Object.values(book) : [];
+        const book = data.character_book || raw.character_book;
+        const entries = Array.isArray(book) ? book : Array.isArray(book?.entries) ? book.entries : isObject(book?.entries) ? Object.values(book.entries) : [];
+        // 酒馆也会写 at_depth。保留酒馆的数字位置时，不能仅凭这个字段把整张卡当成平台卡。
         const nativeEntry = entry => isObject(entry) && (entry.useRegex !== undefined || (entry.scope !== undefined && !entry.extensions)
-            || ['system_top', 'global_note', 'at_depth', 'user_top', 'assistant_top'].includes(entry.position));
+            || ['system_top', 'global_note', 'user_top', 'assistant_top'].includes(entry.position)
+            || (entry.position === 'at_depth' && toNumber(entry.extensions?.position) === null));
         const nativeRegex = script => isObject(script) && script.regex !== undefined && script.findRegex === undefined;
-        if (entries.some(nativeEntry) || list(extensions.regex_scripts).some(nativeRegex)) return false;
+        if (entries.some(nativeEntry) || list(extensions.regex_scripts).some(nativeRegex)
+            || list(data.regex_scripts || raw.regex_scripts).some(nativeRegex)) return false;
         if (/^chara_card_v[23]$/.test(String(raw.spec || ''))) return true;
         // 没有 spec 的老卡：字段平铺，场景和示例对话哪怕为空也会写出来。
         return (typeof data.name === 'string' && typeof data.first_mes === 'string' && typeof data.scenario === 'string' && typeof data.mes_example === 'string')

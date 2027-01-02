@@ -162,7 +162,10 @@
             'world.get': name => actions.worldGet(name), 'world.set': (name, entries) => actions.worldSet(name, entries), 'regex.set': (kind, list) => actions.regexSet(kind, list), 'preset.set': patch => actions.presetSet(patch), 'preset.use': name => actions.presetUse(name), 'prompt.preview': () => actions.preview(),
             body: floor => { const body = actions.body(floor); return body && { ...body, pages: pagesIn(run, [body]) }; }, bodies: () => { const items = actions.bodies(); return { items, pages: pagesIn(run, items) }; },
             refresh: floors => actions.refresh(floors), input: text => actions.setInput(String(text ?? '')), scroll: () => actions.scroll(), send: text => actions.send(String(text ?? '')), trigger: () => actions.trigger(), extend: () => actions.extend(), newchat: () => actions.newChat(), regenerate: () => actions.regenerate(), stop: () => actions.stop(),
-            model: (token, body) => actions.model(body, delta => run?.port.postMessage({ type: 'model.delta', token, delta })),
+            model: (token, body) => {
+                const self = run;
+                return actions.model(body, delta => { if (run === self) self.port.postMessage({ type: 'model.delta', token, delta }); });
+            },
             generate: (kind, config) => actions.generate(kind, config), 'generate.stop': () => actions.stopGenerate(), format: text => actions.format(text), copy: text => actions.copy(String(text ?? '')),
             save: (blob, name) => { if (!(blob instanceof Blob)) throw new Error('没有可保存的内容'); return actions.saveFile(blob, name); }
         };

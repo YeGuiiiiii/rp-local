@@ -118,7 +118,23 @@ async function read(file,valid){
   check();return records;
  }finally{bar?.remove();if(db){db.close();indexedDB.deleteDatabase(dbName);}}
 }
-window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
+// 老 WebView 没有 DecompressionStream。复用内置解码器，分段解压并核对 zlib 尾部校验值。
+function inflateZlib(bytes, append) {
+    let a = 1, b = 0;
+    const stream = new codec.Unzlib(chunk => {
+        append(chunk);
+        for (let i = 0; i < chunk.length; i++) {
+            a = (a + chunk[i]) % 65521;
+            b = (b + a) % 65521;
+        }
+    });
+    const step = 8192;
+    for (let pos = 0; pos < bytes.length; pos += step)
+        stream.push(bytes.subarray(pos, pos + step), pos + step >= bytes.length);
+    if (bytes.length < 6 || new DataView(bytes.buffer, bytes.byteOffset, bytes.length).getUint32(bytes.length - 4) !== ((b << 16 | a) >>> 0))
+        throw new Error('压缩数据校验失败');
+}
+window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size,inflateZlib});
 })();
 
 })();

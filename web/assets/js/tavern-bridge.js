@@ -217,6 +217,10 @@
         };
         const runKey = Vue.computed(() => wanted.value && !app.isSwitching.value ? [currentCharacter.value?.uuid, activeTavernPreset.value?.name || '', allowed.value.card, allowed.value.preset, activeScripts().filter(script => script.enabled).map(script => script.key).join()].join('|') : '');
         const resetHost = key => {
+            // 脚本单独发出的请求和延迟通知也属于原来的卡，不能送到下一个环境。
+            actions.stopGenerate();
+            clearTimeout(draftTimer);
+            route = null; routed = null; tuning = {};
             host.stop(); display.clear(); bookSent = new Map(); logs.value = []; warned = false;
             status.value = key ? 'starting' : 'off';
             shownScope = app.getScope();
@@ -388,9 +392,11 @@
         // 组装好的提示词交给脚本和模板过一遍。没有回应时照原样发送，不让聊天卡住。
         const finishPrompt = async (messages, type) => {
             if (!host.active) return stripTemplates(messages);
+            const ready = host.ready;
             const sent = messages.map((message, index) => ({ role: message.role, ...(message.name ? { name: message.name } : {}), content: message.content, _index: index }));
             const sampler = activeTavernPreset.value ? RPTavernPreset.sampler(activeTavernPreset.value.record) : null;
             const answer = await host.prompt({ messages: sent, type, settings: { temperature: sampler?.temperature ?? settings.temperature } }), result = answer?.messages;
+            if (host.ready !== ready) return stripTemplates(messages);
             route = answer?.routed ? answer.options || {} : null;
             tuning = isObject(answer?.changes) ? answer.changes : {};
             if (!Array.isArray(result)) { app.showToast('卡片的脚本没有及时处理完这次发送，已按原样发出', 'warning', 4000); return stripTemplates(messages); }
@@ -410,23 +416,30 @@
         /* ───────── 脚本自己请求模型 ───────── */
         const controllers = new Set(), recentRequests = [];
         const generate = async (kind, config = {}) => {
-            const now = Date.now();
+            const now = Date.now(), ready = host.ready, controller = new AbortController();
+            const cancelled = () => controller.signal.aborted || host.ready !== ready;
+            const checkCurrent = () => { if (cancelled()) throw new DOMException('脚本请求已取消', 'AbortError'); };
             while (recentRequests.length && now - recentRequests[0] > 600000) recentRequests.shift();
             if (recentRequests.length >= 30 && !await app.confirm('脚本请求得很频繁', `10 分钟里已经请求了 ${recentRequests.length} 次模型，会消耗你的接口额度。还要继续吗？`, { confirmText: '继续', cancelText: '停下' })) throw new Error('玩家没有允许继续请求');
+            checkCurrent();
             recentRequests.push(now);
-            const controller = new AbortController(), id = String(config.generation_id || '');
+            const id = String(config.generation_id || '');
             controllers.add(controller);
             try {
                 const built = kind === 'generateRaw' ? await app.buildRawPrompt(config) : await app.buildPrompt(config);
+                checkCurrent();
                 const messages = await finishPrompt(built.messages, 'quiet');
+                checkCurrent();
                 let full = '', reasoning = '';
                 const result = await request({
                     messages: messages.map(({ role, name, content }) => ({ role, ...(name ? { name } : {}), content })), temperature: built.temperature, extraBody: { ...built.extraBody, ...(isObject(config.json_schema) ? { response_format: { type: 'json_schema', json_schema: { name: config.json_schema.name, strict: config.json_schema.strict !== false, schema: config.json_schema.value } } } : {}) }, stream: !!config.should_stream, signal: controller.signal,
                     onDelta: ({ content, reasoning: thought }) => {
+                        if (cancelled()) return;
                         if (thought) { reasoning += thought; host.stream('js_reasoning_token_received_fully', reasoning, id); host.stream('js_reasoning_token_received_incrementally', thought, id); }
                         if (content) { full += content; host.stream('js_stream_token_received_fully', full, id); host.stream('js_stream_token_received_incrementally', content, id); }
                     }
                 }, app.request);
+                checkCurrent();
                 return { content: result.isStream ? full || result.content || '' : result.content || '', reasoning: result.reasoning || reasoning };
             } finally { controllers.delete(controller); }
         };

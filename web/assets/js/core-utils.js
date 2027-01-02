@@ -587,51 +587,63 @@ window.RPHubUtils = {
     const readPngChunks = (buffer) => {
         const bytes = toBytes(buffer);
         const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-        const chunks = {};
-        let offset = 8;
-
-        try {
-            while (offset + 8 <= bytes.byteLength) {
-                const length = view.getUint32(offset, false);
-                const type = readPngChunkType(view, offset);
-                const dataStart = offset + 8;
-                const dataEnd = dataStart + length;
-                if (dataEnd + 4 > bytes.byteLength) break;
-
-                const data = bytes.slice(dataStart, dataEnd);
-                if (type === 'tEXt') {
-                    const splitIndex = data.indexOf(0);
-                    if (splitIndex !== -1) {
-                        const key = decodeUtf8(data.slice(0, splitIndex));
-                        chunks[key] = decodeUtf8(data.slice(splitIndex + 1));
-                    }
-                } else if (type === 'iTXt') {
-                    let cursor = 0;
-                    while (cursor < data.length && data[cursor] !== 0) cursor += 1;
-                    const key = decodeUtf8(data.slice(0, cursor));
-                    cursor += 1;
-
-                    if (cursor + 2 <= data.length) {
-                        const compressionFlag = data[cursor];
-                        cursor += 2;
-                        while (cursor < data.length && data[cursor] !== 0) cursor += 1;
-                        cursor += 1;
-                        while (cursor < data.length && data[cursor] !== 0) cursor += 1;
-                        cursor += 1;
-
-                        if (key && cursor < data.length && compressionFlag === 0) {
-                            chunks[key] = decodeUtf8(data.slice(cursor));
-                        }
-                    }
-                }
-
-                offset += 12 + length;
+        const chunks = Object.create(null), compressed = Object.create(null);
+        for (let offset = 8; offset + 12 <= bytes.byteLength;) {
+            const length = view.getUint32(offset, false);
+            const type = readPngChunkType(view, offset);
+            const start = offset + 8, end = start + length;
+            if (end + 4 > bytes.length) break;
+            offset = end + 4;
+            if (type === 'IEND') break;
+            if (type !== 'tEXt' && type !== 'zTXt' && type !== 'iTXt') continue;
+            const data = bytes.subarray(start, end);
+            const split = data.indexOf(0);
+            if (split < 1) continue;
+            const key = decodeUtf8(data.subarray(0, split));
+            let cursor = split + 1, packed = type === 'zTXt';
+            if (type === 'zTXt') {
+                if (data[cursor++] !== 0) continue;
+            } else if (type === 'iTXt') {
+                const flag = data[cursor++];
+                if (flag > 1 || data[cursor++] !== 0) continue;
+                packed = flag === 1;
+                const language = data.indexOf(0, cursor);
+                const translated = language < 0 ? -1 : data.indexOf(0, language + 1);
+                if (translated < 0) continue;
+                cursor = translated + 1;
             }
-        } catch (error) {
-            console.warn('PNG chunk read failed:', error);
+            if (!packed) chunks[key] = decodeUtf8(data.subarray(cursor));
+            else if (key === 'chara' || key === 'ccv3') compressed[key] = data.subarray(cursor);
         }
+        return { chunks, compressed };
+    };
 
-        return chunks;
+    // 仅解开选中的角色数据。限制解压后的字节数，避免小图片占满手机内存。
+    const inflateCardText = async packed => {
+        const limit = 64 * 1024 * 1024;
+        const decoder = new TextDecoder(), parts = [];
+        let size = 0;
+        const append = bytes => {
+            size += bytes.length;
+            if (size > limit) throw new Error('解压后的角色卡数据超过 64 MB');
+            parts.push(decoder.decode(bytes, { stream: true }));
+        };
+        if (typeof DecompressionStream === 'function' && typeof Blob.prototype.stream === 'function') {
+            const reader = new Blob([packed]).stream().pipeThrough(new DecompressionStream('deflate')).getReader();
+            try {
+                for (;;) {
+                    const { value, done } = await reader.read();
+                    if (done) break;
+                    append(value);
+                }
+            } finally { void reader.cancel().catch(() => {}); }
+        } else if (window.RPLarge?.inflateZlib) {
+            window.RPLarge.inflateZlib(packed, append);
+        } else {
+            throw new Error('当前浏览器无法解压角色卡，请更新浏览器或改用 JSON 文件');
+        }
+        parts.push(decoder.decode());
+        return parts.join('');
     };
 
     const findPngCharacterPayload = (chunks) => {
@@ -651,17 +663,25 @@ window.RPHubUtils = {
         }
     };
 
-    const parsePngCharacterData = (buffer) => {
-        const chunks = readPngChunks(buffer);
+    const parsePngChunks = chunks => {
         const payload = findPngCharacterPayload(chunks);
-        if (!payload) {
-            const error = new Error('No character data found in PNG');
-            error.chunks = chunks;
-            throw error;
+        if (!payload) throw new Error('没有找到角色卡数据，请选择原始 PNG 文件');
+        return { data: parseCharacterPayload(payload) };
+    };
+
+    // 保留普通 PNG 的同步读取接口。文件导入走下面的异步入口。
+    const parsePngCharacterData = buffer => parsePngChunks(readPngChunks(buffer).chunks);
+    const readPngCharacterData = async buffer => {
+        const { chunks, compressed } = readPngChunks(buffer);
+        // 重新导出的封面可能还带着旧的压缩块，优先读取软件新写入的明文。
+        if (chunks.chara || chunks.ccv3) return parsePngChunks(chunks);
+        const packed = compressed.ccv3 || compressed.chara;
+        if (!packed) return parsePngChunks(chunks);
+        try {
+            return { data: parseCharacterPayload(await inflateCardText(packed)) };
+        } catch (error) {
+            throw new Error('无法读取压缩的角色卡数据：' + error.message);
         }
-        return {
-            data: parseCharacterPayload(payload)
-        };
     };
 
     const mapExportItems = (items, mapper) => (
@@ -1175,6 +1195,7 @@ window.RPHubUtils = {
         parseImportedCharacterCard,
         parseWorldInfoKeysText,
         parsePngCharacterData,
+        readPngCharacterData,
         toBoolean,
         toNumber,
         toRegexExportEntry,

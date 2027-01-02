@@ -9480,13 +9480,13 @@ const app = createApp({
         };
 
         // 直接把广场上的卡下下来导进角色库，不跳广场页面。
-        // 导入走的是广场导入用的同一条路径（parsePngCharacterData → importCharacterData），
+        // 导入走的是广场导入用的同一条路径（readPngCharacterData → importCharacterData），
         // 导完按需立刻把旧卡迁过去。
         const importSquareCardBuffer = async (buffer) => {
             if (!(buffer instanceof ArrayBuffer) || !buffer.byteLength || buffer.byteLength > 100 * 1024 * 1024) {
                 throw new Error('角色卡文件无效或超过 100 MB');
             }
-            const { data } = cardUtils.parsePngCharacterData(buffer);
+            const { data } = await cardUtils.readPngCharacterData(buffer);
             const source = data?.data || data;
             if (!source || typeof source.name !== 'string' || !source.name.trim()) throw new Error('角色卡缺少有效名称');
             const avatar = await cardUtils.blobToDataUrl(new Blob([buffer], { type: 'image/png' }));
@@ -10358,7 +10358,7 @@ const app = createApp({
         };
 
         const scheduleChatHistorySave = () => {
-            if (_chatDeletionPending) return;
+            if (_chatDeletionPending || !getCurrentStoryBranchScopeId()) return;
             if (chatHistorySaveTimer) clearTimeout(chatHistorySaveTimer);
             const delay = isGenerating.value ? 1500 : 300;
             chatHistorySaveTimer = setTimeout(() => {
@@ -10388,6 +10388,8 @@ const app = createApp({
         const flushPendingChatHistorySave = async () => {
             if (_chatDeletionPending) throw new Error('删除尚未完成，请稍后重试');
             if (chatCommit) await chatCommit;
+            // 删除当前卡已在卸载前保存过。没有当前角色时没有可写的聊天，不能用上一个会话的结果拦住下一次打开。
+            if (currentCharacterIndex.value === -1 && !chatHistory.value.length) return true;
             // 正在接收的正文没有排队中的保存，切到后台时也要立刻存下来。
             let saved = chatHistorySaveTimer || isGenerating.value ? await saveChatHistoryNow() : await chatHistorySaveQueue;
             if (saved !== true) saved = await saveChatHistoryNow();
@@ -10637,7 +10639,19 @@ const app = createApp({
             return requireMemoryPublished(await commitMemoryDraft(captured, memorySource));
         };
 
-        // The import barrier defers ordinary saves; a departing card must be saved before release.
+        // 普通切卡仍然可以互相取代。改变角色目录前等已有切卡结束，期间的新选择按 UUID 排到它后面。
+        let libraryChange = null;
+        const characterSelections = new Set();
+        const changeCharacterLibrary = async operation => {
+            const previous = [...characterSelections];
+            if (libraryChange) previous.push(libraryChange);
+            const change = Promise.allSettled(previous).then(() => operation());
+            libraryChange = change;
+            try { return await change; }
+            finally { if (libraryChange === change) libraryChange = null; }
+        };
+
+        // 新卡第一次提交前，自动保存不能抢先把它写进目录。
         let _characterWriteBarrier = 0;
         const saveCharactersNow = async (options = {}) => {
             if (_characterWriteBarrier > 0 && options.force !== true) {
@@ -13056,9 +13070,20 @@ const app = createApp({
         });
 
         // --- Computed ---
-        const currentCharacter = computed(() => {
-            return currentCharacterIndex.value >= 0 ? characters.value[currentCharacterIndex.value] : null;
-        });
+        // 删除前面的卡时，数组和下标分两步更新。同步监听器在这两步之间也要看到同一个会话。
+        const reindexingCharacter = Vue.shallowRef(null);
+        const currentCharacter = computed(() => reindexingCharacter.value
+            || (currentCharacterIndex.value >= 0 ? characters.value[currentCharacterIndex.value] : null));
+        const removeCharacterAt = index => {
+            const shift = index < currentCharacterIndex.value;
+            if (shift) reindexingCharacter.value = currentCharacter.value;
+            try {
+                characters.value.splice(index, 1);
+                if (shift) currentCharacterIndex.value--;
+            } finally {
+                reindexingCharacter.value = null;
+            }
+        };
         // 停笔一会儿就存草稿。发送后输入框清空，草稿也随之删掉。
         let draftTimer = null;
         watch(userInput, () => {
@@ -15231,12 +15256,20 @@ const app = createApp({
             return entry[key];
         };
 
+        // 脚本可能等上一轮结束后才真正发送。此时玩家已经离开过这张卡，就取消旧指令。
+        const scriptChatGuard = () => {
+            const epoch = _characterSwitchEpoch, scope = getCurrentStoryBranchScopeId();
+            return () => !!scope && epoch === _characterSwitchEpoch && switchingCharacterIndex.value === -1
+                && scope === getCurrentStoryBranchScopeId();
+        };
         const runForScript = async start => {
+            const current = scriptChatGuard();
             for (let waited = 0; isConversationBusy.value; waited += 100) {
+                if (!current()) return;
                 if (waited >= 15000) throw new Error('正在生成中，请稍后再试');
                 await new Promise(resolve => setTimeout(resolve, 100));
             }
-            await start();
+            if (current()) await start();
         };
         // 酒馆卡和预设自带的脚本。相关逻辑在 tavern-bridge.js，这里只把需要的状态和函数交给它。
         tavernBridge = RPTavernBridge.create({
@@ -15252,7 +15285,13 @@ const app = createApp({
             // 这一楼照现在的内容显示出来是什么样，脚本要在收到“已显示”之前就看得到。
             renderBody: message => { const main = messageCot(message).main || '', shown = main ? processMainContent(main, false).text : ''; return shown ? renderMarkdown(shown, message.role || 'assistant', false, true, message) : ''; },
             isStreaming: message => isGenerating.value && Vue.toRaw(message) === Vue.toRaw(chatHistory.value.at(-1)),
-            send: text => { if (isConversationBusy.value) throw new Error('正在生成中，请稍后再发送'); userInput.value = text; nextTick(() => sendMessage()); },
+            send: text => {
+                if (isConversationBusy.value) throw new Error('正在生成中，请稍后再发送');
+                const current = scriptChatGuard();
+                if (!current()) return;
+                userInput.value = text;
+                nextTick(() => { if (current()) sendMessage(); });
+            },
             // 酒馆里等 Generate 就是等它写完，脚本接着要看写出来的内容。
             trigger: () => runForScript(() => generateResponse(Date.now(), { announced: true })),
             regenerate: () => runForScript(() => { const index = lastChatAssistantIndex.value; return index > 0 ? regenerateMessage(index) : null; }),
@@ -21209,10 +21248,18 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
 
         const clearCurrentCharacterData = () => {
             _characterSwitchEpoch++;
+            switchingCharacterIndex.value = -1;
+            clearTimeout(chatHistorySaveTimer);
+            chatHistorySaveTimer = null;
+            _chatHydrated = false;
+            showAutoImageGenModal.value = false;
             userInput.value = '';
             currentCharacterIndex.value = -1;
             activateCardProfile();
             chatHistory.value = [];
+            applyCharacterScopedResources({});
+            clearStoryBranchTransientContext();
+            recentGenerationTimes.value = [];
             classicMemories.value = [];
             storyBranches.value = [];
             activeStoryBranchId.value = STORY_BRANCH_MAIN_ID;
@@ -21246,9 +21293,12 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             if (failed) showToast('有配图没有删掉，可以在「数据与备份」里做一次数据体检再清理', 'warning', 6000);
         };
         const deleteCharacter = (index) => {
-            const images = imageOptionFor([characters.value[index]]);
-            confirmAction('确定要删除这个角色吗？此操作无法撤销。', async (withImages = false) => {
+            const target = characters.value[index];
+            if (!target?.uuid) return;
+            const images = imageOptionFor([target]);
+            confirmAction('确定要删除这个角色吗？此操作无法撤销。', (withImages = false) => changeCharacterLibrary(async () => {
                 try {
+                    const index = characters.value.findIndex(card => card.uuid === target.uuid);
                     const char = characters.value[index];
                     if (!char) return;
                     const isCurrent = currentCharacterIndex.value === index;
@@ -21260,10 +21310,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                     if (isCurrent) {
                         clearCurrentCharacterData();
                     }
-                    characters.value.splice(index, 1);
-                    if (!isCurrent && currentCharacterIndex.value > index) {
-                        currentCharacterIndex.value--;
-                    }
+                    removeCharacterAt(index);
                     await finishCharacterDeletion();
                     if (withImages) removeCharacterImages(images.folders);
                     showToast('角色已删除', 'success');
@@ -21273,7 +21320,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 } finally {
                     suspendCharacterAutoSave = false;
                 }
-            }, images.label);
+            }), images.label);
         };
 
         const toggleCharacterFavorite = (index) => {
@@ -21310,11 +21357,19 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
         const batchDeleteCharacters = () => {
             if (selectedCharacterIndices.value.size === 0) return;
 
-            const images = imageOptionFor([...selectedCharacterIndices.value].map(index => characters.value[index]));
-            confirmAction(`确定要删除选中的 ${selectedCharacterIndices.value.size} 个角色吗？此操作无法撤销。`, async (withImages = false) => {
+            const targets = [...selectedCharacterIndices.value].map(index => characters.value[index]).filter(card => card?.uuid);
+            const ids = new Set(targets.map(card => card.uuid));
+            const images = imageOptionFor(targets);
+            confirmAction(`确定要删除选中的 ${targets.length} 个角色吗？此操作无法撤销。`, (withImages = false) => changeCharacterLibrary(async () => {
                 try {
-                    const currentUUID = currentCharacter.value ? currentCharacter.value.uuid : null;
-                    const indices = Array.from(selectedCharacterIndices.value).sort((a, b) => b - a);
+                    const indices = [];
+                    for (let i = characters.value.length - 1; i >= 0; i--) {
+                        if (ids.has(characters.value[i].uuid)) indices.push(i);
+                    }
+                    if (!indices.length || indices.length !== targets.length) {
+                        showToast('角色列表已变化，请重新选择要删除的角色', 'warning');
+                        return;
+                    }
                     const deletingCurrent = indices.includes(currentCharacterIndex.value);
                     if (deletingCurrent && !await stopCurrentCharacterWork()) return;
                     if (!getMainDb()) await initDB();
@@ -21331,18 +21386,8 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                         const char = characters.value[index];
                         if (!char) continue;
                         await deleteCharacterData(char, index, storageKeys);
-                        characters.value.splice(index, 1);
+                        removeCharacterAt(index);
                     }
-
-                    if (!deletingCurrent) {
-                        if (currentUUID) {
-                            const newIndex = characters.value.findIndex(c => c.uuid === currentUUID);
-                            currentCharacterIndex.value = newIndex;
-                        } else {
-                            currentCharacterIndex.value = -1;
-                        }
-                    }
-
                     await finishCharacterDeletion();
                     if (withImages) removeCharacterImages(images.folders);
                     showToast('删除成功', 'success');
@@ -21353,7 +21398,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 } finally {
                     suspendCharacterAutoSave = false;
                 }
-            }, images.label);
+            }), images.label);
         };
 
         const enforceSpecialRules = () => {
@@ -22213,7 +22258,15 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             if (enabled && hasDeferredMemories()) ensureCurrentCharacterMemories();
         });
 
-        const selectCharacter = async (index, isNewImport = false, { silent = false, recordOpen = true } = {}) => {
+        const selectCharacter = async (index, isNewImport = false, options = {}) => {
+            const id = characters.value[index]?.uuid;
+            const afterChange = () => selectCharacterNow(id ? characters.value.findIndex(card => card.uuid === id) : -1, isNewImport, options);
+            const selection = libraryChange ? libraryChange.then(afterChange, afterChange) : selectCharacterNow(index, isNewImport, options);
+            characterSelections.add(selection);
+            try { return await selection; }
+            finally { characterSelections.delete(selection); }
+        };
+        const selectCharacterNow = async (index, isNewImport = false, { silent = false, recordOpen = true } = {}) => {
             if (_chatDeletionPending) { showToast('请等待删除完成', 'warning'); return; }
             if (storyBranchSwitching.value) { showToast('请等待分支切换完成', 'warning'); return; }
             let char = characters.value[index];
@@ -22286,15 +22339,6 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 }
                 if (!previousSaved) return;
             }
-            if (previousCharacterIndex !== -1 && _characterWriteBarrier > 0) {
-                try {
-                    await window.RPHubStorage.saveCharacterLibrary(characters.value.filter(card => card.uuid !== char.uuid));
-                } catch (barrierError) {
-                    console.warn('[切卡] 角色库补写失败:', barrierError);
-                    showToast('角色库未保存，已取消切换，请重试', 'error');
-                    return;
-                }
-            }
             if (!isLatestSwitch()) return;
 
             let branchState;
@@ -22347,6 +22391,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             if (previousStub) characters.value[previousCharacterIndex] = previousStub;
             characters.value[index] = char;
             currentCharacterIndex.value = index;
+            showAutoImageGenModal.value = false;
             activateCardProfile(char.uuid);
             storyBranches.value = branchState.branches;
             activeStoryBranchId.value = branchState.activeBranchId;
@@ -22397,10 +22442,10 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
 
             await runtimeReleased;
             if (!isLatestSwitch()) return;
-            const selectionSave = setStoredValue('last_active_char', index);
+            const selectionSave = setStoredValue('last_active_char', index)
+                .then(() => setStoredValue('last_active_char_id', char.uuid));
             _characterSwitchSavePromise = selectionSave.catch(() => {});
             await selectionSave;
-            await setStoredValue('last_active_char_id', char.uuid);
             return isLatestSwitch();
             } finally {
                 if (isLatestSwitch()) switchingCharacterIndex.value = -1;
@@ -22476,9 +22521,11 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             editingWorldInfo.data.keys = parseWorldInfoKeysText(worldInfoKeysText.value, editingWorldInfo.data.useRegex);
         };
 
-        const importCharacterData = async (rawData, avatarUrl, { askImageGeneration = true, activate = true, sourceBytes = 0 } = {}) => {
-                    const tavernSource = RPTavern.isCard(rawData) ? RPTavern.convertCard(rawData) : null;
-                    const imported = tavernSource || cardUtils.parseImportedCharacterCard(rawData);
+        const importCharacterData = (rawData, avatarUrl, options = {}) =>
+            changeCharacterLibrary(() => importCharacterNow(rawData, avatarUrl, options));
+        const importCharacterNow = async (rawData, avatarUrl, { askImageGeneration = true, activate = true, sourceBytes = 0 } = {}) => {
+            const tavernSource = RPTavern.isCard(rawData) ? RPTavern.convertCard(rawData) : null;
+            const imported = tavernSource || cardUtils.parseImportedCharacterCard(rawData);
             // [rphub 2.8.117] 体积用文件自身字节数，不再为体检把整张卡 stringify 一遍
             inspectImportedCharacterCard(imported, avatarUrl, sourceBytes);
             const char = {
@@ -22511,42 +22558,36 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 rphubDirectoryActivityOrder: nextCharacterDirectoryActivityOrder()
             };
 
-            // A failed switch does not remove an imported card; an uncommitted save does.
-            characters.value.push(char);
+            // 先提交包含新卡的完整目录，再交接聊天。未提交时旧卡仍是当前卡，回滚不会留下指向空位的索引。
             _characterWriteBarrier++;
-            let _importError = null;
+            characters.value.push(char);
             try {
-                try {
-                    if (activate) {
-                        showAddCharacterMenu.value = false;
-                        if (currentView.value === 'characters' && useCharacterDeck.value) {
-                            characterSearchQuery.value = '';
-                            await nextTick();
-                            await characterDeck.value?.revealImportedCard(char.uuid);
-                        }
-                        const newCharacterIndex = characters.value.findIndex(item => item.uuid === char.uuid);
-                        await selectCharacter(newCharacterIndex, askImageGeneration, { recordOpen: false });
-                    }
-                } catch (error) {
-                    // 切卡失败不等于导入失败：只记下来，等落盘之后再抛，不删卡
-                    _importError = error;
-                }
-                // Persist the imported card and its initial runtime before releasing inactive content.
                 await saveCharactersNow({ force: true });
-                const savedIndex = characters.value.findIndex(item => item.uuid === char.uuid);
-                if (savedIndex !== currentCharacterIndex.value && savedIndex >= 0)
-                    characters.value[savedIndex] = await window.RPHubStorage.toCharacterStub(char);
-            } catch (saveError) {
+                debouncedCharacterSave.cancel();
+            } catch (error) {
                 const index = characters.value.findIndex(item => item.uuid === char.uuid);
-                if (index >= 0 && saveError.committed !== true) characters.value.splice(index, 1);
-                throw saveError;
+                if (index >= 0 && !error.committed) characters.value.splice(index, 1);
+                throw error;
             } finally {
                 _characterWriteBarrier--;
-                // 收尾那次无论成败，脏标记与排队中的自动保存都没有意义了：
-                //   成功 = 库已是最新；失败 = 已 splice 回滚，内存与库同为旧状态。
-                debouncedCharacterSave.cancel();
             }
-            if (_importError) throw _importError;
+            try {
+                if (activate) {
+                    showAddCharacterMenu.value = false;
+                    if (currentView.value === 'characters' && useCharacterDeck.value) {
+                        characterSearchQuery.value = '';
+                        await nextTick();
+                        await characterDeck.value?.revealImportedCard(char.uuid);
+                    }
+                    const index = characters.value.findIndex(item => item.uuid === char.uuid);
+                    // 仍在这次导入内，不排到自己后面。切换失败时已存好的新卡留在目录里。
+                    await selectCharacterNow(index, askImageGeneration, { recordOpen: false });
+                }
+            } finally {
+                const index = characters.value.findIndex(item => item.uuid === char.uuid);
+                if (index >= 0 && index !== currentCharacterIndex.value)
+                    characters.value[index] = await window.RPHubStorage.toCharacterStub(char);
+            }
             if (tavernSource) reportTavernImport(tavernSource.summary);
             return char;
         };
@@ -22612,6 +22653,12 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             return removed;
         };
 
+        const characterFileReader = () => {
+            const reader = new FileReader();
+            reader.onerror = () => showToast('角色卡文件读取失败，请确认已下载到本机后重试', 'error', 5500);
+            reader.onabort = () => showToast('角色卡文件读取已中断，请重新选择文件', 'warning');
+            return reader;
+        };
         let importingChat238=false;
         const importCharacter = (event) => {
             const file = event.target.files[0];
@@ -22762,7 +22809,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                     } finally {importingChat238=false;}
                 })();
             } else if (file.type === 'application/json' || file.name.toLowerCase().endsWith('.json')) {
-                const reader = new FileReader();
+                const reader = characterFileReader();
                 reader.onload = async (e) => {
                     let data = null;
                     try {
@@ -22783,7 +22830,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 };
                 reader.readAsText(file);
             } else if (file.type === 'image/png' || file.name.endsWith('.png')) {
-                const reader = new FileReader();
+                const reader = characterFileReader();
                 reader.onload = async (e) => {
                     // [rphub 2.9.107] 把「解析」和「导入」分开报错。
                     //   原来整段共用一个 catch，导入阶段抛的「记忆尚未加载完成」也被标成
@@ -22791,9 +22838,8 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                     const buffer = e.target.result;
                     let parsed = null;
                     try {
-                        parsed = cardUtils.parsePngCharacterData(buffer);
+                        parsed = await cardUtils.readPngCharacterData(buffer);
                     } catch (err) {
-                        if (err.chunks) console.warn("Available chunks:", Object.keys(err.chunks));
                         console.error(err);
                         showToast('PNG解析失败: ' + err.message, 'error');
                         return;
