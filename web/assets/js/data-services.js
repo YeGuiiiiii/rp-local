@@ -379,7 +379,10 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size,inflateZlib})
         Object.keys(raw).forEach(key => {
             const item = raw[key];
             if (typeof item === 'function' || typeof item === 'undefined') return;
-            result[key] = unwrapForStorage(item, seen);
+            const copy = unwrapForStorage(item, seen);
+            // 扩展里的同名 JSON 字段应按普通数据原样保存，不能改变副本的原型。
+            if (key === '__proto__') Object.defineProperty(result, key, { value: copy, enumerable: true, configurable: true, writable: true });
+            else result[key] = copy;
         });
         return result;
     };

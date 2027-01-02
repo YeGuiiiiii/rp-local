@@ -10673,18 +10673,33 @@ const app = createApp({
             }
         };
 
+        // 配置的写入还要等本机文件镜像和数据库回读。全量保存和开关都会写世界书与正则，
+        // 下一笔须等前一笔核对完，避免把刚保存的新值当作旧事务失败。切卡单独保存记忆设置，无需等待世界书。
+        let configCommitTail = null;
+        const commitConfigWrites = (writes, writeEpoch) => {
+            const store = window.RPHubStorage;
+            const commit = () => store.commitStoredValueBatch({ writes, writeEpoch, configDelta: true });
+            // pagehide 在队列空闲时必须同步打开事务。前一笔失败不阻止后续重试。
+            const job = configCommitTail ? configCommitTail.then(commit, commit) : commit();
+            configCommitTail = job;
+            const clear = () => { if (configCommitTail === job) configCommitTail = null; };
+            job.then(clear, clear);
+            return job;
+        };
+
         // B1: three explicit groups instead of one long chain of independent puts.
         // config = one transaction (all or nothing); chat = its own intent queue; memory = revision protocol.
         // The returned object reports each group separately, so a partial save is never reported as success.
         const saveDataNow = async (options, writeEpoch = window.RPHubStorage.getStorageWriteState().epoch) => {
             const { saveMemories = true, saveCharacters = true, saveChat = true, startupConfigOnly = false } = options;
             const outcome = { ok: true, config: 'skipped', chat: 'skipped', memory: 'skipped', error: null };
-            const failed = (group, error) => {
+            const failed = (group, error, cardWrite = false) => {
                 outcome.ok = false;
                 outcome[group] = error?.name === 'QuotaExceededError' ? 'quota' : (error?.name || 'error');
                 if (!outcome.error) outcome.error = error;
                 console.error(`Save failed (${group}):`, error);
                 if (error?.name === 'QuotaExceededError') showToast('存储空间不足，无法保存', 'error');
+                else if (cardWrite) showToast('角色卡保存失败，设置尚未保存，请重试', 'error');
                 else if (group === 'config') showToast('设置保存失败，请重试', 'error');
                 return outcome;
             };
@@ -10701,7 +10716,8 @@ const app = createApp({
                 const writes = [];
                 const keyOf = name => window.RPHubStorage.storageKeyFor(name);
                 if (saveCharacters && _characterWriteBarrier === 0) {
-                    await saveCharactersNow();
+                    try { await saveCharactersNow(); }
+                    catch (error) { return failed('config', error, true); }
                 }
                 if (startupConfigOnly) {
                     // 2.8.84: 启动那次只为落强制默认值（contextSize 归一化、工具强度归一化）。
@@ -10758,7 +10774,7 @@ const app = createApp({
                     if (defaultProfile) writes.push({ key: keyOf('active_profile_id'), value: defaultProfile.uuid });
                 }
                 // 最近角色的索引和 UUID 由切卡、删卡一起维护。旧设置若也写索引，可能覆盖新选择或在回读时误报失败。
-                const config = await window.RPHubStorage.commitStoredValueBatch({ writes, writeEpoch, configDelta: true });
+                const config = await commitConfigWrites(writes, writeEpoch);
                 if (config.status !== 'committed' && config.status !== 'unchanged') {
                     return failed('config', config.error || Object.assign(new Error('设置分组未提交'), { name: config.status }));
                 }
@@ -11269,27 +11285,27 @@ const app = createApp({
             }
         });
 
-        const showAutoImageGenToggleToast = (enabled) => {
-            showToast(enabled ? '自动生图已开启' : '自动生图已关闭', enabled ? 'success' : 'info');
-        };
-
-        const setAutoImageGenEnabled = (enabled) => {
+        let autoImageToggleId = 0;
+        const setAutoImageGenEnabled = async (enabled, event) => {
+            const id = ++autoImageToggleId;
             isAutoImageGenEnabled.value = enabled;
-            const changed = isAutoImageGenEnabled.value === enabled;
-            if (changed) showAutoImageGenToggleToast(enabled);
-            // [rphub 2.9.182] 反向互斥：用户手动打开原版自动生图时，关掉独立模型配图。
-            //   只挂在这个入口上，不去 watch isAutoImageGenEnabled —— 初始化与 enforceSpecialRules
-            //   也会写那条世界书，watch 会在启动阶段把用户的独立配图配置误关掉。
-            if (changed && enabled && settings.independentImage.enabled) {
-                settings.independentImage.enabled = false;
-                showToast('已关闭独立模型配图，改由原版自动生图出图', 'info');
+            if (isAutoImageGenEnabled.value !== enabled) {
+                if (event?.target) event.target.checked = isAutoImageGenEnabled.value;
+                return;
             }
-            return changed;
+            // 只在用户手动打开时互斥，启动阶段重建世界书不应误关独立模型配图。
+            const switched = enabled && settings.independentImage.enabled;
+            if (switched) settings.independentImage.enabled = false;
+            // 自动生图和配套正则是全局配置，无需重写角色库。连续切换只提示最后一次的保存结果。
+            const result = await saveConfigNow();
+            if (result.ok && id === autoImageToggleId && isAutoImageGenEnabled.value === enabled) {
+                if (switched) showToast('已关闭独立模型配图，改由原版自动生图出图', 'info');
+                else showToast(enabled ? '自动生图已开启' : '自动生图已关闭', enabled ? 'success' : 'info');
+            }
+            return result;
         };
 
-        const toggleAutoImageGen = () => {
-            setAutoImageGenEnabled(!isAutoImageGenEnabled.value);
-        };
+        const toggleAutoImageGen = () => setAutoImageGenEnabled(!isAutoImageGenEnabled.value);
 
         // [rphub 2.9.181] 独立模型配图与原版自动生图互斥：两套同时开，一条回复会出两组图。
         //   开启副模型配图时顺手关掉原版那一条，并说明原因；反向不联动，避免初始化阶段误关。
@@ -11301,17 +11317,10 @@ const app = createApp({
         });
 
         const setWorldInfoEnabled = (entry, enabled, event) => {
-            if (entry?.comment === '自动生图') {
-                const changed = setAutoImageGenEnabled(enabled);
-                if (!changed && event?.target) event.target.checked = isAutoImageGenEnabled.value;
-        // [编辑保存 2.9.032] 上游遗漏：此操作不落库，改完立即退出程序会回档。
-                saveConfigAndCardsNow();
-                return;
-            }
-
-            if (entry) entry.enabled = enabled;
-        // [编辑保存 2.9.032] 上游遗漏：此操作不落库，改完立即退出程序会回档。
-            if (entry) saveConfigAndCardsNow();
+            if (!entry) return;
+            if (entry.comment === '自动生图') return setAutoImageGenEnabled(enabled, event);
+            entry.enabled = enabled;
+            return entry.scope === 'global' ? saveConfigNow() : saveConfigAndCardsNow();
         };
 
         const generatedImageTasks = new Map();
@@ -15276,7 +15285,12 @@ const app = createApp({
             inChat: computed(() => currentView.value === 'chat'), dialogFree: () => !globalConfirmModal.value.show, canAsk: () => currentView.value === 'chat' && !globalConfirmModal.value.show && !showAutoImageGenModal.value,
             readChatVars: () => readTavernVars(TAVERN_VARS_PREFIX + getCurrentStoryBranchScopeId()), writeChatVars: (value, scope = getCurrentStoryBranchScopeId()) => writeTavernVars(TAVERN_VARS_PREFIX + scope, value),
             readGlobalVars: () => readTavernVars(TAVERN_GLOBALS_KEY), writeGlobalVars: value => writeTavernVars(TAVERN_GLOBALS_KEY, value),
-            scheduleSave: () => scheduleChatHistorySave(), saveCard: () => { saveCharactersNow().catch(error => console.warn('[酒馆脚本] 角色卡没有存下来：', error.message)); }, saveConfig: () => saveConfigNow(),
+            scheduleSave: () => scheduleChatHistorySave(), saveConfig: saveConfigNow,
+            // 等待 Vue 将世界书和正则同步到角色，再向脚本确认本次写入。
+            saveCard: async () => {
+                const result = await saveConfigAndCardsNow();
+                if (!result.ok) throw new Error('角色卡设置保存失败，请重试');
+            },
             putPresetEntries: putTavernEntries, usePreset: name => useTavernPreset(name),
             resetDisplay: () => { clearMessageRenderCaches(); bumpMessageBodyGeneration(); }, resetMessage: message => { messageBodyCache.delete(message); }, displayEra: () => messageBodyGeneration,
             setInput: text => { userInput.value = text; nextTick(() => inputBox.value?.focus()); }, scroll: () => scrollChatToBottom(), getInput: () => userInput.value, chatContainer, stop: () => stopGeneration(),
@@ -24536,14 +24550,8 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             showAutoImageGenModal,
 
             setAutoImageGen: (enabled) => {
-                const autoImageGenWIName = '自动生图';
-                const entry = worldInfo.value.find(w => w.comment === autoImageGenWIName);
-                if (entry) {
-                    entry.enabled = enabled;
-                    showToast(enabled ? '自动生图已开启' : '已保持关闭状态', enabled ? 'success' : 'info');
-                }
                 showAutoImageGenModal.value = false;
-                saveConfigAndCardsNow();
+                return setAutoImageGenEnabled(enabled);
             }
         };
     }

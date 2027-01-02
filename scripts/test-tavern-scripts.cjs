@@ -880,11 +880,106 @@ home.嵌套 = () => outer.contentWindow.收件;`;
     } finally { await context.close(); }
 }
 
+// 十二、设置保存要等本机文件写完。旧事务还没回读时，新的世界书开关不能抢写同一键。
+async function worldbookSave(browser) {
+    const context = await newContext(browser, { init: [fakeSite] });
+    await stubs(context);
+    try {
+        const page = await openApp(context);
+        await prepare(page);
+        const testCard = ferryman('window.parent.可查船班 = true;');
+        testCard.data.character_book = { name: '航线', entries: [
+            { id: 11, keys: ['水位'], comment: '渡口', content: '北岸', enabled: true, extensions: {
+                position: 7, outlet_name: 'dock', triggers: ['normal'], match_persona_description: true, custom: { version: 3 }
+            } },
+            { id: 12, keys: ['雨'], comment: '雨天', content: '迟发', enabled: true, extensions: { position: 1 } }
+        ] };
+        await page.evaluate(async card => {
+            await importCard(card);
+            await until(() => qa.globalConfirmModal.show);
+            press('运行');
+            await ready();
+            await qa.saveConfigAndCardsNow();
+        }, testCard);
+        const result = await page.evaluate(async () => {
+            const storage = window.RPHubStorage, files = window.RPLocalStore;
+            const row = uid => qa.worldInfo.find(item => item.tavern?.uid === uid);
+            const savedCard = async () => storage.readCharacter((await storage.readCharacterDirectory())[0]);
+            const savedImage = async () => (await storage.getStoredValue('global_worldinfo')).find(item => item.comment === '自动生图')?.enabled;
+            let libraryWrites = 0, held = false, release;
+            const waitForMirror = new Promise(resolve => { release = resolve; });
+            try {
+                // 全局开关不依赖当前角色库能否写入。
+                window.RPHubStorage = { ...storage, async saveCharacterLibrary() { libraryWrites++; throw Error('模拟角色写入失败'); } };
+                qa.settings.independentImage.enabled = true;
+                await Vue.nextTick();
+                await qa.setAutoImageGen(true);
+                const first = [await savedImage(), qa.settings.independentImage.enabled,
+                    (await storage.getStoredValue('global_regex')).find(rule => rule.name === 'NAI画图正则')?.enabled];
+                await qa.toggleAutoImageGen();
+                const disabled = await savedImage();
+                await qa.setWorldInfoEnabled(qa.worldInfo.find(item => item.comment === '自动生图'), true);
+                const images = [...first, disabled, await savedImage(), libraryWrites];
+                // 真写不进去时保留原值和失败提示，下一次保存仍可重试。
+                const prior = new Set(qa.toasts);
+                window.RPHubStorage = { ...storage, async commitStoredValueBatch() {
+                    return { status: 'error', error: new DOMException('模拟空间不足', 'QuotaExceededError') };
+                } };
+                const failed = await qa.toggleAutoImageGen();
+                const notices = qa.toasts.filter(item => !prior.has(item));
+                const failure = [failed.config, await savedImage(), notices.some(item => item.message.includes('存储空间不足')),
+                    notices.some(item => item.message.includes('自动生图已关闭'))];
+                window.RPHubStorage = storage;
+                await qa.setAutoImageGen(false);
+                failure.push(await savedImage());
+
+                // 脚本收到成功回执时直接读角色正文，不等下一轮自动保存。
+                const helper = guest().TavernHelper, name = helper.getCharWorldbookNames('current').primary;
+                await helper.setLorebookEntries(name, [{ uid: 11, enabled: false }]);
+                const item = (await savedCard()).worldInfo.find(entry => entry.tavern?.uid === 11);
+                const script = [item.enabled, item.tavern.outletName, item.tavern.triggers, item.tavern.matchPersonaDescription, item.tavern.extra?.custom?.version];
+
+                window.RPLocalStore = { ...files, async saveBatch(rows) {
+                    await files.saveBatch(rows);
+                    if (!held && rows.some(([key]) => key === 'rp_hub_worldinfo')) {
+                        held = true;
+                        await waitForMirror;
+                    }
+                } };
+                row(12).enabled = false;
+                await Vue.nextTick();
+                const firstWrite = qa.saveData({ saveMemories: false });
+                await until(() => held, '第一笔配置进入文件镜像');
+                const nextWrite = qa.setWorldInfoEnabled(row(11), true);
+                await until(async () => (await savedCard()).worldInfo.find(entry => entry.tavern?.uid === 11).enabled, '新角色条目落盘');
+                const during = await storage.getStoredValue('worldinfo');
+                release();
+                const before = await firstWrite, after = await nextWrite;
+                const stored = await storage.getStoredValue('worldinfo');
+                const flags = entries => [11, 12].map(id => entries.find(item => item.tavern?.uid === id).enabled);
+                const ext = storage.cloneForStorage(JSON.parse('{"__proto__":{"v":3}}'));
+                return { images, failure, script, during: flags(during), final: flags(stored), writes: [before.ok, after.ok],
+                    extension: [Object.getPrototypeOf(ext) === Object.prototype, Object.hasOwn(ext, '__proto__'), ext.__proto__.v] };
+            } finally {
+                release();
+                window.RPHubStorage = storage;
+                window.RPLocalStore = files;
+            }
+        });
+        assert.deepEqual(result, {
+            images: [true, false, true, false, true, 0], failure: ['quota', true, true, false, false],
+            script: [false, 'dock', ['normal'], true, 3],
+            during: [false, false], final: [true, false], writes: [true, true], extension: [true, true, 3]
+        });
+        assert.deepEqual(page.errors, []);
+    } finally { await context.close(); }
+}
+
 (async () => {
     const browser = await chromium.launch({ channel: 'msedge', headless: true });
     try {
         const results = await Promise.allSettled([templates(browser), scripts(browser), presets(browser), chatPage(browser), typesetting(browser), consoles(browser), lifecycle(browser), lifecycle(browser, 'https://cards.example.invalid/RP-Hub/'),
-            scriptPrompts(browser), presetPage(browser), floating(browser), cancelScriptStartup(browser, false), cancelScriptStartup(browser, true)]), failed = results.filter(item => item.status === 'rejected');
+            scriptPrompts(browser), presetPage(browser), floating(browser), worldbookSave(browser), cancelScriptStartup(browser, false), cancelScriptStartup(browser, true)]), failed = results.filter(item => item.status === 'rejected');
         for (const item of failed) console.error(item.reason);
         if (failed.length) throw new Error(`${failed.length} of ${results.length} parts failed`);
         console.log('Tavern scripts, templates and pages passed');

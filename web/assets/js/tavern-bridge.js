@@ -145,7 +145,12 @@
             // 正文没变的界面不会自己重载，变量却可能变了，让它重新读一次。
             for (const frame of before) if (frame.isConnected) frame.src = frame.src;
         };
-        const normalizeEntry = (raw, old) => app.normalizeWorldInfoEntry({ ...RPTavern.convertEntry(raw), scope: 'character', ...(old?.id ? { id: old.id } : {}) });
+        const normalizeEntry = (raw, old) => {
+            // 助手的条目接口只返回部分字段。按 UID 补回未暴露的触发条件、出口和作者扩展。
+            const previous = old?.tavern;
+            const entry = RPTavern.convertEntry({ ...previous, ...raw, extensions: { ...previous?.extra, ...raw.extensions } });
+            return app.normalizeWorldInfoEntry({ ...entry, scope: 'character', ...(old?.id ? { id: old.id } : {}) });
+        };
         const checkBook = name => { if (!card.value || (name && name !== bookName.value)) throw new Error(`没有找到世界书「${name}」`); };
         const actions = {
             getChat: () => chatHistory.value, rowOptions, bootState, applyChat, refresh,
@@ -160,12 +165,12 @@
                 checkBook(name);
                 const old = new Map(bookEntries.value.map((entry, index) => [entry.tavern?.uid ?? index, entry]));
                 worldInfo.value = [...worldInfo.value.filter(entry => !(entry.tavern && entry.scope !== 'global')), ...list(entries).filter(isObject).map(raw => normalizeEntry(raw, old.get(raw.uid)))];
-                app.saveCard();
+                return app.saveCard();
             },
             regexSet: (kind, items) => {
                 if (kind === 'character' && card.value) {
                     regexScripts.value = [...regexScripts.value.filter(script => !script.tavern || script.scope === 'global'), ...list(items).filter(isObject).map(raw => ({ ...RPTavern.convertRegex(raw), scope: 'character' }))];
-                    app.saveCard();
+                    return app.saveCard();
                 } else if (kind !== 'global') throw new Error('没有可以改的正则');
             },
             presetSet: patch => {
