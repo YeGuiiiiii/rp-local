@@ -34,10 +34,25 @@
         const checked = fieldsOf(fields, secret);
         return Object.keys(checked).length ? { kind, fields: checked } : null;
     };
+    // 分角色词已经从 input 中移出。将实际发送的角色行并入相册可复制的正、负面记录。
+    const requestCaption = (base, prompt, label) => {
+        const characters = prompt?.caption?.char_captions;
+        if (!Array.isArray(characters) || !characters.length) return base;
+        const lines = [base];
+        characters.forEach((character, index) => {
+            if (!character.char_caption) return;
+            const center = prompt.use_coords && character.centers?.[0];
+            const grid = center ? '|centers:' + 'ABCDE'[Math.floor(center.x * 5)] + (Math.floor(center.y * 5) + 1) : '';
+            lines.push('Character ' + (index + 1) + ' ' + label + ': ' + character.char_caption + grid);
+        });
+        return lines.filter(Boolean).join('\n');
+    };
     const request = (kind, body, secret) => {
         if (!own(requestLabels, kind)) return null;
         if (kind === 'novelai') return record(kind, {
-            ...body.parameters, prompt: body.input, negative: body.parameters?.negative_prompt,
+            ...body.parameters,
+            prompt: requestCaption(body.input, body.parameters?.v4_prompt, 'Prompt'),
+            negative: requestCaption(body.parameters?.negative_prompt, body.parameters?.v4_negative_prompt, 'UC'),
             model: body.model, n: body.parameters?.n_samples
         }, secret);
         if (kind === 'openai') return record(kind, body, secret);

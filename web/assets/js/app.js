@@ -11924,7 +11924,7 @@ const app = createApp({
             const canonical = new URL(request.href);
             canonical.searchParams.delete('nocache');
             canonical.searchParams.sort();
-            return { provider, request, requestKey: imageRequestIdentity(provider, canonical.href) };
+            return { provider, request, automatic: useCurrentStyle, requestKey: imageRequestIdentity(provider, canonical.href) };
         };
         const setImageSaveStatus = (card, state, text) => {
             card.dataset.imageSaveState = state;
@@ -12579,6 +12579,8 @@ const app = createApp({
             task.promise = (async () => {
                 const endpoint = imageApi.endpoint(provider);
                 const params = Object.fromEntries(request.searchParams);
+                // 仅拆分内置图卡本次发出的副本。原文、历史图片索引和重绘仍使用完整 tag。
+                if (prepared.automatic) window.RPImageProviders.applyAutoImagePrompt(params, provider);
                 // The no-cache flag belongs only to the new job submission. Result URLs are read as returned.
                 if (manual && provider.protocol === 'jobs') params.nocache = '1';
                 const job = recovery ? recovery.job || { status: 'done' } : await requestGeneratedImage(provider, endpoint, params, { publish });

@@ -134,7 +134,7 @@ fs.mkdirSync(output, { recursive: true });
         assert.equal(await page.getByRole('alert').filter({ hasText: '生图接口未保存' }).count(), 0);
 
         const chatPrompt = id => 'a silver tree, ' + id + ', source#pinching nose, target#松树, 红 & 蓝 + 星🌙 100% %23 $1 \"引号\"';
-        const generate = async (id, provider) => {
+        const generate = async (id, provider, prompt = chatPrompt(id)) => {
             await page.evaluate(async ({ id, provider, prompt }) => {
                 __qa.imageApi.select(provider);
                 if (!__qa.characters.length) {
@@ -145,7 +145,7 @@ fs.mkdirSync(output, { recursive: true });
                 __qa.worldInfo.find(item => item.comment === '自动生图').enabled = true;
                 __qa.chatHistory = [{ id, role: 'assistant', content: 'image###' + prompt + '###', shouldAnimate: false }];
                 __qa.navigateWorkspace('chat');
-            }, { id, provider, prompt: chatPrompt(id) });
+            }, { id, provider, prompt });
             return page.locator('.generated-image-card').last();
         };
         requests.length = 0;
@@ -224,6 +224,61 @@ fs.mkdirSync(output, { recursive: true });
         assert.equal(openai.body.size, '1024x1024');
         assert.equal(openai.body.token, undefined);
         assert.equal(Object.hasOwn(openai.body, 'negative_prompt'), false);
+
+        const pair = 'Scene Composition: misty lake;Character 1 Prompt: hiker, blue coat|centers:B2;'
+            + 'Character 2 Prompt: walker, red coat|centers:E5;Character 2 UC: bag;Character 1 UC: hat;Global UC: rain';
+        const capture = async (id, provider, prompt = pair) => {
+            const before = requests.length;
+            const image = await generate(id, provider, prompt);
+            await page.waitForFunction(() => {
+                const card = document.querySelector('.generated-image-card');
+                return card?.dataset.imageSaveState === 'saved' && !card.__imageTask;
+            });
+            assert.equal(new URL(await image.getAttribute('data-image-request')).searchParams.get('tag'), prompt);
+            const posts = requests.slice(before).filter(item => item.method === 'POST'
+                && /\/(?:images\/generations|api\/jobs|ai\/generate-image)$/.test(item.url));
+            assert.equal(posts.length, 1, id);
+            return posts[0].body;
+        };
+        const flattened = 'misty lake, hiker, blue coat, walker, red coat';
+        const flatImage = await capture('flat-openai', b);
+        assert.equal(flatImage.prompt, flattened + ', ' + artist);
+        const jobImage = await capture('flat-jobs', 'builtin');
+        assert.equal(jobImage.tag, flattened);
+        assert.ok(jobImage.negative.endsWith('rain, hat, bag'));
+        assert.equal(jobImage.characters, undefined);
+        await page.evaluate(id => __qa.imageApi.select(id), novel);
+        await page.evaluate(() => __qa.imageApi.update('customNegativesOnly', false));
+        const multi = await capture('multi-nai', novel);
+        assert.equal(multi.input, artist + '\nmisty lake');
+        const named = multi.parameters;
+        assert.equal(named.v4_prompt.use_coords, true);
+        assert.ok(named.negative_prompt.endsWith(', rain'));
+        assert.equal(named.v4_negative_prompt.caption.base_caption, named.negative_prompt);
+        assert.deepEqual(named.v4_prompt.caption.char_captions, [
+            { char_caption: 'hiker, blue coat', centers: [{ x: 0.3, y: 0.3 }] },
+            { char_caption: 'walker, red coat', centers: [{ x: 0.9, y: 0.9 }] }
+        ]);
+        assert.deepEqual(named.v4_negative_prompt.caption.char_captions.map(c => c.char_caption), ['hat', 'bag']);
+        const fields = await page.evaluate(body => RPImageParameters.request('novelai', body).fields, multi);
+        assert.match(fields.prompt, /Character 1 Prompt: hiker, blue coat\|centers:B2/);
+        assert.match(fields.negative, /Character 2 UC: bag/);
+        await setCustomNegative(customNegative);
+        await page.evaluate(() => __qa.imageApi.update('customNegativesOnly', true));
+        const onlyCustom = await capture('multi-only', novel);
+        assert.equal(onlyCustom.parameters.negative_prompt, customNegative);
+        assert.deepEqual(onlyCustom.parameters.v4_negative_prompt.caption.char_captions.map(c => c.char_caption), ['', '']);
+        assert.deepEqual(onlyCustom.parameters.v4_prompt, named.v4_prompt);
+        for (const [id, literal] of [
+            ['plain-uc', 'lake; UC: literal, source#coat, target#bag, 1.1::hat::'],
+            ['incomplete', 'Scene Composition: lake;Character 2 UC: hat']
+        ]) {
+            const legacy = await capture(id, novel, literal);
+            assert.equal(legacy.input, artist + '\n' + literal);
+            assert.deepEqual(legacy.parameters.v4_prompt.caption.char_captions, []);
+        }
+        await setCustomNegative('');
+        await page.evaluate(id => __qa.imageApi.select(id), b);
         await imagePage();
         await page.getByLabel('常用输出尺寸', { exact: true }).selectOption('832x1216');
         await generate('image-b-portrait', b);
@@ -302,7 +357,7 @@ fs.mkdirSync(output, { recursive: true });
             Object.defineProperty(window, 'RPImageProviders', {
                 get: () => providers,
                 set: value => {
-                    providers = { create(...args) {
+                    providers = { ...value, create(...args) {
                         const api = value.create(...args), load = api.load;
                         window.__imageApiForStartup = api;
                         api.load = async (...args) => {

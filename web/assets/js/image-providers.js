@@ -220,9 +220,75 @@
         }
         return api;
     }
+    // 只接收完整的单行场景协议。普通 tag 中的 UC、分号、井号等均保留原样。
+    const parseAutoImagePrompt = tag => {
+        const scene = /^\s*Scene\s+Composition\s*[:：]([^;；\r\n]+)[;；]/i.exec(tag);
+        if (!scene || !scene[1].trim()) return null;
+        const slots = new Map();
+        const negatives = [];
+        for (const raw of tag.slice(scene[0].length).split(/[;；]/)) {
+            const field = raw.trim();
+            if (!field) continue;
+            const global = /^(?:(?:global|scene)\s+)?(?:UC|negative\s+prompt)\s*[:：](.*)$/i.exec(field);
+            if (global) {
+                if (global[1].trim()) negatives.push(global[1].trim());
+                continue;
+            }
+            const part = /^Character\s+([1-9]\d*)\s+(Prompt|UC|Negative\s+Prompt)\s*[:：](.*)$/i.exec(field);
+            if (!part) return null;
+            const number = Number(part[1]);
+            const slot = slots.get(number) || {};
+            slots.set(number, slot);
+            const value = part[3].trim();
+            if (part[2].toLowerCase() !== 'prompt') {
+                if (slot.uc !== undefined) return null;
+                slot.uc = value;
+                continue;
+            }
+            if (slot.prompt !== undefined) return null;
+            const grid = /\|\s*centers\s*[:：]\s*([A-E])([1-5])$/i.exec(value);
+            slot.prompt = grid ? value.slice(0, grid.index).trim() : value;
+            if (!slot.prompt || /\|\s*centers\s*[:：]/i.test(slot.prompt)) return null;
+            if (grid) {
+                const column = 'ABCDE'.indexOf(grid[1].toUpperCase());
+                slot.center = { x: (column * 2 + 1) / 10, y: (Number(grid[2]) * 2 - 1) / 10 };
+            }
+        }
+        if (!slots.size && !negatives.length) return null;
+        // 负面词按编号配对，允许先写 UC，缺失的正向槽位不能错配到其他人。
+        const characters = [];
+        for (let number = 1; number <= slots.size; number++) {
+            const slot = slots.get(number);
+            if (!slot?.prompt) return null;
+            characters.push(slot);
+        }
+        return { scene: scene[1].trim(), negatives, characters };
+    };
+    const applyAutoImagePrompt = (params, provider) => {
+        const parsed = parseAutoImagePrompt(params.tag);
+        if (!parsed) return;
+        const { scene, negatives, characters } = parsed;
+        const model = params.model || 'nai-diffusion-4-5-full';
+        const hasSlots = provider.protocol === 'novelai' && /nai-diffusion-[45]/.test(model)
+            && characters.length > 0 && characters.length <= (/nai-diffusion-5/.test(model) ? 22 : 6);
+        if (provider.customNegativesOnly === true) {
+            for (const character of characters) character.uc = '';
+        } else if (provider.protocol !== 'openai') {
+            // Jobs 和旧版 NAI 只有一组负面词。
+            if (!hasSlots) negatives.push(...characters.map(character => character.uc));
+            params.negative = [params.negative, ...negatives].filter(Boolean).join(', ');
+        }
+        params.tag = scene;
+        if (hasSlots) params.characters = characters;
+        else params.tag = [scene, ...characters.map(character => character.prompt)].join(', ');
+    };
     const generateNovelImage = async (provider, params, signal) => {
+        const minimal = String(params.minimal || '') === '1';
+        const characters = Array.isArray(params.characters) ? params.characters : [];
+        const tag = minimal && characters.length
+            ? [params.tag, ...characters.map(character => character.prompt)].join(', ') : params.tag;
         // Match the STA1N jobs adapter: artist preset first and normalize typed line breaks.
-        const input = [params.artist, params.tag]
+        const input = [params.artist, tag]
             .map(part => String(part ?? '').replace(/\\n/g, '\n').trim())
             .filter(Boolean).join('\n');
         const size = params.size;
@@ -235,7 +301,6 @@
             ? Math.floor(Number(params.seed)) : crypto.getRandomValues(new Uint32Array(1))[0];
         // 站点对 medium / curated 这类模型锁死了 sampler、steps、noise_schedule：
         // 只要带上这些字段就报「不支持修改」。这种情况改成只发必需字段，其余交给站点默认值。
-        const minimal = String(params.minimal || '') === '1';
         const parameters = minimal ? { width, height, n_samples: 1, seed } : {
             params_version: 3, width, height, n_samples: 1, seed,
             steps: Number(params.steps) || 28, scale: Number(params.scale) || 6, cfg_rescale: Number(params.cfg) || 0,
@@ -249,6 +314,16 @@
         if (!minimal && /nai-diffusion-[45]/.test(model)) {
             parameters.v4_prompt = { caption: { base_caption: input, char_captions: [] }, use_coords: false, use_order: true };
             parameters.v4_negative_prompt = { caption: { base_caption: parameters.negative_prompt, char_captions: [] } };
+            if (characters.length) {
+                if (/nai-diffusion-5/.test(model)) parameters.params_version = 4;
+                parameters.v4_prompt.use_coords = characters.some(character => character.center);
+                parameters.v4_negative_prompt.legacy_uc = false;
+                for (const character of characters) {
+                    const centers = [character.center || { x: 0.5, y: 0.5 }];
+                    parameters.v4_prompt.caption.char_captions.push({ char_caption: character.prompt, centers });
+                    parameters.v4_negative_prompt.caption.char_captions.push({ char_caption: character.uc || '', centers });
+                }
+            }
         }
         const body = { action: 'generate', input, model, parameters };
         const complete = imageUrl => ({ imageUrl, generation: window.RPImageParameters?.request('novelai', body, provider.key.trim()) });
@@ -314,5 +389,5 @@
             signal?.removeEventListener('abort', abort);
         }
     };
-    window.RPImageProviders = Object.freeze({ create, generateNovelImage, validateConfig, persistConfig });
+    window.RPImageProviders = Object.freeze({ create, applyAutoImagePrompt, generateNovelImage, validateConfig, persistConfig });
 })();
