@@ -2,7 +2,11 @@
 
 ## U160 自动生图世界书组
 
-- **U160 认领**（RFLinggg / Codex，分支 `feat/auto-image-worldbook-groups`，基线 `987d68e`）。自动生图支持以自定义世界书组替换内置规则，整组切换，保留各条启用状态和触发条件。核对重新开启、切卡、重启和发送内容。
+- ~~**U160 认领及功能验证**（RFLinggg / Codex，分支 `feat/auto-image-worldbook-groups`，基线 `987d68e`，认领 `4ffa4c3`，实现 `8a5fc08`）。自动生图支持以自定义世界书组替换内置规则，整组切换，保留各条启用状态和触发条件。核对重新开启、切卡、重启和发送内容。~~
+- 「生图设置」和「世界书」共用当前组，可导入本地或酒馆世界书、创建和管理多个组。组内条目每页 20 条，数量无额外上限。组与选择随全局世界书设置保存，切回内置时恢复已有编辑。自定义组按启用状态与触发条件加入本轮提示词，同时停用内置条目及末尾张数提醒。
+- `node scripts/build-stream.cjs`、`node scripts/compile-ui.cjs`、`node scripts/check-resources.mjs`、`node scripts/test-auto-image-worldbooks.cjs` 和 `git diff --check` 通过。Edge 截获 14 次模拟聊天请求，核对关键词、酒馆双条件、角色宏、破损 JSON、切卡、重启、恢复内置和 2001 条组的末项。标准与经典布局实点导入 32 条世界书，保留 27 开 5 关，分页、条目启停和编辑、新建组、重命名、切换、删除测试组及重载通过。
+- `test-worldbook.cjs`、`test-image-settings.cjs`、`test-independent-image-count.cjs`、`test-tavern-compat.cjs`、`test-save-coalescing.cjs`、`test-image-history.cjs`、`test-image-artist-stability.cjs`、`test-backup-managed-flow.cjs` 和 `test-rolling-backup.cjs` 通过。
+- **U160 待验**。待合并、打包及真机验证。模拟请求检查到了提示词内容，实际模型对自定义生图格式的遵守情况待实测。
 
 ## P292 备份目录和聊天标题栏双版测试包
 
