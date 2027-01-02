@@ -3,6 +3,10 @@
 ## U157 / P291 角色卡缺封面恢复与双版测试包
 
 - **U157 / P291 认领**（RFLinggg / Codex，分支 `feat/startup-cover-291`，基线 `870774e`）。接续 `a6305e4` 的缺封面启动修复，独立编号并入 U147～U156 开发线。验证第三张卡缺封面时的启动恢复、卡体和聊天记忆回读、增量备份恢复与旧包覆盖签名。目标为 `2.9.291 / 673` 和 `2.9.291-S / 674` 本地测试包，反馈手机待验。
+- ~~**U157 / P291 源码、专项测试与本地双包完成**。修复 `e1a3143`，恢复提示 `d8e5f28`。缺失或无法解析的独立封面暂用默认图，保留卡体、原封面引用和关联存档。旧封面补回后优先显示原图。带缺封面标记的卡可经增量备份恢复。两包均包含 `870774e` 网页改动和安卓 6–9 存储授权实现，S 版保留审卡台 v5.2.2。~~
+- **专项验证**。`node scripts/test-startup-data-protection.cjs <解包网页目录>` 两版通过，回读 16 张卡、聊天和记忆，覆盖坏封面、读不到卡体、补图、重新启动和保护导出往返。`test-rolling-backup.cjs`、`test-compaction-recovery.cjs`、`test-mirror-recovery.cjs`、`test-character-storage.cjs`、`test-release-notes.cjs`、`test-tavern-compat.cjs`、`test-reply-stream.cjs`、`test-tailwind-on-demand.cjs`、`test-native-api-queue.cjs`、`check-resources.mjs` 和 `git diff --check` 通过。`test-eviction-backup-recovery.cjs` 的 1a～1f 通过，旧每日自动备份的记忆错误提示断言在 `870774e` 与本次源码均未通过。
+- **本地包**。2.9.291 / 673 为 12,488,333 字节，SHA-256 `feed1b717e9cc2f1cb9f13c2bfe9868a47591604dd7bd6a9874b72bed5cb5003`。2.9.291-S / 674 为 13,111,081 字节，SHA-256 `aeafb63230216629785f6d2747681ca80b66302edc185765910d891da12969dc`。原证书 v1/v2/v3、包名、ZIP 对齐、CRC、DEX 和网页回读通过。Android 14 模拟器通过 2.9.282 → 2.9.291 → 2.9.291-S 覆盖安装与 WebView 启动。S 版解包触屏回归可点开审核台。
+- **U157 待验**。反馈手机先做数据保护导出，再覆盖安装对应版本，回看角色卡数量、聊天及记忆，核对可读卡体与失败封面的情况。安卓 6–9 的授权弹窗留待对应系统实测。维护分支已同步，主线合并及正式更新待安排。
 
 ## U156 长聊天、卡片加载和增量存档的性能与聊天一致性
 
