@@ -2,7 +2,13 @@
 
 ## P293 酒馆卡与生图世界书整合双版测试包
 
-- **P293 认领**（RFLinggg / Codex，分支 `feat/integration-293`）。整合 `956f74f` 和 AKkzzzz 的 `3bfd103`，核对世界书保存与生图开关，保留两边的 U161 记录并以主题区分，制作原签名 `2.9.293 / 677`、`2.9.293-S / 678` 本地测试包。
+- ~~**P293 认领**（RFLinggg / Codex，分支 `feat/integration-293`）。整合 `956f74f` 和 AKkzzzz 的 `3bfd103`，核对世界书保存与生图开关，保留两边的 U161 记录并以主题区分，制作原签名 `2.9.293 / 677`、`2.9.293-S / 678` 本地测试包。~~
+- **整合**。认领 `7274b7d`，合并 `eb68cf3`，版本与日志 `95392e0`。聊天开关、世界书内置条目和导入首次询问共用一次保存，保留当前生图组的独立启停逻辑。整合分支已包含 U158 至 U163 和两个 U161 的实现。
+- **构建和回归**。`node scripts/build-stream.cjs`、`node scripts/compile-ui.cjs`、`node scripts/check-resources.mjs`、`git diff --check` 通过。`test_release_preflight.py` 6/6、`test_sync.py` 7/7。`node scripts/test-<项目>.cjs` 的 release-notes、save-coalescing、png-card-import、character-import-switch、tavern-scripts、image-providers 均通过。酒馆浮球首次并跑阴影宽度为 60px，预期 92px，当时点击和滑动通过，单项和两轮全套 14 项重测通过，首轮差异待复现。
+- **签名与回读**。普通版 12,508,813 字节，SHA-256 `4ac488aef2eeb347a9f544bd1fc58551bba99dadc5f8cfc353e3a1fa21e6a932`。S 版 13,127,465 字节，SHA-256 `9a5c7b0de2621ba428597a9764f2670a151122acb6e3547afc3da1e172466b68`。两个 APK 均通过原签名 v1/v2/v3、包名、安装序号、ZIP 对齐、CRC 和逐文件核对。网页分别 266/268 个文件，3 个 DEX 与 292 相应版本一致。
+- **双包网页**。最终包内资源分别执行 auto-image-worldbooks、backup-managed-flow、rolling-backup、startup-data-protection、history-message-editor 和 image-history 测试。两版各 14 次生图世界书模拟对话、10 组结构化及普通生图模拟、重绘与相册回读通过。S 版审核台两套布局的入口、PNG 与 2000 条世界书分页通过。
+- **Android 14 隔离模拟器**。292 普通版 → 293 普通版 → 293-S 依次覆盖安装，已装 SHA-256、首次安装时间、冷启动、立即备份和旧文件校验通过。新建的生图组与条目在重启、升级、S 版备份里均可回读。实点 S 版浮球打开 5.2.2 审核台并退出返回世界书。
+- **P293 待验**。真机触摸、原反馈卡片、真实模型及中转站出图效果待验证。当前交付整合分支测试包，主线及正式发布另行安排。
 
 ## U161 自动生图的分角色提示词、坐标和 UC
 
