@@ -23653,7 +23653,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 const notice = window.__rpLocalRecoveryNotice;
                 delete window.__rpLocalRecoveryNotice;
                 const missingCovers = notice.missingCovers || [];
-                let message = `已从本机副本恢复 ${notice.cards} 张角色卡及相关记录。`;
+                let message = `已从本机存档自动找回 ${notice.cards} 张角色卡及相关记录。`;
                 if (missingCovers.length) {
                     const names = missingCovers.slice(0, 3).map(name => String(name).slice(0, 30)).join('、');
                     const suffix = missingCovers.length > 3 ? '等' : '';
