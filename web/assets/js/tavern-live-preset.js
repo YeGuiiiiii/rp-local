@@ -18,7 +18,7 @@
     // 软件自己管的连接信息，脚本改了也只在这一页里有效。
     const connection = ['chat_completion_source', 'custom_url', 'custom_model', 'openai_model', 'preset_settings_openai', 'stream_openai', 'openai_max_context'];
 
-    const create = ({ getState, call, onSaved, unsupported, uuid }) => {
+    const create = ({ getState, call, onSaved, unsupported, uuid, countTokens }) => {
         const live = {};
         let known = null, knownExtensions = '{}', knownSettings = {}, loaded = false, saved = null;
         const currentName = () => getState().presetName, isCurrent = name => !name || name === 'in_use' || name === currentName();
@@ -175,9 +175,26 @@
             readPresetExtensionField: ({ name, path } = {}) => { const source = isCurrent(name) ? live : byName(name); return source ? path ? _.get(source.extensions, path, null) : source.extensions : null; },
             writePresetExtensionField: async ({ name, path, value } = {}) => { if (!isCurrent(name)) unsupported('修改没在使用的预设'); if (path) _.set(live.extensions, path, value); else putExtensions(value); await commit(); }
         };
+        // 酒馆把拼好的提示词按条目分组放在这里。有的脚本靠它找位置，比如“插在角色设定后面”。
+        const collectionOf = (identifier, collection) => ({ identifier, collection, getCollection: () => collection, getItemByIdentifier: id => collection.find(item => item.identifier === id), hasItemWithIdentifier: id => collection.some(item => item.identifier === id),
+            getTokens: () => collection.reduce((total, item) => total + item.getTokens(), 0) });
+        // 每条的来历记在 _from 里，收好就拿掉，脚本看到的消息和酒馆里一样干净。
+        const showPrompts = messages => {
+            const groups = new Map();
+            for (const message of messages) {
+                const { _from: from, role, name, content } = message;
+                delete message._from;
+                if (!from) continue;
+                if (!groups.has(from)) groups.set(from, collectionOf(from, []));
+                const { collection } = groups.get(from), getTokens = () => countTokens(typeof content === 'string' ? content : JSON.stringify(content));
+                collection.push({ identifier: from === 'chatHistory' ? `chatHistory-${collection.length + 1}` : from, role, ...(name ? { name } : {}), content, getTokens, get tokens() { return getTokens(); } });
+            }
+            promptManager.messages = collectionOf('root', [...groups.values()]);
+            return messages;
+        };
         const rowOf = identifier => orderRows().find(row => row.identifier === identifier) || null;
         const promptManager = {
-            serviceSettings: live, activeCharacter: { id: ORDER_ID }, messages: [], tokenHandler: { counts: {}, getCounts: () => ({}), getTotal: () => 0 },
+            serviceSettings: live, activeCharacter: { id: ORDER_ID }, messages: collectionOf('root', []), tokenHandler: { counts: {}, getCounts: () => ({}), getTotal: () => 0 },
             render() {}, renderDebounced() {}, saveServiceSettings: async () => { await commit(); onSaved(); },
             getPromptById: identifier => live.prompts.find(prompt => prompt.identifier === identifier) ?? null, getPromptIndexById: identifier => live.prompts.findIndex(prompt => prompt.identifier === identifier),
             getPromptOrderForCharacter: orderRows, getPromptOrderEntry: (_character, identifier) => rowOf(identifier), isPromptDisabledForActiveCharacter: identifier => { const row = rowOf(identifier); return row ? row.enabled === false : false; },
@@ -186,7 +203,7 @@
         };
 
         return {
-            live, load, refresh, receive, commit, save, helper, manager, promptManager, get loaded() { return loaded; },
+            live, load, refresh, receive, commit, save, helper, manager, promptManager, showPrompts, get loaded() { return loaded; },
             regexes: () => list(live.extensions.regex_scripts), setRegexes: async items => { live.extensions.regex_scripts = items; await commit(); }
         };
     };

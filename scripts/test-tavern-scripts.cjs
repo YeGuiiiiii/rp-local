@@ -577,6 +577,7 @@ $home.append('<button id="球" style="position:fixed;right:12px;top:200px;width:
 home.露出 = () => { home.document.getElementById('球').style.display = 'block'; };
 eventOn(tavern_events.SETTINGS_UPDATED, () => { home.存过 = (home.存过 || 0) + 1; });
 eventOn(tavern_events.GENERATE_AFTER_DATA, (data, dry) => { (home.演算 ||= []).push([dry, data.prompt.length]); });
+eventOn(tavern_events.CHAT_COMPLETION_PROMPT_READY, data => { const rows = home.promptManager.messages.collection; home.条目 = [rows.map(row => row.identifier), rows.find(row => row.identifier === 'charDescription')?.collection[0].content, data.chat.some(message => '_from' in message)]; });
 eventOn(tavern_events.GENERATION_ENDED, () => { home.流 = { ...SillyTavern.getContext().streamingProcessor }; });
 let shown; eventOn(tavern_events.CHAT_COMPLETION_SETTINGS_READY, data => { shown = data; });
 const send = home.fetch; home.fetch = function (input, init) { if (shown && JSON.stringify(shown) === init?.body) { const body = JSON.parse(init.body); body.messages.at(-1).content += '（改过）'; init = { ...init, body: JSON.stringify(body) }; } return send.call(this, input, init); };`;
@@ -639,14 +640,18 @@ const send = home.fetch; home.fetch = function (input, init) { if (shown && JSON
         await inside(home => home.SillyTavern.getContext().generate('normal', {}, true));
         assert.deepEqual([await page.evaluate(() => [bodies.length, qa.chatHistory.length]), (await inside(home => home.演算)).at(-1)[0]], [[count, 3], true]);
         assert.deepEqual(await inside(home => [home.流.isFinished, home.流.isStopped, home.SillyTavern.getContext().streamingProcessor]), [true, false, null]);
+        // 有的脚本按条目的身份找位置（比如插在角色设定后面），试算和真发都要给得出；这个记号不能混进消息里。
+        assert.deepEqual(await inside(home => home.条目), [['main', 'jia', 'charDescription', 'chatHistory', 'new'], '平台的人设。', false]);
         await page.evaluate(() => { answers.push('，风把纸吹了一地。'); });
         const last = await page.evaluate(() => qa.chatHistory.at(-1).content);
         await inside(home => home.SillyTavern.getContext().generate('continue', { automatic_trigger: true }));
         assert.equal(await page.evaluate(() => qa.chatHistory.at(-1).content), last + '，风把纸吹了一地。');
         assert.deepEqual(await page.evaluate(() => bodies.at(-1).messages.slice(-2).map(item => item.role)), ['assistant', 'system']);
+        assert.equal(await page.evaluate(() => bodies.some(body => JSON.stringify(body).includes('_from'))), false);
 
-        // 重新打开，改过的都还在。
-        await page.evaluate(() => wait(900));
+        // 配置防抖要等约一秒。等到改动真正落库再重开，避免测试依赖浏览器速度。
+        await page.waitForFunction(async () => (await RPHubStorage.getStoredValue('presets'))
+            ?.find(item => item.group === '工具台' && item.name === '丙')?.enabled === false);
         assert.deepEqual(page.errors, []);
         await page.close();
         const again = await openApp(context);
@@ -797,11 +802,184 @@ ${fence}`;
     } finally { await context.close(); }
 }
 
+// 十一、脚本的悬浮东西只占它画出来的那几块。满屏的透明外壳、收着的面板、满屏的装饰都不能盖住聊天页，手指照样能滑、能点。
+async function floating(browser) {
+    const context = await newContext(browser, { init: [fakeSite] });
+    await stubs(context);
+    try {
+        const page = await openApp(context);
+        await prepare(page);
+        const script = `const home = window.parent, $home = $('body', home.document), cover = 'position:fixed;top:0;left:0;width:100vw;height:100vh;pointer-events:none;';
+$home.append('<div id="外壳" style="' + cover + 'z-index:99999">'
+    + '<div id="面板" style="position:absolute;top:10px;left:10px;right:10px;bottom:10px;opacity:0;pointer-events:auto;background:#fff">收着的面板</div>'
+    + '<button id="小人" style="position:absolute;left:30px;top:300px;width:60px;height:60px;border:0;pointer-events:auto;background:rgb(255,0,0);box-shadow:0 4px 12px rgba(0,0,0,.4)">人</button>'
+    + '<p style="position:absolute;left:120px;top:315px;width:120px;height:30px;margin:0">有一封信</p></div>'
+    + '<div style="' + cover + 'background:linear-gradient(transparent,rgba(0,0,255,.1))"></div>');
+$('#小人', home.document).on('click', () => { home.点过 = (home.点过 || 0) + 1; });
+// 打包的脚本运行时才解开，里面给窗口换了短名字；找到的都要是这一页，不能跑到软件自己的页面上去。
+const packed = mark => "(function(){var U=window,h=U.parent;try{if(U.top&&U.top!==U&&U.top.document)h=U.top}catch(e){}h.document.body.dataset." + mark + "='来过'})()";
+(0, eval)(packed('解开一')); new Function(packed('解开二'))();
+function inFrame(e) { return e.top !== e; }
+function getY(e) { return e.top; }
+home.坐标 = getY({ top: 12 });
+// 开局页嵌在脚本搭建的界面里。它应该能找到酒馆，又能和它自己的上级通信。
+const inner = '<script>parent.收件 = window.top.SillyTavern === parent.parent.酒馆 && window.top !== window.parent;</' + 'script>';
+const outer = document.createElement('iframe');
+window.酒馆 = home.SillyTavern;
+outer.srcdoc = '<script>const f=document.createElement("iframe"); f.srcdoc=decodeURIComponent("' + encodeURIComponent(inner) + '"); document.documentElement.append(f);</' + 'script>';
+document.body.append(outer);
+home.嵌套 = () => outer.contentWindow.收件;`;
+        await page.evaluate(async card => {
+            await importCard(card);
+            await until(() => qa.globalConfirmModal.show); press('运行'); await ready();
+            qa.chatHistory = [qa.chatHistory[0], ...Array.from({ length: 30 }, (_, index) => ({ id: 'line-' + index, role: index % 2 ? 'assistant' : 'user', name: index % 2 ? '店主' : '林夏', content: '说了很长的一段话。'.repeat(8), isSelf: !(index % 2), skipReveal: true }))];
+            qa.currentView = 'chat';
+        }, { spec: 'chara_card_v3', data: { name: '店主', description: '卖水果。', first_mes: '欢迎。', extensions: { tavern_helper: { scripts: [{ type: 'script', id: 'floating', name: '悬浮', enabled: true, content: script }] } } } });
+        const touch = await context.newCDPSession(page), list = '.chat-message-scroll';
+        const swipe = async (x, from, to) => {
+            await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y: from }] });
+            for (let step = 1; step <= 10; step++) { await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: from + (to - from) * step / 10 }] }); await page.waitForTimeout(16); }
+            await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+            await page.waitForTimeout(400);
+        };
+        const style = () => page.evaluate(() => document.querySelector('.tavern-root-frame').style.clipPath);
+        const works = async label => {
+            await page.evaluate(list => { const box = document.querySelector(list); box.scrollTop = 900; }, list);
+            await page.waitForTimeout(150);
+            const top = () => page.evaluate(list => Math.round(document.querySelector(list).scrollTop), list), before = await top(), clicks = await page.evaluate(() => guest().点过 || 0);
+            await swipe(300, 620, 340);
+            assert.ok(await top() - before > 100, `${label}：聊天页滑不动，${before} → ${await top()}，${await style()}`);
+            await page.touchscreen.tap(60, 330);
+            await page.waitForFunction(clicks => guest().点过 === clicks + 1, clicks);
+        };
+        await page.waitForFunction(() => /M30 300|M14 284/.test(document.querySelector('.tavern-root-frame').style.clipPath.replace(/M (-?\d+) (-?\d+)/g, 'M$1 $2')));
+        await works('悬浮球露出来时');
+        await page.waitForFunction(() => guest().嵌套?.() === true);
+        assert.equal(await page.evaluate(() => guest().坐标), 12);
+        assert.equal(await page.evaluate(() => guest().document.getElementById('mes_stop').offsetParent), null);
+        const marks = body => [body.dataset.解开一, body.dataset.解开二];
+        assert.deepEqual(await page.evaluate(`(${marks})(guest().document.body)`), ['来过', '来过']);
+        assert.deepEqual(await page.evaluate(`(${marks})(document.body)`), [undefined, undefined], 'a packed script must not reach the app page');
+        // 底下全是聊天内容，给阴影留一圈边；挪到输入栏旁边就不留，免得盖住按钮。
+        const ball = () => page.evaluate(() => [...document.querySelector('.tavern-root-frame').style.clipPath.matchAll(/h ?(\d+) ?v ?(\d+)/g)].map(item => +item[1]).filter(width => width < 110 && width >= 60));
+        assert.deepEqual(await ball(), [92]);
+        await page.evaluate(() => { const bar = document.querySelector('.island-input').getBoundingClientRect(); guest().document.getElementById('小人').style.top = bar.top - 70 + 'px'; });
+        await page.waitForFunction(() => /h ?60 ?v ?60/.test(document.querySelector('.tavern-root-frame').style.clipPath));
+        await page.evaluate(() => { guest().document.getElementById('小人').style.top = '300px'; });
+        await page.waitForFunction(() => /h ?92/.test(document.querySelector('.tavern-root-frame').style.clipPath));
+        // 面板真的打开时整块都接手指，收回去就让开。
+        await page.evaluate(() => { guest().document.getElementById('面板').style.opacity = '1'; });
+        await page.waitForFunction(() => /h ?370/.test(document.querySelector('.tavern-root-frame').style.clipPath));
+        await page.evaluate(() => { guest().document.getElementById('面板').style.opacity = '0'; });
+        await page.waitForFunction(() => !/h ?370/.test(document.querySelector('.tavern-root-frame').style.clipPath));
+        // 较旧的安卓系统浏览器不认 path()。
+        await page.evaluate(() => { const supports = CSS.supports.bind(CSS); CSS.supports = (name, value) => name === 'clip-path' && /^path/.test(value) ? false : supports(name, value); dispatchEvent(new Event('resize')); });
+        await page.waitForFunction(() => document.querySelector('.tavern-root-frame').style.clipPath.startsWith('polygon'));
+        await works('旧系统的写法');
+        assert.deepEqual(page.errors, []);
+    } finally { await context.close(); }
+}
+
+// 十二、设置保存要等本机文件写完。旧事务还没回读时，新的世界书开关不能抢写同一键。
+async function worldbookSave(browser) {
+    const context = await newContext(browser, { init: [fakeSite] });
+    await stubs(context);
+    try {
+        const page = await openApp(context);
+        await prepare(page);
+        const testCard = ferryman('window.parent.可查船班 = true;');
+        testCard.data.character_book = { name: '航线', entries: [
+            { id: 11, keys: ['水位'], comment: '渡口', content: '北岸', enabled: true, extensions: {
+                position: 7, outlet_name: 'dock', triggers: ['normal'], match_persona_description: true, custom: { version: 3 }
+            } },
+            { id: 12, keys: ['雨'], comment: '雨天', content: '迟发', enabled: true, extensions: { position: 1 } }
+        ] };
+        await page.evaluate(async card => {
+            await importCard(card);
+            await until(() => qa.globalConfirmModal.show);
+            press('运行');
+            await ready();
+            await qa.saveConfigAndCardsNow();
+        }, testCard);
+        const result = await page.evaluate(async () => {
+            const storage = window.RPHubStorage, files = window.RPLocalStore;
+            const row = uid => qa.worldInfo.find(item => item.tavern?.uid === uid);
+            const savedCard = async () => storage.readCharacter((await storage.readCharacterDirectory())[0]);
+            const savedImage = async () => (await storage.getStoredValue('global_worldinfo')).find(item => item.comment === '自动生图')?.enabled;
+            let libraryWrites = 0, held = false, release;
+            const waitForMirror = new Promise(resolve => { release = resolve; });
+            try {
+                // 全局开关不依赖当前角色库能否写入。
+                window.RPHubStorage = { ...storage, async saveCharacterLibrary() { libraryWrites++; throw Error('模拟角色写入失败'); } };
+                qa.settings.independentImage.enabled = true;
+                await Vue.nextTick();
+                await qa.setAutoImageGen(true);
+                const first = [await savedImage(), qa.settings.independentImage.enabled,
+                    (await storage.getStoredValue('global_regex')).find(rule => rule.name === 'NAI画图正则')?.enabled];
+                await qa.toggleAutoImageGen();
+                const disabled = await savedImage();
+                await qa.setWorldInfoEnabled(qa.worldInfo.find(item => item.comment === '自动生图'), true);
+                const images = [...first, disabled, await savedImage(), libraryWrites];
+                // 真写不进去时保留原值和失败提示，下一次保存仍可重试。
+                const prior = new Set(qa.toasts);
+                window.RPHubStorage = { ...storage, async commitStoredValueBatch() {
+                    return { status: 'error', error: new DOMException('模拟空间不足', 'QuotaExceededError') };
+                } };
+                const failed = await qa.toggleAutoImageGen();
+                const notices = qa.toasts.filter(item => !prior.has(item));
+                const failure = [failed.config, await savedImage(), notices.some(item => item.message.includes('存储空间不足')),
+                    notices.some(item => item.message.includes('自动生图已关闭'))];
+                window.RPHubStorage = storage;
+                await qa.setAutoImageGen(false);
+                failure.push(await savedImage());
+
+                // 脚本收到成功回执时直接读角色正文，不等下一轮自动保存。
+                const helper = guest().TavernHelper, name = helper.getCharWorldbookNames('current').primary;
+                await helper.setLorebookEntries(name, [{ uid: 11, enabled: false }]);
+                const item = (await savedCard()).worldInfo.find(entry => entry.tavern?.uid === 11);
+                const script = [item.enabled, item.tavern.outletName, item.tavern.triggers, item.tavern.matchPersonaDescription, item.tavern.extra?.custom?.version];
+
+                window.RPLocalStore = { ...files, async saveBatch(rows) {
+                    await files.saveBatch(rows);
+                    if (!held && rows.some(([key]) => key === 'rp_hub_worldinfo')) {
+                        held = true;
+                        await waitForMirror;
+                    }
+                } };
+                row(12).enabled = false;
+                await Vue.nextTick();
+                const firstWrite = qa.saveData({ saveMemories: false });
+                await until(() => held, '第一笔配置进入文件镜像');
+                const nextWrite = qa.setWorldInfoEnabled(row(11), true);
+                await until(async () => (await savedCard()).worldInfo.find(entry => entry.tavern?.uid === 11).enabled, '新角色条目落盘');
+                const during = await storage.getStoredValue('worldinfo');
+                release();
+                const before = await firstWrite, after = await nextWrite;
+                const stored = await storage.getStoredValue('worldinfo');
+                const flags = entries => [11, 12].map(id => entries.find(item => item.tavern?.uid === id).enabled);
+                const ext = storage.cloneForStorage(JSON.parse('{"__proto__":{"v":3}}'));
+                return { images, failure, script, during: flags(during), final: flags(stored), writes: [before.ok, after.ok],
+                    extension: [Object.getPrototypeOf(ext) === Object.prototype, Object.hasOwn(ext, '__proto__'), ext.__proto__.v] };
+            } finally {
+                release();
+                window.RPHubStorage = storage;
+                window.RPLocalStore = files;
+            }
+        });
+        assert.deepEqual(result, {
+            images: [true, false, true, false, true, 0], failure: ['quota', true, true, false, false],
+            script: [false, 'dock', ['normal'], true, 3],
+            during: [false, false], final: [true, false], writes: [true, true], extension: [true, true, 3]
+        });
+        assert.deepEqual(page.errors, []);
+    } finally { await context.close(); }
+}
+
 (async () => {
     const browser = await chromium.launch({ channel: 'msedge', headless: true });
     try {
         const results = await Promise.allSettled([templates(browser), scripts(browser), presets(browser), chatPage(browser), typesetting(browser), consoles(browser), lifecycle(browser), lifecycle(browser, 'https://cards.example.invalid/RP-Hub/'),
-            scriptPrompts(browser), presetPage(browser), cancelScriptStartup(browser, false), cancelScriptStartup(browser, true)]), failed = results.filter(item => item.status === 'rejected');
+            scriptPrompts(browser), presetPage(browser), floating(browser), worldbookSave(browser), cancelScriptStartup(browser, false), cancelScriptStartup(browser, true)]), failed = results.filter(item => item.status === 'rejected');
         for (const item of failed) console.error(item.reason);
         if (failed.length) throw new Error(`${failed.length} of ${results.length} parts failed`);
         console.log('Tavern scripts, templates and pages passed');

@@ -43,6 +43,33 @@
 - `node scripts/build-stream.cjs`、`node scripts/compile-ui.cjs`、`node scripts/test-backup-managed-flow.cjs`、`node scripts/test-backup-simple.cjs`、`node scripts/test-image-settings.cjs`、`node scripts/test-download-location.cjs`、`node scripts/test-storage-operations.cjs`、`node scripts/test-low-storage-reliability.cjs`、`node scripts/test-rolling-backup.cjs`、`node scripts/test-startup-data-protection.cjs` 和 `git diff --check` 通过。
 - Android 14 隔离模拟器使用同一测试签名，从 2.9.291 原生代码覆盖到本次代码，按 `adb install -r` 覆盖和 `adb shell am force-stop` 重启回读。核对三个下载子目录及原私有目录，列表、回执、直接与流式读取、同名保护、取消、强退回收、改名、删除指定测试文件、目录隔离、自选目录授权重启后读写均通过。
 - **U158 待验**。P292 双版测试包已完成，合并和正式发布待安排，Android 6–9 权限流程及用户手机的历史文件和目录授权待实机核对。
+## U163 酒馆卡世界书及自动生图首次切换的保存提示
+
+- **U163 认领**（AKkzzzz / Codex，分支 `feat/data-safety-errors-startup`，基线 `8a57386`，认领 `94ed7ca`，修复 `84b96e3`）。排查切换酒馆卡世界书条目及首次开启自动生图时的设置保存提示，核对界面、切卡和重载后的实际存储。
+- ~~**U163 桌面复现和修复**~~。2.9.291 网页与分支修改前的代码均可在延迟文件镜像时复现旧配置核对失败而新条目已经保存。模拟角色库写入失败时，全局生图开关也会保存失败。现在全量配置和开关依次完成写入、镜像和回读，保留原校验。切卡单独保存记忆设置不等待世界书。全局开关不再要求保存整座角色库。首次询问、聊天开关和世界书共用自动生图保存逻辑，确认成功后才提示，保留独立配图互斥。
+- ~~**脚本保存及扩展保留**~~。脚本改世界书、角色正则后等界面同步到卡体并保存再回复，写入失败返回错误。按条目标识保留接口未提供的出口、触发条件和作者扩展。存档复制时同名 JSON 字段不改变副本原型。
+- **桌面专项通过**。ego lite 隔离环境执行 test-tavern-scripts 的 worldbookSave、scriptPrompts、cancelScriptStartup、presetPage，用 test-save-coalescing 和 test-character-import-switch 的两套布局用例核对连续写入、后台保存、配额失败与重试、慢写入期间切换角色及删除。另测连续 50 次修改、脚本保存失败后重试。两份本地 PNG 分别启用 2、19 个脚本，首次开启生图、开关条目、关闭重开、重载后核对 22 和 97 条的状态。另在同库用 2 个和全部 20 个脚本互切，角色条目各自保留，全局开关在两卡共用。使用本地依赖、模拟文件桥和模型，样本未入库。
+- **自动检查通过**。运行 `node scripts/build-stream.cjs`（排除依赖路径注释）、`node scripts/compile-ui.cjs`、`node scripts/check-resources.mjs`，以及 `node scripts/test-<项目>.cjs` 的 png-card-import、card-regex-baseline、native-api-queue、style-filter、tavern-sync、history-reuse。另跑 `node scripts/test-incremental-chat-memory.cjs <基线 web>`、`node scripts/test-directory-loading.cjs 8713f5e`、test-tavern-compat 的 rules、脚本语法和 `git diff --check`。未运行完整 Edge 套件。
+- **U163 待验**。现场版本和提示原文未知，尚未确认用户手机命中哪种情况。待原设备核对首次操作、重启保留及本机文件夹写入。未合主线、打包或真机验证。与 `feat/auto-image-worldbook-groups` 另行合并时，需合并台账和 app.js 中的聊天开关、世界书条目开关、导入询问，保留组规则判断，避免重复保存。
+
+## U162 酒馆预设悬浮窗触摸与脚本卡切换联测
+
+- **U162 认领**（AKkzzzz / Codex，分支 `feat/data-safety-errors-startup`，基线 `68fbebc`，认领 `357299d`，修复 `85f3afd`）。接入 AKkzzzz / Claude 在 `feat/tavern-preset-scroll` 完成的本地改动，保留 U161 的存档和脚本请求保护。原本地记录用了 U158，该编号在备份目录分支已使用，合入时改记为 U162。
+- ~~**U162 预设悬浮窗与嵌套开局页桌面修复**~~。透明外壳、隐藏面板和整屏装饰不再拦住聊天页，保留小按钮和展开面板的交互。旧浏览器有多边形裁剪兼容。预设脚本可根据条目标识定位角色设定，标识不发到模型。动态脚本和同源嵌套开局页能找到酒馆环境，保留直接父页通信。空闲时隐藏酒馆停止按钮，使卡片写入开局后能自动发出首条请求。
+- ~~**U162 切卡时旧配置与最近角色冲突**~~。放慢配置提交后回读，复现切卡后最近角色索引变化导致配置核对失败。索引和 UUID 由切卡、删卡负责，普通设置保存不再回写旧索引。沿用原回读校验。新增拦住旧配置、完成切卡后再放行的回归用例。
+- **自动检查通过**。运行 `node scripts/build-stream.cjs`（仅依赖路径注释变化，已排除）、`node scripts/compile-ui.cjs`、`node scripts/check-resources.mjs`，以及 `node scripts/test-<项目>.cjs` 的 png-card-import、card-regex-baseline、native-api-queue、style-filter、tavern-sync、history-reuse，另跑 `node scripts/test-incremental-chat-memory.cjs <基线 web>`、`node scripts/test-directory-loading.cjs 8713f5e`、test-tavern-compat 的 rules、脚本语法与 `git diff --check`。
+- **桌面浏览器专项通过**。ego lite 用隔离存储跑 test-character-import-switch 的两套布局。按 test-tavern-scripts 的 floating、consoles、scriptPrompts、cancelScriptStartup（停止与切卡）、presetPage 用例验证模拟触摸、嵌套页面、平台卡与酒馆预设混用、预设保存重载、提示词位置、脚本生成和取消。模拟不支持 path 的浏览器也能滑动聊天和点击悬浮按钮。未跑完整 Edge 套件。
+- **脚本卡联测**。两份本地 PNG 样本依次验证 2 个脚本、默认 19 个脚本和仅测试副本开启全部 20 个脚本，均观察到启用脚本执行至末尾。大卡用自带向导建档并自动生成，随后用原生输入栏连续两轮模拟聊天。三组均在请求期间切走、切回和删除，检查中止、旧聊天与变量保留、删除后继续收发、重载后目录与当前聊天。另测两卡直接互切。依赖使用本地副本，模型使用模拟流式接口，文件桥内存模拟，应用数据库正常读写。样本和外部依赖未入库。
+- **U162 待验**。尚未合并主线、打包或真机验证。本轮未取得原预设文件，需用原预设和反馈设备复测手指滑动、真实网络及模型回复。早期小卡界面曾报一次脚本变量重复声明，后续连续四次切回和最终联测未重现。低磁盘空间时曾出现浏览器写入失败，模拟文件桥另有限额，需在手机核对原生文件落盘与低容量提示。
+
+## U161 导入酒馆卡后切换角色和删除卡片
+
+- **U161 认领**（AKkzzzz / Codex，分支 `feat/data-safety-errors-startup`，基线 `8713f5e`，认领 `00da420`，修复 `3a4344f`）。源码及桌面专项已完成，待合并、打包和真机核对。
+- ~~**U161 导入、切换与删除的桌面复现及修复**~~。支持 PNG 中的 zTXt 和压缩 iTXt 角色数据，保留原有明文读取顺序，解压后上限 64 MiB。主应用在浏览器没有解压流时复用内置解码器。带数字位置的酒馆世界书条目可使用 at_depth，兼顾无标记旧平台卡的平铺世界书和正则。读文件失败或中断时给出提示。
+- 新卡先写入完整目录再打开。首次写入未提交时保留原会话和最近角色。导入、单删和批删与切卡交接时按 UUID 定位，不再为补存旧卡从目录排除切换目标。删当前卡后不再排队保存无角色的空聊天。删除前面的卡时保持当前记忆就绪。旧脚本的请求、流式回调和排队生成不再交给下一张卡。
+- **自动检查**。运行 `node scripts/build-stream.cjs`（仅依赖路径注释变化，已排除）、`node scripts/compile-ui.cjs`、`node scripts/check-resources.mjs`、`node scripts/test-png-card-import.cjs`、`node scripts/test-card-regex-baseline.cjs`、`node scripts/test-native-api-queue.cjs`、`node scripts/test-style-filter.cjs`、`node scripts/test-tavern-sync.cjs`、`node scripts/test-history-reuse.cjs`、`node scripts/test-incremental-chat-memory.cjs <基线 web>`、`node scripts/test-directory-loading.cjs 8713f5e`、酒馆兼容测试的 rules、改动脚本语法和 `git diff --check`，均通过。
+- **桌面浏览器**。ego lite 两套布局使用隔离存储和模拟接口，跑过 `scripts/test-character-import-switch.cjs` 的 runCharacterImportSwitch。两份压缩卡分别首次导入、切回、删除、再次导入、重载，另测两卡交替四次和注入首次封面写入失败后原文件重试。样本未入库，未执行样本脚本。合成脚本验证跨卡迟到的模型增量、启动期间停止与切卡、脚本提问和预设交互页面。未跑完整 Edge 套件。
+- **U161 待验**。收到的两份 PNG 在基线重复读取均缺角色数据，不能单独解释现场第二次成功。待反馈设备用相同来源文件核对第一次选择、手机文件读取和保存提示、切换与删除后继续聊天，并记录系统与 WebView 版本。实际第三方脚本的插件依赖尚未核对。
 
 ## R291 2.9.291 正式发布
 

@@ -2111,7 +2111,7 @@ You are carrying out a fictional character card creation and editing task. Act a
                         reader.onload = async (e) => {
                             try {
                                 const buffer = e.target.result;
-                                const { data } = cardUtils.parsePngCharacterData(buffer);
+                                const { data } = await cardUtils.readPngCharacterData(buffer);
                                 const blob = new Blob([buffer], { type: 'image/png' });
                                 const avatarUrl = await cardUtils.blobToDataUrl(blob);
                                 applyImportedCharacter(data, avatarUrl);

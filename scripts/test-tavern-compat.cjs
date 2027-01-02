@@ -26,6 +26,13 @@ function rules() {
     assert.equal(tavern.isCard({ ...native, spec: 'chara_card_v3' }), false, 'a watermark wins over the spec');
     assert.equal(tavern.isCard({ spec: 'chara_card_v2', data: { name: '乙', extensions: {}, character_book: { entries: [{ keys: ['a'], useRegex: false, position: 'global_note' }] } } }), false, 'RP-Hub style entries');
     assert.equal(tavern.isCard({ spec: 'chara_card_v2', data: { name: '丙', extensions: { rp_hub_ui_templates: [] } } }), false);
+    const depthEntry = { position: 'at_depth', extensions: { position: 4, depth: 2 } };
+    const depthCard = { spec: 'chara_card_v3', data: { name: '渡船', character_book: { entries: [depthEntry] } } };
+    assert.equal(tavern.isCard(depthCard), true, 'Tavern can also label a numeric position as at_depth');
+    assert.equal(tavern.convertCard(depthCard).worldInfoEntries[0].position, 'at_depth');
+    const flat = { name: '旧卡', first_mes: '你好', scenario: '', mes_example: '' };
+    assert.equal(tavern.isCard({ ...flat, character_book: [{ position: 'at_depth' }] }), false);
+    assert.equal(tavern.isCard({ ...flat, regex_scripts: [{ regex: '台词', replacement: '替换' }] }), false);
     assert.equal(tavern.isCard(golden.card), true);
     assert.equal(tavern.isCard({ name: '丁', description: '人设', personality: '', scenario: '', first_mes: '嗨', mes_example: '' }), true, 'a V1 card has no spec');
     assert.equal(tavern.isCard({ name: '戊', description: '人设', first_mes: '嗨' }), false);
