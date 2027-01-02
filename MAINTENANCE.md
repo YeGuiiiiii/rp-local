@@ -2,7 +2,12 @@
 
 ## U163 酒馆卡世界书及自动生图首次切换的保存提示
 
-- **U163 认领**（AKkzzzz / Codex，分支 `feat/data-safety-errors-startup`，基线 `8a57386`）。排查切换酒馆卡世界书条目及首次开启自动生图时的设置保存提示，核对界面、切卡和重载后的实际存储。待复现及真机核对。
+- **U163 认领**（AKkzzzz / Codex，分支 `feat/data-safety-errors-startup`，基线 `8a57386`，认领 `94ed7ca`，修复 `84b96e3`）。排查切换酒馆卡世界书条目及首次开启自动生图时的设置保存提示，核对界面、切卡和重载后的实际存储。
+- ~~**U163 桌面复现和修复**~~。2.9.291 网页与分支修改前的代码均可在延迟文件镜像时复现旧配置核对失败而新条目已经保存。模拟角色库写入失败时，全局生图开关也会保存失败。现在全量配置和开关依次完成写入、镜像和回读，保留原校验。切卡单独保存记忆设置不等待世界书。全局开关不再要求保存整座角色库。首次询问、聊天开关和世界书共用自动生图保存逻辑，确认成功后才提示，保留独立配图互斥。
+- ~~**脚本保存及扩展保留**~~。脚本改世界书、角色正则后等界面同步到卡体并保存再回复，写入失败返回错误。按条目标识保留接口未提供的出口、触发条件和作者扩展。存档复制时同名 JSON 字段不改变副本原型。
+- **桌面专项通过**。ego lite 隔离环境执行 test-tavern-scripts 的 worldbookSave、scriptPrompts、cancelScriptStartup、presetPage，用 test-save-coalescing 和 test-character-import-switch 的两套布局用例核对连续写入、后台保存、配额失败与重试、慢写入期间切换角色及删除。另测连续 50 次修改、脚本保存失败后重试。两份本地 PNG 分别启用 2、19 个脚本，首次开启生图、开关条目、关闭重开、重载后核对 22 和 97 条的状态。另在同库用 2 个和全部 20 个脚本互切，角色条目各自保留，全局开关在两卡共用。使用本地依赖、模拟文件桥和模型，样本未入库。
+- **自动检查通过**。运行 `node scripts/build-stream.cjs`（排除依赖路径注释）、`node scripts/compile-ui.cjs`、`node scripts/check-resources.mjs`，以及 `node scripts/test-<项目>.cjs` 的 png-card-import、card-regex-baseline、native-api-queue、style-filter、tavern-sync、history-reuse。另跑 `node scripts/test-incremental-chat-memory.cjs <基线 web>`、`node scripts/test-directory-loading.cjs 8713f5e`、test-tavern-compat 的 rules、脚本语法和 `git diff --check`。未运行完整 Edge 套件。
+- **U163 待验**。现场版本和提示原文未知，尚未确认用户手机命中哪种情况。待原设备核对首次操作、重启保留及本机文件夹写入。未合主线、打包或真机验证。与 `feat/auto-image-worldbook-groups` 另行合并时，需合并台账和 app.js 中的聊天开关、世界书条目开关、导入询问，保留组规则判断，避免重复保存。
 
 ## U162 酒馆预设悬浮窗触摸与脚本卡切换联测
 
