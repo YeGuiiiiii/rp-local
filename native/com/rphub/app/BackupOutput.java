@@ -1,18 +1,22 @@
 package com.rphub.app;
 
 import android.content.ContentResolver;
+import android.content.ContentUris;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.database.Cursor;
+import android.media.MediaScannerConnection;
 import android.net.Uri;
+import android.os.Build;
+import android.os.ParcelFileDescriptor;
 import android.provider.DocumentsContract;
 import android.provider.DocumentsContract.Document;
+import android.provider.MediaStore;
 import android.util.Log;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
-import java.util.Locale;
 import java.util.UUID;
 import org.json.JSONObject;
 
@@ -48,8 +52,7 @@ public final class BackupOutput extends OutputStream {
     }
 
     public static synchronized BackupOutput open(Context context, String selected, String name) throws IOException {
-        if (name == null || !name.toLowerCase(Locale.ROOT).endsWith(".json")
-                || name.contains("/") || name.indexOf(92) >= 0 || name.indexOf(0) >= 0)
+        if (!BackupPaths.isBackupName(name))
             throw new IOException("备份文件名无效");
         if (active != null) throw new IOException("另一项备份仍未结束，请稍后重试");
         reclaimInterruptedOutput(context);
@@ -77,11 +80,15 @@ public final class BackupOutput extends OutputStream {
                 throw new IOException("无法访问备份目录，请重新授权或更换位置", error);
             }
         }
-        File root = context.getExternalFilesDir(null);
-        if (root == null) throw new IOException("应用备份目录不可用，请更换位置");
-        File folder = new File(root, "backups");
+        if (Build.VERSION.SDK_INT >= 29) {
+            BackupPaths.requireFreeName(context, name);
+            DownloadFiles.Target target = DownloadFiles.open(context, name, "application/json", DownloadFiles.BACKUPS);
+            return register(new BackupOutput(context, null, null, name, target.output, null, target.uri));
+        }
+        DownloadFiles.requireLegacyStorage(context);
+        File folder = BackupPaths.publicFolder();
         if (!folder.isDirectory() && !folder.mkdirs() && !folder.isDirectory())
-            throw new IOException("无法创建应用备份目录，请更换位置");
+            throw new IOException("无法创建下载目录中的备份文件夹，请更换位置");
         File destination = new File(folder, name);
         if (destination.exists()) throw new IOException("备份文件已存在，请更换文件名");
         File staged = File.createTempFile(STAGE_PREFIX, ".partial", folder);
@@ -95,7 +102,8 @@ public final class BackupOutput extends OutputStream {
 
     private static BackupOutput register(BackupOutput stage) throws IOException {
         String pending = stage.temporaryFile != null ? stage.temporaryFile.getAbsolutePath() : stage.temporaryUri.toString();
-        if (!preferences(stage.context).edit().putString("pending", pending).commit()) {
+        if (!preferences(stage.context).edit().putString("pending", pending)
+                .putString("pendingName", stage.name).commit()) {
             stage.close();
             throw new IOException("无法记录备份进度，请检查本机存储空间");
         }
@@ -113,18 +121,17 @@ public final class BackupOutput extends OutputStream {
             if (pending.startsWith("content://")) {
                 Uri uri = Uri.parse(pending);
                 ContentResolver resolver = context.getContentResolver();
-                if (isStagedDocument(resolver, uri)) discard(resolver, uri);
+                if (MediaStore.AUTHORITY.equals(uri.getAuthority()) && Build.VERSION.SDK_INT >= 29) {
+                    BackupPaths.discardPending(context, uri, prefs.getString("pendingName", ""));
+                } else if (isStagedDocument(resolver, uri)) discard(resolver, uri);
             } else {
-                File root = context.getExternalFilesDir(null);
-                if (root == null) return;
-                File folder = new File(root, "backups").getCanonicalFile();
                 File file = new File(pending);
                 File canonical = file.getCanonicalFile();
                 if (isStagedName(file.getName()) && file.getName().equals(canonical.getName())
-                        && folder.equals(canonical.getParentFile()) && file.isFile()) file.delete();
+                        && BackupPaths.isBackupFolder(context, canonical.getParentFile()) && file.isFile()) file.delete();
             }
         } catch (Exception ignored) { /* A revoked provider may leave only its unpublished temp. */ }
-        finally { prefs.edit().remove("pending").apply(); }
+        finally { prefs.edit().remove("pending").remove("pendingName").apply(); }
     }
 
     private static boolean isStagedName(String name) {
@@ -140,7 +147,7 @@ public final class BackupOutput extends OutputStream {
     private synchronized void release(boolean reclaimed) {
         synchronized (BackupOutput.class) {
             if (active == this) {
-                if (reclaimed) preferences(context).edit().remove("pending").apply();
+                if (reclaimed) preferences(context).edit().remove("pending").remove("pendingName").apply();
                 active = null;
             }
         }
@@ -199,27 +206,51 @@ public final class BackupOutput extends OutputStream {
     }
 
     private boolean discardUnpublished() {
+        if (tree == null) return BackupPaths.discardPending(context, temporaryUri, name);
         ContentResolver resolver = context.getContentResolver();
         // The provider can complete a rename yet fail before reporting success.
         return (!renameRequested || isStagedDocument(resolver, temporaryUri)) && discard(resolver, temporaryUri);
     }
 
+    String outputInfo() {
+        return DownloadFiles.backupOutputInfo(output, temporaryFile, temporaryUri,
+                tree == null ? "application/json" : null, tree != null);
+    }
+
     public synchronized String finish() throws IOException {
         if (closed || bytes <= 0) throw new IOException("备份数据没有完整写入");
         output.flush();
-        if (temporaryFile != null) ((FileOutputStream) output).getFD().sync();
+        if (tree == null && output instanceof FileOutputStream) ((FileOutputStream) output).getFD().sync();
         closeStream();
         String id, displayName = name;
         long modified = 0;
         if (temporaryFile != null) {
             if (temporaryFile.length() != bytes) throw new IOException("备份文件大小不符，请重试");
-            synchronized (BackupOutput.class) {
+            synchronized (BackupPaths.class) {
                 if (destination.exists() || !temporaryFile.renameTo(destination))
                     throw new IOException("无法完成备份保存，可能已存在同名文件");
             }
             published = true;
             id = destination.getAbsolutePath();
             modified = destination.lastModified();
+            try { MediaScannerConnection.scanFile(context, new String[]{id}, new String[]{"application/json"}, null); }
+            catch (RuntimeException ignored) { /* The file itself is already complete. */ }
+        } else if (tree == null) {
+            // MediaStore updates its SIZE column only after publishing. Inspect the closed file first.
+            ContentResolver resolver = context.getContentResolver();
+            try (ParcelFileDescriptor fd = resolver.openFileDescriptor(temporaryUri, "r")) {
+                if (fd == null || fd.getStatSize() != bytes) throw new IOException("备份文件大小不符，请重试");
+            }
+            DownloadFiles.publish(context, temporaryUri);
+            published = true;
+            id = BackupPaths.mediaUri(ContentUris.parseId(temporaryUri)).toString();
+            try (Cursor row = resolver.query(temporaryUri, new String[]{MediaStore.MediaColumns.DISPLAY_NAME,
+                    MediaStore.MediaColumns.DATE_MODIFIED}, null, null, null)) {
+                if (row != null && row.moveToFirst()) {
+                    displayName = row.getString(0);
+                    modified = row.getLong(1) * 1000L;
+                }
+            } catch (RuntimeException ignored) { /* The history still checks the receipt against the actual row. */ }
         } else {
             ContentResolver resolver = context.getContentResolver();
             try (Cursor cursor = resolver.query(temporaryUri, new String[]{Document.COLUMN_SIZE}, null, null, null)) {

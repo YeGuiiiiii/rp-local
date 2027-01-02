@@ -48,8 +48,9 @@ public final class DownloadFiles {
         throw new IOException("需要存储权限才能保存到手机。请在弹出的窗口点「允许」，再保存一次；没有弹窗时，请到系统设置的应用权限里打开「存储」");
     }
 
-    /** Inspect the opened backup, which may have fallen back from a tree URI to an app file. */
+    /** Inspect the actual destination, including the stream inside a staged backup. */
     public static String backupOutputInfo(OutputStream output, File file, Uri uri, String scanMime, boolean folder) {
+        if (output instanceof BackupOutput) return ((BackupOutput) output).outputInfo();
         String target = scanMime != null ? "downloads" : file != null ? "appBackups"
             : uri == null ? "unknown" : folder ? "folder" : "picker";
         Long available = null;
@@ -125,6 +126,13 @@ public final class DownloadFiles {
         return uri.toString();
     }
 
+    static void publish(Context context, Uri uri) throws IOException {
+        ContentValues row = new ContentValues();
+        row.put(MediaStore.MediaColumns.IS_PENDING, 0);
+        if (context.getContentResolver().update(uri, row, null, null) != 1)
+            throw new IOException("下载文件发布未完成");
+    }
+
     public static String finish(Context context, OutputStream output, File file, Uri uri, String mime) throws IOException {
         Target target = new Target();
         target.output = output; target.file = file; target.uri = uri;
@@ -132,12 +140,7 @@ public final class DownloadFiles {
             output.flush();
             if (output instanceof FileOutputStream) ((FileOutputStream) output).getFD().sync();
             output.close();
-            if (uri != null && Build.VERSION.SDK_INT >= 29) {
-                ContentValues row = new ContentValues();
-                row.put(MediaStore.MediaColumns.IS_PENDING, 0);
-                if (context.getContentResolver().update(uri, row, null, null) != 1)
-                    throw new IOException("下载文件发布未完成");
-            }
+            if (uri != null && Build.VERSION.SDK_INT >= 29) publish(context, uri);
             String saved = location(context, uri, file);
             if (file != null) {
                 try { MediaScannerConnection.scanFile(context, new String[] {saved}, new String[] {mime}, null); }

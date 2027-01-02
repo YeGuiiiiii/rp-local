@@ -288,38 +288,6 @@
     return-object p1
 .end method
 
-.method private getDefaultBackupDir()Ljava/io/File;
-    .locals 3
-
-    .line 749
-    new-instance v0, Ljava/io/File;
-
-    iget-object v1, p0, Lcom/rphub/app/MainActivity$6;->this$0:Lcom/rphub/app/MainActivity;
-
-    const/4 v2, 0x0
-
-    invoke-virtual {v1, v2}, Lcom/rphub/app/MainActivity;->getExternalFilesDir(Ljava/lang/String;)Ljava/io/File;
-
-    move-result-object v1
-
-    const-string v2, "backups"
-
-    invoke-direct {v0, v1, v2}, Ljava/io/File;-><init>(Ljava/io/File;Ljava/lang/String;)V
-
-    .line 750
-    invoke-virtual {v0}, Ljava/io/File;->exists()Z
-
-    move-result v1
-
-    if-nez v1, :cond_0
-
-    .line 751
-    invoke-virtual {v0}, Ljava/io/File;->mkdirs()Z
-
-    :cond_0
-    return-object v0
-.end method
-
 .method private insertImageRow(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Landroid/net/Uri;
     .locals 2
 
@@ -482,157 +450,18 @@
 .end method
 
 .method private openBackupWriteTarget(Ljava/lang/String;Ljava/lang/String;)Lcom/rphub/app/MainActivity$BackupWriteSession;
-    .locals 3
-    .annotation system Ldalvik/annotation/Throws;
-        value = {
-            Ljava/lang/Exception;
-        }
-    .end annotation
-
-    .line 796
-    invoke-virtual {p0}, Lcom/rphub/app/MainActivity$6;->getBackupFolder()Ljava/lang/String;
-
-    move-result-object v0
-
-    const/4 v1, 0x0
-
-    if-eqz v0, :cond_0
-
-    .line 797
-    invoke-virtual {v0}, Ljava/lang/String;->trim()Ljava/lang/String;
-
-    move-result-object v2
-
-    invoke-virtual {v2}, Ljava/lang/String;->isEmpty()Z
-
-    move-result v2
-
-    if-nez v2, :cond_0
-
-    .line 799
-    :try_start_0
-    invoke-virtual {v0}, Ljava/lang/String;->trim()Ljava/lang/String;
-
-    move-result-object v0
-
-    invoke-static {v0}, Landroid/net/Uri;->parse(Ljava/lang/String;)Landroid/net/Uri;
-
-    move-result-object v0
-
-    .line 801
-    invoke-static {v0}, Landroid/provider/DocumentsContract;->getTreeDocumentId(Landroid/net/Uri;)Ljava/lang/String;
-
-    move-result-object v2
-
-    .line 800
-    invoke-static {v0, v2}, Landroid/provider/DocumentsContract;->buildDocumentUriUsingTree(Landroid/net/Uri;Ljava/lang/String;)Landroid/net/Uri;
-
-    move-result-object v0
-
-    .line 803
-    iget-object v2, p0, Lcom/rphub/app/MainActivity$6;->this$0:Lcom/rphub/app/MainActivity;
-
-    invoke-virtual {v2}, Lcom/rphub/app/MainActivity;->getContentResolver()Landroid/content/ContentResolver;
-
-    move-result-object v2
-
-    .line 802
-    invoke-static {v2, v0, p2, p1}, Landroid/provider/DocumentsContract;->createDocument(Landroid/content/ContentResolver;Landroid/net/Uri;Ljava/lang/String;Ljava/lang/String;)Landroid/net/Uri;
-
-    move-result-object p2
-
-    if-eqz p2, :cond_0
-
-    .line 805
-    iget-object v0, p0, Lcom/rphub/app/MainActivity$6;->this$0:Lcom/rphub/app/MainActivity;
-
-    invoke-virtual {v0}, Lcom/rphub/app/MainActivity;->getContentResolver()Landroid/content/ContentResolver;
-
-    move-result-object v0
-
-    invoke-virtual {v0, p2}, Landroid/content/ContentResolver;->openOutputStream(Landroid/net/Uri;)Ljava/io/OutputStream;
-
-    move-result-object v0
-
-    if-eqz v0, :cond_0
-
-    .line 806
-    new-instance v2, Lcom/rphub/app/MainActivity$BackupWriteSession;
-
-    invoke-direct {v2, v0, v1, p2}, Lcom/rphub/app/MainActivity$BackupWriteSession;-><init>(Ljava/io/OutputStream;Ljava/io/File;Landroid/net/Uri;)V
-
-    # A picker also returns a content URI. Mark only a successfully opened backup tree.
-    const/4 v0, 0x1
-    iput-boolean v0, v2, Lcom/rphub/app/MainActivity$BackupWriteSession;->fromBackupFolder:Z
-    :try_end_0
-    .catchall {:try_start_0 .. :try_end_0} :catchall_0
-
-    return-object v2
-
-    :catchall_0
-    move-exception p2
-
-    .line 809
-    new-instance v0, Ljava/lang/StringBuilder;
-
-    const-string v2, "\u7528\u6237\u81ea\u5b9a\u4e49\u5907\u4efd\u76ee\u5f55\u6253\u5f00\u5931\u8d25\uff0c\u56de\u9000\u9ed8\u8ba4\u76ee\u5f55: "
-
-    invoke-direct {v0, v2}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
-
-    invoke-virtual {p2}, Ljava/lang/Throwable;->getMessage()Ljava/lang/String;
-
-    move-result-object p2
-
-    invoke-virtual {v0, p2}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    invoke-virtual {v0}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
-
-    move-result-object p2
-
-    const-string v0, "RPHub"
-
-    invoke-static {v0, p2}, Landroid/util/Log;->w(Ljava/lang/String;Ljava/lang/String;)I
-
-    .line 813
-    :cond_0
-    new-instance p2, Ljava/io/File;
-
-    invoke-direct {p0}, Lcom/rphub/app/MainActivity$6;->getDefaultBackupDir()Ljava/io/File;
-
-    move-result-object v0
-
-    invoke-direct {p2, v0, p1}, Ljava/io/File;-><init>(Ljava/io/File;Ljava/lang/String;)V
-
-    # A repeated name must not truncate the previous backup or hand it to abort cleanup.
-    invoke-virtual {p2}, Ljava/io/File;->createNewFile()Z
+    .locals 1
+    # Older web bundles also use this entry point for full JSON backups.
+    invoke-static {p1}, Lcom/rphub/app/BackupPaths;->isBackupName(Ljava/lang/String;)Z
     move-result v0
-    if-nez v0, :backup_reserved
-    new-instance v0, Ljava/io/IOException;
-    const-string p1, "备份文件已存在，请更换文件名或稍后再试"
-    invoke-direct {v0, p1}, Ljava/io/IOException;-><init>(Ljava/lang/String;)V
-    throw v0
-
-    :backup_reserved
-    .line 814
-    new-instance p1, Lcom/rphub/app/MainActivity$BackupWriteSession;
-
-    :try_open_reserved
-    new-instance v0, Ljava/io/FileOutputStream;
-
-    invoke-direct {v0, p2}, Ljava/io/FileOutputStream;-><init>(Ljava/io/File;)V
-    :end_open_reserved
-    .catch Ljava/io/IOException; {:try_open_reserved .. :end_open_reserved} :open_reserved_failed
-    .catch Ljava/lang/SecurityException; {:try_open_reserved .. :end_open_reserved} :open_reserved_failed
-
-    invoke-direct {p1, v0, p2, v1}, Lcom/rphub/app/MainActivity$BackupWriteSession;-><init>(Ljava/io/OutputStream;Ljava/io/File;Landroid/net/Uri;)V
-
-    return-object p1
-
-    :open_reserved_failed
-    move-exception p1
-    # Only a file successfully reserved above can reach this handler.
-    invoke-virtual {p2}, Ljava/io/File;->delete()Z
-    throw p1
+    if-eqz v0, :export
+    invoke-direct {p0, p1}, Lcom/rphub/app/MainActivity$6;->openManagedBackupWriteTarget(Ljava/lang/String;)Lcom/rphub/app/MainActivity$BackupWriteSession;
+    move-result-object v0
+    return-object v0
+    :export
+    invoke-direct {p0, p1, p2}, Lcom/rphub/app/MainActivity$6;->openDownloadsWriteTarget(Ljava/lang/String;Ljava/lang/String;)Lcom/rphub/app/MainActivity$BackupWriteSession;
+    move-result-object v0
+    return-object v0
 .end method
 
 .method private openManagedBackupWriteTarget(Ljava/lang/String;)Lcom/rphub/app/MainActivity$BackupWriteSession;
@@ -657,7 +486,15 @@
 .method private openDownloadsWriteTarget(Ljava/lang/String;Ljava/lang/String;)Lcom/rphub/app/MainActivity$BackupWriteSession;
     .locals 6
     iget-object v0, p0, Lcom/rphub/app/MainActivity$6;->this$0:Lcom/rphub/app/MainActivity;
+    const-string v1, "application/x-ndjson"
+    invoke-virtual {v1, p2}, Ljava/lang/String;->equalsIgnoreCase(Ljava/lang/String;)Z
+    move-result v1
+    if-eqz v1, :backup_download
+    sget-object v1, Lcom/rphub/app/DownloadFiles;->EXPORTS:Ljava/lang/String;
+    goto :open_download
+    :backup_download
     sget-object v1, Lcom/rphub/app/DownloadFiles;->BACKUPS:Ljava/lang/String;
+    :open_download
     invoke-static {v0, p1, p2, v1}, Lcom/rphub/app/DownloadFiles;->open(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lcom/rphub/app/DownloadFiles$Target;
     move-result-object v5
     new-instance v0, Lcom/rphub/app/MainActivity$BackupWriteSession;
@@ -1668,14 +1505,6 @@
     .annotation runtime Landroid/webkit/JavascriptInterface;
     .end annotation
 
-    if-eqz p2, :cond_rp_guard
-    iget-object v0, p0, Lcom/rphub/app/MainActivity$6;->this$0:Lcom/rphub/app/MainActivity;
-    invoke-static {v0, p1}, Lcom/rphub/app/BackupPaths;->isAllowed(Landroid/content/Context;Ljava/lang/String;)Z
-    move-result v0
-    if-eqz v0, :cond_rp_guard
-    const/4 v0, 0x0
-    return v0
-    :cond_rp_guard
     const/4 v0, 0x0
 
     if-eqz p2, :cond_0
@@ -1728,19 +1557,8 @@
 
     .line 1022
     :cond_0
-    new-instance p2, Ljava/io/File;
-
-    invoke-direct {p2, p1}, Ljava/io/File;-><init>(Ljava/lang/String;)V
-
-    .line 1023
-    invoke-virtual {p2}, Ljava/io/File;->exists()Z
-
-    move-result p1
-
-    if-eqz p1, :cond_1
-
-    invoke-virtual {p2}, Ljava/io/File;->delete()Z
-
+    iget-object v1, p0, Lcom/rphub/app/MainActivity$6;->this$0:Lcom/rphub/app/MainActivity;
+    invoke-static {v1, p1}, Lcom/rphub/app/BackupPaths;->delete(Landroid/content/Context;Ljava/lang/String;)Z
     move-result p1
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_0
@@ -1893,12 +1711,8 @@
 
     .line 945
     :try_start_0
-    invoke-direct {p0}, Lcom/rphub/app/MainActivity$6;->getDefaultBackupDir()Ljava/io/File;
-
-    move-result-object v0
-
-    invoke-virtual {v0}, Ljava/io/File;->getAbsolutePath()Ljava/lang/String;
-
+    sget-object v0, Lcom/rphub/app/DownloadFiles;->BACKUPS:Ljava/lang/String;
+    invoke-static {v0}, Lcom/rphub/app/DownloadFiles;->directory(Ljava/lang/String;)Ljava/lang/String;
     move-result-object v0
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_0
@@ -2404,100 +2218,11 @@
 
     .line 991
     :cond_5
+    const/4 v8, 0x1
     :goto_5
-    invoke-direct/range {p0 .. p0}, Lcom/rphub/app/MainActivity$6;->getDefaultBackupDir()Ljava/io/File;
-
-    move-result-object v0
-
-    invoke-virtual {v0}, Ljava/io/File;->listFiles()[Ljava/io/File;
-
-    move-result-object v0
-
-    if-eqz v0, :cond_8
-
-    .line 993
-    array-length v9, v0
-
-    const/4 v10, 0x0
-
-    :goto_6
-    if-lt v10, v9, :cond_6
-
-    goto :goto_7
-
-    :cond_6
-    aget-object v11, v0, v10
-
-    .line 994
-    invoke-virtual {v11}, Ljava/io/File;->isFile()Z
-
-    move-result v12
-
-    if-eqz v12, :cond_7
-
-    invoke-virtual {v11}, Ljava/io/File;->getName()Ljava/lang/String;
-
-    move-result-object v12
-
-    sget-object v13, Ljava/util/Locale;->ROOT:Ljava/util/Locale;
-
-    invoke-virtual {v12, v13}, Ljava/lang/String;->toLowerCase(Ljava/util/Locale;)Ljava/lang/String;
-
-    move-result-object v12
-
-    invoke-virtual {v12, v7}, Ljava/lang/String;->endsWith(Ljava/lang/String;)Z
-
-    move-result v12
-
-    if-eqz v12, :cond_7
-
-    .line 995
-    new-instance v12, Lorg/json/JSONObject;
-
-    invoke-direct {v12}, Lorg/json/JSONObject;-><init>()V
-
-    .line 996
-    invoke-virtual {v11}, Ljava/io/File;->getAbsolutePath()Ljava/lang/String;
-
-    move-result-object v13
-
-    invoke-virtual {v12, v6, v13}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
-
-    .line 997
-    invoke-virtual {v11}, Ljava/io/File;->getName()Ljava/lang/String;
-
-    move-result-object v13
-
-    invoke-virtual {v12, v5, v13}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
-
-    .line 998
-    invoke-virtual {v11}, Ljava/io/File;->length()J
-
-    move-result-wide v13
-
-    invoke-virtual {v12, v4, v13, v14}, Lorg/json/JSONObject;->put(Ljava/lang/String;J)Lorg/json/JSONObject;
-
-    .line 999
-    invoke-virtual {v11}, Ljava/io/File;->lastModified()J
-
-    move-result-wide v13
-
-    invoke-virtual {v12, v3, v13, v14}, Lorg/json/JSONObject;->put(Ljava/lang/String;J)Lorg/json/JSONObject;
-
-    .line 1000
-    invoke-virtual {v12, v2, v8}, Lorg/json/JSONObject;->put(Ljava/lang/String;Z)Lorg/json/JSONObject;
-
-    .line 1001
-    invoke-virtual {v1, v12}, Lorg/json/JSONArray;->put(Ljava/lang/Object;)Lorg/json/JSONArray;
-
-    :cond_7
-    add-int/lit8 v10, v10, 0x1
-
-    goto :goto_6
-
-    .line 1005
-    :cond_8
-    :goto_7
+    move-object/from16 v0, p0
+    iget-object v0, v0, Lcom/rphub/app/MainActivity$6;->this$0:Lcom/rphub/app/MainActivity;
+    invoke-static {v0, v1, v8}, Lcom/rphub/app/BackupPaths;->appendFiles(Landroid/content/Context;Lorg/json/JSONArray;Z)V
     invoke-virtual {v1}, Lorg/json/JSONArray;->toString()Ljava/lang/String;
 
     move-result-object v0
@@ -2595,14 +2320,6 @@
     .annotation runtime Landroid/webkit/JavascriptInterface;
     .end annotation
 
-    if-eqz p2, :cond_rp_guard
-    iget-object v0, p0, Lcom/rphub/app/MainActivity$6;->this$0:Lcom/rphub/app/MainActivity;
-    invoke-static {v0, p1}, Lcom/rphub/app/BackupPaths;->isAllowed(Landroid/content/Context;Ljava/lang/String;)Z
-    move-result v0
-    if-eqz v0, :cond_rp_guard
-    const-string v0, "ERR:\u8def\u5f84\u8d8a\u754c\uff0c\u5df2\u62d2\u7edd"
-    return-object v0
-    :cond_rp_guard
     const/4 v0, 0x0
 
     if-eqz p2, :cond_0
@@ -2655,20 +2372,9 @@
 
     .line 1083
     :cond_0
-    new-instance p2, Ljava/io/File;
-
-    invoke-direct {p2, p1}, Ljava/io/File;-><init>(Ljava/lang/String;)V
-
-    .line 1084
-    invoke-virtual {p2}, Ljava/io/File;->exists()Z
-
-    move-result p1
-
-    if-eqz p1, :cond_1
-
-    new-instance v0, Ljava/io/FileInputStream;
-
-    invoke-direct {v0, p2}, Ljava/io/FileInputStream;-><init>(Ljava/io/File;)V
+    iget-object p2, p0, Lcom/rphub/app/MainActivity$6;->this$0:Lcom/rphub/app/MainActivity;
+    invoke-static {p2, p1}, Lcom/rphub/app/BackupPaths;->open(Landroid/content/Context;Ljava/lang/String;)Ljava/io/InputStream;
+    move-result-object v0
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_0
 
@@ -2729,14 +2435,6 @@
     .annotation runtime Landroid/webkit/JavascriptInterface;
     .end annotation
 
-    if-eqz p2, :cond_rp_guard
-    iget-object v0, p0, Lcom/rphub/app/MainActivity$6;->this$0:Lcom/rphub/app/MainActivity;
-    invoke-static {v0, p1}, Lcom/rphub/app/BackupPaths;->isAllowed(Landroid/content/Context;Ljava/lang/String;)Z
-    move-result v0
-    if-eqz v0, :cond_rp_guard
-    const-string v0, "ERR:\u8def\u5f84\u8d8a\u754c\uff0c\u5df2\u62d2\u7edd"
-    return-object v0
-    :cond_rp_guard
     if-nez p3, :cond_0
 
     :try_start_0
@@ -2914,89 +2612,11 @@
     .line 1056
     :cond_9
     :try_start_5
-    new-instance p2, Ljava/io/File;
-
-    invoke-direct {p2, p1}, Ljava/io/File;-><init>(Ljava/lang/String;)V
-
-    .line 1057
-    invoke-virtual {p2}, Ljava/io/File;->exists()Z
-
-    move-result p1
+    iget-object v1, p0, Lcom/rphub/app/MainActivity$6;->this$0:Lcom/rphub/app/MainActivity;
+    invoke-static {v1, p1, p3}, Lcom/rphub/app/BackupPaths;->rename(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+    move-result-object v0
     :try_end_5
     .catchall {:try_start_5 .. :try_end_5} :catchall_0
-
-    if-nez p1, :cond_a
-
-    const-string p1, "ERR:\u539f\u6587\u4ef6\u4e0d\u5b58\u5728"
-
-    return-object p1
-
-    .line 1058
-    :cond_a
-    :try_start_6
-    invoke-virtual {p2}, Ljava/io/File;->getParentFile()Ljava/io/File;
-
-    move-result-object p1
-    :try_end_6
-    .catchall {:try_start_6 .. :try_end_6} :catchall_0
-
-    if-nez p1, :cond_b
-
-    const-string p1, "ERR:\u65e0\u6cd5\u5b9a\u4f4d\u6240\u5728\u76ee\u5f55"
-
-    return-object p1
-
-    .line 1060
-    :cond_b
-    :try_start_7
-    new-instance v1, Ljava/io/File;
-
-    invoke-direct {v1, p1, p3}, Ljava/io/File;-><init>(Ljava/io/File;Ljava/lang/String;)V
-
-    .line 1061
-    invoke-virtual {v1}, Ljava/io/File;->exists()Z
-
-    move-result p1
-
-    if-eqz p1, :cond_c
-
-    invoke-virtual {v1}, Ljava/io/File;->getAbsolutePath()Ljava/lang/String;
-
-    move-result-object p1
-
-    invoke-virtual {p2}, Ljava/io/File;->getAbsolutePath()Ljava/lang/String;
-
-    move-result-object p3
-
-    invoke-virtual {p1, p3}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
-
-    move-result p1
-    :try_end_7
-    .catchall {:try_start_7 .. :try_end_7} :catchall_0
-
-    if-nez p1, :cond_c
-
-    const-string p1, "ERR:\u8be5\u76ee\u5f55\u4e0b\u5df2\u5b58\u5728\u540c\u540d\u6587\u4ef6"
-
-    return-object p1
-
-    .line 1064
-    :cond_c
-    :try_start_8
-    invoke-virtual {p2, v1}, Ljava/io/File;->renameTo(Ljava/io/File;)Z
-
-    move-result p1
-
-    if-eqz p1, :cond_d
-
-    goto :goto_3
-
-    :cond_d
-    const-string v0, "ERR:\u91cd\u547d\u540d\u5931\u8d25"
-    :try_end_8
-    .catchall {:try_start_8 .. :try_end_8} :catchall_0
-
-    :goto_3
     return-object v0
 
     :cond_e

@@ -431,10 +431,19 @@ const app = createApp({
             if (backupTask.active && ['export', 'import'].includes(operation)) backupTask.storageWarning = assessment.message;
             else if (assessment.status === 'low') showToast(assessment.message, 'warning', 6500);
         };
+        // 网页可先于 Android 外壳更新，保存位置和空间估算都以外壳返回的实际目录为准。
+        const defaultDownloadBackupFolder = computed(() => {
+            try {
+                const path = String(window.AndroidBridge?.getDefaultBackupFolderPath?.() || '').trim();
+                return /(?:^|\/)Download\//.test(path) ? path : '';
+            } catch (_) { return ''; }
+        });
         const inspectOperationSpace = async (context, target, estimateBytes) => {
             if (target === 'folder') {
                 try {
-                    if (window.AndroidBridge?.getBackupFolder?.() === '') target = 'appBackups';
+                    if (window.AndroidBridge?.getBackupFolder?.() === '') {
+                        target = defaultDownloadBackupFolder.value ? 'downloads' : 'appBackups';
+                    }
                 } catch (_) { /* An unknown document provider is not a local volume. */ }
             }
             Object.assign(context, { target, estimateBytes, snapshot: await storageOperations?.readSpace() });
@@ -442,8 +451,8 @@ const app = createApp({
         };
         const bindBackupOutput = (context, session, fallback = 'browser') => {
             const output = storageOperations?.readOutput(session);
-            const target = output?.target || (session?.target === 'folder' && context.target === 'appBackups'
-                ? 'appBackups' : session?.target || fallback);
+            const target = output?.target || (session?.target === 'folder' && ['appBackups', 'downloads'].includes(context.target)
+                ? context.target : session?.target || fallback);
             context.progressBytes = (session || fallback === 'picker') ? 0 : null;
             if (!output && target === context.target) return;
             if (session) session.target = target;
@@ -6029,7 +6038,7 @@ const app = createApp({
                     && item.name === receipt.name && Number(item.size) === receipt.size
                     && (!receipt.modified || Number(item.time) === receipt.modified));
             latestManagedBackup.value = matched ? { id: matched.id, fileName: matched.name, sizeBytes: receipt.size,
-                timestamp: receipt.time, isTreeDoc: !!matched.isTreeDoc } : null;
+                timestamp: receipt.time, isTreeDoc: !!matched.isTreeDoc, legacy: !!matched.legacy } : null;
             return list;
         };
         const loadAutoBackupHistory = async () => {
@@ -6038,7 +6047,8 @@ const app = createApp({
                 autoBackupHistory.value = list.filter(item => item && isDailyBackupFile(item.name)).map(item => {
                     const match = item.name.match(/rp-hub-autobackup-(\d{4}-\d{2}-\d{2})[-_]?(\d{4})?/);
                     return { id: item.id, name: item.name, fileName: item.name, date: match?.[1] || '',
-                        timestamp: Number(item.time) || 0, sizeBytes: Number(item.size) || 0, isTreeDoc: !!item.isTreeDoc };
+                        timestamp: Number(item.time) || 0, sizeBytes: Number(item.size) || 0,
+                        isTreeDoc: !!item.isTreeDoc, legacy: !!item.legacy };
                 }).sort((a, b) => b.timestamp - a.timestamp);
             } catch (error) {
                 latestManagedBackup.value = null;
@@ -6055,7 +6065,7 @@ const app = createApp({
             let removed = 0, bytes = 0;
             for (const item of toDelete) {
                 try {
-                    bridge.deleteBackupFile(item.id, item.isTreeDoc);
+                    if (!bridge.deleteBackupFile(item.id, item.isTreeDoc)) continue;
                     removed += 1;
                     bytes += Number(item.sizeBytes) || 0;
                     console.log('[AutoBackup] 轮转清理过期备份文件:', item.fileName);
@@ -6830,7 +6840,8 @@ const app = createApp({
                         fileName: item.name,
                         sizeBytes: Number(item.size) || 0,
                         timestamp: Number(item.time) || 0,
-                        isTreeDoc: Boolean(item.isTreeDoc)
+                        isTreeDoc: Boolean(item.isTreeDoc),
+                        legacy: Boolean(item.legacy)
                     }))
                     .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
             } catch (error) {
@@ -6870,7 +6881,8 @@ const app = createApp({
             const retentionDays = Number(cfg?.retentionDays) || 0;
             const maxCopies = Number(cfg?.maxCopies) || 0;
             return (list || [])
-                .filter(item => isDailyBackupFile(item.fileName))
+                // 合并展示的旧应用目录只供手动管理，不能参与当前目录的轮换。
+                .filter(item => !item.legacy && isDailyBackupFile(item.fileName))
                 .sort((a, b) => (Number(b.timestamp) || 0) - (Number(a.timestamp) || 0))
                 .filter((item, index) => (maxCopies > 0 && index >= maxCopies)
                     || (retentionDays > 0 && (now - (Number(item.timestamp) || 0)) / 86400000 > retentionDays));
@@ -6905,7 +6917,7 @@ const app = createApp({
                     + (retentionDays ? ' / ' + retentionDays + ' 天内' : '');
                 const confirmed = await showVueConfirmModal('清理旧备份',
                     '将删除 ' + expired.length + ' 个每日备份，释放约 ' + formatBackupSize(bytes)
-                    + '（规则：' + rule + '）。同一文件夹里手动导出的备份不会被删除。',
+                    + '（规则：' + rule + '）。仅清理当前目录下的每日备份。',
                     { confirmText: '确认清理' });
                 if (!confirmed) return;
                 const result = await cleanupExpiredAutoBackups();
@@ -6972,8 +6984,9 @@ const app = createApp({
 
         const deleteBackupManagerFile = async (record) => {
             if (!record || !record.id) return;
+            const location = record.legacy ? '旧版应用目录' : backupFolderLabel.value || defaultBackupFolder.value;
             const confirmed = await showVueConfirmModal('删除备份文件',
-                '确认删除「' + record.fileName + '」吗？该文件会从备份文件夹里永久移除，删掉后无法找回。',
+                '确认删除' + location + '中的「' + record.fileName + '」吗？删除后无法找回。',
                 { confirmText: '确认删除' });
             if (!confirmed) return;
             const bridge = window.AndroidBridge;
@@ -7263,7 +7276,8 @@ const app = createApp({
 
         const appBackupFolder = ref('');
         const defaultBackupFolder = computed(() => window.AndroidBridge?.isNativeApp?.()
-            ? '应用备份文件夹（随应用卸载移除）' : '浏览器下载目录（由浏览器设置决定）');
+            ? defaultDownloadBackupFolder.value || '应用备份文件夹（随应用卸载移除）'
+            : '浏览器下载目录（由浏览器设置决定）');
         const backupFolderLabel = computed(() => {
             if (!appBackupFolder.value) return '';
             try {
@@ -7319,7 +7333,7 @@ const app = createApp({
             appBackupFolder.value = String(folderUri || '');
             latestManagedBackup.value = null;
             loadBackupManagerFiles();
-            showToast(appBackupFolder.value ? '默认保存文件夹已更新' : '已恢复应用备份文件夹', 'success');
+            showToast(appBackupFolder.value ? '默认保存文件夹已更新' : '已恢复默认目录：' + defaultBackupFolder.value, 'success');
         };
         const jsonChunkStringifyEntry = (entry) => JSON.stringify(entry);
         // 2.8.19：返回本次实际写入的 UTF-8 字节数（由 base64 长度反推，±2 字节）。
@@ -7373,8 +7387,7 @@ const app = createApp({
                 if (finished !== 'OK' && !finished.startsWith('OK:')) {
                     throw new Error(finished.startsWith('ERR:') ? finished.slice(4) : '完成备份写入失败');
                 }
-                // 2.8.78：按落点给不同提示。下载目录那份不在 App 的备份历史列表里
-                // （历史只扫自定义文件夹与应用专属目录），所以必须说清楚去哪儿找。
+                // 单独导出时优先显示系统返回的实际路径和文件名。
                 showToast(session.target === 'picker'
                     ? `已保存到系统选择的位置（${entryCount} 项）`
                     : session.target === 'downloads'
@@ -8251,7 +8264,7 @@ const app = createApp({
                 const tooBig = (Number(usage.count) || 0) >= 6 || (Number(usage.bytes) || 0) >= 2 * 1024 ** 3;
                 const notices = [];
                 if (missingCover) notices.push(missingCover + ' 张角色卡缺封面，已用空封面导出（其余数据完整）');
-                if (tooBig) notices.push('备份文件夹已有 ' + (usage.count || 0) + ' 份、占用 ' + (usage.size || '') + '，可到「数据与备份」清理旧包');
+                if (tooBig) notices.push('已有 ' + (usage.count || 0) + ' 份备份、占用 ' + (usage.size || '') + '，可到「数据与备份」清理旧包');
                 if (notices.length) showToast(notices.join('；'), missingCover ? 'warning' : 'info', 7000);
                 const delegated = !native && !browserWriter;
                 const status = verified ? '备份完成，可在「数据与备份」查看' : managed ? '文件已写完，暂未能核对目录'
@@ -23017,15 +23030,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             const mime = 'application/x-ndjson';
             let session = null;
             try {
-                // 先走默认落点，别再每次都弹系统选择器：
-                //   有默认备份文件夹 → 直接建在文件夹里；否则建到系统「下载」目录。
-                //   两者都不可用才退回到选择器（与全量导出 exportAllData 的优先级一致）。
-                // [rphub 2.9.101] 回到 2.9.099 之前的落点：走 createBackupFile，
-                //   即「Download/RP本地版/导出文件/」。2.9.100 改成系统下载目录后，
-                //   文件被写到 RP本地版 根目录，和以前的导出位置对不上。
-                // [rphub 2.9.103] 落点固定：只走 createBackupFileToDownloads。
-                //   不能走 createBackupFile —— 它读的是原生侧保存的文件夹，JS 清不掉，
-                //   用户改过备份位置后导出就会跟着跑过去。
+                // 新外壳按 MIME 将聊天单独保存到「导出文件」，旧外壳沿用可用的导出接口。
                 if (typeof bridge.createBackupFileToDownloads === 'function') {
                     session = startChunkedBackup(fileName, 'downloads', mime);
                 } else if (typeof bridge.createBackupFile === 'function') {
@@ -24021,7 +24026,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 && ['chat', 'summary', 'uiRuntime'].includes(option.key)).map(option => option.label)].join('、')),
             back: shellGoBack, source: backupSource, menu: backupMenu,
             files: computed(() => backupManagerFiles.value.filter(record => backupSource.value === 'all'
-                || /^rp-hub-autobackup-.*\.json$/i.test(record.fileName) === (backupSource.value === 'daily'))),
+                || isDailyBackupFile(record.fileName) === (backupSource.value === 'daily'))),
             listError: backupListError, loading: backupManagerLoading, refresh: loadBackupManagerFiles,
             renameId: backupRenameId, renameDraft: backupRenameDraft,
             rename: startRenameBackupFile, cancelRename: cancelRenameBackupFile, commitRename: commitRenameBackupFile,

@@ -6,11 +6,11 @@ const installFiles = require('./mock-files.cjs');
 const web = path.resolve(process.argv[2] || path.join(__dirname, '../web'));
 const site = 'https://sta1n156.github.io/RP-Hub/';
 
-async function replay(browser, skin) {
+async function replay(browser, skin, defaultFolder) {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
     try {
         await context.addInitScript(installFiles, { skin, persistFiles: false });
-        await context.addInitScript(() => {
+        await context.addInitScript(defaultPath => {
             const now = new Date();
             const day = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map(i => String(i).padStart(2, '0')).join('-');
             const broken = { id: 'broken', name: 'rp-hub-autobackup-' + day + '-0600.json', size: 44,
@@ -29,10 +29,16 @@ async function replay(browser, skin) {
                 return 'OK:mock-stage';
             };
             window.AndroidBridge = {
-                isNativeApp: () => true, getBackupFolder: () => qa.folder, getDefaultBackupFolderPath: () => '/qa/backups',
+                isNativeApp: () => true, getBackupFolder: () => qa.folder, getDefaultBackupFolderPath: () => defaultPath,
                 getLatestManagedBackup: () => JSON.stringify(qa.receipt), listBackupFiles: () => qa.mode === 'permission'
                     ? 'ERR:无法读取所选备份目录，请重新授权或更换目录' : JSON.stringify(qa.files.map(({ text, ...rest }) => rest)),
                 prepareBackupFileRead: id => id,
+                deleteBackupFile: (id, isTreeDoc) => {
+                    const index = qa.files.findIndex(row => row.id === id && row.isTreeDoc === isTreeDoc);
+                    if (index < 0) return false;
+                    qa.files.splice(index, 1);
+                    return true;
+                },
                 chooseBackupFolder: () => { qa.chosen++; qa.folder = 'content://qa/tree/primary%3ANewBackups'; window.rphubBackupFolderChanged(qa.folder); },
                 createBackupFile: () => 'ERR:managed backup used the legacy writer',
                 createManagedBackupFile: name => {
@@ -68,15 +74,15 @@ async function replay(browser, skin) {
                     qa.pending = null;
                     qa.finished++;
                     if (written.external) return 'OK';
-                    const id = 'backup-' + qa.finished;
+                    const id = qa.folder ? 'backup-' + qa.finished : 'content://media/external/downloads/' + qa.finished;
                     const time = Date.now();
-                    qa.files.push({ id, name: written.name, size, time, isTreeDoc: true, text });
+                    qa.files.push({ id, name: written.name, size, time, isTreeDoc: !!qa.folder, text });
                     qa.receipt = { id, name: written.name, size, time, modified: time, folder: qa.folder };
                     return 'OK:' + JSON.stringify(qa.receipt);
                 }
             };
             if (window.RPLocalFiles) window.RPLocalFiles.prepareBackupFileRead = id => id;
-        });
+        }, defaultFolder);
         const page = await context.newPage();
         await page.route('**/*', async route => {
             const url = new URL(route.request().url());
@@ -114,6 +120,7 @@ async function replay(browser, skin) {
         });
         assert.deepEqual(truncated, { reminded: true, latest: null, days: -1 }, skin + ': dated truncated output is not counted');
         const backup = page.locator('.backup-page:visible');
+        await backup.getByText('保存到：自定义目录：RPBackups', { exact: true }).waitFor();
         const exportBar = page.getByRole('region', { name: '导出备份' });
         const closeExport = () => exportBar.getByRole('button', { name: '关闭备份提示' }).click();
         await page.evaluate(() => {
@@ -229,9 +236,28 @@ async function replay(browser, skin) {
             finally { __qa.isGenerating = false; }
         });
         assert.equal(await page.evaluate(() => __managed.finished), 3, 'backup does not compete with an existing reply');
+        const shared = defaultFolder.includes('/Download/');
+        await page.evaluate(shared => {
+            const qa = window.__managed;
+            qa.folder = '';
+            const expired = { name: 'rp-hub-autobackup-2025-01-01.json', size: 100, time: 1, isTreeDoc: false };
+            qa.files = [{ ...expired, id: 'expired' }, { ...expired, id: 'manual', name: '手动保留.json' }];
+            if (shared) qa.files.push({ ...expired, id: 'legacy', legacy: true });
+            Object.assign(__qa.autoBackupConfig, { retentionDays: 3, maxCopies: 2 });
+            window.rphubBackupFolderChanged('');
+        }, shared);
+        const expected = shared ? defaultFolder : '应用备份文件夹（随应用卸载移除）';
+        await backup.getByText('保存到：' + expected, { exact: true }).waitFor();
+        if (shared) {
+            assert.equal(await backup.locator('.backup-file').filter({ hasText: 'rp-hub-autobackup-2025-01-01.json' }).count(), 2);
+            assert.equal(await backup.locator('.backup-file').filter({ hasText: '旧版应用目录' }).count(), 1);
+        }
         await page.evaluate(() => __qa.performDailyAutoBackup(true));
         await exportBar.getByText('每日备份已保存', { exact: true }).waitFor();
         assert.equal(await page.evaluate(() => __managed.finished), 4);
+        assert.deepEqual(await page.evaluate(() => __managed.files.filter(row => row.time === 1).map(row => row.id)),
+            shared ? ['manual', 'legacy'] : ['manual'], 'rotate only expired daily backups in the active folder');
+        assert.equal(await page.evaluate(() => __qa.backupUi.latest?.isTreeDoc), false);
         assert.equal(await page.evaluate(() => RPStorageOperations.current()), null);
         await closeExport();
         await page.evaluate(async () => { __managed.mode = 'permission'; await __qa.performDailyAutoBackup(true); });
@@ -247,6 +273,10 @@ async function replay(browser, skin) {
 
 (async () => {
     const browser = await chromium.launch({ channel: 'msedge', headless: true });
-    try { for (const skin of ['classic', 'dieqi', 'chenyue']) await replay(browser, skin); }
+    try {
+        await replay(browser, 'classic', '手机存储/Download/RP本地版/数据备份');
+        await replay(browser, 'dieqi', '/storage/emulated/0/Download/RP本地版/数据备份');
+        await replay(browser, 'chenyue', '/storage/emulated/0/Android/data/com.rphub.local2/files/backups');
+    }
     finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

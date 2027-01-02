@@ -778,11 +778,7 @@ public final class LocalFiles {
                 Uri tree = Uri.parse(folder);
                 uri = DocumentsContract.buildDocumentUriUsingTree(tree, id);
             } else {
-                File root = new File(context.getExternalFilesDir(null), "backups").getCanonicalFile();
-                File target = new File(id).getCanonicalFile();
-                if (!target.getPath().startsWith(root.getPath() + File.separator) || !target.isFile())
-                    throw new IOException("Backup unavailable");
-                uri = Uri.fromFile(target);
+                uri = BackupPaths.resolve(context, id);
             }
             String token = UUID.randomUUID().toString();
             if (backupReads.size() >= 8) backupReads.clear();
