@@ -96,9 +96,19 @@ const base = 'https://sta1n156.github.io/RP-Hub/';
             settings.styleFilterEnabled = false;
             await Vue.nextTick();
             check(!cache.has(sentence) && filter(sentence) === sentence, 'Stale filtered text after changing settings');
-            const texts = [0, 1, 2].map(i => '风'.repeat(390000) + i);
-            texts.forEach(filter);
-            const huge = '静'.repeat(550000);
+            check(!cache.has(sentence), 'Disabled filter retained a new entry');
+            settings.styleFilterEnabled = true;
+            const row = { content: sentence };
+            check(filter(row.content, row) === '这里安静。', 'Stale input after re-enabling');
+            row.content = '出发。';
+            check(filter(row.content, row) === row.content && !cache.has(row.content), 'Unchanged row entered the strong cache');
+            row.content = sentence;
+            check(filter(row.content, row) === '这里安静。', 'Edited row skipped the filter');
+            cache.clear();
+            // 6 MiB, single copy for identical input/output. Standalone HTML bypasses sentence scanning.
+            const texts = [0, 1, 2].map(i => '<div>' + '风'.repeat(1100000) + i + '</div>');
+            texts.forEach(text => filter(text));
+            const huge = '<div>' + '静'.repeat(1600000) + '</div>';
             check(filter(huge) === huge && !cache.has(huge) && !cache.has(texts[0]) && cache.has(texts[1]) && cache.has(texts[2]), 'Style cache budget mismatch');
         });
         await page.evaluate(() => {

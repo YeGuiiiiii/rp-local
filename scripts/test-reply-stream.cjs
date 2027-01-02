@@ -56,6 +56,7 @@ const seed = (page, card = {}) => page.evaluate(async card => {
 // 各种写法逐段写出来，每一段都和整条重新放一遍的内容一致。
 const sentence = '她把窗推开，风把桌上的纸吹得哗啦响。**你来得真早**，*坐吧*，又说了一句`小声的话`。';
 const samples = {
+    纯文字: ['窗外是很远的钟声。', '清晨的雾气散去以前，店铺刚刚开张。'.repeat(42), '改成**重点**，保留 &amp; 和 [M1]。'].join('\n\n'),
     排版: ['# 第一章\n\n' + sentence, sentence + '\n接着写一行。', '> 告示\n>\n> > 里层引用', '1. 市场\n2. 钟楼\n   - 三楼\n   - 四楼\n3. 回来', '- [ ] 没做\n- [x] 做了',
         '| 名字 | 价格 |\n|---|--:|\n| 桃子 | 三块 |\n| 李子 | 两块 |', '```js\nconst a = 1;\nconsole.log(a);\n```', '---', '<details><summary>点开看</summary>\n\n' + sentence + '\n\n</details>', '<b>粗</b>和<span style="color:#c33">红</span>，换行<br>之后。' + sentence].join('\n\n'),
     自带样式: '<style>@keyframes 浮{from{opacity:.4}} .头{background:#fde}.头 b{animation:浮 1s}.段{margin:6px 0}</style><div class="头"><b style="animation:浮 2s">清晨</b></div>'
@@ -161,6 +162,42 @@ async function testThinking(page) {
     assert.deepEqual(result, { picked: '再想人物', during: '再想人物', after: '再想人物', open: true, list: true });
 }
 
+// 扩大到 100 楼后只回收远处的普通正文。可操作的折叠、选中文字和可见锚点应原样保留。
+async function testPlainWindow(page) {
+    await seed(page);
+    const result = await page.evaluate(async () => {
+        qa.settings.chatRenderMessageLimit = 100;
+        qa.chatHistory = Array.from({ length: 100 }, (_, i) => ({
+            id: 'plain-' + i, role: 'assistant', skipReveal: true,
+            content: i === 4 ? '<details><summary>保留</summary>展开内容</details>' : '第' + (i + 1) + '楼。' + '店铺刚开门，街上还没有人。'.repeat(8)
+        }));
+        const box = qa.chatContainer;
+        const at = i => box.querySelector('[data-chat-index="' + i + '"]');
+        const offset = i => at(i).getBoundingClientRect().top - box.getBoundingClientRect().top;
+        await qa.chatFloor.jump(1);
+        await new Promise(resolve => requestAnimationFrame(resolve));
+        await until(() => at(2)?.querySelector('.markdown-body p') && Math.abs(offset(0) - 88) < 90);
+        const fold = at(4).querySelector('details');
+        fold.open = true;
+        const picked = pick(at(6).querySelector('p').firstChild, 0, 3);
+        const height = at(2).getBoundingClientRect().height;
+        box.scrollTop += offset(90) - 100;
+        const top = offset(90), total = box.scrollHeight;
+        await until(() => at(2).hasAttribute('data-parked-history') && box.querySelectorAll('[data-parked-history]').length > 35);
+        const edge = box.getBoundingClientRect().top + 8;
+        const first = [...box.querySelectorAll('[data-chat-index]')].find(node => node.getBoundingClientRect().bottom > edge);
+        const stable = !at(2).querySelector('.markdown-body') && Math.abs(height - at(2).getBoundingClientRect().height) <= 1
+            && Math.abs(offset(90) - top) <= 2 && Math.abs(box.scrollHeight - total) <= 2
+            && RPLocalWorkspace.firstChatRow(box, edge) === first;
+        const kept = fold.isConnected && fold.open && picked === '第7楼' && String(getSelection()) === picked;
+        getSelection().removeAllRanges();
+        await qa.chatFloor.jump(3);
+        await until(() => at(2).querySelector('.markdown-body') && Math.abs(offset(2) - 88) < 70);
+        return { stable, kept, restored: at(2).querySelector('.markdown-body').textContent.includes('第3楼。') };
+    });
+    assert.deepEqual(result, { stable: true, kept: true, restored: true });
+}
+
 // 别的代码往消息里加过东西时，照旧按完整内容重设，不会多出或漏掉。
 async function testForeignChanges(page) {
     await seed(page);
@@ -179,6 +216,34 @@ async function testForeignChanges(page) {
     });
     assert.equal(result.first[0], result.first[1]);
     assert.equal(result.text, 'translated 第二段。接着写。 第三段。');
+}
+
+// 关闭的剧情分支图不能随每次追加遍历全历史，重新打开要立即显示最新字数。
+async function testClosedBranch(page) {
+    await seed(page);
+    const result = await page.evaluate(async () => {
+        let reads = 0;
+        const rows = Array.from({ length: 10001 }, (_, i) => ({
+            id: 'count-' + i, role: i % 2 ? 'user' : 'assistant', content: '第' + i + '楼。', skipReveal: true
+        }));
+        const old = rows[1].content;
+        Object.defineProperty(rows[1], 'content', { enumerable: true, configurable: true, get() { reads++; return old; } });
+        qa.chatHistory = rows;
+        await Vue.nextTick();
+        await new Promise(requestAnimationFrame);
+        reads = 0;
+        for (let i = 0; i < 30; i++) {
+            last().content += '正在写作。';
+            await Vue.nextTick();
+        }
+        const closed = reads;
+        qa.showStoryBranchModal = true;
+        await until(() => document.querySelector('.story-route-node.is-current small'));
+        const active = qa.storyRouteMap.nodes.find(node => node.isActive);
+        qa.showStoryBranchModal = false;
+        return { closed, floors: active.floorCount, correct: active.wordCount === rows.reduce((total, r) => total + r.content.length, 0) };
+    });
+    assert.deepEqual(result, { closed: 0, floors: 10001, correct: true });
 }
 
 // 写新回复时只重画正在写的那条；改名、改正则这些会牵动旧楼的变化，照样要传到每一条。
@@ -223,7 +288,7 @@ async function testOnlyWritingRow(page) {
             const page = await openApp(context);
             assert.equal(await page.evaluate(() => qa.classicUi), theme === '经典');
             await prepare(page);
-            const tests = [testSameContent, testReaderKeepsPlace, testScrollStaysPut, testThinking, testForeignChanges, testOnlyWritingRow];
+            const tests = [testSameContent, testReaderKeepsPlace, testScrollStaysPut, testThinking, testForeignChanges, testOnlyWritingRow, testPlainWindow, testClosedBranch];
             for (const test of tests) {
                 try { await test(page); } catch (error) {
                     failed.push(`${theme}主题 ${test.name}：${error.message}`);
@@ -235,7 +300,7 @@ async function testOnlyWritingRow(page) {
             await context.close();
         }
         assert.deepEqual(failed, []);
-        console.log(JSON.stringify({ sameContent: Object.keys(samples).length, readerKeepsPlace: true, scrollStaysPut: true, thinking: true, foreignChanges: true, onlyWritingRow: true, themes: 2 }));
+        console.log(JSON.stringify({ sameContent: Object.keys(samples).length, readerKeepsPlace: true, scrollStaysPut: true, thinking: true, foreignChanges: true, onlyWritingRow: true, plainWindow: true, closedBranch: true, themes: 2 }));
     } finally {
         await browser.close();
     }

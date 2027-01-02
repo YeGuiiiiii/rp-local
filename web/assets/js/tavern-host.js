@@ -107,16 +107,22 @@
             } finally { self.talks.delete(id); signal?.removeEventListener('abort', stop); }
         };
         const chatPatch = (self, full = false) => {
-            const rows = {}, options = actions.rowOptions(), list = rowsOf(actions.getChat()), order = list.map(keyOf);
-            list.forEach((message, index) => {
-                const raw = toRaw(message), before = full ? null : self.sent.get(order[index]), mark = { content: raw.content, hidden: !!raw.tavernHidden, vars: toRaw(raw.tavernVars), extra: toRaw(raw.tavernExtra), greeting: raw.greeting, name: raw.name };
-                if (before && Object.keys(mark).every(key => before[key] === mark[key])) return;
+            // 脚本每次事件前都会同步。只读原始值做快照，未变的楼层无需创建中间对象。
+            const rows = {}, options = actions.rowOptions(), order = [];
+            for (const message of toRaw(actions.getChat())) {
+                const raw = toRaw(message);
+                if (!raw || raw.role === 'system') continue;
+                const key = keyOf(raw), before = full ? null : self.sent.get(key);
+                order.push(key);
+                const vars = toRaw(raw.tavernVars), extra = toRaw(raw.tavernExtra), hidden = !!raw.tavernHidden;
+                if (before && before.content === raw.content && before.hidden === hidden && before.vars === vars
+                    && before.extra === extra && before.greeting === raw.greeting && before.name === raw.name) continue;
                 const row = toRow(raw, options);
                 // 变量由脚本那边写过来时，不再原样送回去。
-                if (before && before.vars === mark.vars) { delete row.variables; delete row.variables_initialized; }
-                self.sent.set(order[index], mark);
-                rows[order[index]] = row;
-            });
+                if (before && before.vars === vars) { delete row.variables; delete row.variables_initialized; }
+                self.sent.set(key, { content: raw.content, hidden, vars, extra, greeting: raw.greeting, name: raw.name });
+                rows[key] = row;
+            }
             const text = order.join();
             if (!full && text === self.order && !Object.keys(rows).length) return null;
             self.order = text;

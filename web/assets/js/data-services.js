@@ -444,6 +444,8 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
     const CHAT_BASELINE_LIMIT = 8;
     const BASELINE_BYTES = 16 * 1048576; // 各自的上限；超大单份也不能挤破预算。
     const baselineBytes = new WeakMap();
+    // 仅登记存储层私有的聊天分块。逐项核对通过后，未改动的块可沿用副本和大小。
+    const detachedChatBytes = new WeakMap();
     const chatBaselineScopes = new WeakMap();
     const chatDirectoryBaselines = new Map();
     const memoryDirectoryBaselines = new Map();
@@ -453,10 +455,13 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
         for (const existingKey of [...baselines.keys()]) {
             if (existingKey.startsWith(prefix)) baselines.delete(existingKey);
         }
+        const sizes = detached ? [] : null;
         let bytes = 0;
         for (const group of groups) {
             if (!Array.isArray(group)) return;
-            bytes += estimateStorableBytes(group);
+            const size = detachedChatBytes.get(group) ?? estimateStorableBytes(group);
+            if (detached) sizes.push(size);
+            bytes += size;
             if (bytes > BASELINE_BYTES) return;
         }
         let total = bytes;
@@ -466,9 +471,12 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
             total -= baselineBytes.get(baselines.get(oldest));
             baselines.delete(oldest);
         }
-        const copy = detached ? groups.map(items => {
+        const copy = detached ? groups.map((items, index) => {
+            if (detachedChatBytes.has(items)) return items;
             const seen = new WeakMap();
-            return items.map(row => frozenChatRows.has(row) ? row : unwrapForStorage(row, seen));
+            const rows = items.map(row => frozenChatRows.has(row) ? row : unwrapForStorage(row, seen));
+            detachedChatBytes.set(rows, sizes[index]);
+            return rows;
         }) : groups;
         baselineBytes.set(copy, bytes);
         baselines.set(prefix + (directory.seq || 0), copy);
@@ -532,15 +540,19 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
             }
             return true;
         }
-        const leftKeys = Object.keys(left).filter(k => left[k] !== undefined && typeof left[k] !== 'function');
-        const rightKeys = Object.keys(right).filter(k => right[k] !== undefined && typeof right[k] !== 'function');
-        if (leftKeys.length !== rightKeys.length) return false;
+        // 普通历史楼层字段与顺序通常相同。仍逐个比较，包括未识别的扩展字段。
+        const leftKeys = Object.keys(left), rightKeys = Object.keys(right);
+        let count = 0;
         for (let i = 0; i < leftKeys.length; i++) {
-            const k = leftKeys[i];
-            if (!Object.prototype.hasOwnProperty.call(right, k)) return false;
-            if (!sameStorableValue(left[k], right[k], depth + 1)) return false;
+            const k = leftKeys[i], value = left[k];
+            if (value === undefined || typeof value === 'function') continue;
+            if (k !== rightKeys[i] && !Object.prototype.propertyIsEnumerable.call(right, k)) return false;
+            if (!sameStorableValue(value, right[k], depth + 1)) return false;
+            count++;
         }
-        return true;
+        if (count === rightKeys.length) return true;
+        for (const k of rightKeys) if (right[k] !== undefined && typeof right[k] !== 'function') count--;
+        return count === 0;
     };
     const sameMessageSlice = (value, start, group) => {
         if (!Array.isArray(group) || start + group.length > value.length) return false;
@@ -3582,10 +3594,10 @@ window.RPLarge=Object.freeze({read,pack,expand,shrink,restore,size});
                         : nextMessage._contextFloor;
                 }
                 if (trackSources || previous._sourceIndexes || nextMessage._sourceIndexes) {
-                    previous._sourceIndexes = [
-                        ...(previous._sourceIndexes || []),
-                        ...(nextMessage._sourceIndexes || [])
-                    ];
+                    // toPlainContextMessage 已经复制过索引。连续同角色时只追加新来源，
+                    // 不必在每次合并时重建从第一楼开始的整个数组。
+                    const indexes = previous._sourceIndexes ||= [];
+                    for (const source of nextMessage._sourceIndexes || []) indexes.push(source);
                 }
                 if (previous._worldInfoEntries || nextMessage._worldInfoEntries) {
                     previous._worldInfoEntries = [

@@ -2342,25 +2342,41 @@ const app = createApp({
             group: presetLibrary.groupOf(preset),
             role: normalizePresetRole(preset.role || preset.presetRole || preset.type)
         });
-        const presetGroups = computed(() => {
-            const groups = new Map(presetLibrary.names(presets.value, presetGroupNames.value)
-                .map(name => [name, { key: name, label: name, items: [], tavern: tavernPresets.value[name] || null, active: activeTavernPreset.value?.name === name }]));
-            presets.value.forEach((preset, index) => {
-                if (preset.name === '第二人称' || preset.name === '第三人称') return;
-                groups.get(presetLibrary.groupOf(preset)).items.push({ index, preset });
+        // 同组一键开关：COT 在抗截断开启时被强制停用，不参与批量开关。
+        const presetGroupToggleableItems = items => items.filter(({ preset }) =>
+            !(preset.name === 'COT' && isTruncationEnabled.value));
+        const makePresetGroup = name => {
+            const items = [], tavern = tavernPresets.value[name] || null;
+            const enabled = computed(() => {
+                const available = presetGroupToggleableItems(items);
+                return available.length > 0 && available.every(({ preset }) => preset.enabled !== false);
             });
-            // 导入时条目正文已从底稿移出。只为当前展开的分组检查实际启用的条目。
-            const expanded = groups.get(activePresetGroupName.value);
-            if (expanded?.tavern) {
-                expanded.tavernInfo = RPTavernPreset.describe(expanded.tavern.raw, expanded.items.map(item => item.preset), expanded.tavern.useRegex);
-                expanded.samplerText = RPTavernPreset.samplerText(expanded.tavern);
-            }
-            // 空分组不进列表，避免预设删光后留下点不开的空壳。官方分组恒在；
-            // 当前正在浏览的组豁免，否则刚新建、还没来得及放预设就会当场消失。
-            return [...groups.values()].filter(group => group.items.length
-                || group.key === presetLibrary.officialGroup
-                || group.key === activePresetGroupName.value);
+            // 只在展开时读取。再次展开未编辑的组可沿用上次结果。
+            const info = tavern && computed(() => RPTavernPreset.describe(tavern.raw, items.map(item => item.preset), tavern.useRegex));
+            const sampler = tavern && computed(() => RPTavernPreset.samplerText(tavern));
+            return {
+                key: name, label: name, items, tavern,
+                get active() { return activeTavernPreset.value?.name === name; },
+                get allEnabled() { return enabled.value; },
+                get tavernInfo() { return info?.value; },
+                get samplerText() { return sampler?.value; }
+            };
+        };
+        // 切换展开的分组或修改开关无需重新遍历全部预设。保留源数组下标，供拖拽和编辑使用。
+        const presetDirectory = computed(() => {
+            const groups = new Map(presetLibrary.names([], presetGroupNames.value).map(name => [name, makePresetGroup(name)]));
+            presets.value.forEach((preset, index) => {
+                const name = presetLibrary.groupOf(preset);
+                if (!groups.has(name)) groups.set(name, makePresetGroup(name));
+                if (preset.name === '第二人称' || preset.name === '第三人称') return;
+                groups.get(name).items.push({ index, preset });
+            });
+            return [...groups.values()];
         });
+        // 保留官方分组和刚新建、还没放入预设的当前分组。
+        const presetGroups = computed(() => presetDirectory.value.filter(group => group.items.length
+            || group.key === presetLibrary.officialGroup
+            || group.key === activePresetGroupName.value));
         const activePresetGroup = computed(() => presetGroups.value.find(group => group.key === activePresetGroupName.value));
         const visiblePresetGroups = computed(() => activePresetGroup.value ? [activePresetGroup.value] : []);
         const openPresetGroup = name => {
@@ -2399,18 +2415,11 @@ const app = createApp({
             openPresetGroup(name);
             saveConfigNow();
         };
-        // 同组一键开关：COT 在抗截断开启时被强制停用，不参与批量开关
-        const presetGroupToggleableItems = (group) => (group && group.items ? group.items : [])
-            .filter(({ preset }) => !(preset && preset.name === 'COT' && isTruncationEnabled.value));
-        const isPresetGroupAllEnabled = (group) => {
-            // 酒馆预设的开关是“用不用这一套”，里面每条的开关保持作者的安排。
-            if (group?.tavern) return group.active;
-            const items = presetGroupToggleableItems(group);
-            return items.length > 0 && items.every(({ preset }) => preset.enabled !== false);
-        };
+        // 酒馆预设的开关是“用不用这一套”，里面每条的开关保持作者的安排。
+        const isPresetGroupAllEnabled = group => group?.tavern ? group.active : !!group?.allEnabled;
         const togglePresetGroupEnabled = (group) => {
             if (group?.tavern) { useTavernPreset(group.active ? '' : group.key); return; }
-            const items = presetGroupToggleableItems(group);
+            const items = presetGroupToggleableItems(group.items);
             if (!items.length) return;
             const next = !isPresetGroupAllEnabled(group);
             items.forEach(({ preset }) => { preset.enabled = next; });
@@ -2735,20 +2744,32 @@ const app = createApp({
             }
             return filtered + source.slice(filterEnd);
         };
-        // 历史回复的文风过滤结果按原文缓存，长对话每次组装上下文不必全部重跑；开关变化时清空。
-        const styleFilteredContentCache = window.RPHubUtils.createTextCache(4 * 1048576);
-        watch(() => settings.styleFilterEnabled, () => styleFilteredContentCache.clear());
-        const getStyleFilteredContent = (content) => {
+        // 原文未变且无需过滤时，只在楼层存活期间记住这个判断。合并、宏展开、正则等产生的
+        // 文本另按实际输入缓存，键值相同只保留一份，避免顺序扫描长聊天时反复挤掉下一批。
+        const styleFilteredContentCache = window.RPHubUtils.createTextCache(6 * 1048576,
+            (text, result) => 96 + 2 * (text.length + (text === result ? 0 : result.length)), 8192);
+        const unchangedStyleRows = new WeakMap();
+        watch(() => settings.styleFilterEnabled, () => styleFilteredContentCache.clear(), { flush: 'sync' });
+        const getStyleFilteredContent = (content, source) => {
+            if (!settings.styleFilterEnabled) return content;
+            const row = source && typeof source === 'object' ? Vue.toRaw(source) : null;
+            if (row && unchangedStyleRows.get(row) === content) return content;
             if (styleFilteredContentCache.has(content)) return styleFilteredContentCache.get(content);
             const filtered = filterBlockedStyleText(content);
-            styleFilteredContentCache.set(content, filtered);
+            if (row && row.content === content && filtered === content) unchangedStyleRows.set(row, content);
+            else styleFilteredContentCache.set(content, filtered === content ? content : filtered);
             return filtered;
         };
-        const getPostprocessedChatMessages = (messages = chatHistory.value, options = {}) => (
-            postprocessChatHistory(messages, options).map(message => message.role === 'assistant'
-                ? { ...message, content: getStyleFilteredContent(message.content) }
-                : message)
-        );
+        const getPostprocessedChatMessages = (messages = chatHistory.value, options = {}) => {
+            const rows = postprocessChatHistory(messages, options);
+            // 这里已是本次请求的独立副本，只有来源唯一时才关联原楼层。
+            for (const message of rows) {
+                if (message.role !== 'assistant') continue;
+                const indexes = message._sourceIndexes;
+                message.content = getStyleFilteredContent(message.content, indexes?.length === 1 ? messages[indexes[0]] : null);
+            }
+            return rows;
+        };
         const buildConversationTurnSnapshot = (messages = chatHistory.value, options = {}) => (
             createConversationTurnSnapshot(messages, options)
         );
@@ -13713,30 +13734,29 @@ const app = createApp({
 
         const isCharacterFavorite = (char) => getCharacterFavoriteTime(char) > 0;
 
-        // [rphub 2.8.91] 角色卡列表头像 blob 化（多槽缓存，不再是单槽）。
-        // 列表 :src 原本直接吃原始 data URL，DOM 属性里挂的是几百 KB 到 1MB 的 base64 串；
-        // 这里换成 64 字符的 blob 地址，同一张卡的地址只建一次。
-        // 键用「长度 + 首 64 + 末 32」，避免把整串塞进 Map 当 key 反复算哈希。
-        // 滚出屏幕的卡片仍在 DOM 中，保留其地址；离开显示列表后再回收旧图片。
+        // 网格靠近视口才会读取 avatar。同一张卡复用地址，不能只用长度与首尾片段判断两张图相同。
         const listAvatarCache = new Map();
-        const listAvatarUrl = (source) => {
-            const raw = String(source || '');
+        const releaseListAvatar = (url, card) => {
+            URL.revokeObjectURL(url);
+            listAvatarCache.delete(card);
+        };
+        const listAvatarUrl = card => {
+            const raw = String(window.RPHubStorage.characterPreviewUrl(card) || '');
+            const cached = listAvatarCache.get(card);
+            if (cached?.raw === raw) return cached.url;
+            if (cached) releaseListAvatar(cached.url, card);
             const comma = raw.indexOf(',');
             if (raw.length < 65536 || comma < 0 || !/^data:[^,]*;base64$/.test(raw.slice(0, comma))) return raw;
-            const key = raw.length + ':' + raw.slice(0, 64) + ':' + raw.slice(-32);
-            const cached = listAvatarCache.get(key);
-            if (cached) return cached;
-            let url = raw;
             try {
                 const binary = atob(raw.slice(comma + 1));
                 const bytes = new Uint8Array(binary.length);
                 for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-                url = URL.createObjectURL(new Blob([bytes], { type: raw.slice(5, comma).split(';')[0] }));
+                const url = URL.createObjectURL(new Blob([bytes], { type: raw.slice(5, comma).split(';')[0] }));
+                listAvatarCache.set(card, { raw, url });
+                return url;
             } catch (_) {
-                url = raw;
+                return raw;
             }
-            listAvatarCache.set(key, url);
-            return url;
         };
 
         const characterDirectoryActivityOrder = card => {
@@ -13798,26 +13818,27 @@ const app = createApp({
             ) : characterDirectoryRows.value;
         });
 
+        // 回收头像的监听器也会求值。尚未打开目录或正在看牌堆时，别为了空网格给全库排序。
+        const characterGridRows = computed(() => hasOpenedCharacterManager.value && !useCharacterDeck.value
+            ? filteredCharacters.value.slice(0, characterDisplayLimit.value) : []);
         const displayedCharacters = computed(() => {
-            return filteredCharacters.value.slice(0, characterDisplayLimit.value).map(({ char, originalIndex }) => ({
+            return characterGridRows.value.map(({ char, originalIndex }) => ({
                 originalIndex,
                 uuid: char.uuid,
                 name: char.name,
-                avatar: listAvatarUrl(window.RPHubStorage.characterPreviewUrl(char)),
+                get avatar() { return listAvatarUrl(char); },
                 favoriteAt: char.favoriteAt,
                 worldInfoCount: getCharacterWICount(char),
                 regexCount: getCharacterRegexCount(char)
             }));
         });
-        const releaseListAvatars = (cards = []) => {
-            const retained = new Set(cards.map(card => card.avatar));
-            listAvatarCache.forEach((url, key) => {
-                if (retained.has(url)) return;
-                if (url.startsWith('blob:')) URL.revokeObjectURL(url);
-                listAvatarCache.delete(key);
+        const releaseListAvatars = (rows = []) => {
+            const retained = new Set(rows.map(row => row.char));
+            listAvatarCache.forEach(({ url }, card) => {
+                if (!retained.has(card)) releaseListAvatar(url, card);
             });
         };
-        watch(displayedCharacters, releaseListAvatars, { flush: 'post' });
+        watch(characterGridRows, releaseListAvatars, { flush: 'post' });
         onBeforeUnmount(() => releaseListAvatars());
 
         const loadMoreCharacters = () => {
@@ -14106,17 +14127,15 @@ const app = createApp({
                 }
             }
             if (!anchor && !atEnd) {
-                for (const row of container.querySelectorAll('[data-chat-index]')) {
+                const row = window.RPLocalWorkspace.firstChatRow(container, top + 8);
+                if (row) {
                     const rect = row.getBoundingClientRect();
-                    if (rect.height && rect.bottom > top + 8) {
-                        // A top panel and the text it pushes down can be in the same row.
-                        const body = rect.top <= top + 8 && row.querySelector('.message-content-wrapper > .markdown-body');
-                        const bodyRect = body && body.getBoundingClientRect();
-                        const inBody = bodyRect && bodyRect.top <= top + 8 && bodyRect.bottom > top + 8;
-                        anchor = inBody ? body : row;
-                        offset = (inBody ? bodyRect.top : rect.top) - top;
-                        break;
-                    }
+                    // A top panel and the text it pushes down can be in the same row.
+                    const body = rect.top <= top + 8 && row.querySelector('.message-content-wrapper > .markdown-body');
+                    const bodyRect = body && body.getBoundingClientRect();
+                    const inBody = bodyRect && bodyRect.top <= top + 8 && bodyRect.bottom > top + 8;
+                    anchor = inBody ? body : row;
+                    offset = (inBody ? bodyRect.top : rect.top) - top;
                 }
             }
             return () => {
@@ -14385,7 +14404,7 @@ const app = createApp({
                         && (revealed || !msg.shouldAnimate) && !msg.responseError && !msg.replyNotice
                         && !msg.reasoning && !msg.toolCalls?.length && !msg.imageAttachments?.length
                         && !messageHasUiTemplateBlocks(msg) && !messageHasPendingUiTemplate(msg),
-                    measurePlain: items.length >= 32,
+                    plainLayout: items.length >= 80 ? 'window' : items.length >= 32 ? 'measure' : null,
                     deferBody: msg?.role === 'assistant' && !msg.isEditing_Message
                         && index !== lastAssistant && index !== history.length - 1 && index !== target,
                     keepUi: keptIndexes.has(index),
@@ -14406,13 +14425,11 @@ const app = createApp({
 
         const getChatScrollAnchor = () => {
             const container = chatContainer.value;
-            const elements = (messageElements.value || [])
-                .filter(el => el && el.dataset && el.dataset.chatIndex)
-                .sort((a, b) => Number(a.dataset.chatIndex) - Number(b.dataset.chatIndex));
-            if (!container || elements.length === 0) return null;
-
+            if (!container) return null;
             const containerTop = container.getBoundingClientRect().top;
-            const anchorElement = elements.find(el => el.getBoundingClientRect().bottom >= containerTop + 8) || elements[0];
+            const anchorElement = window.RPLocalWorkspace.firstChatRow(container, containerTop + 8, true)
+                || container.querySelector(':scope > [data-chat-index]');
+            if (!anchorElement) return null;
 
             return {
                 index: anchorElement.dataset.chatIndex,
@@ -14944,6 +14961,21 @@ const app = createApp({
             text = stripDisabledImageGenContext(text, keepBlank);
             return text.includes('[M') ? stripMemoryCitations(text) : text;
         };
+        // 每次仍先执行酒馆宏与正则。只复用清理这一步，思考保留范围、图片说明、纠错和
+        // 记忆位置都在它之后按本轮状态处理。动态生成的长文本不挂到原楼层上。
+        const cleanedHistoryRows = new WeakMap();
+        const cleanHistoryRow = (source, text, keepUpdates, keepBlank) => {
+            const row = Vue.toRaw(source);
+            if (!row || row.content !== text || typeof text !== 'string') return cleanHistoryText(text, keepUpdates, keepBlank);
+            const mode = (keepUpdates ? 1 : 0) | (keepBlank ? 2 : 0) | (isAutoImageGenEnabled.value ? 4 : 0);
+            const cached = cleanedHistoryRows.get(row);
+            if (cached && cached.text === text && cached.mode === mode) return cached.result;
+            const result = cleanHistoryText(text, keepUpdates, keepBlank);
+            if (result === text || text.length <= 2048) {
+                cleanedHistoryRows.set(row, { text, mode, result: result === text ? text : result });
+            } else cleanedHistoryRows.delete(row);
+            return result;
+        };
         // 先确认能匹配再替换：全局替换不论命中与否都会先解析整段替换文本，
         // 卡里几百 KB 的界面模板会在每条消息的每个片段上被重复解析。
         const replaceMatched = (text, re, replacement) => {
@@ -15081,7 +15113,7 @@ const app = createApp({
                 }
             });
             if (role !== 'assistant') return result;
-            return isPrompt ? getStyleFilteredContent(result) : filterBlockedStyleText(result);
+            return isPrompt ? getStyleFilteredContent(result, options.message) : filterBlockedStyleText(result);
         };
         // 记忆编号对应的轮次（单轮 3，合并总结 1-5），正文角标和判断依据弹窗都显示轮次。
         const memoryCitationLabels = computed(() => new Map(flattenClassicMemories(classicMemories.value)
@@ -16548,15 +16580,8 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 const box = chatContainer.value;
                 if (!box) return total;
                 const topEdge = box.getBoundingClientRect().top + 96;
-                const nodes = box.querySelectorAll('[data-chat-index]');
-                for (let i = 0; i < nodes.length; i++) {
-                    const rect = nodes[i].getBoundingClientRect();
-                    if (rect.bottom > topEdge) {
-                        const idx = Number(nodes[i].dataset.chatIndex);
-                        if (Number.isInteger(idx) && idx >= 0 && idx < total) return idx + 1;
-                    }
-                }
-                return total;
+                const idx = Number(window.RPLocalWorkspace.firstChatRow(box, topEdge)?.dataset.chatIndex);
+                return Number.isInteger(idx) && idx >= 0 && idx < total ? idx + 1 : total;
             }
 
             let returnFocus = null;
@@ -17885,10 +17910,17 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
         };
         // 卡片脚本自己请求模型时用的提示词：一种照当前预设完整组装，一种只按脚本列出的顺序拼。
         const scriptHistory = ({ user_input: input, max_chat_history: limit }) => {
-            const rows = chatHistory.value.filter(message => message && message.role !== 'system' && !message.tavernHidden);
             const limitedHistory = Number.isInteger(limit);
-            const truncated = limitedHistory && rows.length > limit;
-            const history = truncated ? rows.slice(Math.max(0, rows.length - limit)) : rows;
+            // 有上限时只读末尾，额外找一条可见消息即可判断是否截断了记忆范围。
+            const rows = chatHistory.value, history = [];
+            let truncated = limitedHistory && limit < 0;
+            for (let i = rows.length - 1; i >= 0; i--) {
+                const message = rows[i];
+                if (!message || message.role === 'system' || message.tavernHidden) continue;
+                if (limitedHistory && history.length >= limit) { truncated = true; break; }
+                history.push(message);
+            }
+            history.reverse();
             if (String(input || '').trim()) history.push({ role: 'user', name: user.name, content: String(input), isSelf: true });
             return { history, limitedHistory, truncated };
         };
@@ -18029,7 +18061,9 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 : continuationTargetMessage || hasHidden
                     ? chatHistory.value.map(message => message === continuationTargetMessage || message?.tavernHidden ? null : message)
                     : chatHistory.value;
-            const postprocessedChatHistory = getPostprocessedChatMessages(contextHistory, { includeSystem: false });
+            // 发送时只读这个时点的值，无需让 Vue 跟踪每个历史字段。脚本回调后的第二次
+            // 读取仍从当前数组取值，避免把等待期间的编辑或隐藏状态当成上次的快照。
+            const postprocessedChatHistory = getPostprocessedChatMessages(Vue.toRaw(contextHistory), { includeSystem: false });
             const tavernPreset = activeTavernPreset.value;
             const tavernSampler = tavernPreset ? RPTavernPreset.sampler(tavernPreset.record) : null;
             const tavernCard = currentCharacter.value.tavern ? currentCharacter.value : null;
@@ -18219,7 +18253,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             // 酒馆不合并连着的同一方消息，深度也是一条一条数。脚本把旧回复换成总结时，玩家的话会连在一起，合并了就插不进去。
             const separateRows = tavernPreset || tavernInjected.some(item => item.depth > 0);
             let chatHistoryForContext = (separateRows
-                ? getPostprocessedChatMessages(contextHistory, { includeSystem: false, separateRows: true })
+                ? getPostprocessedChatMessages(Vue.toRaw(contextHistory), { includeSystem: false, separateRows: true })
                 : postprocessedChatHistory).map((message, index) => ({
                 ...message,
                 _contextFloor: index + 1
@@ -18314,7 +18348,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                         : [m];
                     const cleanSourceContent = (source) => {
                         // Remove internal thinking/COT from history before sending, then restore only the retained recent blocks.
-                        let content = cleanHistoryText(tavernRun && !m._classicMemory ? tavernRun.textOf(source) : source.content, settings.uiTemplateEnabled && settings.uiTemplateMainModelAnalysis, !!tavernRun);
+                        let content = cleanHistoryRow(source, tavernRun && !m._classicMemory ? tavernRun.textOf(source) : source.content, settings.uiTemplateEnabled && settings.uiTemplateMainModelAnalysis, !!tavernRun);
                         const recentThinking = source.role === 'assistant' ? recentThinkingByMessage.get(source) : '';
                         if (recentThinking) content = `${wrapAnalysis(retainedThinkingTag, recentThinking)}${content}`;
                         if (source === openingSourceMessage && openingThinking) content = `${openingThinking}${content}`;
@@ -18408,7 +18442,8 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 }
                 // 卡片、世界书、预设和聊天里的宏都已在各自的来源处展开；这里只补软件自带提示词里的角色名。
                 message.content = processRegex(tavernCard ? String(message.content || '').replace(/\{\{\s*char\s*\}\}/gi, () => tavernCard.name || '') : message.content || '', {
-                    isPrompt: true, role: message.role, depth: --remaining
+                    isPrompt: true, role: message.role, depth: --remaining,
+                    message: message._sourceIndexes?.length === 1 ? contextHistory[message._sourceIndexes[0]] : null
                 });
             }
 
@@ -19517,13 +19552,22 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             && !isSummaryEmbeddingFromOtherSite(memory, connection)
             && getSummaryEmbedding(memory).length > 0;
 
+        // 召回前后都要核对输入。仅复用同一条记忆上两段原文都未改变的指纹，
+        // 不缓存补录时从聊天中临时拼出的旧输入。
+        const summaryInputCache = new WeakMap();
+        const summaryInputKey = (memory, sourceUserText = memory.sourceUserText) => {
+            const summary = memory.summary, cached = summaryInputCache.get(memory);
+            if (cached && cached.summary === summary && cached.sourceUserText === sourceUserText) return cached.key;
+            const key = summaryEmbeddingFingerprint({ summary, sourceUserText });
+            if (typeof summary === 'string' && typeof sourceUserText === 'string' && sourceUserText === memory.sourceUserText)
+                summaryInputCache.set(memory, { summary, sourceUserText: memory.sourceUserText, key });
+            return key;
+        };
         // 坐标是否「脏」：只有带指纹且与当前文本不符才判定为脏。
         // 旧条目没有指纹，无法反推它算的是哪段文本，按批准的策略保留原样、不自动批量重建。
         const hasStaleSummaryEmbedding = (memory, sourceUserText = memory?.sourceUserText) =>
             typeof memory?.embeddingInputFingerprint === 'string'
-            && memory.embeddingInputFingerprint !== summaryEmbeddingFingerprint({
-                summary: memory.summary, sourceUserText
-            });
+            && memory.embeddingInputFingerprint !== summaryInputKey(memory, sourceUserText);
 
         // 向量状态分类器：任务筛选与各类计数共用同一份判据。
         // 分开写两份判据的后果是计划数、实际任务数、召回口径各说一套，进度里出现永远跑不完的任务。
@@ -19587,6 +19631,8 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             return total;
         };
 
+        // 补录和召回按扫描耗时让出主线程。已经有坐标、不需发请求的记忆也计入预算。
+        const MEMORY_SCAN_MS = 8;
         const indexSummaryMemories = async (snapshot, signal, sources, onProgress, { rebuildOtherSites = true } = {}) => {
             const model = getMemoryEmbeddingModel();
             const connection = memoryEmbeddingConnection.value;
@@ -19618,8 +19664,17 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             if (!model) throw new Error('请先选择向量模型');
             onProgress?.(0, total);
             const resolveSource = createSummarySourceResolver(snapshot);
-            const iterator = (function* () {
-                for (const memory of sources) {
+            let batch = [], scanned = 0;
+            for (;;) {
+                if (!isCurrent()) { cancelled = true; return settle(); }
+                let deadline = performance.now() + MEMORY_SCAN_MS;
+                while (scanned < total && batch.length < SUMMARY_EMBEDDING_BATCH_SIZE) {
+                    if (scanned % 16 === 0 && performance.now() >= deadline) {
+                        await new Promise(resolve => setTimeout(resolve, 0));
+                        if (!isCurrent()) { cancelled = true; return settle(); }
+                        deadline = performance.now() + MEMORY_SCAN_MS;
+                    }
+                    const memory = sources[scanned++];
                     if (isSecondaryClassicMemory(memory)) { parentCount += 1; continue; }
                     // 换了向量站，自动补录只处理新记忆和缺失的向量。已有坐标留待用户手动补录。
                     if (!rebuildOtherSites && typeof memory.embeddingQ === 'string' && memory.embeddingQ && memory.embeddingDims > 0
@@ -19628,23 +19683,7 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                     const state = classifySummaryEmbedding(memory, sourceUserText, model, connection);
                     if (state === 'noSource') { noSourceCount += 1; continue; }
                     if (state !== 'stale' && state !== 'broken') continue;
-                    yield { memory, sourceUserText, state };
-                }
-            })();
-            let batch = [];
-            let scanned = 0;
-            for (;;) {
-                if (!isCurrent()) { cancelled = true; return settle(); }
-                while (batch.length < SUMMARY_EMBEDDING_BATCH_SIZE) {
-                    const next = iterator.next();
-                    if (next.done) break;
-                    batch.push(next.value);
-                    scanned += 1;
-                    // 每扫描 32 条让出一次：指纹哈希是纯计算，攒着算会把主线程钉死。
-                    if (scanned % 32 === 0) {
-                        await new Promise(resolve => setTimeout(resolve, 0));
-                        if (!isCurrent()) { cancelled = true; return settle(); }
-                    }
+                    batch.push({ memory, sourceUserText, state });
                 }
                 if (!batch.length) break;
                 const vectors = await requestMemoryEmbeddings(batch.map(job => buildSummaryEmbeddingText({
@@ -19735,12 +19774,10 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
             // 否则查询期间换端点会把旧端点算出的查询向量和新坐标混在一起打分。
             const model = getMemoryEmbeddingModel();
             const connection = memoryEmbeddingConnection.value;
-            // 脏坐标（指纹与当前正文不符）不参与打分：宁可不召回，也不拿一段别的文本的向量冒充相似度。
-            const sources = getSummarySources(classicMemories.value)
-                .filter(memory => hasCurrentSummaryEmbedding(memory, model, connection))
-                .filter(memory => !hasStaleSummaryEmbedding(memory));
-            if (!sources.length) return [];
-            const latestUser = [...chatHistory.value].reverse().find(message => message.role === 'user');
+            let latestUser;
+            for (let i = chatHistory.value.length - 1; i >= 0; i--) {
+                if (chatHistory.value[i].role === 'user') { latestUser = chatHistory.value[i]; break; }
+            }
             const query = String(latestUser?.content || '').trim();
             if (!query) return [];
             const epoch = _classicExtractionEpoch;
@@ -19751,29 +19788,52 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
                 && model === getMemoryEmbeddingModel() && isCurrentMemoryEmbeddingConnection(connection);
             // 冻结每条候选的输入指纹。查询要等网络，返回时可能已经删条目、改正文、换端点；
             // 代次只看抽取与分支，删条目不推进它，所以必须逐条比对指纹。
-            const frozen = new Map(sources.map(memory => [summarySourceKey(memory), summaryEmbeddingFingerprint(memory)]));
+            const frozen = new Map();
+            let deadline = performance.now() + MEMORY_SCAN_MS, scanned = 0;
+            for (const memory of getSummarySources(classicMemories.value)) {
+                if (scanned++ % 16 === 0 && performance.now() >= deadline) {
+                    await yieldForChatPaint();
+                    if (!isCurrent()) return [];
+                    deadline = performance.now() + MEMORY_SCAN_MS;
+                }
+                if (!hasCurrentSummaryEmbedding(memory, model, connection) || hasStaleSummaryEmbedding(memory)) continue;
+                frozen.set(summarySourceKey(memory), summaryInputKey(memory));
+            }
+            if (!frozen.size || !isCurrent()) return [];
             try {
                 const [queryVector] = await requestMemoryEmbeddings([query], signal, model, connection);
                 if (!isCurrent()) return [];
-                const liveByKey = new Map(getSummarySources(classicMemories.value)
+                const readCurrent = () => new Map(getSummarySources(classicMemories.value)
                     .map(memory => [summarySourceKey(memory), memory]));
-                const selected = [];
-                for (let index = 0; index < sources.length; index++) {
-                    const memory = sources[index];
-                    const key = summarySourceKey(memory);
-                    const live = liveByKey.get(key);
-                    // 三项都要过：条目还在、正文与来源没变、坐标仍是这次请求用的模型与端点。
-                    if (!live || frozen.get(key) !== summaryEmbeddingFingerprint(live)) continue;
-                    if (!hasCurrentSummaryEmbedding(live, model, connection) || hasStaleSummaryEmbedding(live)) continue;
-                    const score = cosineSimilarity(queryVector, getSummaryEmbedding(live));
-                    if (score >= SUMMARY_RECALL_MIN_SIMILARITY) selected.push({ ...live, score });
-                    if (index > 0 && index % 256 === 0) {
+                const liveByKey = readCurrent(), ranked = [];
+                let yielded = false;
+                deadline = performance.now() + MEMORY_SCAN_MS;
+                scanned = 0;
+                for (const [key, fingerprint] of frozen) {
+                    if (scanned++ % 16 === 0 && performance.now() >= deadline) {
                         await yieldForChatPaint();
                         if (!isCurrent()) return [];
+                        yielded = true;
+                        deadline = performance.now() + MEMORY_SCAN_MS;
                     }
+                    const live = liveByKey.get(key);
+                    // 三项都要过：条目还在、正文与来源没变、坐标仍是这次请求用的模型与端点。
+                    if (!live || fingerprint !== summaryInputKey(live)) continue;
+                    if (!hasCurrentSummaryEmbedding(live, model, connection) || hasStaleSummaryEmbedding(live)) continue;
+                    const score = cosineSimilarity(queryVector, getSummaryEmbedding(live));
+                    if (score >= SUMMARY_RECALL_MIN_SIMILARITY) ranked.push({ key, score, turn: live.turn });
                 }
-                return selected.sort((a, b) => b.score - a.score || a.turn - b.turn)
-                    .slice(0, SUMMARY_RECALL_LIMIT).sort((a, b) => a.turn - b.turn);
+                // 评分期间也可能编辑或删除记忆。让出过主线程就重读列表，排除已过期的
+                // 分数后再补足名额，只复制最终要注入的几条。
+                const current = yielded ? readCurrent() : liveByKey, selected = [];
+                for (const { key, score } of ranked.sort((a, b) => b.score - a.score || a.turn - b.turn)) {
+                    const live = current.get(key);
+                    if (!live || (yielded && (frozen.get(key) !== summaryInputKey(live)
+                        || !hasCurrentSummaryEmbedding(live, model, connection) || hasStaleSummaryEmbedding(live)))) continue;
+                    selected.push({ ...live, score });
+                    if (selected.length >= SUMMARY_RECALL_LIMIT) break;
+                }
+                return selected.sort((a, b) => a.turn - b.turn);
             } catch (error) {
                 if (signal?.aborted || error.name === 'AbortError') throw error;
                 if (isCurrent()) {
@@ -23660,7 +23720,8 @@ return Vue.reactive({labels,order,sortDown,sortSlide,sortEnd,sortClick,hidden:co
         const processMainContent = (mainText, isGeneratingState) => {
             mainText = stripUiTemplateUpdateBlock(mainText);
             if (!isGeneratingState) return { text: mainText, showSpinner: false };
-            const imageStart = cardUtils.findLastUnprotectedMatch(mainText, /image###/gi)?.index ?? -1;
+            const imageStart = /image###/i.test(mainText)
+                ? cardUtils.findLastUnprotectedMatch(mainText, /image###/gi)?.index ?? -1 : -1;
             if (imageStart !== -1) {
                 const imageTail = mainText.slice(imageStart + 'image###'.length);
                 if (!imageTail.includes('###') && !/[\r\n]/.test(imageTail)) mainText = mainText.slice(0, imageStart);

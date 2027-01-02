@@ -23,7 +23,7 @@ const generateUUID = () => {
 };
 
 // 文本缓存只保留可重算结果。按 UTF-16 长度和对象开销估算；超大条目直接使用，不逐出整张表。
-const createTextCache = (maxBytes, weight = (key, value) => 96 + 2 * (key.length + (typeof value === 'string' ? value.length : 0))) => {
+const createTextCache = (maxBytes, weight = (key, value) => 96 + 2 * (key.length + (typeof value === 'string' ? value.length : 0)), maxEntries = 2000) => {
     const entries = new Map();
     let bytes = 0;
     const discard = key => {
@@ -37,8 +37,8 @@ const createTextCache = (maxBytes, weight = (key, value) => 96 + 2 * (key.length
         set(key, value) {
             if (entries.has(key)) discard(key);
             const size = weight(key, value);
-            if (!Number.isFinite(size) || size <= 0 || size > maxBytes / 2) return;
-            while (entries.size >= 2000 || bytes + size > maxBytes) discard(entries.keys().next().value);
+            if (!Number.isFinite(size) || size <= 0 || size > maxBytes / 2 || !(maxEntries > 0)) return;
+            while (entries.size >= maxEntries || bytes + size > maxBytes) discard(entries.keys().next().value);
             entries.set(key, { value, bytes: size });
             bytes += size;
         }

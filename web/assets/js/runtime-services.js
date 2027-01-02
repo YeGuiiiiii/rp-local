@@ -935,6 +935,11 @@
             }
 
             const html = sanitizeMarkdown(processed);
+            // 净化后只有无属性的排版标签、没有实体和记忆引用，就没有需要二次解析的面板或角标。
+            if (!/[&]|<(?!\/?(?:p|br|strong|em|b|i|s|del|span|blockquote|ol|ul|li|h[1-6]|hr|code)>)/.test(html)
+                && (role !== 'assistant' || !html.includes('[M'))) {
+                return cacheValue(renderedCache, cacheKey, html);
+            }
             try {
                 const documentNode = new DOMParser().parseFromString(html, 'text/html');
                 const codeBlocksChanged = replaceHtmlCodeBlocks(documentNode);

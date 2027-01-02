@@ -2759,7 +2759,7 @@ return function render(_ctx, _cache) {
                 (currentCharacter && chatHistory.length > 0)
                   ? (_openBlock(), _createBlock(_component_rphub_chat_messages, { key: 3 }, {
                       default: _withCtx(() => [
-                        (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(displayedChatMessages, ({ msg, index, hasUserBefore, hasSelfAfter, skipReveal, shouldAnimate, keepUi, deferBody, staticHistory, measurePlain }, displayIndex) => {
+                        (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(displayedChatMessages, ({ msg, index, hasUserBefore, hasSelfAfter, skipReveal, shouldAnimate, keepUi, deferBody, staticHistory, plainLayout }, displayIndex) => {
                           return (_openBlock(), _createBlock(_component_rphub_chat_row, { key: msg.id || ('idx-' + index) }, {
                             default: _withCtx(() => [
                               _withDirectives((_openBlock(), _createElementBlock("div", {
@@ -3364,7 +3364,7 @@ return function render(_ctx, _cache) {
                                     ], 2 /* CLASS */))
                                   : _createCommentVNode("v-if", true)
                               ], 14 /* CLASS, STYLE, PROPS */, _hoisted_94)), [
-                                [_directive_history_layout, staticHistory ? { message: msg, content: msg.content, measurePlain } : null],
+                                [_directive_history_layout, staticHistory ? { message: msg, content: msg.content, plainLayout } : null],
                                 [_vShow, !(msg.role === 'assistant' && index === chatHistory.length - 1 && isThinking && !(msg.reasoning || messageCot(msg).cot || messageCot(msg).main || (msg.toolCalls && msg.toolCalls.length)))]
                               ])
                             ]),
@@ -8954,7 +8954,7 @@ return function render(_ctx, _cache) {
         editing: editingPreset.id !== undefined,
         "role-options": presetRoleOptions,
         "role-label": getPresetRoleLabel(editingPreset.data),
-        "preset-groups": presetGroups,
+        "preset-groups": showPresetEditor ? presetGroups : undefined,
         onClose: $event => (showPresetEditor = false),
         onSave: savePreset,
         "onUpdate:name": $event => (editingPreset.data.name = $event),
@@ -9072,7 +9072,7 @@ return function render(_ctx, _cache) {
       }, null, 8 /* PROPS */, ["items", "onClose"]),
       _createVNode(_component_context_viewer_modal, {
         show: showContextViewerModal,
-        floors: chatRoundStats.floors,
+        floors: showContextViewerModal ? chatRoundStats.floors : 0,
         "total-length": lastContextTotalLength,
         "world-infos": lastTriggeredWorldInfos,
         messages: lastContextMessages,
@@ -9082,11 +9082,11 @@ return function render(_ctx, _cache) {
         show: showStoryBranchModal,
         "current-branch": currentStoryBranch,
         branches: storyBranches,
-        "route-map": storyRouteMap,
+        "route-map": showStoryBranchModal ? storyRouteMap : undefined,
         dragging: storyRouteMapDragging,
-        "selected-node": selectedStoryRouteNode,
+        "selected-node": showStoryBranchModal ? selectedStoryRouteNode : undefined,
         switching: storyBranchSwitching,
-        "can-delete": selectedStoryRouteCanDelete,
+        "can-delete": showStoryBranchModal ? selectedStoryRouteCanDelete : false,
         "show-name-editor": showStoryBranchNameEditor,
         "name-draft": storyBranchNameDraft,
         onClose: $event => (showStoryBranchModal = false),
@@ -13217,7 +13217,7 @@ return function render(_ctx, _cache) {
                 (currentCharacter && chatHistory.length > 0)
                   ? (_openBlock(), _createBlock(_component_rphub_chat_messages, { key: 3 }, {
                       default: _withCtx(() => [
-                        (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(displayedChatMessages, ({ msg, index, hasUserBefore, hasSelfAfter, skipReveal, shouldAnimate, keepUi, deferBody, staticHistory, measurePlain }, displayIndex) => {
+                        (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(displayedChatMessages, ({ msg, index, hasUserBefore, hasSelfAfter, skipReveal, shouldAnimate, keepUi, deferBody, staticHistory, plainLayout }, displayIndex) => {
                           return (_openBlock(), _createBlock(_component_rphub_chat_row, { key: msg.id || ('idx-' + index) }, {
                             default: _withCtx(() => [
                               _withDirectives((_openBlock(), _createElementBlock("div", {
@@ -13822,7 +13822,7 @@ return function render(_ctx, _cache) {
                                     ], 2 /* CLASS */))
                                   : _createCommentVNode("v-if", true)
                               ], 14 /* CLASS, STYLE, PROPS */, _hoisted_92)), [
-                                [_directive_history_layout, staticHistory ? { message: msg, content: msg.content, measurePlain } : null],
+                                [_directive_history_layout, staticHistory ? { message: msg, content: msg.content, plainLayout } : null],
                                 [_vShow, !(msg.role === 'assistant' && index === chatHistory.length - 1 && isThinking && !(msg.reasoning || messageCot(msg).cot || messageCot(msg).main || (msg.toolCalls && msg.toolCalls.length)))]
                               ])
                             ]),
@@ -21397,7 +21397,7 @@ return function render(_ctx, _cache) {
         editing: editingPreset.id !== undefined,
         "role-options": presetRoleOptions,
         "role-label": getPresetRoleLabel(editingPreset.data),
-        "preset-groups": presetGroups,
+        "preset-groups": showPresetEditor ? presetGroups : undefined,
         onClose: $event => (showPresetEditor = false),
         onSave: savePreset,
         "onUpdate:name": $event => (editingPreset.data.name = $event),
@@ -21508,7 +21508,7 @@ return function render(_ctx, _cache) {
       }, null, 8 /* PROPS */, ["items", "onClose"]),
       _createVNode(_component_context_viewer_modal, {
         show: showContextViewerModal,
-        floors: chatRoundStats.floors,
+        floors: showContextViewerModal ? chatRoundStats.floors : 0,
         "total-length": lastContextTotalLength,
         "world-infos": lastTriggeredWorldInfos,
         messages: lastContextMessages,
@@ -21518,11 +21518,11 @@ return function render(_ctx, _cache) {
         show: showStoryBranchModal,
         "current-branch": currentStoryBranch,
         branches: storyBranches,
-        "route-map": storyRouteMap,
+        "route-map": showStoryBranchModal ? storyRouteMap : undefined,
         dragging: storyRouteMapDragging,
-        "selected-node": selectedStoryRouteNode,
+        "selected-node": showStoryBranchModal ? selectedStoryRouteNode : undefined,
         switching: storyBranchSwitching,
-        "can-delete": selectedStoryRouteCanDelete,
+        "can-delete": showStoryBranchModal ? selectedStoryRouteCanDelete : false,
         "show-name-editor": showStoryBranchNameEditor,
         "name-draft": storyBranchNameDraft,
         onClose: $event => (showStoryBranchModal = false),
@@ -28410,7 +28410,7 @@ return function render(_ctx, _cache) {
 })();
 window.RPCompiledRenders.CharacterCard = (function () {
 const _Vue = Vue
-const { createVNode: _createVNode, createElementVNode: _createElementVNode, createCommentVNode: _createCommentVNode, createTextVNode: _createTextVNode } = _Vue
+const { createElementVNode: _createElementVNode, createCommentVNode: _createCommentVNode, createTextVNode: _createTextVNode } = _Vue
 
 const _hoisted_1 = ["aria-busy", "onPointerenter", "onPointerdown", "onPointerup", "onPointercancel", "onPointerleave", "onClick"]
 const _hoisted_2 = ["disabled", "aria-label", "aria-pressed"]
@@ -28459,11 +28459,11 @@ const _hoisted_21 = {
   class: "aspect-w-2 aspect-h-3 relative h-[500px] overflow-hidden"
 }
 const _hoisted_22 = {
-  key: 0,
+  key: 1,
   class: "absolute top-4 left-4 z-10"
 }
 const _hoisted_23 = {
-  key: 1,
+  key: 2,
   class: "character-card-actions absolute top-3 right-3 flex flex-col gap-2 opacity-0 group-hover:opacity-100 transition-opacity duration-300"
 }
 const _hoisted_24 = ["onClick"]
@@ -28487,11 +28487,12 @@ const _hoisted_35 = {
 
 return function render(_ctx, _cache) {
   with (_ctx) {
-    const { openBlock: _openBlock, createElementBlock: _createElementBlock, createCommentVNode: _createCommentVNode, createElementVNode: _createElementVNode, withModifiers: _withModifiers, toDisplayString: _toDisplayString, resolveComponent: _resolveComponent, createBlock: _createBlock, normalizeClass: _normalizeClass, createTextVNode: _createTextVNode, Fragment: _Fragment, createVNode: _createVNode } = _Vue
+    const { openBlock: _openBlock, createElementBlock: _createElementBlock, createCommentVNode: _createCommentVNode, createElementVNode: _createElementVNode, withModifiers: _withModifiers, toDisplayString: _toDisplayString, resolveComponent: _resolveComponent, createBlock: _createBlock, normalizeClass: _normalizeClass, createTextVNode: _createTextVNode, Fragment: _Fragment } = _Vue
 
     const _component_character_cover = _resolveComponent("character-cover")
 
     return (_openBlock(), _createElementBlock("div", {
+      ref: "cardRoot",
       class: _normalizeClass(["char-grid-item relative rounded-2xl overflow-hidden transition-[transform,shadow,border-color] duration-300", mobile
                     ? ['aspect-[2/3] shadow-md', deck ? 'character-card--deck' : 'border border-gray-100', active && !batchMode && !deck ? 'ring-4 ring-primary-500 ring-offset-2' : '']
                     : ['bg-white border border-gray-200 hover:border-primary-400 hover:shadow-xl cursor-pointer group shadow-sm flex flex-col', active && !batchMode ? 'ring-4 ring-primary-500 ring-offset-2' : '', batchMode && selected ? 'ring-2 ring-red-500 border-red-500' : '']]),
@@ -28546,7 +28547,7 @@ return function render(_ctx, _cache) {
             deck
               ? (_openBlock(), _createElementBlock("div", _hoisted_4, _toDisplayString((char.name || '角').slice(0, 1)), 1 /* TEXT */))
               : _createCommentVNode("v-if", true),
-            (!deck || char.avatar)
+            (showCover && (!deck || char.avatar))
               ? (_openBlock(), _createBlock(_component_character_cover, {
                   key: 1,
                   src: char.avatar,
@@ -28698,13 +28699,16 @@ return function render(_ctx, _cache) {
             ])
           ], 64 /* STABLE_FRAGMENT */))
         : (_openBlock(), _createElementBlock("div", _hoisted_21, [
-            _createVNode(_component_character_cover, {
-              src: char.avatar,
-              uuid: char.uuid,
-              class: "character-card-cover w-full h-full object-cover",
-              loading: "lazy",
-              decoding: "async"
-            }, null, 8 /* PROPS */, ["src", "uuid"]),
+            showCover
+              ? (_openBlock(), _createBlock(_component_character_cover, {
+                  key: 0,
+                  src: char.avatar,
+                  uuid: char.uuid,
+                  class: "character-card-cover w-full h-full object-cover",
+                  loading: "lazy",
+                  decoding: "async"
+                }, null, 8 /* PROPS */, ["src", "uuid"]))
+              : _createCommentVNode("v-if", true),
             _cache[16] || (_cache[16] = _createElementVNode("div", { class: "absolute inset-0 bg-gradient-to-t from-gray-900 via-gray-900/20 to-transparent opacity-60 group-hover:opacity-80 transition-opacity" }, null, -1 /* CACHED */)),
             (active && !batchMode)
               ? (_openBlock(), _createElementBlock("div", _hoisted_22, [...(_cache[9] || (_cache[9] = [
@@ -28819,7 +28823,7 @@ return function render(_ctx, _cache) {
             ]),
             batchMode
               ? (_openBlock(), _createElementBlock("div", {
-                  key: 2,
+                  key: 3,
                   class: _normalizeClass(["absolute inset-0 bg-black/40 flex items-center justify-center transition-opacity", selected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'])
                 }, [
                   _createElementVNode("div", {
@@ -28853,6 +28857,7 @@ const { createVNode: _createVNode, createElementVNode: _createElementVNode, crea
 
 const _hoisted_1 = ["onKeydown", "onAnimationend"]
 const _hoisted_2 = {
+  key: 0,
   class: "character-deck__backdrop",
   "aria-hidden": "true"
 }
@@ -28860,7 +28865,7 @@ const _hoisted_3 = ["src", "onLoad", "onError"]
 const _hoisted_4 = ["inert", "onPointerdown", "onPointermove", "onPointerup", "onPointercancel", "onLostpointercapture", "onClickCapture", "onDragstart"]
 const _hoisted_5 = ["disabled", "aria-label", "onClick"]
 const _hoisted_6 = {
-  key: 0,
+  key: 2,
   class: "character-deck__navigation"
 }
 const _hoisted_7 = ["disabled", "onClick"]
@@ -28869,7 +28874,7 @@ const _hoisted_9 = ["disabled", "onClick"]
 
 return function render(_ctx, _cache) {
   with (_ctx) {
-    const { openBlock: _openBlock, createElementBlock: _createElementBlock, createCommentVNode: _createCommentVNode, Transition: _Transition, withCtx: _withCtx, createVNode: _createVNode, createElementVNode: _createElementVNode, renderList: _renderList, Fragment: _Fragment, resolveComponent: _resolveComponent, normalizeClass: _normalizeClass, normalizeStyle: _normalizeStyle, TransitionGroup: _TransitionGroup, withModifiers: _withModifiers, toDisplayString: _toDisplayString, createTextVNode: _createTextVNode } = _Vue
+    const { openBlock: _openBlock, createElementBlock: _createElementBlock, createCommentVNode: _createCommentVNode, Transition: _Transition, withCtx: _withCtx, createVNode: _createVNode, renderList: _renderList, Fragment: _Fragment, resolveComponent: _resolveComponent, normalizeClass: _normalizeClass, normalizeStyle: _normalizeStyle, TransitionGroup: _TransitionGroup, withModifiers: _withModifiers, createElementVNode: _createElementVNode, toDisplayString: _toDisplayString, createTextVNode: _createTextVNode } = _Vue
 
     const _component_character_card = _resolveComponent("character-card")
 
@@ -28882,75 +28887,80 @@ return function render(_ctx, _cache) {
       onKeydown: onKeydown,
       onAnimationend: $event => ($event.animationName === 'character-deck-open' && (opening = false))
     }, [
-      _createElementVNode("div", _hoisted_2, [
-        _createVNode(_Transition, { name: "character-backdrop" }, {
-          default: _withCtx(() => [
-            (focused?.char.avatar)
-              ? (_openBlock(), _createElementBlock("img", {
-                  key: focused.char.uuid,
-                  src: focused.char.avatar,
-                  alt: "",
-                  decoding: "async",
-                  onLoad: syncButtonColors,
-                  onError: syncButtonColors
-                }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_3))
-              : _createCommentVNode("v-if", true)
-          ]),
-          _: 1 /* STABLE */
-        })
-      ]),
-      _createElementVNode("div", {
-        ref: "stageRef",
-        class: _normalizeClass(["character-deck__stage", { 'is-dragging': dragging, 'is-importing': importing }]),
-        inert: importing,
-        onPointerdown: beginDrag,
-        onPointermove: updateDrag,
-        onPointerup: endDrag,
-        onPointercancel: endDrag,
-        onLostpointercapture: endDrag,
-        onClickCapture: guardClick,
-        onDragstart: _withModifiers(() => {}, ["prevent"])
-      }, [
-        _createVNode(_TransitionGroup, { name: "character-deck" }, {
-          default: _withCtx(() => [
-            (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(visibleItems, (item) => {
-              return (_openBlock(), _createElementBlock("article", {
-                key: item.char.uuid,
-                class: _normalizeClass(["character-deck__item", { 'is-focused': item.depth < 0.5 }]),
-                style: _normalizeStyle({ '--deck-offset': item.position, '--deck-depth': item.depth, zIndex: 100 - Math.round(item.depth * 10) })
-              }, [
-                _createVNode(_component_character_card, {
-                  char: item.char,
-                  mobile: "",
-                  deck: "",
-                  active: activeId === item.char.uuid,
-                  loading: loadingIndex === item.originalIndex,
-                  favorite: Number(item.char.favoriteAt) > 0,
-                  "world-info-count": worldInfoCount(item.char),
-                  "regex-count": regexCount(item.char),
-                  inert: item.offset !== 0,
-                  "aria-hidden": item.offset !== 0,
-                  onEdit: $event => ($emit('edit', item.originalIndex)),
-                  onExportCard: $event => ($emit('export-card', item.originalIndex)),
-                  onToggleFavorite: $event => ($emit('toggle-favorite', item.originalIndex)),
-                  onDeleteCard: $event => ($emit('delete-card', item.originalIndex)),
-                  onCheckUpdates: $event => ($emit('check-updates', item.originalIndex))
-                }, null, 8 /* PROPS */, ["char", "active", "loading", "favorite", "world-info-count", "regex-count", "inert", "aria-hidden", "onEdit", "onExportCard", "onToggleFavorite", "onDeleteCard", "onCheckUpdates"]),
-                (item.offset !== 0)
-                  ? (_openBlock(), _createElementBlock("button", {
-                      key: 0,
-                      class: "character-deck__peek",
-                      disabled: busy,
-                      "aria-label": '浏览角色：' + item.char.name,
-                      onClick: $event => (focusCard(item))
-                    }, null, 8 /* PROPS */, _hoisted_5))
+      visible
+        ? (_openBlock(), _createElementBlock("div", _hoisted_2, [
+            _createVNode(_Transition, { name: "character-backdrop" }, {
+              default: _withCtx(() => [
+                (focused?.char.avatar)
+                  ? (_openBlock(), _createElementBlock("img", {
+                      key: focused.char.uuid,
+                      src: focused.char.avatar,
+                      alt: "",
+                      decoding: "async",
+                      onLoad: syncButtonColors,
+                      onError: syncButtonColors
+                    }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_3))
                   : _createCommentVNode("v-if", true)
-              ], 6 /* CLASS, STYLE */))
-            }), 128 /* KEYED_FRAGMENT */))
-          ]),
-          _: 1 /* STABLE */
-        })
-      ], 42 /* CLASS, PROPS, NEED_HYDRATION */, _hoisted_4),
+              ]),
+              _: 1 /* STABLE */
+            })
+          ]))
+        : _createCommentVNode("v-if", true),
+      visible
+        ? (_openBlock(), _createElementBlock("div", {
+            key: 1,
+            ref: "stageRef",
+            class: _normalizeClass(["character-deck__stage", { 'is-dragging': dragging, 'is-importing': importing }]),
+            inert: importing,
+            onPointerdown: beginDrag,
+            onPointermove: updateDrag,
+            onPointerup: endDrag,
+            onPointercancel: endDrag,
+            onLostpointercapture: endDrag,
+            onClickCapture: guardClick,
+            onDragstart: _withModifiers(() => {}, ["prevent"])
+          }, [
+            _createVNode(_TransitionGroup, { name: "character-deck" }, {
+              default: _withCtx(() => [
+                (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(visibleItems, (item) => {
+                  return (_openBlock(), _createElementBlock("article", {
+                    key: item.char.uuid,
+                    class: _normalizeClass(["character-deck__item", { 'is-focused': item.depth < 0.5 }]),
+                    style: _normalizeStyle({ '--deck-offset': item.position, '--deck-depth': item.depth, zIndex: 100 - Math.round(item.depth * 10) })
+                  }, [
+                    _createVNode(_component_character_card, {
+                      char: item.char,
+                      mobile: "",
+                      deck: "",
+                      active: activeId === item.char.uuid,
+                      loading: loadingIndex === item.originalIndex,
+                      favorite: Number(item.char.favoriteAt) > 0,
+                      "world-info-count": worldInfoCount(item.char),
+                      "regex-count": regexCount(item.char),
+                      inert: item.offset !== 0,
+                      "aria-hidden": item.offset !== 0,
+                      onEdit: $event => ($emit('edit', item.originalIndex)),
+                      onExportCard: $event => ($emit('export-card', item.originalIndex)),
+                      onToggleFavorite: $event => ($emit('toggle-favorite', item.originalIndex)),
+                      onDeleteCard: $event => ($emit('delete-card', item.originalIndex)),
+                      onCheckUpdates: $event => ($emit('check-updates', item.originalIndex))
+                    }, null, 8 /* PROPS */, ["char", "active", "loading", "favorite", "world-info-count", "regex-count", "inert", "aria-hidden", "onEdit", "onExportCard", "onToggleFavorite", "onDeleteCard", "onCheckUpdates"]),
+                    (item.offset !== 0)
+                      ? (_openBlock(), _createElementBlock("button", {
+                          key: 0,
+                          class: "character-deck__peek",
+                          disabled: busy,
+                          "aria-label": '浏览角色：' + item.char.name,
+                          onClick: $event => (focusCard(item))
+                        }, null, 8 /* PROPS */, _hoisted_5))
+                      : _createCommentVNode("v-if", true)
+                  ], 6 /* CLASS, STYLE */))
+                }), 128 /* KEYED_FRAGMENT */))
+              ]),
+              _: 1 /* STABLE */
+            })
+          ], 42 /* CLASS, PROPS, NEED_HYDRATION */, _hoisted_4))
+        : _createCommentVNode("v-if", true),
       focused
         ? (_openBlock(), _createElementBlock("div", _hoisted_6, [
             _createElementVNode("button", {

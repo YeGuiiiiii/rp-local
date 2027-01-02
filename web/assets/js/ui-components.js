@@ -3098,6 +3098,23 @@
         },
         template: `<img :src="cover" @load="loaded" @error="$emit('error',$event)">`
     };
+    // loading="lazy" 生效前，读取本地封面就要把 base64 转为 Blob。靠近网格才取地址。
+    const waitingCovers = new WeakMap();
+    let coverObserver;
+    const observeCover = (element, reveal) => {
+        coverObserver ||= new IntersectionObserver(entries => {
+            for (const entry of entries) {
+                if (!entry.isIntersecting) continue;
+                const show = waitingCovers.get(entry.target);
+                if (!show) continue;
+                coverObserver.unobserve(entry.target);
+                waitingCovers.delete(entry.target);
+                show();
+            }
+        }, { rootMargin: '480px 0px' });
+        waitingCovers.set(element, reveal);
+        coverObserver.observe(element);
+    };
     const CharacterCard = {
         components: { CharacterCover },
         props: {
@@ -3113,7 +3130,16 @@
             regexCount: { type: Number, default: 0 }
         },
         emits: ['select', 'edit', 'export-card', 'toggle-favorite', 'delete-card', 'check-updates'],
-        setup() {
+        setup(props) {
+            const cardRoot = ref(null);
+            const showCover = ref(props.deck || typeof IntersectionObserver !== 'function');
+            Vue.onMounted(() => {
+                if (!showCover.value) observeCover(cardRoot.value, () => { showCover.value = true; });
+            });
+            onBeforeUnmount(() => {
+                const element = cardRoot.value;
+                if (waitingCovers.delete(element)) coverObserver.unobserve(element);
+            });
             let pressStartedAt = 0;
             let releaseTimer = null;
             let cleanupTimer = null;
@@ -3158,10 +3184,10 @@
             };
 
             onBeforeUnmount(clearCardTimers);
-            return { beginCoverZoom, endCoverZoom, beginPress, endPress };
+            return { cardRoot, showCover, beginCoverZoom, endCoverZoom, beginPress, endPress };
         },
         template: `
-            <div class="char-grid-item relative rounded-2xl overflow-hidden transition-[transform,shadow,border-color] duration-300"
+            <div ref="cardRoot" class="char-grid-item relative rounded-2xl overflow-hidden transition-[transform,shadow,border-color] duration-300"
                 style="content-visibility:auto;contain-intrinsic-size:auto 240px;"
                 :class="mobile
                     ? ['aspect-[2/3] shadow-md', deck ? 'character-card--deck' : 'border border-gray-100', active && !batchMode && !deck ? 'ring-4 ring-primary-500 ring-offset-2' : '']
@@ -3184,7 +3210,7 @@
                 </div>
                 <template v-if="mobile">
                     <div v-if="deck" class="character-deck__placeholder" aria-hidden="true">{{ (char.name || '角').slice(0, 1) }}</div>
-                    <character-cover v-if="!deck || char.avatar" :src="char.avatar" :uuid="char.uuid" :alt="char.name" draggable="false"
+                    <character-cover v-if="showCover && (!deck || char.avatar)" :src="char.avatar" :uuid="char.uuid" :alt="char.name" draggable="false"
                         class="absolute inset-0 w-full h-full object-cover" :loading="deck ? 'eager' : 'lazy'" decoding="async"></character-cover>
                     <div class="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent"></div>
 
@@ -3251,7 +3277,7 @@
 
                 <template v-else>
                     <div class="aspect-w-2 aspect-h-3 relative h-[500px] overflow-hidden">
-                        <character-cover :src="char.avatar" :uuid="char.uuid" class="character-card-cover w-full h-full object-cover" loading="lazy" decoding="async"></character-cover>
+                        <character-cover v-if="showCover" :src="char.avatar" :uuid="char.uuid" class="character-card-cover w-full h-full object-cover" loading="lazy" decoding="async"></character-cover>
                         <div class="absolute inset-0 bg-gradient-to-t from-gray-900 via-gray-900/20 to-transparent opacity-60 group-hover:opacity-80 transition-opacity"></div>
 
                         <div v-if="active && !batchMode" class="absolute top-4 left-4 z-10">
@@ -3514,13 +3540,13 @@
             <section class="character-deck" role="region" aria-roledescription="轮播" aria-label="角色卡浏览"
                 :class="{ 'character-deck--opening': opening }" tabindex="0" @keydown="onKeydown"
                 @animationend="$event.animationName === 'character-deck-open' && (opening = false)">
-                <div class="character-deck__backdrop" aria-hidden="true">
+                <div v-if="visible" class="character-deck__backdrop" aria-hidden="true">
                     <transition name="character-backdrop">
                         <img v-if="focused?.char.avatar" :key="focused.char.uuid" :src="focused.char.avatar" alt="" decoding="async"
                             @load="syncButtonColors" @error="syncButtonColors">
                     </transition>
                 </div>
-                <div ref="stageRef" class="character-deck__stage" :class="{ 'is-dragging': dragging, 'is-importing': importing }" :inert="importing"
+                <div v-if="visible" ref="stageRef" class="character-deck__stage" :class="{ 'is-dragging': dragging, 'is-importing': importing }" :inert="importing"
                     @pointerdown="beginDrag" @pointermove="updateDrag" @pointerup="endDrag"
                     @pointercancel="endDrag" @lostpointercapture="endDrag" @click.capture="guardClick" @dragstart.prevent>
                     <transition-group name="character-deck">

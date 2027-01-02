@@ -37,6 +37,27 @@
             }
         };
     }
+    // 两套主题的楼层都是滚动容器的连续直接子元素。按实测下边界二分，避免保存阅读位置时逐楼读布局。
+    function firstChatRow(container, edge, inclusive = false) {
+        const rows = container.children;
+        let lo = 0, hi = rows.length;
+        const past = bottom => inclusive ? bottom >= edge : bottom > edge;
+        while (lo < hi && !rows[lo].hasAttribute('data-chat-index')) lo++;
+        while (lo < hi && !rows[hi - 1].hasAttribute('data-chat-index')) hi--;
+        while (hi - lo > 1) {
+            const mid = (lo + hi - 1) >> 1;
+            const row = rows[mid], rect = row.getBoundingClientRect();
+            // 隐藏的思考占位或额外插入的元素不参与排序，退回顺序检查剩下的范围。
+            if (!rect.height || !row.hasAttribute('data-chat-index')) break;
+            if (past(rect.bottom)) hi = mid + 1;
+            else lo = mid + 1;
+        }
+        for (; lo < hi; lo++) {
+            const row = rows[lo];
+            if (row.hasAttribute('data-chat-index') && past(row.getBoundingClientRect().bottom)) return row;
+        }
+        return null;
+    }
     function createReaderSession({ getScope, getContainer, getHistory, getLimit, setLimit, isChat }) {
         let restoringDepth = 0;
         let restoring = null;
@@ -51,8 +72,7 @@
             const container = getContainer();
             if (!container || !container.clientHeight) return;
             const top = container.getBoundingClientRect().top;
-            const node = [...container.querySelectorAll('[data-chat-index]')]
-                .find(element => element.getBoundingClientRect().bottom > top + 8);
+            const node = firstChatRow(container, top + 8);
             const index = Number(node?.dataset.chatIndex);
             const value = {
                 messageId: Number.isFinite(index) ? getHistory()[index]?.id : null,
@@ -330,6 +350,25 @@
         while (same < had.length && same < text.length && had.charCodeAt(same) === text.charCodeAt(same)) same++;
         node.replaceData(same, had.length - same, text.slice(same));
     };
+    // 普通段落末尾只多了文字时，同步补到页面和离线副本。出现实体、标签、回改或外部改动仍走逐段比较。
+    const appendReplyText = (body, draft, oldHtml, html) => {
+        if (!draft?.tree || !draft.plain || html.length <= oldHtml.length || html.includes('rphub-inline-style-')) return false;
+        const end = oldHtml.endsWith('\n') ? '</p>\n' : '</p>';
+        const start = oldHtml.length - end.length;
+        if (!html.endsWith(end) || !html.startsWith(oldHtml.slice(0, start))) return false;
+        const extra = html.slice(start, -end.length);
+        if (/[<&\r\0]/.test(extra)) return false;
+        const tree = draft.tree;
+        const previous = tree.lastElementChild?.lastChild, shown = body.lastElementChild?.lastChild;
+        if (shown?.nodeType !== 3 || previous?.nodeType !== 3 || shown.data !== previous.data
+            || body.lastElementChild.childNodes.length !== 1 || body.childNodes.length !== tree.childNodes.length) return false;
+        for (let a = body.firstChild, b = tree.firstChild; a; a = a.nextSibling, b = b.nextSibling) {
+            if (a.nodeName !== b.nodeName) return false;
+        }
+        shown.appendData(extra);
+        previous.appendData(extra);
+        return true;
+    };
     const patchReply = (live, before, after) => {
         const shown = [...live.childNodes], old = [...before.childNodes], next = [...after.childNodes];
         let i = 0;
@@ -359,11 +398,16 @@
                 body.innerHTML = value.html;
                 return;
             }
+            if (appendReplyText(body, draft, oldValue.html, value.html)) {
+                if (!value.live) draft.tree = null;
+                return;
+            }
             const before = draft?.tree || readReply(draft ? keepScopes(oldValue.html, draft.scopes).html : oldValue.html);
             const { html, scopes } = keepScopes(value.html, draft?.scopes || styleScopes(oldValue.html));
             const tree = readReply(html);
             patchReply(body, before, tree);
-            replyDrafts.set(body, { tree: value.live ? tree : null, scopes });
+            const plain = value.live && !scopes.length && /^(?:<p>[^<&\r\0]+<\/p>\n?)+$/.test(html);
+            replyDrafts.set(body, { tree: value.live ? tree : null, scopes, plain });
         }
     };
 
@@ -388,8 +432,8 @@
         sizes.unobserve(row);
         forgetSize(row);
     }
-    // content-visibility skips layout but leaves the style sheets installed. Follow the
-    // upstream equal-height window for measured, static card bodies with inline CSS.
+    // content-visibility skips layout but leaves style sheets and DOM installed.
+    // Reuse the equal-height window for static prose in expanded chats as well.
     const parkedHistory = reactive(new WeakMap());
     const styledRows = new Map();
     const historyWindows = new WeakMap();
@@ -398,6 +442,13 @@
     const historyPlaceholderHeight = message => parkedHistory.get(Vue.toRaw(message));
     const liveContent = 'iframe,video,audio,canvas,img,svg,details,input,textarea,select,button,.ui-template-message-block,.generated-image-card,.chat-panel-placeholder';
     const statefulCard = 'a[href],[contenteditable],[tabindex],[data-action],[role="button"],rphub-message-styles';
+    function plainHistoryBody(markdown) {
+        if (!markdown) return false;
+        for (const node of markdown.querySelectorAll('*')) {
+            if (node.hasAttributes() || !/^(?:p|br|strong|em|b|i|s|del|span|blockquote|ol|ul|li|h[1-6]|hr|code)$/.test(node.localName)) return false;
+        }
+        return true;
+    }
     const restoreStyledHistory = (root = null) => {
         for (const { owner, session } of styledRows.values()) {
             if (!root || root === session.root) restoreHistoryMessage(owner);
@@ -430,6 +481,8 @@
                 const rect = row.getBoundingClientRect();
                 if (!rect.height || (rect.bottom >= bounds.top - historyMargin && rect.top <= bounds.bottom + historyMargin)
                     || readerIsUsing(row)) continue;
+                // 等待滚动停下期间，脚本可能把原来的普通文字换成交互界面。
+                if (state.plain && !plainHistoryBody(row.querySelector('.message-content-wrapper > .markdown-body'))) continue;
                 parkedHistory.set(state.owner, rect.height + 'px');
                 if (++parked >= 8) break;
             }
@@ -485,23 +538,25 @@
     }
     function measureRow(row, { value, oldValue }) {
         if (!changedBodies.delete(row) && value?.message === oldValue?.message && value?.content === oldValue?.content
-            && (styledRows.has(row) || value?.measurePlain === oldValue?.measurePlain)) return;
+            && (styledRows.get(row)?.plain === false || value?.plainLayout === oldValue?.plainLayout)) return;
         releaseRow(row);
         releaseStyledRow(row);
         if (!value) return;
         const body = row.querySelector('.message-content-wrapper');
         const markdown = body?.querySelector('.markdown-body');
         if (!markdown || body.querySelector(liveContent)) return;
-        if (markdown.querySelector('style')) {
+        const styled = markdown.querySelector('style');
+        const parkPlain = !styled && value.plainLayout === 'window' && !row.hasAttribute('data-card-body') && plainHistoryBody(markdown);
+        if (styled || (parkPlain && window.IntersectionObserver)) {
             const root = row.closest('.chat-message-scroll');
             if (!window.IntersectionObserver || !root || body.querySelector(statefulCard)) return;
             const session = historyWindow(root);
-            styledRows.set(row, { owner: Vue.toRaw(value.message), session });
+            styledRows.set(row, { owner: Vue.toRaw(value.message), session, plain: parkPlain });
             session.rows++;
             session.visibility.observe(row);
             return;
         }
-        if (!value.measurePlain || !sizes || row.hasAttribute('data-card-body') || body.querySelector('.card-prose')) return;
+        if (!value.plainLayout || !sizes || row.hasAttribute('data-card-body') || body.querySelector('.card-prose')) return;
         measuredRows.add(row);
         sizes.observe(row);
     }
@@ -525,6 +580,6 @@
     window.addEventListener('rp-ui-theme-change', resetHistoryLayout);
     document.fonts?.addEventListener('loadingdone', resetHistoryLayout);
 
-    window.RPLocalWorkspace = Object.freeze({ cardSurface, replyHtml, replyTurn, historyLayout, historyPlaceholderHeight, restoreHistoryMessage,
+    window.RPLocalWorkspace = Object.freeze({ cardSurface, replyHtml, replyTurn, firstChatRow, historyLayout, historyPlaceholderHeight, restoreHistoryMessage,
         resetMeasurements: resetHistoryLayout, restoreStyledHistory, FloatingNavigation, WorkspaceSettings, createReaderSession, createResourceBatch, createTapGuard });
 })();
