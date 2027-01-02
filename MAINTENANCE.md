@@ -2,11 +2,18 @@
 
 ## U159 恢复透明的聊天标题栏
 
-- **U159 认领**（RFLinggg / Codex，分支 `feat/backup-download-folders`，基线 `8713f5e`）。按截图移除聊天标题下方遮罩，核对标题栏操作与两套布局。
+- ~~**U159 认领及源码验证**（RFLinggg / Codex，分支 `feat/backup-download-folders`，基线 `8713f5e`，认领 `bd5f6e5`，修复 `f5d8eae`）。按截图移除聊天标题下方遮罩，核对标题栏操作与两套布局。~~
+- 标准和经典布局恢复 `705f225` 的透明标题背景，滚动正文进入标题区域时淡出。浅色封面上的图标加细阴影。隐藏输入栏或显示备份进度时取消正文淡出。
+- `node scripts/compile-ui.cjs`、`node scripts/check-resources.mjs`、`node scripts/test-history-message-editor.cjs`、`node scripts/test-chat-return.cjs`、`node scripts/test-chat-ui-panels.cjs`、`node scripts/test-chat-delete.cjs`、`git diff --check` 通过。Edge 手机视口下两套布局实点隐藏和恢复输入栏，核对标题背景、滚动正文与备份进度状态并回看截图。
+- **U159 待验**。合并和出包待安排，真机待用反馈卡回看正文及封面。
 
 ## U158 统一下载目录下的备份与导出位置
 
-- **U158 认领**（RFLinggg / Codex，分支 `feat/backup-download-folders`，基线 `8713f5e`）。手动完整备份和每日提醒确认后的备份默认保存到 `Download/RP本地版/数据备份/`。核对增量自动备份和单独导出各自的目录，保留用户已选目录与旧版备份的访问能力。
+- ~~**U158 认领及源码验证**（RFLinggg / Codex，分支 `feat/backup-download-folders`，基线 `8713f5e`，认领 `db8ba72`，修复 `0894c03`）。手动完整备份和每日提醒确认后的备份默认保存到 `Download/RP本地版/数据备份/`。核对增量自动备份和单独导出各自的目录，保留用户已选目录与旧版备份的访问能力。~~
+- Android 10 起使用 MediaStore，核对写入长度后发布。Android 6–9 按需申请存储权限、同目录暂存并改名。历史列表按来源标记旧 `files/backups` 条目，允许查看、另存、手动管理和恢复，自动轮换仅处理当前目录的每日备份。聊天 JSONL 与普通导出进入「导出文件」，定时增量备份使用「自动备份」。
+- `node scripts/build-stream.cjs`、`node scripts/compile-ui.cjs`、`node scripts/test-backup-managed-flow.cjs`、`node scripts/test-backup-simple.cjs`、`node scripts/test-image-settings.cjs`、`node scripts/test-download-location.cjs`、`node scripts/test-storage-operations.cjs`、`node scripts/test-low-storage-reliability.cjs`、`node scripts/test-rolling-backup.cjs`、`node scripts/test-startup-data-protection.cjs` 和 `git diff --check` 通过。
+- Android 14 隔离模拟器使用同一测试签名，从 2.9.291 原生代码覆盖到本次代码，按 `adb install -r` 覆盖和 `adb shell am force-stop` 重启回读。核对三个下载子目录及原私有目录，列表、回执、直接与流式读取、同名保护、取消、强退回收、改名、删除指定测试文件、目录隔离、自选目录授权重启后读写均通过。
+- **U158 待验**。合并和正式包待安排，Android 6–9 权限流程及用户手机的历史文件和目录授权待实机核对。
 
 ## R291 2.9.291 正式发布
 
